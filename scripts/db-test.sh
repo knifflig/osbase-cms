@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Tests supabase/cms.sql and cms.down.sql against a throwaway Supabase Postgres in Docker.
+# Run: scripts/db-test.sh   (needs Docker; nothing is installed, the container is removed afterwards)
+#
+# Component: the upstream image ghcr.io/supabase/postgres (same version as the dev stack) with the
+# roles, the auth and storage schemas and pgTAP that a Supabase project has. Checked and not used:
+# `supabase start` (Supabase CLI) starts the whole stack (ten images) for tests that need the
+# database only.
+#
+# Order: storage stub + SupaBase Jump's setup (fixtures) -> our setup -> our setup again (must be repeatable) ->
+# pgTAP files in supabase/tests -> removal -> nothing of ours may be left -> removal again.
+set -euo pipefail
+
+IMAGE=${CMS_TEST_IMAGE:-ghcr.io/supabase/postgres:17.6.1.136@sha256:f371b5f3f2ac0a05703f33d6e6134515fb2498cab708fb948a0aeb7481467c00}
+root=$(cd "$(dirname "$0")/.." && pwd)
+name="cms-db-test-$$"
+
+docker run -d --rm --name "$name" -e POSTGRES_PASSWORD=postgres -v "$root/supabase:/work:ro" "$IMAGE" > /dev/null
+trap 'docker rm -f "$name" > /dev/null 2>&1 || true' EXIT
+
+# notices (objects that already exist or do not exist yet) are expected on repeated runs
+sql() { docker exec -i -e PGOPTIONS="-c client_min_messages=warning" "$name" psql -X -q -v ON_ERROR_STOP=1 -U supabase_admin -d postgres -h localhost "$@"; }
+
+# the image runs its init scripts on a temporary server first, then restarts for real
+for _ in $(seq 60); do
+  if docker logs "$name" 2>&1 | grep -q "PostgreSQL init process complete" && sql -c 'select 1' > /dev/null 2>&1; then ready=1; break; fi
+  sleep 1
+done
+[ "${ready:-}" = 1 ] || { echo "the database did not start"; docker logs "$name" 2>&1 | tail -20; exit 1; }
+
+echo "== SupaBase Jump setup (fixture)"
+sql -f /work/fixtures/storage-stub.sql > /dev/null
+sql -f /work/fixtures/jump-setup.sql > /dev/null
+echo "== cms.sql"
+sql -f /work/cms.sql > /dev/null
+echo "== cms.sql again"
+sql -f /work/cms.sql > /dev/null
+
+failed=0
+for t in "$root"/supabase/tests/*.sql; do
+  echo "== $(basename "$t")"
+  out=$(sql -At -f "/work/tests/$(basename "$t")" 2>&1) || { echo "$out"; failed=1; continue; }
+  echo "$out" | grep -E '^(not ok|# )' || true
+  echo "$out" | grep -cE '^ok ' | sed 's/$/ ok/'
+  if echo "$out" | grep -qE '^(not ok|# Looks like)'; then failed=1; fi
+done
+
+echo "== cms.down.sql"
+sql -f /work/cms.down.sql > /dev/null
+left=$(sql -At -c "
+  select 'schema cms' where exists (select 1 from pg_namespace where nspname = 'cms')
+  union all select 'view ' || viewname from pg_views where schemaname = 'public' and viewname like 'cms\_%'
+  union all select 'trigger ' || tgname from pg_trigger where tgname like 'cms\_%'
+  union all select 'policy ' || policyname from pg_policies where schemaname = 'cms'")
+if [ -n "$left" ]; then echo "left after removal:"; echo "$left"; failed=1; fi
+sql -At -c "select 'vault_files kept: ' || (to_regclass('public.vault_files') is not null)"
+echo "== cms.down.sql again"
+sql -f /work/cms.down.sql > /dev/null
+
+if [ "$failed" != 0 ]; then echo "database tests FAILED"; exit 1; fi
+echo "database tests passed"

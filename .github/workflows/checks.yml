@@ -1,0 +1,40 @@
+name: Checks
+
+on:
+    push:
+        branches: ['**']
+    pull_request:
+        branches: ['**']
+
+jobs:
+    plugin:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: 24
+                  cache: 'npm'
+            - run: npm ci
+            - run: npm run lint
+            - run: npm run build
+            - run: npm test
+            - name: Shell scripts
+              run: |
+                  docker run --rm -v "$PWD:/mnt:ro" koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d \
+                    scripts/setup.sh scripts/obsidian scripts/db-test.sh scripts/tests/test-setup.sh scripts/tests/test-linux.sh
+                  bash scripts/tests/test-setup.sh
+
+    database:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v6
+            - name: Setup SQL and removal SQL against SupaBase Jump's schema
+              run: bash scripts/db-test.sh
+
+    dev-environment:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v6
+            - name: scripts/setup.sh in a fresh Ubuntu container without a display
+              run: bash scripts/tests/test-linux.sh

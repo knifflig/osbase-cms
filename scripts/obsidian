@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# The Obsidian CLI (https://obsidian.md/help/cli) that comes with the Obsidian that setup.sh
+# downloaded, pointed at the development vault. Example:
+#   scripts/obsidian plugins:enabled filter=community
+#   scripts/obsidian create path=content/posts/hello.md content="..."
+#   scripts/obsidian command id=supabase-jump:force-sync
+# The CLI talks to the Obsidian that owns ~/.obsidian-cli.sock, the one started last with the CLI
+# switched on. If your own Obsidian has the CLI switched on too, use
+# `node scripts/dev-vault.mjs eval <js>` instead: that always reaches the development vault.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+cli=$(node "$root/scripts/dev-vault.mjs" cli-path)
+[ "$(uname -s)" != Linux ] || export DISPLAY="${DISPLAY:-:99}"
+cd "$root/vault"
+exec "$cli" "$@"
