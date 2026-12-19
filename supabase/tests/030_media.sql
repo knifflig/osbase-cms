@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(30);
+select plan(33);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -161,6 +161,16 @@ select is((select count(*) from cms.issues where path = 'pages/Links.md' and cod
 select pg_temp.put('pages/Labelled.md', '', '{"title": "Labelled", "draft": false, "cover": "[[cat.png|A cat]]"}');
 select set_eq($$select message from cms.issues where code = 'missing-alt'$$,
   array['embed draft.png has no alternative text.'], 'images without alternative text are reported; a media note''s alt counts');
+-- cms_resolve gives an entry the media it uses (cover, icon, embeds, links); a version for caches
+set local role anon;
+select is((select array_agg(m ->> 'name' order by m ->> 'name') from public.cms_resolve('site', '/posts/pub') x, jsonb_array_elements(x -> 'media') m),
+  array['cat.png', 'doc.pdf', 'icon.svg'], 'cms_resolve: an entry with the cms_media rows of the files it uses');
+select ok((select version from public.cms_media where name = 'cat.png') is not null, 'cms_media: every file has a version');
+reset role;
+update storage.objects set metadata = '{"eTag": "\"abc\""}' where name = pg_temp.key('media/pets/cat.png');
+set local role anon;
+select is((select version from public.cms_media where name = 'cat.png'), '"abc"', 'the version is the object''s ETag where storage has one');
+reset role;
 update public.vault_files set deleted = true where path = 'media/doc.pdf';
 select is((select count(*) from cms.issues where path = 'content/posts/Pub.md' and code = 'broken-link'), 1::bigint,
   'deleting an attachment breaks the link to it');

@@ -40,8 +40,9 @@ do $$ begin
 end $$;
 drop view if exists public.cms_entries, public.cms_issues, public.cms_links, public.cms_media,
   public.cms_menus, public.cms_site, public.cms_redirects, public.cms_tags, public.cms_collections;
-drop view if exists public.cms_paths;
+drop view if exists public.cms_paths, public.cms_relations;
 drop function if exists public.cms_resolve(text, text);
+drop function if exists public.cms_api_version();
 drop table if exists cms.listings, cms.menu_items, cms.menus, cms.config_links, cms.site_info, cms.refs, cms.issues, cms.entries,
   cms.files, cms.media_types, cms.meta cascade;
 do $$ declare r record; begin
@@ -136,6 +137,7 @@ create table cms.entries (
   nested        boolean not null default false,       -- may sit below another entry of its base (up, folders)
   post_folder   text,                                 -- content: the folder of the multipage post it is in (vault path)
   in_menu       boolean not null default true,        -- pages: menu (false keeps it and its subtree out of menus)
+  menu          text,                                 -- pages: the menu whose folder it is in (pages/<key>/); set by cms.rebuild
   lang          text,                                 -- as written; locale below is the effective one
   slug          text not null,
   title         text not null,
@@ -234,8 +236,7 @@ create table cms.menus (
   site_key    text not null,
   owner       uuid not null,
   menu_no     integer not null,                       -- which menu of the settings, from 1
-  key         text not null,
-  pages       boolean not null,                       -- includes the tree of the pages folder
+  key         text not null,                          -- also its folder in the pages folder, whose pages it shows
   primary key (site, menu_no)
 );
 
@@ -248,20 +249,21 @@ create table cms.listings (
   area        text not null check (area in ('content', 'collection')),
   base        text not null,                          -- the content base or collection
   route       text not null,
+  names       jsonb not null default '{}',            -- {lang: {title, description}} from the settings
   primary key (site, area, base)
 );
 
--- The links in the settings: the extra items of the menus, the site's icon and cover.
+-- The links in the settings: the extra items of the menus, the site's icon and cover, each language's home page.
 -- Resolved like links in notes, from the vault root. Made by cms.rebuild.
 create table cms.config_links (
   id          bigint generated always as identity primary key,
   site        text not null references cms.sites (vault_id) on delete cascade,
   site_key    text not null,
   owner       uuid not null,
-  kind        text not null check (kind in ('menu', 'icon', 'cover')),
+  kind        text not null check (kind in ('menu', 'icon', 'cover', 'home')),
   menu_no     integer,                                -- menu: which menu of the settings, from 1
   menu        text,                                   -- menu: its key
-  lang        text,                                   -- menu: the item's language, '' = every language
+  lang        text,                                   -- menu: the item's language, '' = every language; home: its language
   position    integer not null,                       -- menu: the item, from 1
   item_order  numeric,                                -- menu: its place among the top-level pages (their order)
   listing     text,                                   -- menu: a content base or public collection: its route
@@ -650,21 +652,21 @@ create function cms.default_config() returns jsonb
 language sql immutable set search_path = '' as $$
   select '{
     "version": 3,
-    "site": {"url": "", "languages": [{"code": "en", "name": "English", "title": "", "description": ""}],
+    "site": {"url": "", "languages": [{"code": "en", "name": "English", "title": "", "description": "", "home": "[[home]]"}],
              "languagePrefix": "all", "links": [],
              "icon": "", "cover": "", "coverAlt": ""},
     "pages": {"folder": "pages", "attachments": "_attachments", "properties": []},
-    "menus": [{"key": "main", "pages": true, "items": []}],
+        "menus": [{"key": "main", "items": []}, {"key": "footer", "items": []}],
     "content": {"folder": "content", "attachments": "_attachments", "bases": [
-      {"name": "posts", "folder": "posts", "route": "posts", "properties": [
+      {"name": "posts", "names": {}, "folder": "posts", "route": "posts", "properties": [
         {"name": "authors", "collection": "authors", "multiple": true},
         {"name": "category", "collection": "categories", "multiple": false}]}]},
     "collections": {"folder": "collections", "attachments": "_attachments", "items": [
-      {"name": "authors", "folder": "authors", "kind": "entries", "public": true, "route": "authors", "nested": false,
+      {"name": "authors", "names": {}, "folder": "authors", "kind": "entries", "public": true, "route": "authors", "nested": false,
        "properties": [{"name": "links", "type": "multitext"}]},
-      {"name": "categories", "folder": "categories", "kind": "entries", "public": true, "route": "categories", "nested": true,
+      {"name": "categories", "names": {}, "folder": "categories", "kind": "entries", "public": true, "route": "categories", "nested": true,
        "properties": [{"name": "links", "type": "multitext"}]},
-      {"name": "media", "folder": "media", "kind": "media", "public": false, "route": "media", "nested": false,
+      {"name": "media", "names": {}, "folder": "media", "kind": "media", "public": false, "route": "media", "nested": false,
        "properties": [{"name": "links", "type": "multitext"}]}]}
   }'::jsonb;
 $$;
@@ -688,6 +690,36 @@ language sql immutable set search_path = '' as $$
   from (select cms.j_obj(x) as p, cms.j_name(cms.j_obj(x) -> 'name') as n, o
         from jsonb_array_elements(cms.j_list(v)) with ordinality t(x, o)) y
   where y.n <> '';
+$$;
+
+-- listing names by language: {code: {title, description}}, codes in lower case, a language with
+-- neither title nor description left out. Mirrors listNames in src/config.ts.
+create function cms.list_names(v jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  select coalesce(jsonb_object_agg(y.code, y.n), '{}')
+  from (
+    select distinct on (lower(btrim(k))) lower(btrim(k)) as code,
+           jsonb_build_object('title', cms.j_str(cms.j_obj(x) -> 'title', ''),
+                              'description', cms.j_str(cms.j_obj(x) -> 'description', '')) as n
+    from jsonb_each(cms.j_obj(v)) with ordinality t(k, x, o)
+    order by lower(btrim(k)), o
+  ) y
+  where y.code <> '' and (y.n ->> 'title' <> '' or y.n ->> 'description' <> '');
+$$;
+
+-- The default home page link of a language: [[home]] for the main language, else [[home.<code>]].
+-- Mirrors defaultHome in src/config.ts.
+create function cms.default_home(p_code text, p_main boolean) returns text
+language sql immutable set search_path = '' as $$
+  select case when p_main then '[[home]]' else '[[home.' || p_code || ']]' end;
+$$;
+
+-- The menu a page belongs to: the first folder of its path below the pages folder (rel), if a menu
+-- of the settings c has that key. Mirrors pageMenu in src/config.ts.
+create function cms.page_menu(c jsonb, rel text) returns text
+language sql immutable set search_path = '' as $$
+  select m ->> 'key' from jsonb_array_elements(cms.j_list(c -> 'menus')) m
+  where strpos(rel, '/') > 0 and m ->> 'key' = split_part(rel, '/', 1) limit 1;
 $$;
 
 -- whether a note is a folder note: named exactly like the folder it is in. Mirrors isFolderNote.
@@ -729,7 +761,10 @@ begin
   v_langs := cms.j_unique((
     select coalesce(jsonb_agg(jsonb_build_object('code', y.c, 'name', cms.j_str(y.l -> 'name', ''),
                                                  'title', cms.j_str(y.l -> 'title', ''),
-                                                 'description', cms.j_str(y.l -> 'description', '')) order by y.o), '[]')
+                                                 'description', cms.j_str(y.l -> 'description', ''),
+                                                 -- null while the stored language has none: filled in below by its place
+                                                 'home', case when y.l ? 'home' then to_jsonb(cms.j_str(y.l -> 'home', '')) else 'null'::jsonb end)
+                              order by y.o), '[]')
     from (select cms.j_obj(x) as l, lower(cms.j_name(cms.j_obj(x) -> 'code')) as c, o
           from jsonb_array_elements(cms.j_list(site -> 'languages')) with ordinality t(x, o)) y
     where y.c <> ''), 'code');
@@ -748,8 +783,11 @@ begin
     v_langs := jsonb_build_array(d #> '{site,languages,0}' || jsonb_build_object(
       'title', cms.j_str(site -> 'title', ''), 'description', cms.j_str(site -> 'description', '')));
   end if;
+  -- a language without home gets the default link of its place
+  select jsonb_agg(l || jsonb_build_object('home', coalesce(l ->> 'home', cms.default_home(l ->> 'code', o = 1))) order by o)
+  into v_langs from jsonb_array_elements(v_langs) with ordinality t(l, o);
 
-  -- menus: {key, pages, items[{label, target, order, lang}]}. Version 2 had a menu per key and
+  -- menus: {key, items[{label, target, order, lang}]}. Version 2 had a menu per key and
   -- language ({key, lang, items[{label, target, level}]}): menus with the same key are merged (the
   -- first one's fields win, the items are appended), an item without lang takes its menu's, an item
   -- without order keeps its place in its menu ((index + 1) * 10).
@@ -761,7 +799,6 @@ begin
   )
   select coalesce(jsonb_agg(jsonb_build_object(
            'key', f.k,
-           'pages', cms.j_bool(f.m -> 'pages', f.k = 'main'),
            'items', (select coalesce(jsonb_agg(jsonb_build_object(
                               'label', cms.j_str(cms.j_obj(i.x) -> 'label', ''),
                               'target', cms.j_str(cms.j_obj(i.x) -> 'target', ''),
@@ -780,6 +817,7 @@ begin
   -- properties authors and category, forced to the defaults (in front if they were missing)
   select coalesce(jsonb_agg(jsonb_build_object(
            'name', y.n,
+           'names', cms.list_names(y.b -> 'names'),
            'folder', cms.clean_folder(cms.j_str(y.b -> 'folder', y.n)),
            'route', cms.clean_folder(cms.j_str(y.b -> 'route', lower(y.n))),
            'properties', cms.j_with_defaults(cms.link_properties(y.b -> 'properties'), d #> '{content,bases,0,properties}', 'name', true))
@@ -794,6 +832,7 @@ begin
   -- one of kind media (never public); in every collection the typed property links, forced to the default
   select coalesce(jsonb_agg(jsonb_build_object(
            'name', y.n,
+           'names', cms.list_names(y.c -> 'names'),
            'folder', cms.clean_folder(cms.j_str(y.c -> 'folder', y.n)),
            'kind', case when y.n = 'media' then 'media' else 'entries' end,
            'public', case when y.n = 'media' then false else cms.j_bool(y.c -> 'public', false) end,
@@ -1426,17 +1465,24 @@ begin
     cross join lateral cms.parse_link(k.v) x
     where (x.target is not null or x.url is not null) and (k.kind <> 'icon' or cms.icon_is_link(k.v));
 
-    insert into cms.listings (site, site_key, owner, area, base, route)
-    select s.vault_id, s.key, s.user_id, 'content', y ->> 'name', y ->> 'route'
+    -- each language's home page (a note; a URL is ignored)
+    insert into cms.config_links (site, site_key, owner, kind, lang, position, target, heading)
+    select s.vault_id, s.key, s.user_id, 'home', l.x ->> 'code', l.o::int, x.target, x.heading
+    from jsonb_array_elements(c #> '{site,languages}') with ordinality l(x, o)
+    cross join lateral cms.parse_link(l.x ->> 'home') x
+    where x.target is not null;
+
+    insert into cms.listings (site, site_key, owner, area, base, route, names)
+    select s.vault_id, s.key, s.user_id, 'content', y ->> 'name', y ->> 'route', y -> 'names'
     from jsonb_array_elements(c #> '{content,bases}') y where y ->> 'route' <> ''
     union all
-    select s.vault_id, s.key, s.user_id, 'collection', y ->> 'name', y ->> 'route'
+    select s.vault_id, s.key, s.user_id, 'collection', y ->> 'name', y ->> 'route', y -> 'names'
     from jsonb_array_elements(c #> '{collections,items}') y
     where (y ->> 'public')::boolean and y ->> 'kind' = 'entries' and y ->> 'route' <> ''
     on conflict do nothing;
 
-    insert into cms.menus (site, site_key, owner, menu_no, key, pages)
-    select s.vault_id, s.key, s.user_id, m.o, m.x ->> 'key', (m.x ->> 'pages')::boolean
+    insert into cms.menus (site, site_key, owner, menu_no, key)
+    select s.vault_id, s.key, s.user_id, m.o, m.x ->> 'key'
     from jsonb_array_elements(c -> 'menus') with ordinality m(x, o);
 
     -- the extra items of the menus. A target is a content base (its name: the base's listing), a
@@ -1446,8 +1492,8 @@ begin
                                   label, target, heading, url)
     select s.vault_id, s.key, s.user_id, 'menu', m.o, m.x ->> 'key', i.x ->> 'lang', i.o, (i.x ->> 'order')::numeric,
            coalesce(b.route, col.route),
-           coalesce(nullif(btrim(i.x ->> 'label'), ''), b.name, col.name, case when b.name is null and col.name is null then l.label end,
-                    case when b.name is null and col.name is null then l.url end),
+           -- a listing without a label gets its title in the menu's language (public.cms_menus)
+           coalesce(nullif(btrim(i.x ->> 'label'), ''), case when b.name is null and col.name is null then coalesce(l.label, l.url) end),
            case when b.name is null and col.name is null then l.target end,
            case when b.name is null and col.name is null then l.heading end,
            case when b.name is null and col.name is null then l.url end
@@ -1525,11 +1571,16 @@ begin
                            else cms.folder(e.file_path) end || '/', cms.folder(p.file_path) || '/')
     order by length(cms.folder(p.file_path)) desc, p.id limit 1)
   where e.site = p_site and e.area = 'content' and e.post_id is not null and e.post_id <> e.id;
-  -- pages without up: below the folder note of the nearest folder above them (in the pages folder) that has one
+  -- pages: the menu whose folder they are in
+  update cms.entries e set menu = cms.page_menu(c, cms.below(e.file_path, v_pages))
+  where e.site = p_site and e.area = 'page';
+  -- pages without up: below the folder note of the nearest folder above them (in the pages folder) that
+  -- has one; a menu's own folder is not one (pages/main/main.md is a page of the menu, not its parent)
   update cms.entries e set parent_id = (
     select p.id from cms.entries p
     where p.site = e.site and p.area = 'page' and p.id <> e.id and cms.is_folder_note(p.file_path)
       and starts_with(cms.folder(p.file_path), case when v_pages = '' then '' else v_pages || '/' end)
+      and cms.page_menu(c, cms.below(p.file_path, v_pages) ) is distinct from cms.base_name(p.file_path)
       and starts_with(case when cms.is_folder_note(e.file_path) then cms.folder(cms.folder(e.file_path))
                            else cms.folder(e.file_path) end || '/', cms.folder(p.file_path) || '/')
     order by length(cms.folder(p.file_path)) desc, p.id limit 1)
@@ -1547,12 +1598,17 @@ begin
 
   -- 4. addresses: /<slug> for pages, /<route>/<slug> for content and public collections; entries
   -- nest below their parent of the same base (pages: up or folder notes, content: the folders of a
-  -- multipage post, nested collections: up); a top-level page with slug index is the home page; a
-  -- language's prefix comes first (cms.lang_prefix). A note in a post folder without a start page has none.
+  -- multipage post, nested collections: up); a language's home page (site.languages[].home, a page in
+  -- that language) has the language's own address; a language's prefix comes first (cms.lang_prefix).
+  -- A note in a post folder without a start page has none.
   update cms.entries e set route = null, route_ok = false, depth = null where e.site = p_site;
-  with recursive tree as (
+  with recursive homes as (
+    select h.id from cms.entries h
+    join cms.config_links k on k.site = p_site and k.kind = 'home' and k.target_file = h.file_id and k.lang = h.locale
+    where h.site = p_site and h.area = 'page'
+  ), tree as (
     select e.id, e.area, e.base,
-           case when e.area = 'page' and e.slug = 'index' then coalesce(nullif(lp.p, ''), '/')
+           case when e.id in (select id from homes) then coalesce(nullif(lp.p, ''), '/')
                 else lp.p || case when e.route_base = '' then '' else '/' || e.route_base end || '/' || e.slug
            end as route,
            0 as depth,
@@ -1561,15 +1617,16 @@ begin
     cross join lateral (select cms.lang_prefix(c, e.locale) as p) lp
     where e.site = p_site and e.route_base is not null
       and not (e.area = 'content' and e.post_folder is not null and e.post_id is null)
-      and not (e.nested and exists (select 1 from cms.entries p
-                                    where p.id = e.parent_id and p.area = e.area and p.base = e.base))
+      and (e.id in (select id from homes)
+           or not (e.nested and exists (select 1 from cms.entries p
+                                        where p.id = e.parent_id and p.area = e.area and p.base = e.base)))
     union all
     select c.id, c.area, c.base,
            case when t.route = '/' then '' else t.route end || '/' || c.slug,
            t.depth + 1,
            t.seen || c.id
     from tree t join cms.entries c on c.parent_id = t.id and c.area = t.area and c.base = t.base and c.nested
-    where c.id <> all (t.seen) and t.depth < 32
+    where c.id <> all (t.seen) and t.depth < 32 and c.id not in (select id from homes)
   )
   update cms.entries e set route = t.route, depth = t.depth
   from tree t where e.id = t.id;
@@ -1672,8 +1729,9 @@ begin
   -- the links in the settings
   insert into cms.issues (site, owner, file_id, path, scope, code, message)
   select s.vault_id, s.user_id, coalesce(v_settings_id, ''), coalesce(v_settings_path, ''), 'site',
-         case when k.status = 'ambiguous' then 'ambiguous-link' when k.kind = 'menu' then 'broken-link' else 'missing-media' end,
-         case when k.kind = 'menu' then format('Menu %s, item %s: ', k.menu, k.position) else format('Site %s: ', k.kind) end
+         case when k.status = 'ambiguous' then 'ambiguous-link' when k.kind in ('menu', 'home') then 'broken-link' else 'missing-media' end,
+         case when k.kind = 'menu' then format('Menu %s, item %s: ', k.menu, k.position)
+              when k.kind = 'home' then format('Home page (%s): ', k.lang) else format('Site %s: ', k.kind) end
          || case when k.status = 'ambiguous' then format('"%s" matches several files; write its path.', k.target)
                  else format('"%s" does not exist.', k.target) end
   from cms.config_links k where k.site = p_site and k.status in ('broken', 'ambiguous')
@@ -1681,7 +1739,19 @@ begin
   select s.vault_id, s.user_id, coalesce(v_settings_id, ''), coalesce(v_settings_path, ''), 'site', 'missing-media',
          format('Site %s: "%s" is a note, not an attachment.', k.kind, k.target)
   from cms.config_links k join cms.files f on f.file_id = k.target_file
-  where k.site = p_site and k.kind in ('icon', 'cover') and f.is_note;
+  where k.site = p_site and k.kind in ('icon', 'cover') and f.is_note
+  -- a home page must be a page in its language; the language then uses the main language's home page
+  union all
+  select s.vault_id, s.user_id, coalesce(v_settings_id, ''), coalesce(v_settings_path, ''), 'site', 'bad-home',
+         format('Home page (%s): "%s" is not a page in %s; the main language''s home page is used.', k.lang, k.target, k.lang)
+  from cms.config_links k left join cms.entries h on h.file_id = k.target_file
+  where k.site = p_site and k.kind = 'home' and k.status in ('ok', 'ambiguous')
+    and (h.id is null or h.area <> 'page' or h.locale is distinct from k.lang)
+  -- the main language must have a home page
+  union all
+  select s.vault_id, s.user_id, coalesce(v_settings_id, ''), coalesce(v_settings_path, ''), 'site', 'missing-home',
+         'The main language has no home page: set Website → Home page.'
+  where c is not null and nullif(btrim(c #>> '{site,languages,0,home}'), '') is null;
 exception when others then
   begin
     insert into cms.issues (site, owner, file_id, path, scope, code, message)
@@ -1941,7 +2011,10 @@ create view public.cms_media with (security_invoker = on) as
          case when m.data ->> 'height' ~ '^\d+$' then (m.data ->> 'height')::integer end as height,
          'storage/v1/object/authenticated/vault-attachments/' || f.storage_path as download,
          case when f.kind = 'image' and f.ext not in ('svg', 'ico')
-              then 'storage/v1/render/image/authenticated/vault-attachments/' || f.storage_path end as render
+              then 'storage/v1/render/image/authenticated/vault-attachments/' || f.storage_path end as render,
+         -- changes when the file changes: for caches (the object's ETag, else its last update)
+         (select coalesce(o.metadata ->> 'eTag', o.updated_at::text) from storage.objects o
+          where o.bucket_id = 'vault-attachments' and o.name = f.storage_path limit 1) as version
   from cms.files f
   left join lateral (
     select me.data from cms.refs mr join cms.entries me on me.file_id = mr.file_id and me.media
@@ -1950,44 +2023,60 @@ create view public.cms_media with (security_invoker = on) as
   ) m on true
   where not f.is_note and f.storage_path is not null;
 
--- The menus, made for each language of the site. A menu with pages: the published pages of the
--- language as a tree (levels 0 to 2; a page with menu: false is left out with its subtree): the
--- home page first, then the top-level pages by order and title, each with its children below it in
--- the same order. Plus the menu's extra items for every language or this one, at level 0, among the
--- top-level pages by their order (after pages of the same order). An extra item whose note the
--- reader cannot see, or that does not exist, is left out. position counts from 1 per menu and
--- language; parent is the position of the item above.
+-- The menus, made for each language of the site. A menu's pages: the published pages of the language
+-- in its folder (pages/<key>/) as a tree (levels 0 to 2; a page with menu: false is left out with its
+-- subtree): the top-level pages by order and title, each with its children below it in the same
+-- order. Plus the menu's extra items for every language or this one, at level 0, among the
+-- top-level pages by their order (after pages of the same order). An extra item that links a note
+-- links its translation in the menu's language where there is one, else the note itself (lang then
+-- says it is in another language). An item whose note the reader cannot see, or that does not
+-- exist, is left out. position counts from 1 per menu and language; parent is the position of the
+-- item above; target_lang: the language of the page an item leads to (null for a URL). An item for a
+-- listing without a label shows the listing's title in the menu's language (see public.cms_paths).
 create view public.cms_menus with (security_invoker = on) as
   with recursive langs as (
-    select m.site, m.site_key, m.menu_no, m.key as menu, m.pages, i.lang, i.main, i.prefix
+    select m.site, m.site_key, m.menu_no, m.key as menu, i.lang, i.main, i.prefix, mi.lang as main_lang
     from cms.menus m join cms.site_info i on i.site = m.site
+    join cms.site_info mi on mi.site = m.site and mi.main
   ), tree as (
     select l.site, l.site_key, l.menu_no, l.menu, l.lang, e.id, null::bigint as parent_id, 0 as depth,
            e.title as label, e.route as path,
-           e.route = coalesce(nullif(l.prefix, ''), '/') as home,
            coalesce(e.sort_order, 0) as ord, e.file_path
     from langs l join cms.entries e on e.site = l.site and e.area = 'page' and e.locale = l.lang and e.depth = 0
-    where l.pages and e.in_menu and e.route_ok and cms.entry_is_readable(e)
+                                   and e.menu = l.menu
+    where e.in_menu and e.route_ok and cms.entry_is_readable(e)
     union all
-    select t.site, t.site_key, t.menu_no, t.menu, t.lang, c.id, t.id, t.depth + 1, c.title, c.route, false,
+    select t.site, t.site_key, t.menu_no, t.menu, t.lang, c.id, t.id, t.depth + 1, c.title, c.route,
            coalesce(c.sort_order, 0), c.file_path
     from tree t join cms.entries c on c.parent_id = t.id and c.area = 'page' and c.locale = t.lang
     where t.depth < 2 and c.in_menu and c.route_ok and cms.entry_is_readable(c)
   ), nodes as (
     select t.site, t.site_key, t.menu_no, t.menu, t.lang, 'e' || t.id as key, 'e' || t.parent_id as parent_key,
-           t.depth, t.label, t.path, null::text as url,
-           case when t.home and t.depth = 0 then 0 else 1 end as grp, t.ord, 0 as kind, t.label as title, 0 as idx, t.file_path
+           t.depth, t.label, t.path, null::text as url, t.lang as target_lang,
+           1 as grp, t.ord, 0 as kind, t.label as title, 0 as idx, t.file_path
     from tree t
     union all
     select l.site, l.site_key, l.menu_no, l.menu, l.lang, 'i' || k.id, null, 0,
-           coalesce(k.label, t.title),
+           coalesce(k.label, t.title,
+                    nullif(lst.names #>> array[l.lang, 'title'], ''), nullif(lst.names #>> array[l.main_lang, 'title'], ''), lst.base),
            case when k.listing is not null then l.prefix || '/' || k.listing
                 else t.route end,
-           k.url, 1, k.item_order, 1, null, k.position, null
+           k.url, case when k.url is null then coalesce(t.locale, l.lang) end,
+           1, k.item_order, 1, null, k.position, null
     from langs l
     join cms.config_links k on k.site = l.site and k.kind = 'menu' and k.menu_no = l.menu_no and k.lang in ('', l.lang)
-    left join cms.entries t on t.file_id = k.target_file and k.listing is null and k.url is null
-    where k.listing is not null or k.url is not null or (t.route_ok and cms.entry_is_readable(t))
+    left join cms.entries n on n.file_id = k.target_file and k.listing is null and k.url is null
+    -- a listing: its title in the menu's language, else the main language's, else its name
+    left join lateral (select x.base, x.names from cms.listings x where x.site = l.site and x.route = k.listing
+                       order by x.area limit 1) lst on k.listing is not null
+    -- the note's translation in the menu's language, if the reader may read it; else the note
+    left join lateral (
+      select x.* from cms.entries x
+      where n.id is not null and x.route_ok and cms.entry_is_readable(x)
+        and (x.id = n.id or (x.translation_group = n.translation_group and x.locale = l.lang))
+      order by x.locale = l.lang desc, x.id = n.id desc limit 1
+    ) t on true
+    where k.listing is not null or k.url is not null or t.id is not null
   ), ranked as (
     select n.*, row_number() over (partition by n.site, n.menu_no, n.lang, n.parent_key
                                    order by n.grp, n.ord, n.kind, n.title, n.idx, n.file_path) as rn
@@ -2001,16 +2090,30 @@ create view public.cms_menus with (security_invoker = on) as
     select p.*, row_number() over (partition by p.site, p.menu_no, p.lang order by p.sort_path)::integer as position
     from paths p
   )
-  select n.site_key as site, n.lang, n.menu, n.position, n.depth, pn.position as parent, n.label, n.path, n.url
+  select n.site_key as site, n.lang, n.menu, n.position, n.depth, pn.position as parent, n.label, n.path, n.url,
+         n.target_lang
   from numbered n
   left join numbered pn on pn.site = n.site and pn.menu_no = n.menu_no and pn.lang = n.lang and pn.key = n.parent_key;
 
+-- a language's own home page as the reader may read it: the page its Home page setting links to, if it
+-- is a page in that language (null: none, or the reader may not read it)
+create function cms.home_route(p_site text, p_lang text) returns text
+language sql stable security invoker set search_path = '' as $$
+  select h.route from cms.config_links k
+  join cms.entries h on h.file_id = k.target_file and h.area = 'page' and h.locale = k.lang and h.route_ok
+  where k.site = p_site and k.kind = 'home' and k.lang = p_lang and cms.entry_is_readable(h)
+  limit 1;
+$$;
+
 -- the site from the settings, one row per language of site.languages (position: its place in the list;
--- main: the first, the main language)
+-- main: the first, the main language; prefix: how its addresses start, '/de' or ''; home_path: its
+-- home page, else the main language's, as far as the reader may read them)
 create view public.cms_site with (security_invoker = on) as
-  select i.site_key as site, i.lang, i.name, i.position, i.main, i.title, i.description, i.url, i.links,
+  select i.site_key as site, i.lang, i.name, i.position, i.main, i.prefix, i.title, i.description, i.url, i.links,
          coalesce(icon.media, i.icon) as icon,
-         cover.media as cover, coalesce(i.cover_alt, cover.label) as cover_alt
+         cover.media as cover, coalesce(i.cover_alt, cover.label) as cover_alt,
+         coalesce(cms.home_route(i.site, i.lang), (select cms.home_route(m.site, m.lang) from cms.site_info m
+                                                    where m.site = i.site and m.main)) as home_path
   from cms.site_info i
   left join lateral (
     select coalesce(f.storage_path, k.url) as media, coalesce(k.label, cms.media_alt(f.file_id)) as label
@@ -2023,22 +2126,24 @@ create view public.cms_site with (security_invoker = on) as
     where k.site = i.site and k.kind = 'cover'
   ) cover on true;
 
--- old addresses (slug changes, renames) and aliases, each to the entry's current address
+-- old addresses (slug changes, renames) and aliases, each to the entry's current address (lang: its language)
 create view public.cms_redirects with (security_invoker = on) as
-  select x.site, x.from_path, x.to_path, 301 as status
+  select x.site, x.from_path, x.to_path, 301 as status, x.lang
   from (
-    select e.site_key as site, h.route as from_path, e.route as to_path
+    select e.site_key as site, h.route as from_path, e.route as to_path, e.locale as lang
     from cms.route_history h
     join cms.entries e on e.site = h.site and e.file_path = h.file_path and e.route_ok
     where h.route is distinct from e.route
     union
     select e.site_key, case when a.alias like '/%' then a.alias
-                            else regexp_replace(e.route, '[^/]*$', cms.slugify(a.alias)) end, e.route
+                            else regexp_replace(e.route, '[^/]*$', cms.slugify(a.alias)) end, e.route, e.locale
     from cms.entries e cross join unnest(e.aliases) as a(alias)
     where e.route_ok and e.route_base is not null
   ) x
   where x.from_path is distinct from x.to_path
-    and not exists (select 1 from cms.entries o where o.site_key = x.site and o.route = x.from_path and o.route_ok);
+    and not exists (select 1 from cms.entries o where o.site_key = x.site and o.route = x.from_path and o.route_ok)
+    -- a language's own address belongs to its home page (see cms_site.home_path), never to an old one
+    and not exists (select 1 from cms.site_info i where i.site_key = x.site and coalesce(nullif(i.prefix, ''), '/') = x.from_path);
 
 create view public.cms_tags with (security_invoker = on) as
   select e.site_key as site, e.locale as lang, t.tag, count(*)::integer as entries
@@ -2046,27 +2151,44 @@ create view public.cms_tags with (security_invoker = on) as
   where e.area in ('page', 'content')
   group by e.site_key, e.locale, t.tag;
 
+-- the link properties of pages and content (authors, category, ...) as rows, for both directions: an
+-- author's page lists the posts with source where target is the author. Only values that are
+-- entries of the property's collection, both ends with an address the reader may open.
+create view public.cms_relations with (security_invoker = on) as
+  select e.site_key as site, e.locale as lang, e.route as source, r.property, r.position, t.route as target
+  from cms.refs r
+  join cms.entries e on e.file_id = r.file_id and e.route_ok
+  join cms.entries t on t.file_id = r.target_file and t.route_ok and t.area = 'collection' and t.base = r.collection
+  where r.kind = 'relation';
+
 create view public.cms_issues with (security_invoker = on) as
   select cms.site_key(site) as site, path, scope, code, message from cms.issues;
 
 revoke all on public.cms_entries, public.cms_collections, public.cms_links, public.cms_media, public.cms_menus,
-  public.cms_site, public.cms_redirects, public.cms_tags, public.cms_issues from public, anon, authenticated;
+  public.cms_site, public.cms_redirects, public.cms_tags, public.cms_relations, public.cms_issues from public, anon, authenticated;
 grant select on cms.first_refs to anon, authenticated;
 grant select on public.cms_entries, public.cms_collections, public.cms_links, public.cms_media, public.cms_menus,
-  public.cms_site, public.cms_redirects, public.cms_tags to anon, authenticated;
+  public.cms_site, public.cms_redirects, public.cms_tags, public.cms_relations to anon, authenticated;
+grant execute on function cms.home_route(text, text) to anon, authenticated;
 grant select on public.cms_issues to authenticated;
 
 -- Every address the reader may open: the entries with their own page, and per language the
 -- listing of every content base and public collection. For a static build (generateStaticParams)
 -- and sitemaps; what a reader sees depends on who reads (anon: public; members: also members only;
 -- editors: also drafts).
+-- title and description: an entry's own; a listing's from the settings in the language, else the main
+-- language's (title: else the name of the content base or collection).
 create view public.cms_paths with (security_invoker = on) as
-  select e.site_key as site, e.locale as lang, e.route as path, 'entry' as kind, e.area, e.base, e.access
+  select e.site_key as site, e.locale as lang, e.route as path, 'entry' as kind, e.area, e.base, e.access,
+         e.title, e.description
   from cms.entries e
   where e.route_base is not null and e.route_ok
   union all
-  select l.site_key, i.lang, i.prefix || '/' || l.route, 'listing', l.area, l.base, 'public'
-  from cms.listings l join cms.site_info i on i.site = l.site;
+  select l.site_key, i.lang, i.prefix || '/' || l.route, 'listing', l.area, l.base, 'public',
+         coalesce(nullif(l.names #>> array[i.lang, 'title'], ''), nullif(l.names #>> array[m.lang, 'title'], ''), l.base),
+         coalesce(nullif(l.names #>> array[i.lang, 'description'], ''), nullif(l.names #>> array[m.lang, 'description'], ''))
+  from cms.listings l join cms.site_info i on i.site = l.site
+  join cms.site_info m on m.site = l.site and m.main;
 grant select on public.cms_paths to anon, authenticated;
 
 -- whether a published members-only entry has this address, or had it (an old address or an alias):
@@ -2082,11 +2204,21 @@ language sql stable security definer set search_path = '' as $$
 $$;
 grant execute on function cms.members_only_at(text, text) to anon, authenticated;
 
+-- The version of the website API: the public.cms_* views and functions, their columns and the
+-- answers of cms_resolve. MAJOR.MINOR: an addition raises MINOR, a change that breaks a website
+-- (a rename, a removal, a new meaning) raises MAJOR. A website checks MAJOR when it builds.
+-- supabase/tests/050_contract.sql pins the API to this version.
+create function public.cms_api_version() returns text
+language sql immutable set search_path = '' as $$ select '1.0' $$;
+grant execute on function public.cms_api_version() to anon, authenticated;
+
 -- What is at an address, in one call (supabase.rpc('cms_resolve', {p_site, p_path})). The address is
 -- normalised (lower case, a leading slash, no trailing slash). The answer, as the reader may see it:
---   {"kind": "entry", "lang", "entry": <the cms_entries row>, "links": [<its cms_links rows by position>]}
---   {"kind": "listing", "lang", "area", "base"}
---   {"kind": "redirect", "to_path", "status"}
+--   {"kind": "entry", "lang", "entry": <the cms_entries row>, "links": [<its cms_links rows by position>],
+--    "media": [<the cms_media rows of the files it uses: cover, banner, social image, icon, embeds, links>]}
+--   {"kind": "listing", "lang", "area", "base", "title", "description"}
+--   {"kind": "redirect", "to_path", "status"}   old addresses and aliases (301); a language's address
+--                                               without its own home page: to the main one's (302)
 --   {"kind": "login-required"}   a members-only note, and the reader is not a member
 --   {"kind": "not-found"}        also for a bad input: it never raises
 -- Checked first: PostgREST serves views and functions with the caller's rights, which covers this;
@@ -2106,13 +2238,27 @@ begin
   if v_row is not null then
     return jsonb_build_object('kind', 'entry', 'lang', v_row ->> 'lang', 'entry', v_row,
       'links', (select coalesce(jsonb_agg(to_jsonb(l) order by l.position), '[]'::jsonb)
-                from public.cms_links l where l.site = p_site and l.source = v_path));
+                from public.cms_links l where l.site = p_site and l.source = v_path),
+      'media', (select coalesce(jsonb_agg(to_jsonb(m) order by m.key), '[]'::jsonb)
+                from public.cms_media m
+                where m.site = p_site and m.key in (
+                  select l.media from public.cms_links l where l.site = p_site and l.source = v_path and l.media is not null
+                  union select v_row ->> 'cover' union select v_row ->> 'banner'
+                  union select v_row ->> 'og_image' union select v_row ->> 'icon')));
   end if;
-  select jsonb_build_object('kind', 'listing', 'lang', p.lang, 'area', p.area, 'base', p.base) into v_row
+  select jsonb_build_object('kind', 'listing', 'lang', p.lang, 'area', p.area, 'base', p.base,
+                            'title', p.title, 'description', p.description) into v_row
   from public.cms_paths p where p.site = p_site and p.path = v_path and p.kind = 'listing' limit 1;
   if v_row is not null then return v_row; end if;
   select jsonb_build_object('kind', 'redirect', 'to_path', r.to_path, 'status', r.status) into v_row
   from public.cms_redirects r where r.site = p_site and r.from_path = v_path limit 1;
+  if v_row is not null then return v_row; end if;
+  -- a language's own address, and it has no home page the reader may read: the main language's
+  select jsonb_build_object('kind', 'redirect', 'to_path', x.home_path, 'status', 302) into v_row
+  from public.cms_site x
+  where x.site = p_site and coalesce(nullif(x.prefix, ''), '/') = v_path and x.home_path is not null
+    and x.home_path <> v_path
+  limit 1;
   if v_row is not null then return v_row; end if;
   if cms.members_only_at(p_site, v_path) then return jsonb_build_object('kind', 'login-required'); end if;
   return jsonb_build_object('kind', 'not-found');

@@ -15,17 +15,23 @@ The folder a note is in decides what it is. There is no `type` property.
 
 | Area | Folder setting | Default folder | Holds | Kind of note | Address |
 |---|---|---|---|---|---|
-| Pages | **Pages → Folder** | `pages` | Standalone pages such as Home and About | page | `/<language>/<slug>`, e.g. `/en/about`; a top-level page with `slug: index` is `/en` |
+| Pages | **Pages → Folder** | `pages` | Standalone pages: the home pages, and one folder per menu with its pages | page | `/<language>/<slug>`, e.g. `/en/about`; the language's home page (**Home page** in the settings) is `/en` |
 | Content | **Content bases → Folder** | `content` | One folder per content base | content note | `/<language>/<address prefix>/<slug>`, e.g. `/en/posts/feed-your-starter`; the pages of a multipage post sit below its start page |
 | Collections | **Collections → Folder** | `collections` | One folder per collection | entry, or media note in the media collection | `/<language>/<address prefix>/<slug>` if the collection's entries get their own pages; otherwise none |
 
 `<language>` is the note's `lang`, or the main language for notes without one. With **Language prefix** set to **All but the main language**, addresses in the main language have none: `/about`, and the home page `/` (see Website below).
 
-With the default settings and one multipage post, the vault looks like this:
+With the default settings, an About page and one multipage post, the vault looks like this:
 
 ```text
 pages/                     pages
-  Home.md                  the home page (slug index), created on first run as a draft
+  home.md                  the home page (Website → Home page), created on first run as a draft
+  main/                    the pages of the menu main
+    About.md               /en/about
+  footer/                  the pages of the menu footer
+    Contact.md             created on first run as drafts
+    Imprint.md
+    Privacy policy.md
   _attachments/            images of pages
 content/
   posts/                   content base "posts"
@@ -47,7 +53,7 @@ What a subfolder means depends on the area. A folder note is a note named exactl
 
 | Area | A subfolder | Example |
 |---|---|---|
-| Pages | With a folder note, the folder's other pages sit below the folder note. Without one, it changes nothing. A page's own `up` always wins. | `pages/Guide/Install.md` sits below `pages/Guide/Guide.md`: `/en/guide/install` |
+| Pages | A folder directly in the pages folder that is named like a menu's **Key** puts its pages in that menu; pages directly in the pages folder are in no menu. Below that, a folder with a folder note puts the folder's other pages below the folder note; without one, it changes nothing. A page's own `up` always wins. A menu's own folder note, such as `pages/main/main.md`, is a page of the menu, not a parent. | `pages/main/Guide/Install.md` is in the menu `main` and sits below `pages/main/Guide/Guide.md`: `/en/guide/install` |
 | Content | A folder directly in the base folder is a **multipage post**. The note named like the folder is its start page; every other note in it is a page of the post. A deeper folder with a folder note is a section; without one it adds no level. | `content/posts/Sourdough basics/Mix the dough.md`: `/en/posts/sourdough-basics/mix-the-dough` |
 | Collections | Changes nothing. Entries nest only with `up`, if **Entries can nest** is on. | `collections/categories/old/Rye.md` is the entry `Rye` |
 
@@ -89,11 +95,12 @@ The JSON names in the tables below are the keys in `data.json`. If you edit the 
 
 ## Website
 
-![[setup-site-settings.png|The Website page with Address, Icon, Cover, Cover alternative text, Links, the dropdown Language prefix set to Every language, and the list Languages with English, marked en, main language, and Deutsch, marked de]]
+![[setup-site-settings.png|The Website page with Address, Home page, Icon, Cover, Cover alternative text, Links, the dropdown Language prefix set to Every language, and the list Languages with English, marked en, main language, and Deutsch, marked de]]
 
 | Field | JSON | Default | Meaning |
 |---|---|---|---|
 | **Address** | `site.url` | empty | The website's URL, e.g. `https://crumb.example`. |
+| **Home page** | `site.languages[0].home` | `[[home]]` | The main language's home page; the same field as **Home page** on its sub-page (below). |
 | **Icon** | `site.icon` | empty | An emoji, the name of a Lucide icon (the icon set Obsidian uses), or an image (a link to an attachment, a path or a URL). |
 | **Cover** | `site.cover` | empty | Social image of the website: a link to an attachment, e.g. `[[cover.png]]`. |
 | **Cover alternative text** | `site.coverAlt` | empty | Alternative text of the cover. |
@@ -101,11 +108,9 @@ The JSON names in the tables below are the keys in `data.json`. If you edit the 
 | **Language prefix** | `site.languagePrefix` | **Every language (/en/…)** (`all`) | Which addresses start with their language. **Every language (/en/…)**: all of them, such as `/en/about`, `/de/ueber-uns`, and the home pages `/en` and `/de`. **All but the main language** (`others`): the main language's addresses have none, such as `/about` and the home page `/`; the others keep theirs. Changing it moves addresses, and the old ones redirect to the new ones. |
 | **Languages** | `site.languages` | English (`en`) | Every language of the website, in order. The first is the main language: notes without `lang` are in it. The list shows each language's **Name** with its code, the first with `main language`. Click **+** next to **Languages** to add one; it asks for the code. Drag a language to change the order; dragging one to the top makes it the main language. |
 
-Settings saved by an older version of the plugin may name the main language in `site.mainLanguage`. When the plugin loads them, it moves that language to the front of the list and drops `site.mainLanguage`.
-
 Each language:
 
-![[website-language-de.png|The sub-page of the language Deutsch with Name, Code, Title, Description, Make main language and Delete the language de]]
+![[website-language-de.png|The sub-page of the language Deutsch with Name, Code, Title, Description, Home page, the list Names, Make main language and Delete the language de]]
 
 | Field | JSON | Meaning |
 |---|---|---|
@@ -113,23 +118,27 @@ Each language:
 | **Code** | `code` | The language code as written in `lang`, e.g. `de`. Letters, digits, `-` and `_`, stored in lower case as you type; a code that is already in the list is refused. |
 | **Title** | `title` | The website's title in this language. Empty: the main language's title. |
 | **Description** | `description` | The website's description in this language, for search results and social cards. Empty: the main language's description. |
+| **Home page** | `home` | The language's home page: a link to a page in this language. Default: `[[home]]` (`pages/home.md`) for the main language, `[[home.<code>]]` (`pages/home.<code>.md`) for the others. The page gets the language's own address: `/en`, `/de`, or `/` for a main language without prefix. The main language must have one (`missing-home`). Another language uses the main language's home page, and its own address redirects there (302), while its **Home page** is empty, links a note that is not a page with this `lang` (`bad-home`), or links a page that is not published. |
+| **Names** | `names.<code>` of each content base and collection | One sub-page per content base and collection except media, each with **Title** and **Description**: the heading and introduction of its listing, such as `/de/posts`, in this language. Empty title: the main language's, else the name of the base or collection. Empty description: the main language's, else none. |
+
+When you add a language, the plugin creates its home page `pages/home.<code>.md`: a draft with `title: Home`, `lang: <code>` and `translationOf: "[[home]]"`. It does so only while **Home page** is the default link and leads nowhere.
 
 Below these fields, the main language shows the line **Main language**: it can't be deleted, and its code can't change. Every other language shows **Make main language**, which moves it to the top of the list, and **Delete the language** with its code.
 
-![[website-language-en.png|The sub-page of the language English with Name, the code en greyed out, Title, Description and the line Main language]]
+![[website-language-en.png|The sub-page of the language English with Name, the code en greyed out, Title, Description, Home page, the list Names and the line Main language]]
 
-The website's icon and cover are checked by the database only. A missing file gives `missing-media` with the settings file as its path.
+The website's icon, cover and home pages are checked by the database only. A missing file gives `missing-media`, and a home page that does not exist gives `broken-link`, both with the settings file as their path.
 
 ## Pages
 
-![[pages-settings.png|The Pages page with Folder, Attachments folder, an empty Properties list and the menu main]]
+![[pages-settings.png|The Pages page with Folder, Attachments folder, an empty Properties list and the menus main and footer]]
 
 | Field | JSON | Default | Meaning |
 |---|---|---|---|
 | **Folder** | `pages.folder` | `pages` | Notes in this folder are pages. Cannot be empty. |
 | **Attachments folder** | `pages.attachments` | `_attachments` | Inside the pages folder. Its files are not pages. |
 | **Properties** | `pages.properties` | none | Link properties of pages. Each links to the entries of one collection; see [[Properties]]. |
-| **Menus** | `menus` | `main` | The menus a website can ask for, described below. |
+| **Menus** | `menus` | `main`, `footer` | The menus a website can ask for, described below. |
 
 Each entry of **Properties** (here and on a content base):
 
@@ -143,14 +152,15 @@ A property whose collection no longer exists shows a warning mark.
 
 ## Menus
 
-Menus are on the **Pages** page, in the list **Menus**. The default is one menu, `main`. Click **+** next to **Menus** to add one; it asks for a key. Menus can be reordered.
+Menus are on the **Pages** page, in the list **Menus**. The defaults are `main` and `footer`. Click **+** next to **Menus** to add one; it asks for a key and creates the menu's folder. Menus can be reordered.
 
-![[menu-main-settings.png|The menu main with its key, Include the pages switched on, and five extra items with their order]]
+Every menu has a folder in the pages folder, named like its key: `pages/main/`, `pages/footer/`. The pages in that folder make up the menu. The folder never appears in addresses: `pages/main/About.md` is `/en/about`.
+
+![[menu-main-settings.png|The menu main with its key and five extra items with their order]]
 
 | Field | JSON | Default | Meaning |
 |---|---|---|---|
-| **Key** | `menus[].key` | | Websites ask for a menu by key, e.g. `main`, `footer`. Letters, digits, `-` and `_`; unique. |
-| **Include the pages** | `menus[].pages` | on for `main`, off for a new menu | Adds the published pages of the pages folder as a tree. |
+| **Key** | `menus[].key` | | Websites ask for a menu by key, e.g. `main`, `footer`. It is also the name of the menu's folder in the pages folder. Letters, digits, `-` and `_`; unique. Changing it moves the folder. The keys `main` and `footer` can't be changed. |
 | **Extra items** | `menus[].items` | none | Further items. Click **+** next to **Extra items** to add an empty item, with an **Order** 10 higher than the highest one in the menu. |
 
 Each extra item:
@@ -160,17 +170,18 @@ Each extra item:
 | Field | JSON | Default | Meaning |
 |---|---|---|---|
 | **Target** | `target` | empty | What the item links to: a note (suggested as you type and written as `[[Note]]`; a name or a vault path works too), the name of a content base, the name of a collection whose entries get their own pages, or a URL. A content base or collection links to its listing, e.g. `/en/posts`. An item without a target, or with a collection whose entries have no pages, is left out. |
-| **Label** | `label` | empty | The text of the item. Empty: the base or collection name, else the label in the target link, else the title of the note, else the URL. |
+| **Label** | `label` | empty | The text of the item, the same in every language. Empty: for a content base or collection, the title of its listing in the menu's language (from **Names**, else the main language's, else the name); else the label in the target link, else the title of the note the item leads to, else the URL. |
 | **Order** | `order` | | A number. The item's place among the top-level pages, compared with their `order` property. |
 | **Language** | `lang` | **Every language** (empty) | **Every language**, or one of the **Languages**: the item then appears only in that language's menu. |
 
 A website gets each menu once per language, in the view `cms_menus` ([[Database views]]). The menu is made like this:
 
-- With **Include the pages** on, the published pages of that language, as a tree of up to three levels. A page sits below its `up`, else below the folder note of the nearest folder above it.
-- The home page comes first. The other top-level pages follow by `order` (a missing `order` counts as 0), then by title. Sub-pages are sorted the same way below their parent.
+- The published pages of that language in the menu's folder, as a tree of up to three levels. A page sits below its `up`, else below the folder note of the nearest folder above it. The menu's own folder note, such as `pages/main/main.md`, is a top-level page of the menu, not a parent.
+- Pages directly in the pages folder, such as the home pages, are in no menu.
+- The top-level pages are sorted by `order` (a missing `order` counts as 0), then by title. Sub-pages are sorted the same way below their parent.
 - A page with `menu: false` is left out, together with its sub-pages.
 - The extra items sit among the top-level pages by **Order**. On the same order, pages come first. The order of the list in the settings only decides between items of the same **Order**.
-- An extra item for a note the reader can't read is left out, so a members-only note appears only in the menus members get. A listing gets the address in the menu's language, e.g. `/en/posts` or `/de/posts`.
+- An extra item for a note leads to the note's translation in the menu's language where there is one, else to the note itself. It is left out while the reader can read neither, so a members-only note appears only in the menus members get. A listing gets the address in the menu's language, e.g. `/en/posts` or `/de/posts`.
 
 Menu targets are links in the settings, so only the database checks them. A note target that does not exist gives `broken-link` on the settings file, with a message such as `Menu main, item 3: "Bake the loaf" does not exist.`
 
@@ -189,6 +200,8 @@ Each content base:
 | **Name** | `name` | | Shown in the settings, in **New note in…** and as the `base` column in the database. |
 | **Folder** | `folder` | the name | Inside the content folder. A folder in it with a note of the same name is one multipage post. |
 | **Address prefix** | `route` | the name in lower case | Notes get addresses like `/<language>/<prefix>/<slug>`. |
+| **Title** | `names.<main language>.title` | empty | The heading of the base's listing, such as `/en/posts`, in the main language. Empty: the name. Other languages: **Website → Languages → Names**. |
+| **Description** | `names.<main language>.description` | empty | The introduction of the listing in the main language. Empty: none. |
 | **Properties** | `properties` | `authors`, `category` | Link properties, as on the **Pages** page. |
 
 Every content base has the link properties `authors` (collection `authors`, several entries) and `category` (collection `categories`, one entry). A content base whose folder is missing shows a warning mark.
@@ -210,6 +223,7 @@ Each collection:
 | **Entries get their own pages** | `public` | off | On: each entry has an address and appears in `cms_entries`. Off: entries have no address; websites read them from `cms_collections`. See [[Database views]]. |
 | **Address prefix** | `route` | the name in lower case | Shown only when entries get their own pages. Addresses like `/<language>/<prefix>/<slug>`. |
 | **Entries can nest** | `nested` | off | An entry can sit below another entry of the same collection with `up`, like subcategories. |
+| **Title**, **Description** | `names.<main language>` | empty | The heading and introduction of the collection's listing in the main language, as for a content base. |
 | **Properties** | `properties` | `links` | Typed properties of the entries, each with **Name** and **Type**; see [[Properties]]. |
 
 Every collection has the property `links`, of type **List**. A collection whose folder is missing shows a warning mark. The default collections:
@@ -229,7 +243,7 @@ A fresh install has these entries. They can't be deleted, and their names (for t
 | Entry | Where in the settings |
 |---|---|
 | The main language, whichever is first in the list (`en` on a fresh install). Its code can't be changed; its **Name**, **Title** and **Description** can. | **Website → Languages** |
-| The menu `main` | **Pages → Menus** |
+| The menus `main` and `footer` | **Pages → Menus** |
 | The content base `posts` | **Content bases** |
 | The link properties `authors` and `category` of every content base; their collection and **Several entries** are fixed too | **Properties** of each base |
 | The collections `authors`, `categories` and `media` | **Collections** |
@@ -237,7 +251,12 @@ A fresh install has these entries. They can't be deleted, and their names (for t
 
 The sub-page of a default ends with a line **Default** (for the main language, **Main language**) instead of a delete button. Every other entry's sub-page ends with **Delete**, which asks for confirmation first.
 
-On first run the plugin also creates the folders and the page `pages/Home.md` (`title: Home`, `slug: index`, a draft), unless a page already has `slug: index` or `pages/Home.md` exists. You can edit or delete that note. If neither is there, **Create missing folders** creates it again.
+On first run the plugin also creates the folders, one per menu among them, and these pages, all drafts with `title` set:
+
+- `pages/home.md` (`title: Home`), while the main language's **Home page** is still `[[home]]` and that link leads nowhere. **Create missing folders** creates it again under the same condition.
+- `pages/footer/Contact.md`, `pages/footer/Imprint.md` and `pages/footer/Privacy policy.md`, only when the plugin has just created the folder `pages/footer`. Once you delete them, they don't come back.
+
+You can edit, move or delete all of them.
 
 ## Names
 
@@ -251,14 +270,16 @@ Names of content bases, collections, properties, menu keys and language codes ma
 | Change a folder to a path that already exists | The folder and the setting stay as they were, and a notice says so. |
 | Clear an **Attachments folder** | Nothing moves; the folder becomes an ordinary folder of the area. |
 | Set an **Attachments folder** that was empty | Nothing moves and no folder is created. Run **Create missing folders**. |
-| Add a content base or collection | Its folder is created. |
+| Add a content base, collection or menu | Its folder is created. |
+| Add a language | Its home page `pages/home.<code>.md` is created as a draft, unless its **Home page** link already leads to a note. |
 | Rename a collection | Link properties that point to it are updated to the new name. |
+| Change a menu's **Key** | The plugin moves the menu's folder in the pages folder. Addresses don't change. |
 | Change an **Address prefix** | Addresses change. A published note's old address redirects to the new one. |
 | Change **Language prefix** | Every address of the main language gains or loses its prefix, such as `/en/about` and `/about`. Old addresses of published notes redirect to the new ones. |
 | Move another language to the top of **Languages** (by dragging, or with **Make main language**) | That language is now the main one. Notes without `lang` are in it, so their addresses move to that language; with the default **Language prefix**, `/en/about` becomes `/de/about`. With **All but the main language**, their addresses stay as they are, without a prefix; instead, notes with `lang: en` gain `/en` and notes with `lang: de` lose `/de`. Old addresses of published notes redirect to the new ones. Give the notes of the former main language a `lang` first; see [[Translate your site]]. |
 | Delete a content base or collection | It is unregistered. Its folder and notes stay in the vault but are no longer published. Link properties that point to a deleted collection stop working. |
 | Delete a language | The language gets no row in `cms_site` and no menus. Notes that still have that `lang` keep their addresses with its prefix. |
 | Delete a link property or collection property | Notes keep the property, but it is no longer published. |
-| Delete a menu | Websites that ask for it get no menu. |
+| Delete a menu | Websites that ask for it get no menu. Its folder and pages stay; the pages keep their addresses and are in no menu. |
 
 After you edit `data.json` by hand, run **Create missing folders** ([[Commands]]).

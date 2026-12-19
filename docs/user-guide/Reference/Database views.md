@@ -1,6 +1,6 @@
 ---
 title: Database views
-description: "The cms_ views and the function cms_resolve a website reads from Supabase: every column, who reads what, file downloads and the owner's functions."
+description: "The cms_ views and functions a website reads from Supabase: the API version, every column, who reads what, file downloads and the owner's functions."
 draft: false
 audience: "[[expert]]"
 order: 4
@@ -8,7 +8,13 @@ prev: "[[Commands]]"
 next: "[[Problem codes]]"
 date: 2026-12-19
 ---
-The setup SQL creates ten views and the function `cms_resolve` in the `public` schema. A website reads them through Supabase's Data API. This page lists each view with its columns, what `cms_resolve` returns, who reads what, how files are downloaded, and the two functions for the database owner.
+The setup SQL creates eleven views and the functions `cms_resolve` and `cms_api_version` in the `public` schema. A website reads them through Supabase's Data API. This page lists each view with its columns, what `cms_resolve` returns, who reads what, how files are downloaded, and the two functions for the database owner.
+
+## API version
+
+The views, their columns, the two public functions and the answers of `cms_resolve` form the website API. `cms_api_version()` returns its version as `MAJOR.MINOR` text, now `1.0`. An addition, such as a new column, raises MINOR. A rename, a removal or a changed meaning raises MAJOR. Anyone may call it: `supabase.rpc('cms_api_version')`.
+
+TypeScript types for the whole API are in [`supabase/types.ts`](https://github.com/knifflig/obsidian-supabase-cms/blob/main/supabase/types.ts) in the plugin's repository: `Database` for `createClient<Database>()`, and `Row<'cms_entries'>` for one row of a view.
 
 ## Who reads what
 
@@ -30,6 +36,7 @@ Every view and `cms_resolve` answer with the rights of the reader. There are thr
 | `cms_menus` | menu item, per language | everyone; the rows depend on the reader |
 | `cms_site` | language of the website | everyone |
 | `cms_redirects` | former address | everyone; only redirects to notes the reader may read |
+| `cms_relations` | value of a link property | everyone; the rows depend on the reader |
 | `cms_tags` | tag and language | everyone; the counts depend on the reader |
 | `cms_issues` | problem | editors only |
 
@@ -105,6 +112,8 @@ Every address the reader may open: one row per note with its own page, and per l
 | `area` | text | `page`, `content` or `collection`. |
 | `base` | text | The content base or collection name; `pages` for pages. |
 | `access` | text | `public` or `members`. Listings are always `public`. |
+| `title` | text | A note: its `title`. A listing: the **Title** of its content base or collection in this language (**Website → Languages → Names**), else the main language's, else the name of the base or collection. |
+| `description` | text | A note: its `description`. A listing: the **Description** in this language, else the main language's, else empty. |
 
 Read with the anon key, `cms_paths` lists only what anyone may read, so a static build never contains drafts or members-only notes.
 
@@ -166,6 +175,7 @@ One row per attachment that content the reader may read uses, or that the settin
 | `height` | integer | `height` of the media note. |
 | `download` | text | `storage/v1/object/authenticated/vault-attachments/<key>` |
 | `render` | text | `storage/v1/render/image/authenticated/vault-attachments/<key>` for images except svg and ico; else empty. |
+| `version` | text | The Storage object's ETag, else the time of its last update. Changes whenever the file changes: add it to cached URLs and cache keys. |
 
 If several media notes describe one file, the first by path counts.
 
@@ -179,7 +189,7 @@ If several media notes describe one file, the first by path counts.
 
 ## cms_menus
 
-The menus of **Pages → Menus**, made for each language of **Website → Languages**: one row per item a reader can see. How a menu is made, from the pages folder and the extra items, is described in [[Folders and settings]].
+The menus of **Pages → Menus**, made for each language of **Website → Languages**: one row per item a reader can see. A menu holds the pages of its folder, such as `pages/main/`, and its extra items; home pages are in no menu. The rules are in [[Folders and settings]].
 
 | Column | Type | Content |
 |---|---|---|
@@ -189,9 +199,10 @@ The menus of **Pages → Menus**, made for each language of **Website → Langua
 | `position` | integer | Number of the item in display order, from 1, per menu and language. Parents come before their sub-pages. |
 | `depth` | integer | 0 for top-level pages and extra items, 1 and 2 for sub-pages. |
 | `parent` | integer | `position` of the item it sits below, or empty. |
-| `label` | text | A page: its title. An extra item: its **Label**, else the content base or collection name, else the label in its target link, else the note's title, else the URL. |
-| `path` | text | A page, a note, or a listing such as `/en/posts` (in German `/de/posts`). |
+| `label` | text | A page: its title. An extra item: its **Label**; else, for a content base or collection, the title of its listing in the menu's language (from **Names**, else the main language's, else the name); else the label in its target link, else the title of the note it leads to, else the URL. |
+| `path` | text | A page, a note, or a listing such as `/en/posts` (in German `/de/posts`). An extra item for a note leads to the note's translation in the menu's language where there is one. |
 | `url` | text | External URL of an extra item. |
+| `target_lang` | text | The language of the page or listing the item leads to. It differs from `lang` when an extra item's note has no translation in the menu's language. Empty for a URL. |
 
 Pages and extra items whose note the reader can't see are left out. A page that is left out takes its sub-pages with it.
 
@@ -206,6 +217,7 @@ One row for each language of **Website → Languages**. Order the rows by `posit
 | `name` | text | The language's **Name**, written in that language, e.g. `Deutsch`, for a language switcher. Null if **Name** is empty. |
 | `position` | integer | The language's place in **Languages**, from 1. |
 | `main` | boolean | `true` for the main language, the first in the list. |
+| `prefix` | text | How the language's addresses start, such as `/de`. Empty for the main language when **Language prefix** is **All but the main language**. |
 | `title` | text | The language's **Title**, else the main language's. |
 | `description` | text | The language's **Description**, else the main language's. |
 | `url` | text | **Address**. The same in every row. |
@@ -213,6 +225,7 @@ One row for each language of **Website → Languages**. Order the rows by `posit
 | `icon` | text | Storage key or URL of an image icon, else the emoji or icon name. |
 | `cover` | text | Storage key or URL of **Cover**. |
 | `cover_alt` | text | **Cover alternative text**, else the label of the cover link, else the `alt` of the file's media note. |
+| `home_path` | text | Address of the language's home page, the page its **Home page** links to. Without one the reader may read, the main language's home page. Empty if the reader may read neither. |
 
 ## cms_redirects
 
@@ -224,6 +237,7 @@ One row per former address.
 | `from_path` | text | The former address. |
 | `to_path` | text | The current path of the note. |
 | `status` | integer | Always `301`. |
+| `lang` | text | The language of the note the redirect leads to. |
 
 Former addresses come from two sources:
 
@@ -231,6 +245,21 @@ Former addresses come from two sources:
 - Each `aliases` value. A value that starts with `/` is used as it is. Any other value is slugified and replaces the last part of the current path: `Starter feeding` on `/en/posts/feed-your-starter` gives `/en/posts/starter-feeding`.
 
 An address that a note holds now is never a redirect. A reader sees only redirects to notes they can see.
+
+## cms_relations
+
+One row per value of a link property, such as `authors` or `category`, where both the note and the collection entry have an address the reader may open. Values that are not entries of the property's collection are never listed.
+
+| Column | Type | Content |
+|---|---|---|
+| `site` | text | Site key. |
+| `lang` | text | Language of the note. |
+| `source` | text | Path of the note that has the property. |
+| `property` | text | Name of the link property. |
+| `position` | integer | Place of the value in the property, from 1. |
+| `target` | text | Path of the collection entry. |
+
+Read it in both directions: the posts of an author are the rows whose `target` is the author's path. Entries of collections without pages have no path, so they are only in `cms_entries.relations`.
 
 ## cms_tags
 
@@ -268,13 +297,13 @@ Send the anon key in the header `apikey`, and `Authorization: Bearer <token>` wi
 
 `cms_resolve(p_site text, p_path text)` returns what is at one address, as the reader may see it, in one call. Call it with `supabase.rpc('cms_resolve', { p_site, p_path })`. Anyone may call it.
 
-The address is normalised first: lower case, a leading `/`, no trailing `/`. The function then looks for a note, a listing, a redirect and a members-only note, in that order, and returns a JSON object whose `kind` says what it found:
+The address is normalised first: lower case, a leading `/`, no trailing `/`. The function then looks for a note, a listing, a former address or alias, a language's own address without a home page, and a members-only note, in that order, and returns a JSON object whose `kind` says what it found:
 
 | `kind` | Other fields | Meaning |
 |---|---|---|
-| `entry` | `lang`, `entry` (the row of `cms_entries`), `links` (its rows of `cms_links`) | A note the reader may read. |
-| `listing` | `lang`, `area` (`content` or `collection`), `base` | The list of a content base or collection. |
-| `redirect` | `to_path`, `status` (`301`) | A former address or an alias. |
+| `entry` | `lang`, `entry` (the row of `cms_entries`), `links` (its rows of `cms_links`), `media` (the rows of `cms_media` for the files it uses: cover, banner, social image, image icon, and the files it embeds or links) | A note the reader may read. |
+| `listing` | `lang`, `area` (`content` or `collection`), `base`, `title`, `description` (as in `cms_paths`) | The list of a content base or collection. |
+| `redirect` | `to_path`, `status` | `301`: a former address or an alias. `302`: the address of a language without a home page of its own the reader may read, such as `/de`; `to_path` is the main language's home page. |
 | `login-required` | none | A published members-only note, and the reader is not a member. A former address or alias of a members-only note answers `login-required` for a reader who is not a member, like its current address. |
 | `not-found` | none | Nothing the reader may see. Also the answer to an empty or invalid input: the function never raises an error. |
 

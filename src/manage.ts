@@ -4,7 +4,7 @@
  * Used by the settings tab and the commands; every change is saved at once.
  */
 import { type App, ConfirmationModal, Modal, Notice, normalizePath, Setting, TFolder } from 'obsidian';
-import { type Collection, configuredFolders, type ContentBase, homeFolder, nameProblem, newBase, newCollection } from './config';
+import { type Collection, configuredFolders, type ContentBase, defaultHome, FOOTER_MENU, FOOTER_PAGES, HOME_NOTE, homeFolder, mainLanguage, nameProblem, newBase, newCollection } from './config';
 import type SupabaseCmsPlugin from './main';
 
 export async function ensureFolder(app: App, folder: string): Promise<void> {
@@ -13,8 +13,10 @@ export async function ensureFolder(app: App, folder: string): Promise<void> {
 	await app.vault.createFolder(path);
 }
 
-/** Creates the folders of the settings and the default home page; says what it made. */
+/** Creates the folders of the settings and the default pages (home pages, footer pages); says what it made. */
 export async function createMissingFolders(plugin: SupabaseCmsPlugin): Promise<string> {
+	const footer = normalizePath(`${plugin.settings.pages.folder}/${FOOTER_MENU}`);
+	const newFooter = plugin.app.vault.getAbstractFileByPath(footer) === null;
 	let made = 0;
 	for (const folder of configuredFolders(plugin.settings)) {
 		if (plugin.app.vault.getAbstractFileByPath(normalizePath(folder)) === null) {
@@ -22,27 +24,48 @@ export async function createMissingFolders(plugin: SupabaseCmsPlugin): Promise<s
 			made++;
 		}
 	}
-	const home = await ensureHomePage(plugin);
-	if (made === 0 && home === null) return 'All folders exist.';
+	const pages: string[] = [];
+	for (const l of plugin.settings.site.languages) {
+		const home = await ensureLanguageHome(plugin, l.code);
+		if (home !== null) pages.push(home);
+	}
+	// the footer's pages only in a footer folder made just now: never again after the user removed them
+	if (newFooter) {
+		for (const title of FOOTER_PAGES) {
+			const path = normalizePath(`${footer}/${title}.md`);
+			if (plugin.app.vault.getAbstractFileByPath(path) !== null) continue;
+			await plugin.app.vault.create(path, `---\ntitle: ${title}\ndescription: \ndraft: true\n---\n`);
+			pages.push(path);
+		}
+	}
+	if (made === 0 && pages.length === 0) return 'All folders exist.';
 	const folders = made === 0 ? '' : `Created ${made} ${made === 1 ? 'folder' : 'folders'}`;
-	const page = home === null ? '' : `the home page ${home}`;
-	return `${folders === '' ? 'Created ' + page : folders + (page === '' ? '' : ' and ' + page)}.`;
+	const notes = pages.length === 0 ? '' : `${pages.length === 1 ? 'the page' : 'the pages'} ${pages.join(', ')}`;
+	return `${folders === '' ? 'Created ' + notes : folders + (notes === '' ? '' : ' and ' + notes)}.`;
+}
+
+/** The note a link in the settings points to, as Obsidian resolves it from the vault root. */
+function linkedNote(plugin: SupabaseCmsPlugin, link: string) {
+	const target = link.trim().replace(/^\[\[|\]\]$/g, '').split('|')[0]?.split('#')[0]?.trim() ?? '';
+	return target === '' ? null : plugin.app.metadataCache.getFirstLinkpathDest(target, '');
 }
 
 /**
- * The default page: Home.md in the pages folder as the home page (slug index), unless a page already
- * has that slug or Home.md exists. Returns its path if it was created.
+ * A language's default home page, pages/home.md (main language) or pages/home.<code>.md (a translation
+ * of home, in that language), as a draft: only while the language's Home page setting is still the
+ * default link and nothing answers it. Returns its path if it was created.
  */
-export async function ensureHomePage(plugin: SupabaseCmsPlugin): Promise<string | null> {
+export async function ensureLanguageHome(plugin: SupabaseCmsPlugin, code: string): Promise<string | null> {
 	const { app, settings } = plugin;
-	const folder = settings.pages.folder;
-	const has = app.vault
-		.getMarkdownFiles()
-		.some((f) => f.path.startsWith(folder + '/') && app.metadataCache.getFileCache(f)?.frontmatter?.['slug'] === 'index');
-	const path = normalizePath(`${folder}/Home.md`);
-	if (has || app.vault.getAbstractFileByPath(path) !== null) return null;
-	await ensureFolder(app, folder);
-	await app.vault.create(path, '---\ntitle: Home\ndescription: \nslug: index\ndraft: true\n---\n');
+	const lang = settings.site.languages.find((l) => l.code === code);
+	const main = code === mainLanguage(settings);
+	if (lang === undefined || lang.home !== defaultHome(code, main) || linkedNote(plugin, lang.home) !== null) return null;
+	const path = normalizePath(`${settings.pages.folder}/${main ? HOME_NOTE : `${HOME_NOTE}.${code}`}.md`);
+	if (app.vault.getAbstractFileByPath(path) !== null) return null;
+	await ensureFolder(app, settings.pages.folder);
+	await app.vault.create(path, main
+		? '---\ntitle: Home\ndescription: \ndraft: true\n---\n'
+		: `---\ntitle: Home\ndescription: \nlang: ${code}\ntranslationOf: "[[${HOME_NOTE}]]"\ndraft: true\n---\n`);
 	return path;
 }
 

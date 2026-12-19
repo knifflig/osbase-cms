@@ -5,7 +5,7 @@
  */
 import { type App, FuzzySuggestModal, Modal, Notice, normalizePath, Setting, TFile } from 'obsidian';
 import { checkAll, checkNote, type Finding, isAttachment } from './check';
-import { type Area, collectionOf, homeFolder, isFolderNote, linkPropertiesOf, locate, type Location } from './config';
+import { collectionOf, homeFolder, isFolderNote, linkPropertiesOf, locate, type Location, type NoteTarget, noteTargets } from './config';
 import { dashboardBase } from './dashboard';
 import { pluginState, setPropertyTypes } from './internal';
 import { addCollection, addContentBase, createMissingFolders, ensureFolder, NameModal } from './manage';
@@ -14,12 +14,7 @@ import { type NoteKind, PROPERTIES } from './schema/properties';
 import { isImage, kindOf, parseLink } from './schema/validate';
 import { insertChapter, newFrontmatter, safeFileName } from './templates';
 
-/** Where a new note can go: the pages, a content base or a collection. */
-interface Target {
-	area: Area;
-	name: string;
-	label: string;
-}
+type Target = NoteTarget;
 
 class TitleModal extends Modal {
 	private value = '';
@@ -154,12 +149,7 @@ class TargetModal extends FuzzySuggestModal<Target> {
 }
 
 function targets(plugin: SupabaseCmsPlugin): Target[] {
-	const s = plugin.settings;
-	return [
-		...s.content.bases.map((b) => ({ area: 'content' as const, name: b.name, label: `Content: ${b.name}` })),
-		{ area: 'page' as const, name: 'pages', label: 'Pages' },
-		...s.collections.items.filter((c) => c.kind !== 'media').map((c) => ({ area: 'collection' as const, name: c.name, label: `Collection: ${c.name}` })),
-	];
+	return noteTargets(plugin.settings);
 }
 
 async function createMediaNote(plugin: SupabaseCmsPlugin, attachment: TFile): Promise<void> {
@@ -195,7 +185,7 @@ export function registerCommands(plugin: SupabaseCmsPlugin): void {
 		name: 'New note in…',
 		callback: () =>
 			new TargetModal(app, targets(plugin), (t) => {
-				const folder = homeFolder(plugin.settings, t.area, t.name);
+				const folder = t.folder;
 				if (folder === null) return;
 				new TitleModal(app, `New note in ${t.label.toLowerCase()}`, (title) => {
 					void createNote(plugin, folder, title, () => ({})).then((f) => open(app, f));

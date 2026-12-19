@@ -49,7 +49,7 @@ the start page and the sections, and the folders make the addresses (no `up`):
   the start page. Never rename `obsidian-supabase-cms.md`: without the start page no page of the book
   has an address (`missing-start-page`).
 - **Note names are unique across the whole vault**, including the example site around the book (it has
-  notes such as `Guide`, `Publish`, `Home`, `About`, `Tables`). Use specific names: `Install the plugin`,
+  notes such as `Guide`, `Publish`, `home`, `About`, `Contact`, `Tables`). Use specific names: `Install the plugin`,
   not `Install`. Same for image file names.
 - In Obsidian, **New page below this one** (on a section page) creates a page in the section's folder;
   **New chapter after this one** (on a page) creates the next page beside it with `prev` and `next` set
@@ -102,7 +102,7 @@ ones. Site and menus are shown as settings (the settings tab), never as notes.
 
 The book appears in the example site's main menu through the **settings** (Pages → Menus → main → Extra
 items): target `[[obsidian-supabase-cms]]`, label `Documentation`, order 70. Only the start page is in
-the menu; the menu's page tree comes from the pages folder, not from content. Change it in the settings
+the menu; the menu's page tree comes from its folder `pages/main/`, not from content. Change it in the settings
 tab, or edit `data.json` (the plugin reloads it when the file changes on disk).
 
 ## 7. Complete example: three linked pages

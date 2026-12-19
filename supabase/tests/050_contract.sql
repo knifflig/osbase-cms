@@ -1,0 +1,45 @@
+-- The website API as a contract: every public.cms_* view with its columns, every public.cms_*
+-- function with its arguments and result, and the version they make up (public.cms_api_version).
+-- A change here is a change of the API: raise the version in cms.sql (MINOR for an addition, MAJOR
+-- for a rename, a removal or a new meaning) and update this file with it.
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path = extensions, public;
+select plan(15);
+
+select is(public.cms_api_version(), '1.0', 'the API version this file pins');
+
+select set_eq($$select table_name::text from information_schema.views where table_schema = 'public' and table_name like 'cms\_%'$$,
+  array['cms_collections', 'cms_entries', 'cms_issues', 'cms_links', 'cms_media', 'cms_menus', 'cms_paths', 'cms_redirects',
+        'cms_relations', 'cms_site', 'cms_tags'],
+  'the views of the API');
+select set_eq($$select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ') ' || pg_get_function_result(p.oid)
+               from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'cms\_%'$$,
+  array['cms_api_version() text', 'cms_resolve(p_site text, p_path text) jsonb'],
+  'the functions of the API');
+
+select columns_are('public', 'cms_collections', array['site', 'collection', 'lang', 'slug', 'title', 'path', 'description', 'data', 'order',
+  'position', 'parent_slug', 'draft'], 'cms_collections');
+select columns_are('public', 'cms_entries', array['site', 'area', 'base', 'lang', 'slug', 'path', 'title', 'meta_title', 'description',
+  'excerpt', 'date', 'updated', 'expires', 'draft', 'featured', 'noindex', 'canonical', 'access', 'published', 'order', 'position',
+  'depth', 'tags', 'cover', 'cover_alt', 'banner', 'banner_alt', 'og_image', 'icon', 'parent', 'prev', 'next', 'post', 'post_title',
+  'same', 'relations', 'translations', 'body', 'data', 'word_count', 'reading_time'], 'cms_entries');
+select columns_are('public', 'cms_issues', array['site', 'path', 'scope', 'code', 'message'], 'cms_issues');
+select columns_are('public', 'cms_links', array['site', 'source', 'kind', 'position', 'target', 'heading', 'label', 'size', 'path',
+  'media', 'url'], 'cms_links');
+select columns_are('public', 'cms_media', array['site', 'key', 'name', 'mime', 'kind', 'bytes', 'alt', 'caption', 'credit', 'width',
+  'height', 'download', 'render', 'version'], 'cms_media');
+select columns_are('public', 'cms_menus', array['site', 'lang', 'menu', 'position', 'depth', 'parent', 'label', 'path', 'url',
+  'target_lang'], 'cms_menus');
+select columns_are('public', 'cms_paths', array['site', 'lang', 'path', 'kind', 'area', 'base', 'access', 'title', 'description'], 'cms_paths');
+select columns_are('public', 'cms_redirects', array['site', 'from_path', 'to_path', 'status', 'lang'], 'cms_redirects');
+select columns_are('public', 'cms_relations', array['site', 'lang', 'source', 'property', 'position', 'target'], 'cms_relations');
+select columns_are('public', 'cms_site', array['site', 'lang', 'name', 'position', 'main', 'prefix', 'title', 'description', 'url',
+  'links', 'icon', 'cover', 'cover_alt', 'home_path'], 'cms_site');
+select columns_are('public', 'cms_tags', array['site', 'lang', 'tag', 'entries'], 'cms_tags');
+
+-- the answers of cms_resolve that need no data
+select is(public.cms_resolve('nowhere', '/'), '{"kind": "not-found"}', 'cms_resolve: not-found for an unknown site');
+
+select * from finish();
+rollback;

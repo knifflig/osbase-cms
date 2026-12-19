@@ -37,7 +37,7 @@ Other changes move the address too, and the old one redirects in the same way:
 - moving the file into another content base, such as from `content/posts` to `content/recipes`;
 - a new **lang**, another main language, or another **Language prefix** in the settings ([[Translate your site]]).
 
-Moving a note into a folder that has a folder note ([[Write a multipage book]]) puts it below that note and changes its address. This works in the pages folder and in content bases. Moving a file into a folder of a content base that has no start page takes its address away (`missing-start-page`). Moving it out of every folder set up in the settings unpublishes it.
+Moving a note into a folder that has a folder note ([[Write a multipage book]]) puts it below that note and changes its address. This works in the pages folder and in content bases. Moving a page from one menu's folder to another, such as from `pages/main` to `pages/footer`, only changes its menu: the menu folder is not part of the address. Renaming a menu's **Key** in the settings moves its folder and changes no address either. Moving a file into a folder of a content base that has no start page takes its address away (`missing-start-page`). Moving it out of every folder set up in the settings unpublishes it.
 
 ## Add addresses that never existed in the CMS
 
@@ -63,7 +63,7 @@ Feed your starter once a day with equal parts flour and water.
 
 ## Check the redirects
 
-After a sync, open the `cms_redirects` view in the Supabase Table Editor. Each row has `from_path`, `to_path` and `status` (always 301).
+After a sync, open the `cms_redirects` view in the Supabase Table Editor. Each row has `from_path`, `to_path`, `status` (always 301) and `lang`, the language of the note it leads to.
 
 Some old addresses get no redirect:
 

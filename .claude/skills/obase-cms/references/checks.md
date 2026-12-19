@@ -32,18 +32,21 @@ A problem never stops other notes from publishing. Most leave something out (a l
 | `bad-slug` | both / database | `slug` with other characters than `a-z`, `0-9`, single hyphens (both; the database normalises it); or no slug can be made from the file name (database only; the note is dropped). | Fix `slug` or set one. |
 | `bad-value` | both | A collection's typed property with a value of the wrong type (left out), or `access` other than `public`/`members` (read as `members`). | Use the property's type; write `access: public` or `access: members`. |
 | `missing-alt` | both | An embedded image, `cover` or `banner` without alt text, and no media note with `alt` for the file. | `![[file|alt]]`, `coverAlt`/`bannerAlt`, or a media note. |
-| `broken-link` | both | A link (text, `up`, `next`, `prev`, `same`, `translationOf`, a menu item) to a note that does not exist. | Fix the link or create the note. |
+| `broken-link` | both | A link (text, `up`, `next`, `prev`, `same`, `translationOf`, a menu item, a language's **Home page**) to a note that does not exist. | Fix the link or create the note. |
 | `missing-media` | both | An embed, `cover`, `banner`, `ogImage`, image `icon`, media note `file`, or the site's icon/cover pointing to a missing file; or one of these properties (not an embed) pointing to a note instead of an attachment. | Fix the link or add the file. |
 | `unknown-entry` | both | A link property's value that is not a note of its collection; left out. | Link an entry of that collection (create it first), or register the property for the right collection. |
+| `missing-home` | database (settings tab too) | The main language has no **Home page** set (the settings tab says "Choose the home page."). | Set Website → Home page, e.g. `[[home]]`. |
+| `bad-home` | database | A language's **Home page** links a note that is not a page in that language; the main language's home page is used. | Link a page in the pages folder with that `lang` (e.g. `pages/home.de.md`, `lang: de`). |
 | `ambiguous-link` | database | Several files have the linked name and none is the exact path or in the note's folder. | Rename one, or write the path. |
 | `path-taken` | database | Another note has the same address; this one gets none. | Change `slug` or the file name. |
 | `up-cycle` | database | `up` leads in a circle; those notes get no address. | Fix `up`. |
 | `missing-start-page` | both | A note in a subfolder of a content base whose folder has no start page (`<folder>/<folder>.md`); it gets no address. | Add the start page named exactly like the folder (**New multipage post in…** creates both), or move the note into the base folder. |
 | `error` | database | An unexpected error while processing; message is the database error. | Report it as a bug. |
 
-The plugin checks notes only; links in the settings (menu items, the site's icon and cover) are
-checked by the database alone. Their issues have the settings file as `path`
+The plugin checks notes only; links in the settings (menu items, the home pages, the site's icon and
+cover) are checked by the database alone. Their issues have the settings file as `path`
 (`.obsidian/plugins/supabase-cms/data.json`) and messages like `Menu main, item 3: "Install" does not exist.`
+or `Home page (de): "home.de" does not exist.`
 
 ## The gate after changing notes
 

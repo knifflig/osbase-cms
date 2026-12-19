@@ -1,6 +1,6 @@
 -- Test fixture only. In a Supabase project the Storage service creates these objects; the bare
 -- database image used by scripts/db-test.sh does not have them. Just enough of storage.buckets,
--- storage.objects and storage.foldername for SupaBase Jump's setup SQL to run.
+-- storage.objects and storage.foldername for SupaBase Jump's setup SQL and cms_media's version to run.
 create table if not exists storage.buckets (
   id     text primary key,
   name   text not null,
@@ -10,7 +10,9 @@ create table if not exists storage.objects (
   id        uuid primary key default gen_random_uuid(),
   bucket_id text references storage.buckets (id),
   name      text,
-  owner     uuid
+  owner     uuid,
+  metadata  jsonb,                      -- as in Supabase Storage: eTag, mimetype, size, ...
+  updated_at timestamptz default now()
 );
 alter table storage.objects enable row level security;
 create or replace function storage.foldername(name text) returns text[]

@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(106);
+select plan(109);
 
 select is(cms.slugify('Hello World'), 'hello-world', 'slugify: spaces');
 select is(cms.slugify('  Über Größe & Maß  '), 'ueber-groesse-mass', 'slugify: umlauts');
@@ -73,9 +73,9 @@ select is(cms.normalize_config('{}'), cms.default_config(), 'empty settings are 
 select is(cms.normalize_config(cms.default_config()), cms.default_config(), 'the defaults stay as they are');
 select is(cms.normalize_config(null), null, 'no settings stay none');
 select is(cms.normalize_config('{"site": {"mainLanguage": "  ", "languages": []}}') #> '{site,languages}',
-  '[{"code": "en", "name": "English", "title": "", "description": ""}]', 'no languages: the default language English (en)');
+  '[{"code": "en", "name": "English", "title": "", "description": "", "home": "[[home]]"}]', 'no languages: the default language English (en)');
 select is(cms.normalize_config('{"site": {"languages": [{"code": "FR", "name": "Français"}, {"code": "de", "name": 3}]}}') #> '{site,languages}',
-  '[{"code": "fr", "name": "Français", "title": "", "description": ""}, {"code": "de", "name": "", "title": "", "description": ""}]',
+  '[{"code": "fr", "name": "Français", "title": "", "description": "", "home": "[[home]]"}, {"code": "de", "name": "", "title": "", "description": "", "home": "[[home.de]]"}]',
   'languages: the first is the main one, no default added in front; a name of the wrong type is empty');
 select is((cms.normalize_config('{"site": {"url": 3, "links": ["a", 1, "b"]}}') -> 'site') - array['description', 'languages', 'languagePrefix', 'icon', 'cover', 'coverAlt'],
   '{"url": "", "links": ["a", "b"]}', 'values of the wrong type are left out or replaced');
@@ -89,9 +89,9 @@ select is(cms.lang_prefix(cms.normalize_config('{"site": {"languagePrefix": "oth
   'lang_prefix: and prefixes the others');
 select is(cms.normalize_config('{"pages": {"folder": "\\web//pages/"}}') #>> '{pages,folder}', 'web/pages', 'folders are cleaned');
 select is(cms.normalize_config('{"content": {"bases": [{"name": " books "}, {"folder": "x"}]}}') #> '{content,bases}',
-  '[{"name": "posts", "folder": "posts", "route": "posts", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
+  '[{"name": "posts", "names": {}, "folder": "posts", "route": "posts", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
       {"name": "category", "collection": "categories", "multiple": false}]},
-    {"name": "books", "folder": "books", "route": "books", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
+    {"name": "books", "names": {}, "folder": "books", "route": "books", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
       {"name": "category", "collection": "categories", "multiple": false}]}]',
   'a base without folder and route uses its name, one without name is left out; posts and the default properties are added in front');
 select is(cms.normalize_config('{"content": {"bases": [{"name": "Recipes"}]}, "collections": {"items": [{"name": "Audience"}]}}') #>> '{content,bases,1,route}',
@@ -100,11 +100,11 @@ select is(cms.normalize_config('{"collections": {"items": [{"name": "Audience"}]
   'audience', 'a collection without route gets its name in lower case, as newCollection in src/config.ts');
 select is(cms.normalize_config('{"collections": {"items": [{"name": "m", "kind": "media", "public": true}, {"name": "a", "public": "yes",
   "properties": [{"name": "n", "type": "color"}, {"type": "text"}]}]}}') #> '{collections,items}' -> 3,
-  '{"name": "m", "folder": "m", "kind": "entries", "public": true, "route": "m", "nested": false, "properties": [{"name": "links", "type": "multitext"}]}',
+  '{"name": "m", "names": {}, "folder": "m", "kind": "entries", "public": true, "route": "m", "nested": false, "properties": [{"name": "links", "type": "multitext"}]}',
   'collections: only the collection named media is of kind media');
 select is(cms.normalize_config('{"collections": {"items": [{"name": "a", "public": "yes",
   "properties": [{"name": "n", "type": "color"}, {"type": "text"}]}]}}') #> '{collections,items}' -> 3,
-  '{"name": "a", "folder": "a", "kind": "entries", "public": false, "route": "a", "nested": false,
+  '{"name": "a", "names": {}, "folder": "a", "kind": "entries", "public": false, "route": "a", "nested": false,
     "properties": [{"name": "links", "type": "multitext"}, {"name": "n", "type": "text"}]}',
   'collections: an unknown type is text, a property without name is left out, links is added in front');
 select is(cms.normalize_config('{"pages": {"properties": [{"name": "audience", "collection": "audience"}, {"name": "audience", "collection": "x"}]}}') #> '{pages,properties}',
@@ -113,40 +113,49 @@ select is(cms.normalize_config('{"pages": {"properties": [{"name": "audience", "
 -- the defaults are always there and can't be changed where they are fixed; the stored order is kept
 select is(cms.normalize_config('{"content": {"bases": [{"name": "news"}, {"name": "posts", "folder": "blog", "properties": [
     {"name": "extra", "collection": "x"}, {"name": "category", "collection": "x", "multiple": true}]}, {"name": "news", "folder": "dup"}]}}') #> '{content,bases}',
-  '[{"name": "news", "folder": "news", "route": "news", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
+  '[{"name": "news", "names": {}, "folder": "news", "route": "news", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
       {"name": "category", "collection": "categories", "multiple": false}]},
-    {"name": "posts", "folder": "blog", "route": "posts", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
+    {"name": "posts", "names": {}, "folder": "blog", "route": "posts", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
       {"name": "extra", "collection": "x", "multiple": false}, {"name": "category", "collection": "categories", "multiple": false}]}]',
   'bases: stored order kept, posts keeps its fields, authors is added in front, category is forced in place; the first of a name wins');
 select is(cms.normalize_config('{"collections": {"items": [{"name": "tags", "properties": [{"name": "colour"}, {"name": "links", "type": "number"}]},
     {"name": "media", "public": true, "folder": "m"}, {"name": "authors", "public": false}]}}') #> '{collections,items}',
-  '[{"name": "categories", "folder": "categories", "kind": "entries", "public": true, "route": "categories", "nested": true, "properties": [{"name": "links", "type": "multitext"}]},
-    {"name": "tags", "folder": "tags", "kind": "entries", "public": false, "route": "tags", "nested": false,
+  '[{"name": "categories", "names": {}, "folder": "categories", "kind": "entries", "public": true, "route": "categories", "nested": true, "properties": [{"name": "links", "type": "multitext"}]},
+    {"name": "tags", "names": {}, "folder": "tags", "kind": "entries", "public": false, "route": "tags", "nested": false,
      "properties": [{"name": "colour", "type": "text"}, {"name": "links", "type": "multitext"}]},
-    {"name": "media", "folder": "m", "kind": "media", "public": false, "route": "media", "nested": false, "properties": [{"name": "links", "type": "multitext"}]},
-    {"name": "authors", "folder": "authors", "kind": "entries", "public": false, "route": "authors", "nested": false, "properties": [{"name": "links", "type": "multitext"}]}]',
+    {"name": "media", "names": {}, "folder": "m", "kind": "media", "public": false, "route": "media", "nested": false, "properties": [{"name": "links", "type": "multitext"}]},
+    {"name": "authors", "names": {}, "folder": "authors", "kind": "entries", "public": false, "route": "authors", "nested": false, "properties": [{"name": "links", "type": "multitext"}]}]',
   'collections: a missing default in front, stored ones in place; media is of kind media and never public; links is forced to multitext');
 
 -- version 2 -> 3: languages and menus
 select is(cms.normalize_config('{"site": {"title": "Example", "description": "About", "mainLanguage": "EN",
     "languages": [{"code": "DE", "title": "Beispiel"}, {"code": "de", "title": "dup"}, {"code": " "}]}}') -> 'site' -> 'languages',
-  '[{"code": "en", "name": "", "title": "Example", "description": "About"}, {"code": "de", "name": "", "title": "Beispiel", "description": ""}]',
+  '[{"code": "en", "name": "", "title": "Example", "description": "About", "home": "[[home]]"}, {"code": "de", "name": "", "title": "Beispiel", "description": "", "home": "[[home.de]]"}]',
   'languages: version 2''s site title and description become the main language''s entry, in front; codes lower case, the first wins');
 select is(cms.normalize_config('{"site": {"title": "Old", "mainLanguage": "de", "languages": [{"code": "en"}, {"code": "de", "title": "Neu"}]}}') -> 'site' -> 'languages',
-  '[{"code": "de", "name": "", "title": "Neu", "description": ""}, {"code": "en", "name": "", "title": "", "description": ""}]',
+  '[{"code": "de", "name": "", "title": "Neu", "description": "", "home": "[[home]]"}, {"code": "en", "name": "", "title": "", "description": "", "home": "[[home.en]]"}]',
   'languages: an earlier mainLanguage in the list moves to the front and keeps its own title');
 select is(cms.normalize_config('{"menus": [{"key": "footer", "lang": "", "items": [{"label": "A", "target": "[[A]]", "level": 1}]},
     {"key": "main", "lang": "", "items": [{"target": "[[B]]"}, "x", {"target": "[[C]]", "order": "5"}]},
     {"key": "main", "lang": "DE", "pages": false, "items": [{"target": "[[D]]"}, {"target": "[[E]]", "lang": "fr", "order": ""}]},
     {"key": " "}]}') -> 'menus',
-  '[{"key": "footer", "pages": false, "items": [{"label": "A", "target": "[[A]]", "order": 10, "lang": ""}]},
-    {"key": "main", "pages": true, "items": [{"label": "", "target": "[[B]]", "order": 10, "lang": ""}, {"label": "", "target": "", "order": 20, "lang": ""},
+  '[{"key": "footer", "items": [{"label": "A", "target": "[[A]]", "order": 10, "lang": ""}]},
+    {"key": "main", "items": [{"label": "", "target": "[[B]]", "order": 10, "lang": ""}, {"label": "", "target": "", "order": 20, "lang": ""},
       {"label": "", "target": "[[C]]", "order": 5, "lang": ""}, {"label": "", "target": "[[D]]", "order": 10, "lang": "de"},
       {"label": "", "target": "[[E]]", "order": 20, "lang": "fr"}]}]',
-  'menus: same keys merged (first wins, items appended), order from the place in the old menu, lang from the old menu, pages only for main, no key left out');
-select is(cms.normalize_config('{"menus": []}') -> 'menus', '[{"key": "main", "pages": true, "items": []}]', 'the menu main is always there');
+  'menus: same keys merged (first wins, items appended), order from the place in the old menu, lang from the old menu, no key left out');
+select is(cms.normalize_config('{"menus": []}') -> 'menus', '[{"key": "main", "items": []}, {"key": "footer", "items": []}]', 'the menus main and footer are always there');
 select is(cms.normalize_config('{"menus": [{"key": "footer"}, {"key": "main", "pages": false}]}') -> 'menus',
-  '[{"key": "footer", "pages": false, "items": []}, {"key": "main", "pages": false, "items": []}]', 'a stored main keeps its place and its pages');
+  '[{"key": "footer", "items": []}, {"key": "main", "items": []}]', 'stored menus keep their place; the old pages switch is gone');
+select is(cms.normalize_config('{"site": {"languages": [{"code": "de"}, {"code": "en", "home": ""}, {"code": "fr", "home": "[[Accueil]]"}]}}') #> '{site,languages}',
+  '[{"code": "de", "name": "", "title": "", "description": "", "home": "[[home]]"}, {"code": "en", "name": "", "title": "", "description": "", "home": ""},
+    {"code": "fr", "name": "", "title": "", "description": "", "home": "[[Accueil]]"}]',
+  'home: a language without one gets the default link of its place; an empty one stays empty, as in normalizeSettings');
+select is(cms.normalize_config('{"content": {"bases": [{"name": "posts", "names": {"DE": {"title": "Beiträge"}, "en": {"title": "", "description": ""}, " ": {"title": "x"}, "fr": "bad"}}]}}') #> '{content,bases,0,names}',
+  '{"de": {"title": "Beiträge", "description": ""}}', 'listing names: codes in lower case, empty ones left out, as listNames');
+select is(array[cms.page_menu(cms.default_config(), 'main/About.md'), cms.page_menu(cms.default_config(), 'footer/Legal/Imprint.md'),
+                cms.page_menu(cms.default_config(), 'Landing.md'), cms.page_menu(cms.default_config(), 'other/x.md'), cms.page_menu(cms.default_config(), 'main.md')],
+  array['main', 'footer', null, null, null], 'page_menu: the menu whose folder a page is in, as pageMenu');
 select is(cms.j_order('null', 7), 0::numeric, 'order: null is 0, as Number(null)');
 select ok(cms.is_folder_note('content/posts/P/P.md') and not cms.is_folder_note('content/posts/P/a.md') and not cms.is_folder_note('P.md'),
   'folder notes: named like their folder');

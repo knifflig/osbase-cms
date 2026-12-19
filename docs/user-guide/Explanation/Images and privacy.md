@@ -26,6 +26,8 @@ A file is public as soon as one public note uses it. If a draft and a published 
 
 This has two consequences for your website. Once a visitor's browser or your build has downloaded an image, the policy can't take it back, and a cached copy outlives the note. And the file name of every public image is visible to anyone who reads `cms_media`, so name files as you would name them on any website.
 
+A cached copy can also outlive a change. If Mia replaces `loaf.jpg` with a better photo under the same name, the key stays the same. The `version` column of `cms_media` changes with the file, so a website that puts it into its image addresses or cache keys shows the new photo at once.
+
 ## Images of members-only notes
 
 The images of a note with `access: members` are for members. When Mia's class recipe embeds a photo of the shaped dough, her signed-in students can download it, and a request with only the public key gets nothing. If a public post uses the same photo, the photo is public because of that post, as above. You, signed in as the owner of the vault, can read every file of the site, which a draft preview needs.

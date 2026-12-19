@@ -16,9 +16,11 @@ A content base is a kind of content with its own folder and its own addresses. E
 2. Type `recipes` and click **Create**. The plugin creates the folder `content/recipes`.
 3. Click **recipes** to open its settings.
 
-![[content-base-recipes-settings.png|The settings of the content base recipes with its name, folder, address prefix, the properties authors, category and audience, and a Delete button]]
+![[content-base-recipes-settings.png|The settings of the content base recipes with its name, folder, address prefix, title, description, the properties authors, category and audience, and a Delete button]]
 
 **Address prefix** sets the part of each address after the language: `recipes` gives `/en/recipes/<slug>`. Changing **Folder** moves the folder with its notes.
+
+**Title** and **Description** are the heading and introduction of the list of all recipes, `/en/recipes`, such as `Recipes` and `Tried and tested bakes from the Crumb & Co kitchen.` Without a title, the list is called `recipes`. For other languages, fill them in under **Names** on the language's page in **Website → Languages** ([[Translate your site]]).
 
 ## Give it link properties
 

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { attachmentsFolder, cleanFolder, codeProblem, configuredFolders, DEFAULT_SETTINGS, homeFolder, isDefault, isFolderNote, languageName, locate, mainLanguage, nameProblem, newBase, newCollection, newLanguage, newMenu, normalizeSettings, valueFits } from '../src/config';
+import { attachmentsFolder, cleanFolder, codeProblem, configuredFolders, DEFAULT_SETTINGS, homeFolder, isDefault, isFolderNote, languageName, listTitle,
+	noteTargets, locate, mainLanguage, nameProblem, newBase, newCollection, newLanguage, newMenu, normalizeSettings, pageMenu, valueFits } from '../src/config';
 
 // The locate examples are mirrored in supabase/tests/010_rules.sql (cms.locate).
 
@@ -16,7 +17,7 @@ describe('normalizeSettings', () => {
 	it('installs exactly the defaults', () => {
 		const s = DEFAULT_SETTINGS;
 		expect(s.site.languages.map((l) => l.code)).toEqual(['en']);
-		expect(s.menus).toEqual([{ key: 'main', pages: true, items: [] }]);
+		expect(s.menus).toEqual([{ key: 'main', items: [] }, { key: 'footer', items: [] }]);
 		expect(s.content.bases.map((b) => [b.name, b.properties.map((p) => p.name)])).toEqual([['posts', ['authors', 'category']]]);
 		expect(s.collections.items.map((c) => [c.name, c.kind, c.properties.map((p) => p.name)])).toEqual([
 			['authors', 'entries', ['links']], ['categories', 'entries', ['links']], ['media', 'media', ['links']],
@@ -48,7 +49,7 @@ describe('normalizeSettings', () => {
 		});
 		expect(s.pages.folder).toBe('site/pages');
 		expect(s.pages.properties).toEqual([{ name: 'audience', collection: 'audience', multiple: false }]);
-		expect(s.menus).toEqual([{ key: 'main', pages: true, items: [{ label: '', target: '[[Home]]', order: 5, lang: '' }, { label: '', target: 'https://e.com', order: 20, lang: '' }] }]);
+		expect(s.menus).toEqual([{ key: 'footer', items: [] }, { key: 'main', items: [{ label: '', target: '[[Home]]', order: 5, lang: '' }, { label: '', target: 'https://e.com', order: 20, lang: '' }] }]);
 		expect(s.collections.items.find((c) => c.name === 'audience')).toMatchObject({ kind: 'entries', public: false, properties: [{ name: 'links', type: 'multitext' }, { name: 'level', type: 'text' }] });
 		// only the collection named media is the media collection
 		expect(s.collections.items.find((c) => c.name === 'media')).toMatchObject({ kind: 'media', public: false });
@@ -62,8 +63,8 @@ describe('normalizeSettings', () => {
 		});
 		expect(s.version).toBe(3);
 		expect(mainLanguage(s)).toBe('en');
-		expect(s.site.languages).toEqual([{ code: 'en', name: '', title: 'Demo', description: 'A demo' }, { code: 'de', name: '', title: 'Demo DE', description: '' }]);
-		expect(s.menus[0]?.items).toEqual([{ label: '', target: '[[Home]]', order: 10, lang: 'de' }, { label: 'Blog', target: 'posts', order: 20, lang: 'de' }]);
+		expect(s.site.languages).toEqual([{ code: 'en', name: '', title: 'Demo', description: 'A demo', home: '[[home]]' }, { code: 'de', name: '', title: 'Demo DE', description: '', home: '[[home.de]]' }]);
+		expect(s.menus.find((m) => m.key === 'main')?.items).toEqual([{ label: '', target: '[[Home]]', order: 10, lang: 'de' }, { label: 'Blog', target: 'posts', order: 20, lang: 'de' }]);
 	});
 	it('gives a base or collection without a route its name in lower case as route, as newBase does', () => {
 		const s = normalizeSettings({ content: { bases: [{ name: 'Recipes' }] }, collections: { items: [{ name: 'Audience', public: true }] } });
@@ -72,7 +73,7 @@ describe('normalizeSettings', () => {
 	});
 	it('makes the first language the main one, whichever it is', () => {
 		const s = normalizeSettings({ site: { languages: [{ code: 'FR', name: 'Français' }, { code: 'de', name: 3 }] } });
-		expect(s.site.languages).toEqual([{ code: 'fr', name: 'Français', title: '', description: '' }, { code: 'de', name: '', title: '', description: '' }]);
+		expect(s.site.languages).toEqual([{ code: 'fr', name: 'Français', title: '', description: '', home: '[[home]]' }, { code: 'de', name: '', title: '', description: '', home: '[[home.de]]' }]);
 		expect(mainLanguage(s)).toBe('fr');
 		expect(isDefault(s, 'language', 'fr')).toBe(true);
 		expect(isDefault(s, 'language', 'de')).toBe(false);
@@ -84,7 +85,7 @@ describe('normalizeSettings', () => {
 		expect(normalizeSettings({ site: { mainLanguage: 'fr', languages: [] } }).site.languages.map((l) => l.code)).toEqual(['fr']);
 	});
 	it('falls back to English when there is no language', () => {
-		expect(normalizeSettings({ site: { mainLanguage: ' ', languages: [] } }).site.languages).toEqual([{ code: 'en', name: 'English', title: '', description: '' }]);
+		expect(normalizeSettings({ site: { mainLanguage: ' ', languages: [] } }).site.languages).toEqual([{ code: 'en', name: 'English', title: '', description: '', home: '[[home]]' }]);
 	});
 	it('prefixes every language by default and keeps only the two known prefix choices', () => {
 		expect(DEFAULT_SETTINGS.site.languagePrefix).toBe('all');
@@ -93,7 +94,7 @@ describe('normalizeSettings', () => {
 		expect(normalizeSettings({ site: { languagePrefix: 'none' } }).site.languagePrefix).toBe('all');
 	});
 	it('names a new language in its own words', () => {
-		expect(newLanguage('de')).toEqual({ code: 'de', name: 'Deutsch', title: '', description: '' });
+		expect(newLanguage('de')).toEqual({ code: 'de', name: 'Deutsch', title: '', description: '', home: '[[home.de]]' });
 		expect(languageName('fr')).toBe('Français');
 		expect(languageName('qq')).toBe('');
 	});
@@ -102,7 +103,7 @@ describe('normalizeSettings', () => {
 describe('defaults', () => {
 	const s = DEFAULT_SETTINGS;
 	it.each([
-		['menu', 'main', true], ['menu', 'footer', false],
+		['menu', 'main', true], ['menu', 'footer', true], ['menu', 'sidebar', false],
 		['base', 'posts', true], ['base', 'news', false],
 		['baseProperty', 'authors', true], ['baseProperty', 'category', true], ['baseProperty', 'audience', false],
 		['collection', 'authors', true], ['collection', 'categories', true], ['collection', 'media', true], ['collection', 'audience', false],
@@ -111,9 +112,9 @@ describe('defaults', () => {
 		expect(isDefault(s, kind, name)).toBe(expected);
 	});
 	it('makes new entities with the same fields as the defaults', () => {
-		expect(newBase('News')).toEqual({ name: 'News', folder: 'News', route: 'news', properties: s.content.bases[0]?.properties });
-		expect(newCollection('audience')).toEqual({ name: 'audience', folder: 'audience', kind: 'entries', public: false, route: 'audience', nested: false, properties: [{ name: 'links', type: 'multitext' }] });
-		expect(newMenu('footer')).toEqual({ key: 'footer', pages: false, items: [] });
+		expect(newBase('News')).toEqual({ name: 'News', names: {}, folder: 'News', route: 'news', properties: s.content.bases[0]?.properties });
+		expect(newCollection('audience')).toEqual({ name: 'audience', names: {}, folder: 'audience', kind: 'entries', public: false, route: 'audience', nested: false, properties: [{ name: 'links', type: 'multitext' }] });
+		expect(newMenu('sidebar')).toEqual({ key: 'sidebar', items: [] });
 	});
 });
 
@@ -170,8 +171,38 @@ describe('locate', () => {
 	it('lists the folders a new vault gets', () => {
 		expect(configuredFolders(s)).toEqual([
 			'pages', 'content', 'collections', 'pages/_attachments', 'content/_attachments', 'collections/_attachments',
-			'content/posts', 'collections/authors', 'collections/categories', 'collections/media',
+			'content/posts', 'collections/authors', 'collections/categories', 'collections/media', 'pages/main', 'pages/footer',
 		]);
+	});
+});
+
+describe('home pages, listing names and menu folders', () => {
+	it('New note in… offers the pages folder and each menu folder', () => {
+		const t = noteTargets(normalizeSettings({}));
+		expect(t.filter((x) => x.area === 'page').map((x) => [x.label, x.folder])).toEqual([
+			['Pages (in no menu)', 'pages'], ['Menu: main', 'pages/main'], ['Menu: footer', 'pages/footer'],
+		]);
+		expect(t.some((x) => x.label === 'Collection: media')).toBe(false);
+	});
+	it('gives a language without home the default link of its place, and keeps an empty one', () => {
+		const s = normalizeSettings({ site: { languages: [{ code: 'de' }, { code: 'en', home: '' }, { code: 'fr', home: '[[Accueil]]' }] } });
+		expect(s.site.languages.map((l) => l.home)).toEqual(['[[home]]', '', '[[Accueil]]']);
+		// version 2: the main language moves to the front and then has the main default
+		const v2 = normalizeSettings({ site: { mainLanguage: 'de', languages: [{ code: 'en' }, { code: 'de' }] } });
+		expect(v2.site.languages.map((l) => [l.code, l.home])).toEqual([['de', '[[home]]'], ['en', '[[home.en]]']]);
+	});
+	it('keeps listing names by language in lower case and drops empty ones', () => {
+		const s = normalizeSettings({ content: { bases: [{ name: 'posts', names: { DE: { title: 'Beiträge' }, en: { title: '', description: '' }, ' ': { title: 'x' }, fr: 'bad' } }] } });
+		expect(s.content.bases[0]?.names).toEqual({ de: { title: 'Beiträge', description: '' } });
+	});
+	it('titles a listing in its language, else the main language, else its name', () => {
+		const s = normalizeSettings({ site: { languages: [{ code: 'en' }, { code: 'de' }, { code: 'fr' }] } });
+		const base = { name: 'posts', names: { en: { title: 'Posts', description: '' }, de: { title: 'Beiträge', description: '' } } };
+		expect([listTitle(s, base, 'de'), listTitle(s, base, 'fr'), listTitle(s, { name: 'posts', names: {} }, 'de')]).toEqual(['Beiträge', 'Posts', 'posts']);
+	});
+	it('puts a page in the menu whose folder it is in', () => {
+		const s = normalizeSettings({ menus: [{ key: 'sidebar' }] });
+		expect(['main/About.md', 'footer/Legal/Imprint.md', 'sidebar/x.md', 'Landing.md', 'other/x.md', 'main.md'].map((r) => pageMenu(r, s))).toEqual(['main', 'footer', 'sidebar', null, null, null]);
 	});
 });
 

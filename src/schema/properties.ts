@@ -52,7 +52,7 @@ const ARTICLES: readonly NoteKind[] = ['page', 'content'];
 export const PROPERTIES: readonly PropertyDef[] = [
 	// identity and text
 	{ name: 'title', type: 'text', description: 'Title (Front Matter Title reads it too). Defaults to the file name.' },
-	{ name: 'slug', type: 'text', for: PUBLISHED, description: 'Last URL segment. Defaults to the slugified file name; `index` makes a top-level page the home page.' },
+	{ name: 'slug', type: 'text', for: PUBLISHED, description: 'Last URL segment. Defaults to the slugified file name. (The home page is set in the settings: Website → Home page.)' },
 	{ name: 'description', type: 'text', for: PUBLISHED, description: 'Summary for lists, search results and social cards (50–160 characters).' },
 	{ name: 'excerpt', type: 'text', for: ARTICLES, description: 'Teaser for lists. Defaults to the first paragraph.' },
 	{ name: 'lang', type: 'text', for: PUBLISHED, description: 'Language (e.g. en, de). Defaults to the main language in the settings.' },

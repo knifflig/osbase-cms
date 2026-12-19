@@ -9,9 +9,9 @@ Obsidian vault ──SupaBase Jump──▶ public.vault_files ──trigger─�
 
 **Status: version 1, in development.** What works:
 
-- **Content model from the settings**: `pages/` (nested with `up` or folder notes, with a home page), content bases in `content/` (default `posts`; a folder with a start page of the same name is one multipage post, such as a book or a series), collections in `collections/` (default `authors` and `categories` with their own pages, and `media` notes). Add bases and collections, link properties from content to a collection, typed properties on collections; the defaults can't be deleted. The website (address, languages with title and description, links, icon, cover) and the menus are settings too; menus are generated from the pages plus extra items.
+- **Content model from the settings**: `pages/` (nested with `up` or folder notes, a home page per language set in the settings, a folder per menu), content bases in `content/` (default `posts`; a folder with a start page of the same name is one multipage post, such as a book or a series), collections in `collections/` (default `authors` and `categories` with their own pages, and `media` notes). Add bases and collections, link properties from content to a collection, typed properties on collections; the defaults can't be deleted. The website (address, languages with title, description and home page, links, icon, cover), the titles of the listings per language and the menus are settings too; each menu (default `main` and `footer`) is generated from the pages in its folder `pages/<key>/` plus extra items.
 - **Publishing**: drafts, scheduled and expiring notes, addresses per language (`/en/…`) with translations, redirects from old addresses and aliases, SEO fields, tags, reading time, excerpts.
-- **Readers**: members-only notes (`access: members`) and a draft preview for the owner, for a website that signs readers in; one SQL function (`cms_resolve`) says what is at an address.
+- **Readers**: members-only notes (`access: members`) and a draft preview for the owner, for a website that signs readers in; one SQL function (`cms_resolve`) says what is at an address. The website API is versioned (`cms_api_version()`), pinned by a contract test, with generated TypeScript types in `supabase/types.ts`.
 - **Media**: attachments stay in SupaBase Jump's private bucket; the files used by public notes can be downloaded (and resized, where image transformations run) with the public key. Alternative text, captions and credits from media notes.
 - **Links**: wikilinks, embeds and markdown links resolved as Obsidian does, backlinks, prev/next and parent navigation, menus.
 - **Problems** in one view (`cms_issues`) and in the plugin (**Check all content**). Only registered folders and properties are published; the rest stays private.
@@ -26,8 +26,8 @@ Not yet: a website starter, building blocks, roles. See [docs/architecture.md](d
 
 ## Use
 
-1. Install and enable this plugin (not yet in the community list; build it from this repository). On first start it creates `pages/`, `content/posts/`, `collections/authors/`, `collections/categories/`, `collections/media/`, the `_attachments` folders and the home page `pages/Home.md` (a draft).
-2. Settings → Supabase CMS: fill in the website (address, title per language), add content bases, collections, menus and menu items as you need them.
+1. Install and enable this plugin (not yet in the community list; build it from this repository). On first start it creates `pages/`, `content/posts/`, `collections/authors/`, `collections/categories/`, `collections/media/`, the `_attachments` folders, the menu folders `pages/main/` and `pages/footer/` (with the draft pages Contact, Imprint and Privacy policy) and the home page `pages/home.md` (a draft).
+2. Settings → Supabase CMS: fill in the website (address, home page, title per language), add content bases, collections, menus and menu items as you need them.
 3. **Copy setup SQL**, paste it into the SQL editor of your Supabase project and run it. It is safe to run again after an update.
 4. **Copy registration SQL** (`select cms.register_site('<vault id>');`) and run it too. It makes the vault a site; from then on a synced change of the settings reprocesses it.
 5. Write notes with **New note in…** (or by hand, with the properties in [docs/schema.md](docs/schema.md)). A page or content note is public once it has `draft: false` and, for content, a `date` that has passed. **Create dashboard** adds a Bases overview.

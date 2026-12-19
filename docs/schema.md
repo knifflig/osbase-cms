@@ -8,15 +8,15 @@ Three folders at the vault root. Each has an attachments folder (default `_attac
 
 | Area | Folder (default) | Holds | Note kind | Address |
 |---|---|---|---|---|
-| Pages | `pages/` | Standalone pages: home, about, a guide. | `page` | `/<slug>` after the language prefix (below), nested below another page by `up` or, without `up`, by a folder note (below): `/en/guide/install`. A top-level page with slug `index` is the home page `/en`. |
+| Pages | `pages/` | Standalone pages: home, about, a guide. A folder per menu, `pages/<menu key>/`, holds that menu's pages; pages directly in `pages/` (like the home pages) are in no menu. | `page` | `/<slug>` after the language prefix (below), nested below another page by `up` or, without `up`, by a folder note (below): `/en/guide/install`. A language's home page (`site.languages[].home`) has the language's own address: `/en`. |
 | Content | `content/<base>/` | One folder per registered **content base**. Default: `posts`. | `content` | `/<route>/<slug>`; a **multipage post** (below) nests by folder: `/en/posts/book/part-1/chapter-1`. |
 | Collections | `collections/<collection>/` | One folder per registered **collection**. Defaults: `authors`, `categories`, `media`. | `entry`, or `media` in a media collection | Public collections: `/<route>/<slug>`, nested by `up` in a nested collection. Others and media notes: none. |
 
-Default collections: `authors` (public, route `authors`), `categories` (public, nested, route `categories`), `media` (the built-in media notes: alternative text, caption, credit and size of one attachment). Every collection has the typed property `links: multitext`. On first run the plugin creates the folders and the home page `pages/Home.md` (`slug: index`, a draft) unless a page already has slug `index`.
+Default collections: `authors` (public, route `authors`), `categories` (public, nested, route `categories`), `media` (the built-in media notes: alternative text, caption, credit and size of one attachment). Every collection has the typed property `links: multitext`. On first run (and with **Create missing folders**) the plugin creates the folders, one per menu (`pages/main/`, `pages/footer/`), and each language's home page while its setting is still the default link and that link leads nowhere: `pages/home.md` for the main language, `pages/home.<code>.md` (`lang: <code>`, `translationOf: "[[home]]"`) for the others, as drafts; adding a language creates its home page the same way. A newly made `pages/footer/` gets the drafts `Contact`, `Imprint` and `Privacy policy`.
 
-A **folder note** is a note named exactly like the folder it is in (`pages/Guide/Guide.md`; `isFolderNote` / `cms.is_folder_note`), the layout of the optional Folder notes plugin. In a content base, a folder with a folder note directly inside it (`content/posts/Book/Book.md`) is **one multipage post**: that note is its start page (`/en/posts/book`), a subfolder with its own folder note is a section (`/en/posts/book/part-1`), and every other note of the folder is a page below the folder note of the nearest folder above it (`/en/posts/book/part-1/chapter-1`). `up` is not used for content (the plugin hints `not-registered`). Notes in a post folder without a start page get no address (`missing-start-page`). In the pages folder, a page without `up` sits below the folder note of the nearest folder above it; a written `up` wins, and one that leads nowhere leaves the page at the top level; `pages/pages.md` is never a parent.
+A **folder note** is a note named exactly like the folder it is in (`pages/Guide/Guide.md`; `isFolderNote` / `cms.is_folder_note`), the layout of the optional Folder notes plugin. In a content base, a folder with a folder note directly inside it (`content/posts/Book/Book.md`) is **one multipage post**: that note is its start page (`/en/posts/book`), a subfolder with its own folder note is a section (`/en/posts/book/part-1`), and every other note of the folder is a page below the folder note of the nearest folder above it (`/en/posts/book/part-1/chapter-1`). `up` is not used for content (the plugin hints `not-registered`). Notes in a post folder without a start page get no address (`missing-start-page`). In the pages folder, a page without `up` sits below the folder note of the nearest folder above it; a written `up` wins, and one that leads nowhere leaves the page at the top level; `pages/pages.md` and a menu's own folder note (`pages/main/main.md`, a page of the menu) are never parents.
 
-Every address starts with its language: `/en/posts/hello`, `/de/posts/hallo-welt`; the home page is `/en`. With `site.languagePrefix: others` the main language's addresses have no prefix (`/posts/hello`, home `/`). Changing the main language or the prefix setting moves addresses; the old ones redirect. Folder names never appear in addresses; slugs of parents (by `up`, folder notes, post folders) do. Two notes that want the same address: a published note wins over a draft, then the older file; the other gets no address and a `path-taken` issue.
+Every address starts with its language: `/en/posts/hello`, `/de/posts/hallo-welt`; the home page is `/en`. With `site.languagePrefix: others` the main language's addresses have no prefix (`/posts/hello`, home `/`). A language without a home page of its own (none set, or not readable) uses the main language's: `cms_site.home_path` gives it and `cms_resolve` answers the language's address with a 302 redirect to it. Changing the main language or the prefix setting moves addresses; the old ones redirect. Folder names never appear in addresses; slugs of parents (by `up`, folder notes, post folders) do. Two notes that want the same address: a published note wins over a draft, then the older file; the other gets no address and a `path-taken` issue.
 
 ### Which notes are processed (`locate`)
 
@@ -31,20 +31,20 @@ The plugin's `data.json` (`version: 3`), edited in the settings tab. SupaBase Ju
 | Field | Meaning |
 |---|---|
 | `site.url` | The website's address. |
-| `site.languages[]` | `{code, name, title, description}`: every language, in order. The first is the main language (default `en`, `English`): notes without `lang` are in it. `name` is the language's own name for a language switcher. Empty title or description falls back to the main language's. An older `site.mainLanguage` moves its entry to the front and is dropped. |
+| `site.languages[]` | `{code, name, title, description, home}`: every language, in order. The first is the main language (default `en`, `English`): notes without `lang` are in it. `name` is the language's own name for a language switcher. Empty title or description falls back to the main language's. `home` is a link to the language's home page, a page in that language (default `[[home]]` for the main language, `[[home.<code>]]` for the others; a missing field gets the default of its place); empty: the main language's home page (the main language must have one: `missing-home`). An older `site.mainLanguage` moves its entry to the front and is dropped. |
 | `site.links[]` | Profile and social URLs. |
 | `site.icon`, `site.cover`, `site.coverAlt` | Icon (emoji, Lucide name or image) and social image; links resolved from the vault root. |
 | `pages.folder`, `pages.attachments` | Pages folder and its attachments folder (relative to it). |
 | `pages.properties[]` | Link properties of pages (see below). |
-| `menus[]` | `{key, pages, items[]}`: `pages` includes the page tree (see Navigation). |
+| `menus[]` | `{key, items[]}`: `key` is also the name of the menu's folder `pages/<key>/`, whose page tree the menu shows (see Navigation); renaming the key in the settings moves the folder. |
 | `site.languagePrefix` | `all` (default): every address starts with its language (`/en/…`). `others`: all but the main language's. Anything else is `all`. |
-| `menus[].items[]` | Extra items `{label, target, order, lang}`: `target` a note (wikilink, name or path), a content base's name (its listing), a public collection's name (its listing) or a URL; empty target = left out; `label` empty = the target's title or name; `order` places it among the top-level pages; `lang` empty = every language. |
+| `menus[].items[]` | Extra items `{label, target, order, lang}`: `target` a note (wikilink, name or path), a content base's name (its listing), a public collection's name (its listing) or a URL; empty target = left out; `label` empty = the note's title, a listing's title in the menu's language (`names`, else the main language's, else its name), or the URL; `order` places it among the top-level pages; `lang` empty = every language. |
 | `content.folder`, `content.attachments` | Content folder and its attachments folder. |
-| `content.bases[]` | `{name, folder, route, properties[]}`: a content base, its folder below `content/`, the first address segment, its link properties. |
+| `content.bases[]` | `{name, names, folder, route, properties[]}`: a content base, the title and description of its listing per language (`names: {<lang>: {title, description}}`; a language with neither is dropped), its folder below `content/`, the first address segment, its link properties. |
 | `collections.folder`, `collections.attachments` | Collections folder and its attachments folder. |
-| `collections.items[]` | `{name, folder, kind, public, route, nested, properties[]}`: `kind` is `media` for the collection named `media`, else `entries`; `public` gives entries their own pages at `/<route>/<slug>` (never for media); `nested` lets entries sit below each other with `up`; `properties` are typed properties. |
+| `collections.items[]` | `{name, names, folder, kind, public, route, nested, properties[]}`: `names` as for content bases; `kind` is `media` for the collection named `media`, else `entries`; `public` gives entries their own pages at `/<route>/<slug>` (never for media); `nested` lets entries sit below each other with `up`; `properties` are typed properties. |
 
-**Defaults** (`DEFAULT_SETTINGS`, `isDefault`; `cms.default_config`) can't be deleted or renamed: the main language entry, the menu `main`, the content base `posts`, the collections `authors`, `categories`, `media`, the link properties `authors` (→ `authors`, several) and `category` (→ `categories`, one) of every content base, and the typed property `links` (multitext) of every collection; the default properties keep their collection, multiplicity and type. Normalising puts a missing default in front of its list and keeps the stored order otherwise.
+**Defaults** (`DEFAULT_SETTINGS`, `isDefault`; `cms.default_config`) can't be deleted or renamed: the main language entry, the menus `main` and `footer`, the content base `posts`, the collections `authors`, `categories`, `media`, the link properties `authors` (→ `authors`, several) and `category` (→ `categories`, one) of every content base, and the typed property `links` (multitext) of every collection; the default properties keep their collection, multiplicity and type. Normalising puts a missing default in front of its list and keeps the stored order otherwise.
 
 Names of bases, collections and properties: letters, digits, `-` and `_`, unique; a registered property may not reuse a built-in name (`nameProblem`).
 
@@ -61,7 +61,7 @@ Every property is flat: text, number, checkbox, date or a simple list. SupaBase 
 | Property | Type | Kinds | Meaning |
 |---|---|---|---|
 | `title` | text | all | Title (Front Matter Title reads it too). Defaults to the file name. |
-| `slug` | text | page, content, entry | Last URL segment. Defaults to the slugified file name; `index` makes a top-level page the home page. |
+| `slug` | text | page, content, entry | Last URL segment. Defaults to the slugified file name. (The home page is set in the settings: Website → Home page.) |
 | `description` | text | page, content, entry | Summary for lists, search results and social cards (50–160 characters). |
 | `excerpt` | text | page, content | Teaser for lists. Defaults to the first paragraph. |
 | `lang` | text | page, content, entry | Language (e.g. en, de). Defaults to the main language in the settings. |
@@ -122,7 +122,7 @@ Alternative text comes from the note (`coverAlt`, `bannerAlt`, `![[image.png|tex
 
 `up`, `next`, `prev` and `same` are [Breadcrumbs](https://github.com/michaelpporter/breadcrumbs)' field names, so Breadcrumbs shows the same tree in Obsidian. `up` nests only pages below pages and entries of a nested collection below entries of that collection; content nests by folder (multipage posts, above). Children's order: `order` (missing = 0), then the `next`/`prev` chain, then the title. `next` and `prev` imply each other.
 
-Menus are settings, not notes. `cms_menus` makes every menu for every language of `site.languages`. A menu with `pages` lists the published pages of that language as a tree, up to three levels (`depth` 0–2): the home page first, then siblings by `order`, then title; a page with `menu: false` (the home page too) is left out with its subtree. The extra items for every language or that one join the top-level pages, placed by their `order` (after pages of the same order). A listing item links to `/<lang>/<route>` (with `languagePrefix: others`, `/<route>` in the main language); a note item is left out while the reader may not read the note.
+Every menu has a folder, `pages/<menu key>/` (defaults `main` and `footer`); the folder never appears in addresses. `cms_menus` makes every menu for every language of `site.languages`: the published pages of that language in the menu's folder as a tree, up to three levels (`depth` 0–2), siblings by `order`, then title; a page with `menu: false` is left out with its subtree. Pages directly in `pages/`, like the home pages, are in no menu. The extra items for every language or that one join the top-level pages, placed by their `order` (after pages of the same order). A listing item links to `/<lang>/<route>` (with `languagePrefix: others`, `/<route>` in the main language); a note item leads to the note's translation in the menu's language where the reader may read one, else to the note (`target_lang` says the language), and is left out while the reader may read neither.
 
 ### Optional Obsidian plugins
 
@@ -170,20 +170,23 @@ Everything is read with the anon (publishable) key, with the reader's rights (se
 | `cms_entries` | entry with its own page (pages, content, entries of public collections) | `area` (`page`, `content`, `collection`), `base` (content base or collection; `pages`), `lang`, `slug`, `path`, `title`, `meta_title`, `description`, `excerpt`, `date`, `updated`, `expires`, `draft`, `access` (`public`, `members`), `published` (false for a draft, scheduled or expired note only an editor sees: a preview), `featured`, `noindex`, `canonical`, `order`, `position` (among siblings), `depth`, `tags`, `cover`, `cover_alt`, `banner`, `banner_alt`, `og_image` (storage keys; alt texts fall back to the link label, then the media note), `icon`, `parent`, `prev`, `next`, `post` (content: the address of the post's start page; a single post or a start page: its own), `post_title` (content: the start page's title), `same[]` (paths), `relations` (`{"authors": [{"path", "slug", "title"}]}`), `translations` (`{"de": "/de/…"}`), `body` (Obsidian markdown), `data` (typed properties of a collection entry), `word_count`, `reading_time` (minutes) |
 | `cms_collections` | entry of a collection (not media notes), with or without its own page | `collection`, `lang`, `slug`, `title`, `path` (null if the collection is not public), `description`, `data`, `order`, `position`, `parent_slug`, `draft` |
 | `cms_links` | link or embed in the body of an entry with a page | `source`, `kind` (`link`, `embed`), `position`, `target`, `heading`, `label`, `size`, and what it resolves to: `path` (a public entry), `media` (a storage key) or `url`. Backlinks: filter by `path`. |
-| `cms_media` | public file | `key`, `name`, `mime`, `kind` (`image`, `video`, `audio`, `document`, `other`), `bytes`, `alt`, `caption`, `credit`, `width`, `height`, `download`, `render` (storage paths) |
-| `cms_site` | entry of `site.languages` | `lang`, `name`, `position` (from 1), `main` (the first), `title`, `description` (per language, falling back to the main one's), `url`, `links`, `icon`, `cover`, `cover_alt` |
-| `cms_menus` | visible menu item, per menu and language | `lang`, `menu` (key), `position` (from 1, display order), `depth` (0–2), `parent` (position of the item above), `label`, `path` (a page, a note, or a listing) or `url` |
-| `cms_redirects` | old address | `from_path`, `to_path`, `status` (301): former addresses (renames, slug or parent changes) and `aliases` |
+| `cms_media` | public file | `key`, `name`, `mime`, `kind` (`image`, `video`, `audio`, `document`, `other`), `bytes`, `alt`, `caption`, `credit`, `width`, `height`, `download`, `render` (storage paths), `version` (the storage object's ETag, else its `updated_at`: changes with the file, for cache busting) |
+| `cms_site` | entry of `site.languages` | `lang`, `name`, `position` (from 1), `main` (the first), `prefix` (how its addresses start: `/de` or empty), `title`, `description` (per language, falling back to the main one's), `url`, `links`, `icon`, `cover`, `cover_alt`, `home_path` (its home page, else the main language's, as far as the reader may read them) |
+| `cms_menus` | visible menu item, per menu and language | `lang`, `menu` (key), `position` (from 1, display order), `depth` (0–2), `parent` (position of the item above), `label`, `path` (a page, a note, or a listing) or `url`, `target_lang` (the language of the page the item leads to; null for a URL) |
+| `cms_redirects` | old address | `from_path`, `to_path`, `status` (301), `lang` (the target's language): former addresses (renames, slug or parent changes) and `aliases`; never a language's own address |
+| `cms_relations` | value of a link property | `lang`, `source` (path), `property`, `position` (within the property, from 1), `target` (path of the collection entry). Both ends have an address; for both directions, e.g. an author's page lists the posts with `target` = the author. |
 | `cms_tags` | tag per language | `lang`, `tag`, `entries` |
-| `cms_paths` | address the reader may open | `lang`, `path`, `kind` (`entry`, or `listing`: a content base's or public collection's list per language), `area`, `base`, `access`. For a static build's list of pages and for sitemaps. |
+| `cms_paths` | address the reader may open | `lang`, `path`, `kind` (`entry`, or `listing`: a content base's or public collection's list per language), `area`, `base`, `access`, `title`, `description` (an entry's own; a listing's from `names` in the language, else the main language's, else the base or collection name for the title and null for the description). For a static build's list of pages and for sitemaps. |
 | `cms_issues` | problem (editors only) | `path`, `scope` (`note` or `site`), `code`, `message` |
 
-One function: `cms_resolve(p_site, p_path)` answers what is at an address, in one call (`supabase.rpc('cms_resolve', { p_site, p_path })`). The address is normalised (lower case, leading slash, no trailing slash). The answer is JSON with `kind`:
-- `entry`: `lang`, `entry` (the `cms_entries` row) and `links` (its `cms_links` rows);
-- `listing`: `lang`, `area`, `base`;
-- `redirect`: `to_path`, `status`;
+Two functions. `cms_api_version()` returns the API's version (below). `cms_resolve(p_site, p_path)` answers what is at an address, in one call (`supabase.rpc('cms_resolve', { p_site, p_path })`). The address is normalised (lower case, leading slash, no trailing slash). The answer is JSON with `kind`:
+- `entry`: `lang`, `entry` (the `cms_entries` row), `links` (its `cms_links` rows) and `media` (the `cms_media` rows of the files it uses: embeds, links, cover, banner, social image, icon);
+- `listing`: `lang`, `area`, `base`, `title`, `description` (as in `cms_paths`);
+- `redirect`: `to_path`, `status` (301 for old addresses and aliases; 302 for a language's own address when it has no readable home page of its own: to the main language's);
 - `login-required`: a members-only note, and the reader is not a member;
 - `not-found`: also for a bad input; it never raises.
+
+**The API is a versioned contract**: the `public.cms_*` views with their columns, the two functions and the answers of `cms_resolve`. `cms_api_version()` is `MAJOR.MINOR` (now `1.0`): an addition raises MINOR, a rename, a removal or a new meaning raises MAJOR; a website checks MAJOR when it builds. `supabase/tests/050_contract.sql` pins every view's columns and the functions to that version; `supabase/types.ts` holds the TypeScript types (Supabase's postgres-meta generator, trimmed to the API), and `tests/api-types.test.ts` keeps them in step with the contract test.
 
 ```js
 const { data: posts } = await supabase
@@ -209,7 +212,9 @@ Files: `download` is the storage path `storage/v1/object/authenticated/vault-att
 | `title-length` | note | `metaTitle` or `title` of a page or content note is longer than 60 characters. |
 | `missing-description`, `description-length` | note | A page or content note without a description, or one outside 50–160 characters. |
 | `no-settings` | site | The plugin's `data.json` is not synced or is not valid JSON. Nothing is processed. |
-| `broken-link`, `ambiguous-link` | site | A link (also a menu target) leads nowhere, or to several files with that name. |
+| `broken-link`, `ambiguous-link` | site | A link (also a menu target or a language's home page, "Home page (de): …") leads nowhere, or to several files with that name. |
+| `missing-home` | site | The main language has no home page set (the settings tab also says "Choose the home page."). |
+| `bad-home` | site | A language's home page link is not a page in that language; the main language's home page is used. |
 | `missing-media` | site | An embed, media property or the site's icon/cover leads nowhere, or to a note. (A plain link to a missing file is `broken-link`.) |
 | `unknown-entry` | site | A link property's value is not an entry of its collection; it is left out. |
 | `missing-alt` | site | `cover` or `banner` without alternative text, or an image embed without one (neither in the note nor in a media note). |
@@ -218,7 +223,7 @@ Files: `download` is the storage path `storage/v1/object/authenticated/vault-att
 | `missing-start-page` | site (plugin too) | A note in a folder of a content base that has no start page (`<folder>/<folder>.md`). No address. |
 | `error` | note or site | Unexpected error while processing. |
 
-Issues about the settings (`no-settings`, menu and site links) have the settings file as `path`. The plugin's **Check this note** and **Check all content** report the note problems, broken links, missing media, `unknown-entry`, `missing-start-page` and missing alternative text before a sync, using Obsidian's own link resolution; taken addresses and loops only the database can see.
+Issues about the settings (`no-settings`, menu, home and site links) have the settings file as `path`. The plugin's **Check this note** and **Check all content** report the note problems, broken links, missing media, `unknown-entry`, `missing-start-page` and missing alternative text before a sync, using Obsidian's own link resolution; taken addresses and loops only the database can see.
 
 ### Functions (database owner, SQL editor)
 

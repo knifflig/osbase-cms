@@ -39,7 +39,7 @@ Links resolve as in Obsidian. [[Addresses, links and redirects]] explains the ru
 | Property | Type | Kinds | Meaning | When empty |
 |---|---|---|---|---|
 | `title` | Text | P, C, E, M | Title shown on the site. On pages and content notes at most 60 characters, or set `metaTitle`. | The file name; `missing-title`, except on media notes. |
-| `slug` | Text | P, C, E | Last part of the address. Only `a-z`, `0-9` and single hyphens. `index` on a top-level page makes it the home page of its language, such as `/en`. | The file name, slugified: lower case, `ä ö ü ß` as `ae oe ue ss`, every other run of characters outside `a-z0-9` as one hyphen. |
+| `slug` | Text | P, C, E | Last part of the address. Only `a-z`, `0-9` and single hyphens. A home page has the language's own address instead, such as `/en` ([[Folders and settings]]). | The file name, slugified: lower case, `ä ö ü ß` as `ae oe ue ss`, every other run of characters outside `a-z0-9` as one hyphen. |
 | `description` | Text | P, C, E | Summary for lists, search results and social cards. On pages and content notes 50 to 160 characters. | Nothing; `missing-description` on pages and content notes. |
 | `excerpt` | Text | P, C | Teaser for lists. | The first paragraph as plain text, at most 300 characters. |
 | `lang` | Text | P, C, E | Language code, e.g. `en` or `de`. | The main language: the first under **Website → Languages**. |
@@ -89,7 +89,7 @@ A link in `cover`, `banner`, `ogImage` or an image `icon` must point to an attac
 | `tags` | Tags | P, C, E | Tags, without `#`. The tag lists count pages and content notes. | Nothing. |
 | `order` | Number | P, C, E | Position among notes with the same parent, lowest first. | Sorted as `0`. |
 | `up` | Text (link) | P, E | Parent note. Nests a page below another page, and an entry below an entry of the same collection if **Entries can nest** is on. An `up` to any other note does not nest. Content notes nest by folder instead, so on them `up` is `not-registered`. | Pages: the folder note of the nearest folder above, else top level. Entries: top level. |
-| `menu` | Checkbox | P | `false` leaves the page and its sub-pages out of the menus. | `true`: a published page appears in every menu that includes the pages, down to the third level. |
+| `menu` | Checkbox | P | `false` leaves the page and its sub-pages out of its menu. | `true`: a published page in a menu's folder, such as `pages/main`, appears in that menu, down to the third level. |
 | `next` | Text (link) | P, C, E | The next note, e.g. the next chapter. | Taken from another note's `prev` that points here. |
 | `prev` | Text (link) | P, C, E | The previous note. | Taken from another note's `next` that points here. |
 | `same` | List (links) | P, C, E | Related notes. | Nothing. |
@@ -119,7 +119,7 @@ A link property links a page or content note to entries of one collection. You r
 | Other values | Plain text, a note in another folder, or a missing note: left out, and reported as `unknown-entry`. |
 | **Several entries** off | One link. Only the first value counts. Obsidian type: Text. |
 | **Several entries** on | A list of links. Obsidian type: List. |
-| On the website | `cms_entries.relations`, see [[Database views]]. |
+| On the website | `cms_entries.relations`, and `cms_relations` when both notes have an address; see [[Database views]]. |
 
 The default content base `posts` has two:
 

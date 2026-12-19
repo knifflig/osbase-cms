@@ -37,6 +37,15 @@ const LANG = 'en';                                        // the first language 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 ```
 
+The views and functions are a versioned API. `cms_api_version` returns `MAJOR.MINOR`, now `1.0`. New columns or fields raise MINOR; a rename, a removal or a changed meaning raises MAJOR. Check MAJOR when your website builds, so an update of the setup SQL can't break it unnoticed:
+
+```js
+const { data: version } = await supabase.rpc('cms_api_version');
+if (!version?.startsWith('1.')) throw new Error(`Supabase CMS API ${version}, expected 1.x`);
+```
+
+For TypeScript, the plugin's repository has the types of every view and function in [`supabase/types.ts`](https://github.com/knifflig/obsidian-supabase-cms/blob/main/supabase/types.ts). Copy the file into your project and create the client with `createClient<Database>(...)`; `Row<'cms_entries'>` is the type of one row.
+
 Every query below filters on `site`. Lists also filter on `lang`; every note has one, because notes without **lang** get the main language.
 
 ## The site
@@ -46,34 +55,34 @@ Every query below filters on `site`. Lists also filter on `lang`; every note has
 ```js
 const { data: site } = await supabase
   .from('cms_site')
-  .select('title, description, url, links, icon, cover, cover_alt')
+  .select('title, description, url, links, icon, cover, cover_alt, home_path')
   .eq('site', SITE)
   .eq('lang', LANG)
   .maybeSingle();
 ```
 
-`icon` is an emoji, an icon name, or the Storage key or URL of an image; `cover` is a Storage key or a URL (see Images below).
+`icon` is an emoji, an icon name, or the Storage key or URL of an image; `cover` is a Storage key or a URL (see Images below). `home_path` is the address of the language's home page, the page its **Home page** setting links to: `/en` for English. A language without a published home page of its own gets the main language's.
 
-For a language switcher, load every language in the order of the settings. `name` is the language's **Name**, such as `English` or `Deutsch`; if `name` is empty, show `lang`. `position` is the language's place in the list, and `main` is true for the first one, the main language:
+For a language switcher, load every language in the order of the settings. `name` is the language's **Name**, such as `English` or `Deutsch`; if `name` is empty, show `lang`. `position` is the language's place in the list, and `main` is true for the first one, the main language. `prefix` is how the language's addresses start, such as `/de`, or empty for a main language without a prefix:
 
 ```js
 const { data: languages } = await supabase
   .from('cms_site')
-  .select('lang, name, main')
+  .select('lang, name, main, prefix, home_path')
   .eq('site', SITE)
   .order('position');
 ```
 
-Link each language to the translation of the current note (see `translations` below), or else to that language's home page if it has one: `/en` for English, `/de` for German.
+Link each language to the translation of the current note (see `translations` below), or else to its `home_path`.
 
-## The main menu
+## The menus
 
-`cms_menus` has the menus of **Settings → Pages → Menus**, made for every language of the site. With **Include the pages** on, a menu holds the published pages of that language as a tree of up to three levels (`depth` 0 to 2), with the home page first. The extra items sit among the top-level pages by their order. `parent` is the `position` of the item a row hangs below. Each row has a `path`, or a `url` for an extra item that links to another site.
+`cms_menus` has the menus of **Settings → Pages → Menus**, by default `main` and `footer`, made for every language of the site. A menu holds the published pages of that language in its folder, `pages/main/` for `main`, as a tree of up to three levels (`depth` 0 to 2). The home pages sit directly in `pages/`, so they are in no menu; link the home page from your site's name with `home_path`. The extra items sit among the top-level pages by their order. `parent` is the `position` of the item a row hangs below. Each row has a `path`, or a `url` for an extra item that links to another site. `target_lang` is the language of the page the item leads to.
 
 ```js
 const { data: items } = await supabase
   .from('cms_menus')
-  .select('position, depth, parent, label, path, url')
+  .select('position, depth, parent, label, path, url, target_lang')
   .eq('site', SITE)
   .eq('lang', LANG)
   .eq('menu', 'main')
@@ -86,12 +95,13 @@ function menuTree(items, parent = null) {
 }
 
 const mainMenu = menuTree(items);
-// [{ label: 'Home', path: '/en', children: [] },
-//  { label: 'About', path: '/en/about', children: [] },
+// [{ label: 'About', path: '/en/about', children: [] },
 //  { label: 'Blog', path: '/en/posts', children: [] }]
 ```
 
-Pages the reader cannot see are left out, together with the pages below them, and so are extra items for such notes. A page with `menu: false` is left out with its sub-pages. An extra item for a content base leads to its list, such as `/en/posts`, or `/de/posts` in the German menu.
+For the footer, use `.eq('menu', 'footer')`.
+
+Pages the reader cannot see are left out, together with the pages below them, and so are extra items for such notes. A page with `menu: false` is left out with its sub-pages. An extra item for a content base leads to its list, such as `/en/posts`, or `/de/posts` in the German menu. An extra item for a note leads to its translation in the menu's language where there is one. Otherwise it leads to the note itself, and `target_lang` differs from `lang`: mark such a link with `hreflang`.
 
 ## Lists of posts and recipes
 
@@ -111,6 +121,20 @@ const { data: posts } = await supabase
 ```
 
 For recipes, use `.eq('base', 'recipes')`.
+
+The heading and introduction of the list page come from the settings: the **Title** and **Description** of the content base, per language under **Website → Languages → Names**. `cms_paths` has them for the list's address, and so does `cms_resolve` (below):
+
+```js
+const { data: listing } = await supabase
+  .from('cms_paths')
+  .select('title, description')
+  .eq('site', SITE)
+  .eq('path', '/en/posts')
+  .maybeSingle();
+// { title: 'Blog', description: 'Recipes and notes from the Crumb & Co kitchen.' }
+```
+
+Without a title in the settings, `title` is the name of the base, such as `posts`, and `description` is null.
 
 A multipage post appears once in this list, as its start page. Its other pages have a `depth` above 0. On every note of a post, `post` is the address of the start page and `post_title` its title; on a single post, `post` is its own address. Use them for a line such as "Part of Bread handbook" on each page.
 
@@ -157,6 +181,19 @@ const { data: levels } = await supabase
 
 For nested collections, `parent_slug` names the entry above.
 
+`cms_relations` has one row per value of a link property, for notes and entries that both have an address. Read it in either direction. The posts of Mia Baker are the rows whose `target` is her page:
+
+```js
+const { data: byMia } = await supabase
+  .from('cms_relations')
+  .select('source, property, position')
+  .eq('site', SITE)
+  .eq('target', '/en/authors/mia-baker');
+// [{ source: '/en/posts/feed-your-starter', property: 'authors', position: 1 }, ...]
+```
+
+`source` is the note's address. Load the notes with `.in('path', ...)` on `cms_entries`. For entries without pages, such as `audience`, filter `cms_entries.relations` as shown above.
+
 ## One page by its address
 
 `cms_resolve` tells you in one call what is at an address: a note, a listing, a redirect, a members-only note, or nothing.
@@ -165,9 +202,10 @@ For nested collections, `parent_slug` names the entry above.
 async function loadPage(path) {
   const { data: page } = await supabase.rpc('cms_resolve', { p_site: SITE, p_path: path });
   switch (page.kind) {
-    case 'entry':          return { entry: page.entry, links: page.links };
-    case 'listing':        return { listing: page.base, lang: page.lang };   // list it as above
-    case 'redirect':       return { redirect: page.to_path };                // send a 301
+    case 'entry':          return { entry: page.entry, links: page.links, media: page.media };
+    case 'listing':        return { listing: page.base, lang: page.lang,     // list it as above
+                                    title: page.title, description: page.description };
+    case 'redirect':       return { redirect: page.to_path, status: page.status }; // 301 or 302
     case 'login-required': return { login: true };                           // see Signed-in readers
     default:               return { notFound: true };                        // answer 404
   }
@@ -176,7 +214,9 @@ async function loadPage(path) {
 const { entry } = await loadPage('/en/posts/feed-your-starter');
 ```
 
-The home page has the path `/en`, the German one `/de`, and the list of posts `/en/posts`. With **Language prefix** set to **All but the main language**, the main language has none: the home page is `/` and the list of posts `/posts`. Old addresses of renamed notes and every alias come back as `redirect`, except that a reader who is not a member gets `login-required` for those of a members-only note; see [[Rename a note without breaking links]]. [[Database views]] lists every field of the answer.
+`media` holds the `cms_media` rows of every file the note uses: its cover, banner, social image, image icon, and the files it embeds or links. You need no second query for them (see Images below).
+
+The English home page has the path `/en`, the German one `/de`, and the list of posts `/en/posts`. With **Language prefix** set to **All but the main language**, the main language has none: the home page is `/` and the list of posts `/posts`. Old addresses of renamed notes and every alias come back as `redirect` with `status` 301; see [[Rename a note without breaking links]]. For a members-only note, a reader who is not a member gets `login-required` at these addresses instead. A language without a published home page of its own answers its address, such as `/de`, with a `redirect` to the main language's home page and `status` 302. [[Database views]] lists every field of the answer.
 
 ### Children and neighbours
 
@@ -245,17 +285,17 @@ const { data: paths } = await supabase
 // [{ path: '/en', lang: 'en', kind: 'entry' }, { path: '/en/posts', lang: 'en', kind: 'listing' }, ...]
 ```
 
-Build each one with `loadPage`. With the anon key, the list holds only what anyone may read, so no drafts and no members-only notes. Redirects are not in it; read them from `cms_redirects` if your host needs them as rules.
+Build each one with `loadPage`. With the anon key, the list holds only what anyone may read, so no drafts and no members-only notes. Redirects are not in it; read them from `cms_redirects` if your host needs them as rules. The temporary redirect of a language without its own home page is not in `cms_redirects` either: it applies where a row of `cms_site` has a `home_path` other than its own address (`prefix`, or `/` when `prefix` is empty).
 
 ## Images
 
-`cover`, `banner`, `og_image` and an image `icon` hold a Storage key, or the URL itself when the property links to a web address. For embeds in the text, `cms_links` has the key in `media`. `cms_media` has one row per file that public content uses:
+`cover`, `banner`, `og_image` and an image `icon` hold a Storage key, or the URL itself when the property links to a web address. For embeds in the text, `cms_links` has the key in `media`. `cms_media` has one row per file that public content uses; `cms_resolve` returns the rows of one note's files as `media`. To load one file's row yourself:
 
 ```js
 async function loadMedia(key) {
   const { data } = await supabase
     .from('cms_media')
-    .select('key, name, mime, kind, alt, caption, credit, width, height, download, render')
+    .select('key, name, mime, kind, alt, caption, credit, width, height, download, render, version')
     .eq('site', SITE)
     .eq('key', key)
     .maybeSingle();
@@ -286,6 +326,8 @@ async function downloadResized(media, width) {
 ```
 
 Because the request needs headers, a plain `<img src>` pointing at Supabase does not work. Download the files when you build the site, or serve them through a route of your own, and send `mime` as the `Content-Type`.
+
+`version` changes whenever the file changes: it is the Storage object's ETag, or else the time of its last update. Put it into the address or cache key of every copy you keep, such as `/media/<key>?v=<version>`, and a replaced image never shows its old version from a cache.
 
 For alt text, use `cover_alt` or `banner_alt` on the entry and `label` on an embed. Each holds the note's own text, or else the `alt` of the image's media note ([[Describe images with media notes]]). Resizing needs Supabase's image transformations; without them, `downloadResized` falls back to the original. [[Images and privacy]] explains why the bucket stays private.
 

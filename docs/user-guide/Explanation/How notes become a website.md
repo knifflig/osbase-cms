@@ -1,6 +1,6 @@
 ---
 title: How notes become a website
-description: Follow a note from Obsidian into the database, and see how folders make multipage posts, how menus come from the pages, and why the plugin stays offline.
+description: Follow a note from Obsidian into the database, and see how folders make multipage posts and menus, and why the plugin stays offline.
 draft: false
 audience: "[[intermediate]]"
 order: 1
@@ -23,7 +23,7 @@ The Supabase CMS plugin sits beside this path. It holds the settings, creates no
 
 ## The settings travel too
 
-The database has to know which folders hold pages, which hold posts and which hold authors, what the website is called in each language and which extra items the menus have. It reads all of that from the plugin's settings.
+The database has to know which folders hold pages, which hold posts and which hold authors, what the website is called in each language, which page is its home page and which extra items the menus have. It reads all of that from the plugin's settings.
 
 The plugin saves its settings in the vault, in `.obsidian/plugins/supabase-cms/data.json`. SupaBase Jump syncs that file like any other, but only when its option **Sync settings, themes and plugins** is on. The database then finds the file in `vault_files` and reads it. Here is part of it, with the default content base:
 
@@ -67,13 +67,15 @@ The database treats the whole folder as one post. Every page of it gets an addre
 
 The folder already says where a chapter belongs, so content notes don't use `up`: a second structure could contradict the folders. A post with `up` gets a `not-registered` hint, and you move the note into the right folder instead.
 
-Pages are different. A small site often has a flat pages folder, and `up` lets you nest a Team page below About without moving files. Pages accept both: `up` when you write it, else the folder note of the nearest folder above, so `pages/Guide/Install.md` sits below `pages/Guide/Guide.md`. In a collection, folders change nothing; nested entries such as subcategories use `up`.
+Pages are different. A small site often has a flat pages folder, and `up` lets you nest a Team page below About without moving files. Pages accept both: `up` when you write it, else the folder note of the nearest folder above, so `pages/main/Guide/Install.md` sits below `pages/main/Guide/Guide.md`. In a collection, folders change nothing; nested entries such as subcategories use `up`.
 
-## Menus are made from the pages
+## Menus are folders of pages
 
-The pages folder is already a tree: a home page, top-level pages and their sub-pages. So the database builds the menus from it, and you don't have to keep a second list up to date by hand. Publish a page and it appears in every menu that includes the pages; set `menu: false` and it disappears, with its sub-pages.
+Each menu has a folder in the pages folder, named like its key: `pages/main/` for the main menu, `pages/footer/` for the footer. The pages in that folder, with their sub-pages, are the menu. So the database builds the menus from the files, and you don't keep a second list up to date by hand. Publish a page in `pages/main` and it appears in the main menu; set `menu: false` and it disappears, with its sub-pages. Drag it to `pages/footer` and it moves to the footer.
 
-Some things a menu needs are not pages: the list of all posts, the start page of a book, a link to Mia's shop. These are the **Extra items** in the settings. Each one has an **Order**, so it can sit between the pages. The database makes every menu once per language, from the pages in that language. [[Folders and settings]] lists the exact rules.
+The folder never appears in the address. `pages/main/About.md` lives at `/en/about`, and it keeps that address when you move it to the footer. A page belongs to one menu at most. Pages directly in `pages/`, such as the home pages, are in none. A website usually links its home page from the site's name or logo, so the home page needs no menu item.
+
+Some things a menu needs are not pages: the list of all posts, the start page of a book, a link to Mia's shop. These are the **Extra items** in the settings. Each one has an **Order**, so it can sit between the pages. The database makes every menu once per language, from the pages in that language. An extra item for a post leads to its translation in each menu's language, so one item serves every language. [[Folders and settings]] lists the exact rules.
 
 ## Why the plugin never goes online
 

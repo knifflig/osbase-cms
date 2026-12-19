@@ -14,7 +14,7 @@ This page lists every command of the plugin by the name you see in Obsidian, the
 
 | Command | Available when | What it does |
 |---|---|---|
-| **New note in…** | always | Asks where the note goes: a content base (e.g. **Content: posts**), **Pages**, or a collection other than media (e.g. **Collection: authors**). Then asks for the title, creates the note in that folder and opens it. |
+| **New note in…** | always | Asks where the note goes: a content base (e.g. **Content: posts**), **Pages (in no menu)**, a menu (e.g. **Menu: main**, the folder `pages/main`), or a collection other than media (e.g. **Collection: authors**). Then asks for the title, creates the note in that folder and opens it. |
 | **New multipage post in…** | always | Asks for the content base (e.g. **Content: posts**), then the title. Creates the folder `<base folder>/<title>/` with the start page `<title>.md` inside it, and opens the start page. If the folder exists, the plugin adds ` 1`, ` 2` and so on to both names; the `title` stays as you typed it. |
 | **New page below this one** | The open note is a page, the start page or a section note of a multipage post, or an entry of a collection whose entries can nest. | Asks for the title. Where the new note goes depends on the open note (table below). |
 | **New chapter after this one** | The open note is a page or a content note. | Asks for the title. Creates a note in the same folder with `prev` linking to the open note and `next` linking to the open note's old `next`; a page also gets the open note's `up`. Then the open note's `next` and the following chapter's `prev` point to the new note. |
@@ -24,8 +24,8 @@ Where **New page below this one** puts the new note:
 
 | Open note | New note | Example |
 |---|---|---|
-| A page that is not a folder note | In a folder named after the open note, next to it, with `up` linking to the open note. | Below `pages/About.md`: `pages/About/Team.md` with `up: "[[About]]"` |
-| A page that is a folder note | In the open note's folder, without `up`. | Below `pages/Guide/Guide.md`: `pages/Guide/Install.md` |
+| A page that is not a folder note | In a folder named after the open note, next to it, with `up` linking to the open note. | Below `pages/main/About.md`: `pages/main/About/Team.md` with `up: "[[About]]"` |
+| A page that is a folder note | In the open note's folder, without `up`. | Below `pages/main/Guide/Guide.md`: `pages/main/Guide/Install.md` |
 | The start page or a section note of a multipage post | In the open note's folder, without `up`. | Below `content/posts/Sourdough basics/Sourdough basics.md`: `content/posts/Sourdough basics/Mix the dough.md` |
 | An entry of a nested collection | As for a page that is not a folder note. | Below `collections/categories/Bread.md`: `collections/categories/Bread/Rye.md` with `up: "[[Bread]]"` |
 
@@ -52,13 +52,13 @@ Every property is described in [[Properties]].
 | **Check all content** | always | In a window titled `Check: all content`, lists the problems of every note in the pages, content and collections folders, except attachments folders, sorted by path. Notes in a folder of the content or collections folder that no base or collection is registered for are listed as `not-processed`. |
 | **Create content base** | always | Asks for a name and adds a content base, as **Add content base** in the settings. Its folder is the name and is created; its address prefix is the name in lower case. |
 | **Create collection** | always | Asks for a name and adds a collection, as **Add collection** in the settings. Its folder is the name and is created. The entries get no pages of their own and cannot nest until you change that in the settings. |
-| **Create missing folders** | always | Creates every folder the settings name: the pages, content and collections folders, their attachments folders, and the folder of each content base and collection. Also creates the page `pages/Home.md` (`slug: index`, a draft) if no page has `slug: index` and `pages/Home.md` does not exist. Says what it made, e.g. `Created 2 folders and the home page pages/Home.md.`, or `All folders exist.` |
+| **Create missing folders** | always | Creates every folder the settings name: the pages, content and collections folders, their attachments folders, the folder of each content base and collection, and each menu's folder in the pages folder, such as `pages/main`. Also creates each language's home page as a draft, `pages/home.md` for the main language and `pages/home.<code>.md` for the others, while the language's **Home page** is still the default link and leads nowhere. If it has just created `pages/footer`, it puts the draft pages `Contact`, `Imprint` and `Privacy policy` into it. Says what it made, e.g. `Created 2 folders and the page pages/home.md.`, or `All folders exist.` |
 | **Create dashboard** | always | Creates `CMS.base` at the vault root and opens it. If the file exists, it only opens it and never overwrites it. |
 | **Set property types** | always | Sets Obsidian's property type of every built-in and registered property, so the properties view shows the right editor (date, checkbox, list, number). `tags` and `aliases` keep Obsidian's own types. |
 | **Copy database setup SQL** | always | Copies the setup SQL to the clipboard. |
 | **Copy database removal SQL** | always | Copies the removal SQL to the clipboard. |
 
-The plugin also runs **Create missing folders** once by itself, the first time it starts in a vault, so a new vault starts with the folders and the home page.
+The plugin also runs **Create missing folders** once by itself, the first time it starts in a vault, so a new vault starts with the folders, the home page and the footer's pages.
 
 ### The check window
 

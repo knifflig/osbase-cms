@@ -13,7 +13,8 @@ do $$ begin
 end $$;
 
 drop function if exists public.cms_resolve(text, text);
-drop view if exists public.cms_paths, public.cms_entries, public.cms_issues, public.cms_links, public.cms_media,
+drop function if exists public.cms_api_version();
+drop view if exists public.cms_paths, public.cms_relations, public.cms_entries, public.cms_issues, public.cms_links, public.cms_media,
   public.cms_menus, public.cms_site, public.cms_redirects, public.cms_tags, public.cms_collections;
 drop schema if exists cms cascade;
 

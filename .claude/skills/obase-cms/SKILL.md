@@ -22,6 +22,7 @@ code disagree, the code wins, and you fix this skill (and say so). Where to look
 | Settings tab | `src/settings.ts` |
 | New notes' starting properties | `src/templates.ts` |
 | Addresses, visibility, views, issues across notes | `supabase/cms.sql` |
+| The website API (views, columns, functions, version), its types | `supabase/tests/050_contract.sql`, `supabase/types.ts` |
 | Example settings | `vault/.obsidian/plugins/supabase-cms/data.json`, `supabase/fixtures/settings.json` (defaults) |
 
 ## The model in one screen
@@ -31,8 +32,11 @@ note is**, and the settings decide which folders count:
 
 ```
 vault/
-├── pages/                    pages: Home, About, ... address /en/<slug>; slug "index" = home page /en
-│   ├── Home.md               created on first run (slug index, a draft)
+├── pages/                    pages: address /en/<slug>; the folder per menu is not in the address
+│   ├── home.md               home page of the main language (/en): the setting Website → Home page
+│   ├── home.de.md            home page of another language (/de), if the site has one
+│   ├── main/                 the pages of the menu "main" (About, Guide/Guide.md, ...)
+│   ├── footer/               the pages of the menu "footer" (Contact, Imprint, Privacy policy)
 │   └── _attachments/         images of pages (not pages themselves)
 ├── content/                  the content folder: one folder per registered content base
 │   ├── posts/                content base "posts" (the default): address /en/posts/<slug>
@@ -61,10 +65,12 @@ vault/
   collection `audience` (notes `beginner`, `intermediate`, `expert`) and a link property `audience` on
   the posts base; a post then says `audience: "[[beginner]]"`. A value that is not an entry of that
   collection (`audience: guru`) is left out and reported as `unknown-entry`.
-- **Website and menus are settings**, not notes: URL, languages (each with the site's title and
-  description), icon, cover, links, and menus. A menu is generated from the pages folder (a tree, home
-  page first; `menu: false` hides a page) plus extra items (a note, a base, a public collection, a URL).
-- **Defaults can't be deleted or renamed**: the main language (the first of the languages; `en` (English) by default), menu `main`, base `posts`,
+- **Website and menus are settings**, not notes: URL, languages (each with the site's title,
+  description and home page), icon, cover, links, the listings' titles per language, and menus. Each
+  menu is generated from its folder `pages/<key>/` (a tree; `menu: false` hides a page) plus extra
+  items (a note, a base, a public collection, a URL). Pages directly in `pages/` are in no menu. There
+  is no `slug: index`: the home page is the setting.
+- **Defaults can't be deleted or renamed**: the main language (the first of the languages; `en` (English) by default), menus `main` and `footer`, base `posts`,
   collections `authors`, `categories`, `media`, the base properties `authors`/`category`, the collection
   property `links`.
 - **The database reads the settings** from the synced `data.json`. SupaBase Jump's option "Sync
@@ -94,8 +100,8 @@ ordering: `references/cms-syntax.md`.
   write or review a note or an example note.
 - `references/checks.md`: **Check this note**, **Check all content**, and every issue code with its
   cause and fix. Read when something does not publish or a check reports a problem.
-- `references/website.md`: the `cms_*` views, their columns, visibility, images through Storage, and
-  queries a website runs. Read for anything about reading the content from a website.
+- `references/website.md`: the `cms_*` views, their columns, the API version, visibility, images
+  through Storage, and queries a website runs. Read for anything about reading the content from a website.
 - `references/user-guide.md`: where the user guide (the docs book) lives, how its pages are saved as
   CMS notes, its structure and a complete example, and the copy into `docs/user-guide`. Read before you
   write, move or check any page of the user documentation.
@@ -129,7 +135,7 @@ status|sync|eval '<js>'`. Run a command: `node scripts/dev-vault.mjs eval
 scripts/dev-vault.mjs eval "document.querySelector('.modal')?.innerText"`. Before you query the
 database, check `supabase_get_project_url`: it must be the `obsidian` workspace.
 
-The vault holds an example site (the multipage post `Postgres basics`, pages `Home`, `About`, `Guide`
-with folder notes, the `audience` collection) and the user guide (a multipage post, see
+The vault holds an example site (the multipage post `Postgres basics`, pages `home`, `home.de`, `main/About`,
+`main/Guide` with folder notes, the footer pages, the `audience` collection) and the user guide (a multipage post, see
 `references/user-guide.md`). Some example notes have deliberate problems to show the
 checks; do not "fix" them unless asked.

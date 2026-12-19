@@ -28,18 +28,21 @@ site title and description move into the main language's entry, an older `site.m
 that language to the front of the list and is dropped, version-2 menus of the same key are merged). The database normalises the same way (`cms.normalize_config`).
 
 **Defaults.** A fresh install has exactly these, and they can't be deleted or renamed: the main
-language (`en`), the menu `main`, the content base `posts`, the collections `authors`, `categories`,
-`media`, the link properties `authors` and `category` of every content base, and the property `links`
-of every collection. Normalising puts a missing default back at the front of its list and keeps the
-user's order otherwise. On first run the plugin also creates the folders and the page `pages/Home.md`
-(`title: Home`, `slug: index`, a draft), unless a page already has `slug: index` or that file exists.
+language (`en`), the menus `main` and `footer`, the content base `posts`, the collections `authors`,
+`categories`, `media`, the link properties `authors` and `category` of every content base, and the
+property `links` of every collection. Normalising puts a missing default back at the front of its list
+and keeps the user's order otherwise. On first run the plugin also creates the folders (with one per
+menu: `pages/main/`, `pages/footer/`), the home page `pages/home.md` (`title: Home`, a draft) while the
+main language's Home page setting is still `[[home]]` and that link leads nowhere, and in a newly made
+`pages/footer/` the draft pages `Contact`, `Imprint` and `Privacy policy`.
 
 ## 2. Every setting and its default
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `site.url` | empty | The website's address, e.g. `https://example.com`. |
-| `site.languages[]` | `en` (`English`) only | Every language of the website, in order. **The first is the main language**: notes without `lang` are in it. Each has `code` (as in `lang`, e.g. `de`), `name` (the language's own name for a language switcher, e.g. `Deutsch`; a new language gets it from the runtime's `Intl.DisplayNames`; empty for an unknown code and for languages from older settings, and the list then shows the code), `title` and `description` of the website in that language. An empty title or description falls back to the main language's. |
+| `site.languages[]` | `en` (`English`) only | Every language of the website, in order. **The first is the main language**: notes without `lang` are in it. Each has `code` (as in `lang`, e.g. `de`), `name` (the language's own name for a language switcher, e.g. `Deutsch`; a new language gets it from the runtime's `Intl.DisplayNames`; empty for an unknown code and for languages from older settings, and the list then shows the code), `title` and `description` of the website in that language, and `home`. An empty title or description falls back to the main language's. |
+| `site.languages[].home` | `[[home]]` (main language), `[[home.<code>]]` (others) | The language's home page: a link to a page in that language. It gets the language's own address (`/en`, or `/` for an unprefixed main language). Empty, or not a page in that language (`bad-home`): the language uses the main language's home page (its address redirects there, 302). The main language must have one (`missing-home`). A language added in the settings gets `pages/home.<code>.md` (`lang: <code>`, `translationOf: "[[home]]"`, a draft) while its link leads nowhere. |
 | `site.languagePrefix` | `all` | Which addresses start with their language: `all` = every one (`/en/about`, home `/en`), `others` = all but the main language's (`/about`, home `/`). Changing it moves addresses; the old ones redirect. |
 | `site.links[]` | none | Profiles and other sites, URLs. |
 | `site.icon` | empty | An emoji, a Lucide icon name, or an image (link/path/URL). |
@@ -47,15 +50,15 @@ user's order otherwise. On first run the plugin also creates the folders and the
 | `pages.folder` | `pages` | Notes in it are pages. Must not be empty. |
 | `pages.attachments` | `_attachments` | Inside the pages folder; files there are not pages. Empty: no attachments folder. |
 | `pages.properties[]` | none | Link properties of pages: `name`, `collection`, `multiple`. |
-| `menus[]` | `main` | Each: `key` (websites ask for it, e.g. `main`, `footer`), `pages` (include the page tree; on for `main`, off for a new menu), `items[]` (extra items). |
-| `menus[].items[]` | none | `target` (a note as wikilink, name or path; a content base's name; a public collection's name; or a URL), `label` (empty = the target's title or name), `order` (place among the top-level pages, compared with their `order`), `lang` (empty = every language). An item without target is left out. |
+| `menus[]` | `main`, `footer` | Each: `key` (websites ask for it; also the name of the menu's folder `pages/<key>/`, whose pages it shows), `items[]` (extra items). |
+| `menus[].items[]` | none | `target` (a note as wikilink, name or path; a content base's name; a public collection's name; or a URL), `label` (empty = the note's title, a listing's title in the menu's language from `names` (else the main language's, else its name), or the URL), `order` (place among the top-level pages, compared with their `order`), `lang` (empty = every language). An item without target is left out. |
 | `content.folder` | `content` | Holds one folder per content base. |
 | `content.attachments` | `_attachments` | Inside the content folder. |
-| `content.bases[]` | `posts` | Each: `name`, `folder` (inside the content folder; default = name), `route` (address prefix; default = name in lower case), `properties[]` (link properties). |
+| `content.bases[]` | `posts` | Each: `name`, `names` (the listing's `title` and `description` per language code; none by default), `folder` (inside the content folder; default = name), `route` (address prefix; default = name in lower case), `properties[]` (link properties). |
 | base properties | `authors` → collection `authors`, several; `category` → `categories`, one | Every content base has them; their collection and multiplicity are fixed. |
 | `collections.folder` | `collections` | Holds one folder per collection. |
 | `collections.attachments` | `_attachments` | Inside the collections folder. |
-| `collections.items[]` | `authors`, `categories`, `media` | Each: `name`, `folder` (default = name), `kind` (`media` for the collection named `media`, else `entries`), `public` (entries get their own pages), `route`, `nested` (entries can sit below each other with `up`), `properties[]` (typed: `name`, `type`). |
+| `collections.items[]` | `authors`, `categories`, `media` | Each: `name`, `names` (as for content bases), `folder` (default = name), `kind` (`media` for the collection named `media`, else `entries`), `public` (entries get their own pages), `route`, `nested` (entries can sit below each other with `up`), `properties[]` (typed: `name`, `type`). |
 | collection properties | `links` (List) | Every collection has it; its type is fixed. |
 | `authors` | public, route `authors` | |
 | `categories` | public, route `categories`, nested | |
@@ -70,14 +73,25 @@ registered property may not reuse a built-in property name (`nameProblem`).
 
 ### The menus a website gets
 
-A menu with **Include the pages** on lists the published pages of each language as a tree (up to three
-levels): the home page first, then the top-level pages by `order`, then title, each with its sub-pages
-below it in the same order. A page's parent is its `up`, else the folder note of the nearest folder
-above it (`pages/Guide/Install.md` sits below `pages/Guide/Guide.md`). A page with `menu: false` is left
-out with its sub-pages. The extra items are merged among the top-level pages by `order` (after pages of
-the same order); an item for a content base or public collection links to its listing (`/en/posts`, `/de/posts`;
-with `languagePrefix: others`, `/posts` in the main language); a note item is left out while the reader may not read the note. Menus are made
-for every language of `site.languages` (`cms_menus`, see `website.md`).
+Every menu has a folder in the pages folder, named like its key: `pages/main/`, `pages/footer/`. A
+menu lists the published pages of each language in its folder as a tree (up to three levels): the
+top-level pages by `order`, then title, each with its sub-pages below it in the same order. The folder
+never appears in addresses (`pages/main/About.md` → `/en/about`). A page's parent is its `up`, else the
+folder note of the nearest folder above it (`pages/main/Guide/Install.md` sits below
+`pages/main/Guide/Guide.md`); the menu's own folder note (`pages/main/main.md`) is a page of the menu,
+not a parent. Pages directly in `pages/` (the home pages) are in no menu. A page with `menu: false` is
+left out with its sub-pages. The extra items are merged among the top-level pages by `order` (after
+pages of the same order); an item for a content base or public collection links to its listing
+(`/en/posts`, `/de/posts`; with `languagePrefix: others`, `/posts` in the main language); a note item
+leads to the note's translation in the menu's language where there is one, else to the note, and is
+left out while the reader may read neither. Menus are made for every language of `site.languages`
+(`cms_menus`, see `website.md`).
+
+### Listing names
+
+A content base's or public collection's listing (`/en/posts`) gets a title and description from
+`names` in the settings: the language's, else the main language's; the title else the base's or
+collection's name, the description else none (`cms_paths`, `cms_resolve`).
 
 ## 3. The settings tab, as the reader sees it
 
@@ -86,22 +100,25 @@ control. Changes are saved at once. Every entry that is not a default has a **De
 sub-page (with a confirmation); a default shows **Default** instead and its name can't be changed.
 
 - **Sync plugin**: SupaBase Jump's state (see section 1).
-- **Website** (sub-page): Address, Icon, Cover, Cover alternative text, Links (one URL per line),
+- **Website** (sub-page): Address, **Home page** (the main language's; empty: "Choose the home page."),
+  Icon, Cover, Cover alternative text, Links (one URL per line),
   **Language prefix** (dropdown: "Every language (/en/…)" or "All but the main language"); list
   **Languages** (**Add language**, drag to reorder; each shows its Name and its code, the first with
-  "main language"; each sub-page: Name, Code, Title, Description, then for the main language a
-  **Main language** line (its Code can't be changed, it can't be deleted), for every other one
-  **Make main language** (moves it to the top) and **Delete**).
+  "main language"; each sub-page: Name, Code, Title, Description, **Home page**, list **Names** (one
+  sub-page per content base and collection, not media: Title, Description of its listing in this
+  language), then for the main language a **Main language** line (its Code can't be changed, it can't
+  be deleted), for every other one **Make main language** (moves it to the top) and **Delete**).
 - **Pages** (sub-page): Folder, Attachments folder; list **Properties** (**Add property**; each: Name,
-  Collection, Several entries); list **Menus** (**Add menu**; each menu: Key, **Include the pages**,
+  Collection, Several entries); list **Menus** (**Add menu**; each menu: Key,
   list **Extra items** with **Add item**; each item: Target (suggests content bases, public collections
   and notes as you type), Label, Order, Language (*Every language* or one)). Menus and items can be
   reordered.
 - **Content bases** (sub-page): Folder, Attachments folder; list **Content bases** (**Add content
-  base**; each: Name, Folder, Address prefix, list **Properties** as for pages).
+  base**; each: Name, Folder, Address prefix, Title and Description of its listing in the main
+  language, list **Properties** as for pages).
 - **Collections** (sub-page): Folder, Attachments folder; list **Collections** (**Add collection**;
   each: Name, Folder, **Entries get their own pages**, Address prefix (only when public), **Entries can
-  nest**, list **Properties**: Name, Type *Text, List, Number, Checkbox, Date, Date and time*). The media
+  nest**, Title and Description of its listing in the main language, list **Properties**: Name, Type *Text, List, Number, Checkbox, Date, Date and time*). The media
   collection shows Name, Folder and Properties.
 - Group **Vault**: **Create dashboard**, **Set property types**, **Create missing folders**.
 - Group **Optional plugins**: Pretty Properties (cover, banner, icon in the note), Front Matter Title
@@ -118,11 +135,13 @@ Behaviour worth knowing:
 - Changing a folder setting **moves the folder** once typing stops, so notes go along and Obsidian
   updates links. If the new path exists, the folder and the setting stay as they were and a notice says
   so. Clearing an Attachments folder moves nothing: the folder stays, it is just no longer special.
-- Renaming a collection updates the link properties that point to it.
+- Renaming a collection updates the link properties that point to it. Changing a language's code
+  moves its listing names along. Changing a menu's key moves its folder.
 - Deleting a content base or collection only unregisters it: its folder and notes stay in the vault but
   are no longer published; properties linking to a deleted collection stop working. Deleting a language
   removes only its `cms_site` row and its menus: its notes keep their `lang` and their `/xx/…` addresses.
-- Adding a base or collection creates its folder. A new base gets route = name in lower case and the
+- Adding a base, collection or menu creates its folder; adding a language creates its home page (see
+  `site.languages[].home`). A new base gets route = name in lower case and the
   default properties; a new collection starts not public, not nested, with the property `links`.
 
 ## 4. Registering content bases, collections and properties
@@ -152,7 +171,7 @@ Command palette names (prefix **Supabase CMS:**):
 
 | Command | Does | Available |
 |---|---|---|
-| **New note in…** | Asks where (Content: <base>, Pages, Collection: <name>), then the title; creates the note with the starting properties of that place (below) and opens it. | always |
+| **New note in…** | Asks where (Content: <base>, Pages (in no menu), Menu: <key> (`pages/<key>`), Collection: <name>), then the title; creates the note with the starting properties of that place (below) and opens it. | always |
 | **New multipage post in…** | Asks for the content base and the title; creates the folder `<base>/<title>/` with the start page `<title>.md` inside it (`title` as typed) and opens it. | always |
 | **New page below this one** | Page: a child page with `up` linking to the open page, in a folder named after it, next to it; below a page that is a folder note, a page in that folder without `up`. Content: a new page of the post in the open note's folder. Entry of a nested collection: as for a page. | open note is a page, the start page or a section note (folder note) of a multipage post, or an entry of a nested collection |
 | **New chapter after this one** | A sibling after the open note in the same folder: `prev` = open note (pages also keep the same `up`); the open note's `next` and the following chapter's `prev` are updated. | open note is a page or content note |
@@ -160,7 +179,7 @@ Command palette names (prefix **Supabase CMS:**):
 | **Check this note** | Lists the open note's problems. | open file is a note |
 | **Check all content** | Lists the problems of every note in the pages, content and collections folders. | always |
 | **Create content base**, **Create collection** | As **Add …** in the settings. | always |
-| **Create missing folders** | Creates every folder the settings name, and `pages/Home.md` (`slug: index`, a draft) if no page has `slug: index` and the file does not exist. Also runs on the first start. | always |
+| **Create missing folders** | Creates every folder the settings name (also each menu's `pages/<key>/`), each language's default home page (`pages/home.md`, `pages/home.<code>.md`, drafts) while its Home page setting is the default link and leads nowhere, and in a `pages/footer/` it made just now the drafts `Contact`, `Imprint`, `Privacy policy`. Also runs on the first start. | always |
 | **Create dashboard** | `CMS.base` at the vault root (Obsidian Bases): a view per content base, pages, drafts, scheduled notes, each collection. Cards if Bases CMS is enabled. | always |
 | **Set property types** | Sets Obsidian's property types for the built-in and registered properties. | always |
 | **Copy database setup SQL**, **Copy database removal SQL** | Copies the SQL to the clipboard. | always |

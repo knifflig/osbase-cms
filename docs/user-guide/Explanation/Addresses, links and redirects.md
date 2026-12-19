@@ -16,9 +16,15 @@ An address has up to four parts: a language prefix, the address prefix of the no
 
 The slug is the last part. It comes from the file name unless the note sets `slug`: lower case, `ä ö ü ß` written as `ae oe ue ss`, and every other run of characters outside `a-z` and `0-9` turned into one hyphen. `Feed your starter.md` becomes `feed-your-starter`, and a German `Über uns.md` becomes `ueber-uns`.
 
-The address prefix comes from the settings, not from the folder. Pages have none: `About.md` in the pages folder lives at `/en/about`, and the top-level page with `slug: index` is the home page, `/en`. Each content base has its own **Address prefix**, by default its name, so posts live under `/en/posts` and a base `recipes` that Mia adds lives under `/en/recipes`. A collection's entries get addresses only when **Entries get their own pages** is on, under the collection's prefix, such as `/en/authors/mia-baker`. Entries of other collections and media notes have no address at all.
+The address prefix comes from the settings, not from the folder. Pages have none: `pages/main/About.md` lives at `/en/about`. The folder `main` puts the page in the main menu and stays out of the address, so moving a page to the footer menu doesn't change its URL. Each content base has its own **Address prefix**, by default its name, so posts live under `/en/posts` and a base `recipes` that Mia adds lives under `/en/recipes`. A collection's entries get addresses only when **Entries get their own pages** is on, under the collection's prefix, such as `/en/authors/mia-baker`. Entries of other collections and media notes have no address at all.
 
 If you change a base's prefix in the settings, every address in that base changes with it, and the old ones redirect (see below).
+
+## The home pages
+
+Each language's home page is a setting in the **Website** settings: **Home page** links a page for each language, by default `[[home]]` for the main language and `[[home.de]]` for German. That page gets the language's own address, `/en` or `/de`. Because the setting names the page, the database knows when a language has none, and it reports an empty **Home page** of the main language as `missing-home`.
+
+German may not have a home page of its own yet: the setting is empty, or `home.de.md` is still a draft. Then `/de` redirects to the English home page with status 302, a temporary redirect. A permanent 301 would stay in browsers' caches, and `/de` would keep leading to `/en` after the German home page is published. With 302 the redirect ends as soon as the German page is public.
 
 ## Nesting
 
@@ -26,7 +32,7 @@ A nested note's address is its parent's address plus its own slug. Which note is
 
 Content nests by folder. A folder in a content base is a multipage post, and the note named like the folder is its start page. This documentation is one: its start page `obsidian-supabase-cms.md` lives at `/en/posts/obsidian-supabase-cms`, the section note `Explanation/Explanation.md` at `/en/posts/obsidian-supabase-cms/explanation`, and this page at `/en/posts/obsidian-supabase-cms/explanation/addresses-links-and-redirects`. The folder names themselves never appear; only the slugs of the start page and the section notes do. A folder and its folder note belong together: rename one without the other, and the note stops being the folder's start page or section. Without a start page, every page of the post reports `missing-start-page` and loses its address. [[Write a multipage book]] shows how to build one.
 
-Pages and entries nest with `up`. A page also sits below the folder note of the nearest folder above it, unless its own `up` says otherwise: `pages/Guide/Install.md` lives at `/en/guide/install`. A subfolder without a folder note changes nothing, so you can sort pages into folders without breaking a URL. Entries nest only when their collection has **Entries can nest** on, as `categories` has by default. So "Bread" with `up: "[[Recipes]]"` lives at `/en/categories/recipes/bread`.
+Pages and entries nest with `up`. A page also sits below the folder note of the nearest folder above it, unless its own `up` says otherwise: `pages/main/Guide/Install.md` lives at `/en/guide/install`. A menu's folder and a subfolder without a folder note change nothing in the address, so you can sort pages into folders and menus without breaking a URL. Entries nest only when their collection has **Entries can nest** on, as `categories` has by default. So "Bread" with `up: "[[Recipes]]"` lives at `/en/categories/recipes/bread`.
 
 Nesting stays within one area and one base. A page whose `up` names a post doesn't nest and keeps its top-level address, because a chain that jumped between bases would give the page an address under another base's prefix. If an `up` chain goes round in a circle, the notes in it get no address and an `up-cycle` problem.
 
@@ -52,7 +58,7 @@ Links follow Obsidian's own rules, so a link that works in Obsidian works on the
 
 If several files share the name and none is closer than the others, the link still goes to the shortest path, but you get an `ambiguous-link` problem. Which file that is depends on what else is in your vault, and adding or moving a file can change it. Give notes unique names to avoid this: `Bake the loaf`, not `Part 3`.
 
-Links in the settings follow the same rules, counted from the vault root: the targets of extra menu items, and the website's icon and cover. So do link properties. `category: "[[Bread]]"` is resolved like any link, and then the database checks that the target is an entry of the property's collection. If it isn't, the value is left out and reported as `unknown-entry` ([[Why only registered properties count]]).
+Links in the settings follow the same rules, counted from the vault root: the targets of extra menu items, the home pages, and the website's icon and cover. So do link properties. `category: "[[Bread]]"` is resolved like any link, and then the database checks that the target is an entry of the property's collection. If it isn't, the value is left out and reported as `unknown-entry` ([[Why only registered properties count]]).
 
 All of this happens in SQL. The plugin's checks don't carry a second copy of the rules. They ask Obsidian's own resolver, so the plugin and the database agree.
 

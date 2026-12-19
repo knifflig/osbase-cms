@@ -7,7 +7,8 @@
         "code": "en",
         "name": "English",
         "title": "",
-        "description": ""
+        "description": "",
+        "home": "[[home]]"
       }
     ],
     "languagePrefix": "all",
@@ -24,7 +25,10 @@
   "menus": [
     {
       "key": "main",
-      "pages": true,
+      "items": []
+    },
+    {
+      "key": "footer",
       "items": []
     }
   ],
@@ -34,6 +38,7 @@
     "bases": [
       {
         "name": "posts",
+        "names": {},
         "folder": "posts",
         "route": "posts",
         "properties": [
@@ -57,6 +62,7 @@
     "items": [
       {
         "name": "authors",
+        "names": {},
         "folder": "authors",
         "kind": "entries",
         "public": true,
@@ -71,6 +77,7 @@
       },
       {
         "name": "categories",
+        "names": {},
         "folder": "categories",
         "kind": "entries",
         "public": true,
@@ -85,6 +92,7 @@
       },
       {
         "name": "media",
+        "names": {},
         "folder": "media",
         "kind": "media",
         "public": false,

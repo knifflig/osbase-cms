@@ -11,12 +11,12 @@
  */
 import { AbstractInputSuggest, type App, debounce, Notice, PluginSettingTab, type SettingDefinitionItem, type SettingDefinitionList, type SettingDefinitionPage, type TFile } from 'obsidian';
 import { createDashboard, setTypes } from './commands';
-import { cleanFolder, codeProblem, type Collection, type ContentBase, homeFolder, isDefault, type LinkProperty, type Menu, nameProblem, newLanguage, newMenu, type ValueType } from './config';
+import { cleanFolder, codeProblem, type Collection, type ContentBase, homeFolder, isDefault, type LinkProperty, type ListName, listTitle, mainLanguage, type Menu, nameProblem, newLanguage, newMenu, type ValueType } from './config';
 import { folderNotesMismatch, pluginState } from './internal';
 import { PROPERTIES } from './schema/properties';
 import { getJumpStatus } from './jump';
 import type SupabaseCmsPlugin from './main';
-import { addCollection, addContentBase, confirmAction, createMissingFolders, moveFolder, NameModal } from './manage';
+import { addCollection, addContentBase, confirmAction, createMissingFolders, ensureFolder, ensureLanguageHome, moveFolder, NameModal } from './manage';
 import { registerSiteSql } from './register';
 import { REMOVAL_SQL, SETUP_SQL } from './sql';
 
@@ -124,6 +124,11 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 	}
 
 	async setControlValue(key: string, value: unknown): Promise<void> {
+		const named = /^(.*\.names)\.([^.]+)\.(title|description)$/.exec(key);
+		if (named !== null) {
+			const names = this.getControlValue(named[1]!) as Record<string, ListName> | undefined;
+			if (names !== undefined && names[named[2]!] === undefined) names[named[2]!] = { title: '', description: '' };
+		}
 		const path = parse(key);
 		const last = path[path.length - 1];
 		let parent: unknown = this.plugin.settings;
@@ -146,8 +151,10 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 			target[last] = String(value).trim();
 			this.renameCollection(old, String(value).trim());
 		} else if (/^site\.languages\.\d+\.code$/.test(key)) {
-			// stored in lower case, as normalizeSettings and the database compare codes
+			// stored in lower case, as normalizeSettings and the database compare codes; listing names follow
+			const old = String(target[last]);
 			target[last] = String(value).trim().toLowerCase();
+			this.renameLanguage(old, String(target[last]));
 		} else if (/\.order$/.test(key)) {
 			if (Number.isFinite(Number(value)) && String(value).trim() !== '') target[last] = Number(value);
 		} else {
@@ -158,14 +165,19 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 		if (/^site\.languages\.\d+\.name$/.test(key)) this.update();
 	}
 
-	/** Keys whose value is (part of) a folder path: changing them moves the folder. */
+	/** Keys whose value is (part of) a folder path: changing them moves the folder. A menu's key is its folder's name. */
 	private isFolderKey(key: string): boolean {
-		return /^(pages|content|collections)\.(folder|attachments)$/.test(key) || /^(content\.bases|collections\.items)\.\d+\.folder$/.test(key);
+		return /^(pages|content|collections)\.(folder|attachments)$/.test(key) || /^(content\.bases|collections\.items)\.\d+\.folder$/.test(key) || /^menus\.\d+\.key$/.test(key);
 	}
 
 	/** The vault path a folder key stands for, with the current settings. */
 	private folderOf(key: string): string {
 		const s = this.plugin.settings;
+		const menu = /^menus\.(\d+)\.key$/.exec(key);
+		if (menu !== null) {
+			const k = s.menus[Number(menu[1])]?.key ?? '';
+			return k === '' ? '' : [s.pages.folder, k].filter((p) => p !== '').join('/');
+		}
 		const m = /^(content\.bases|collections\.items)\.(\d+)\.folder$/.exec(key);
 		if (m !== null) {
 			const i = Number(m[2]);
@@ -199,6 +211,18 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 		const last = path[path.length - 1];
 		if (typeof node === 'object' && node !== null && last !== undefined) (node as Record<string | number, unknown>)[last] = value;
 		await this.plugin.saveSettings();
+	}
+
+	/** Listing names follow a language whose code changed. */
+	private renameLanguage(from: string, to: string): void {
+		if (from === to) return;
+		const s = this.plugin.settings;
+		for (const item of [...s.content.bases, ...s.collections.items]) {
+			const n = item.names[from];
+			if (n === undefined) continue;
+			delete item.names[from];
+			item.names[to] = n;
+		}
 	}
 
 	/** Properties of pages and content bases follow a renamed collection. */
@@ -245,7 +269,7 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 					{ name: 'Set property types', desc: 'Shows dates, checkboxes, lists and numbers with the right editor in the properties view, your own properties included.', action: () => setTypes(this.plugin) },
 					{
 						name: 'Create missing folders',
-						desc: 'Creates every folder these settings name, and the home page if there is none.',
+						desc: 'Creates every folder these settings name (with a folder per menu), each language\'s home page if its Home page setting still links the default note and it does not exist, and the draft footer pages when the footer folder is new.',
 						action: () => void createMissingFolders(this.plugin).then((text) => new Notice(text)),
 					},
 				],
@@ -361,6 +385,7 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 			displayValue: () => this.plugin.settings.site.languages[0]?.title ?? '',
 			items: [
 				{ name: 'Address', desc: 'The URL of the website.', control: { type: 'text', key: 'site.url', placeholder: 'https://example.com' } },
+				this.homeRow(0),
 				{ name: 'Icon', desc: 'An emoji, a Lucide icon name or an image.', control: { type: 'text', key: 'site.icon' } },
 				{ name: 'Cover', desc: 'Social image of the website: a link to an attachment.', control: { type: 'text', key: 'site.cover', placeholder: '[[cover.png]]' } },
 				{ name: 'Cover alternative text', control: { type: 'text', key: 'site.coverAlt' } },
@@ -393,6 +418,8 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 							},
 							{ name: 'Title', desc: 'The website title in this language.', control: { type: 'text' as const, key: `site.languages.${i}.title`, placeholder: 'My site' } },
 							{ name: 'Description', desc: 'For search results and social cards.', control: { type: 'textarea' as const, key: `site.languages.${i}.description` } },
+							this.homeRow(i),
+							this.namesList(l.code),
 							isMain(i)
 								? { name: 'Main language', desc: "Notes without lang are in this language. It can't be deleted, and its code can't change: make another language the main one first." }
 								: {
@@ -417,13 +444,62 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 						name: 'Add language',
 						action: () =>
 							new NameModal(this.app, 'New language', 'Its code, as in lang (e.g. de).', s.languages.map((l) => l.code), (code) => {
-								this.plugin.settings.site.languages.push(newLanguage(code.trim().toLowerCase()));
-								this.changed();
+								const lang = newLanguage(code.trim().toLowerCase());
+								this.plugin.settings.site.languages.push(lang);
+								void this.plugin.saveSettings().then(() => ensureLanguageHome(this.plugin, lang.code)).then(() => this.update());
 							}, [], (v) => codeProblem(v, this.plugin.settings.site.languages.map((l) => l.code)), 'Code').open(),
 					},
 				},
 			],
 		};
+	}
+
+	/** A language's home page: a link to a page; the main language must have one. */
+	private homeRow(i: number): SettingDefinitionItem {
+		return {
+			name: 'Home page',
+			desc: i === 0
+				? 'The home page of the main language: a link to a page, e.g. [[home]].'
+				: 'The home page in this language: a link to a page in this language. Empty: the main language\'s home page.',
+			control: {
+				type: 'text',
+				key: `site.languages.${i}.home`,
+				placeholder: i === 0 ? '[[home]]' : '',
+				validate: (v) => (this.plugin.settings.site.languages[i] === this.plugin.settings.site.languages[0] && v.trim() === '' ? 'Choose the home page.' : undefined),
+			},
+		};
+	}
+
+	/** The titles and descriptions of the listings in one language: every content base and collection. */
+	private namesList(code: string): SettingDefinitionList {
+		const s = this.plugin.settings;
+		const lists = [
+			...s.content.bases.map((b, i) => ({ item: b, key: `content.bases.${i}.names.${code}` })),
+			...s.collections.items.map((c, i) => ({ item: c, key: `collections.items.${i}.names.${code}` })).filter((x) => x.item.kind !== 'media'),
+		];
+		return {
+			type: 'list',
+			heading: 'Names',
+			emptyState: 'No content bases or collections.',
+			items: lists.map(({ item, key }) => ({
+				type: 'page' as const,
+				name: item.name,
+				displayValue: () => listTitle(this.plugin.settings, item, code),
+				items: [
+					{ name: 'Title', control: { type: 'text' as const, key: `${key}.title`, placeholder: listTitle(this.plugin.settings, item, mainLanguage(this.plugin.settings)) } },
+					{ name: 'Description', control: { type: 'textarea' as const, key: `${key}.description` } },
+				],
+			})),
+		};
+	}
+
+	/** Title and description of a listing in the main language (the other languages: Website → Languages → Names). */
+	private nameRows(key: string): SettingDefinitionItem[] {
+		const main = mainLanguage(this.plugin.settings);
+		return [
+			{ name: 'Title', desc: 'The title of its listing in the main language. Other languages: Website → Languages → Names.', control: { type: 'text', key: `${key}.names.${main}.title` } },
+			{ name: 'Description', desc: 'The description of its listing in the main language.', control: { type: 'textarea', key: `${key}.names.${main}.description` } },
+		];
 	}
 
 	private removeAt<T>(list: T[], i: number): void {
@@ -439,7 +515,7 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 			desc: 'Standalone pages such as Home and About, and the menus made from them.',
 			displayValue: () => this.plugin.settings.pages.folder,
 			items: [
-				{ name: 'Folder', desc: 'Notes in this folder are pages. They nest with up or in a folder with a folder note. Changing it moves the folder.', control: { type: 'folder', key: 'pages.folder', placeholder: 'pages', validate: (v) => (cleanFolder(v) === '' ? 'Choose a folder.' : undefined) } },
+				{ name: 'Folder', desc: 'Notes in this folder are pages. A folder per menu holds its pages; pages nest with up or in a folder with a folder note. Changing it moves the folder.', control: { type: 'folder', key: 'pages.folder', placeholder: 'pages', validate: (v) => (cleanFolder(v) === '' ? 'Choose a folder.' : undefined) } },
 				{ name: 'Attachments folder', desc: 'Inside the pages folder. Its files are not pages.', control: { type: 'text', key: 'pages.attachments', placeholder: '_attachments' } },
 				this.linkPropertyList('pages.properties', s.pages.properties, null),
 				{
@@ -457,9 +533,9 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 					addItem: {
 						name: 'Add menu',
 						action: () =>
-							new NameModal(this.app, 'New menu', 'Websites ask for a menu by this key, e.g. footer.', s.menus.map((m) => m.key), (key) => {
+							new NameModal(this.app, 'New menu', 'Websites ask for a menu by this key, e.g. sidebar. Its pages go in a folder of that name.', s.menus.map((m) => m.key), (key) => {
 								this.plugin.settings.menus.push(newMenu(key));
-								this.changed();
+								void this.plugin.saveSettings().then(() => ensureFolder(this.app, [this.plugin.settings.pages.folder, key].filter((p) => p !== '').join('/'))).then(() => this.update());
 							}).open(),
 					},
 				},
@@ -484,16 +560,14 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 			name: m.key,
 			displayValue: () => {
 				const x = live();
-				const extra = count(x?.items.length ?? 0, 'extra item', 'extra items');
-				return x?.pages === true ? `Pages and ${extra}` : extra;
+				return `Pages and ${count(x?.items.length ?? 0, 'extra item', 'extra items')}`;
 			},
 			items: [
 				{
 					name: 'Key',
-					desc: 'Websites ask for a menu by key.',
+					desc: 'Websites ask for a menu by key. Its pages are in the folder of this name in the pages folder, as a tree; a page with menu: false is left out with its sub-pages. Changing it moves the folder.',
 					control: { type: 'text', key: `menus.${i}.key`, disabled: def, validate: (v) => nameProblem(v, this.plugin.settings.menus.filter((_, k) => k !== i).map((x) => x.key)) ?? undefined },
 				},
-				{ name: 'Include the pages', desc: 'The pages of the pages folder as a tree, the home page first. A page with menu: false is left out with its sub-pages.', control: { type: 'toggle', key: `menus.${i}.pages` } },
 				{
 					type: 'list',
 					heading: 'Extra items',
@@ -596,6 +670,7 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 				{ name: 'Name', control: { type: 'text', key: `content.bases.${i}.name`, disabled: def, validate: (v) => nameProblem(v, taken()) ?? undefined } },
 				{ name: 'Folder', desc: 'Inside the content folder. Changing it moves the folder. A folder in it with a note of the same name is one post of several pages.', control: { type: 'text', key: `content.bases.${i}.folder` } },
 				{ name: 'Address prefix', desc: 'Notes get addresses like /prefix/slug.', control: { type: 'text', key: `content.bases.${i}.route` } },
+				...this.nameRows(`content.bases.${i}`),
 				this.linkPropertyList(`content.bases.${i}.properties`, b.properties, 'baseProperty'),
 				this.deleteRow(`the content base ${b.name}`, def, message, () => this.removeAt(this.plugin.settings.content.bases, i)),
 			],
@@ -696,6 +771,7 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 				{ name: 'Entries get their own pages', desc: 'Like author pages that list the posts of an author.', visible: !isMedia, control: { type: 'toggle', key: `collections.items.${i}.public` } },
 				{ name: 'Address prefix', desc: 'Entry pages get addresses like /prefix/slug.', visible: () => !isMedia && live()?.public === true, control: { type: 'text', key: `collections.items.${i}.route` } },
 				{ name: 'Entries can nest', desc: 'An entry can sit below another with up, like subcategories.', visible: !isMedia, control: { type: 'toggle', key: `collections.items.${i}.nested` } },
+				...(isMedia ? [] : this.nameRows(`collections.items.${i}`)),
 				{
 					type: 'list',
 					heading: 'Properties',

@@ -27,11 +27,16 @@ Supabase CMS keeps its settings in your vault, and your database reads them from
    3. Paste `https://github.com/knifflig/obsidian-supabase-cms` and confirm.
    4. Turn on Supabase CMS under **Settings → Community plugins**.
 
-The first time it starts, Supabase CMS creates the folders of your site and a home page. Obsidian's file list now shows them:
+The first time it starts, Supabase CMS creates the folders of your site, a home page and three pages for the footer, the menu at the bottom of your website. Obsidian's file list now shows them:
 
 ```text
-pages/                 your pages, such as Home and About
-  Home.md              your home page, still a draft
+pages/                 your pages
+  home.md              your home page, still a draft
+  main/                the pages of the main menu
+  footer/              the pages of the footer menu
+    Contact.md         drafts, ready for you to fill in
+    Imprint.md
+    Privacy policy.md
   _attachments/        images for your pages
 content/
   posts/               your posts
@@ -43,7 +48,7 @@ collections/           for later: authors, categories, image descriptions
   _attachments/
 ```
 
-You fill in `Home.md` in the third tutorial. The plugin's settings already hold what every site needs: the language English (`en`), a main menu and the folders above.
+You fill in `home.md` in the third tutorial.
 
 3. Open **Settings → Supabase CMS**. The first line, **Sync plugin**, says `Connected vault:` followed by your vault's ID, which SupaBase Jump gave it.
 
@@ -71,7 +76,7 @@ Each language of your site has its own title. For now there is only English.
 
 6. In **Settings → Supabase CMS**, click **Website**. Under **Languages**, click **English** and type `Crumb & Co` into **Title**. The plugin saves the change at once. Run **SupaBase Jump: Sync now**.
 
-![[website-language-en.png|The settings of the language English with the name English, the code en, the title Crumb & Co, an empty description and the line Main language]]
+![[website-language-en.png|The settings of the language English with the name English, the code en, the title Crumb & Co, an empty description, the home page home, the list Names and the line Main language]]
 
 In your Supabase project, open the **Table Editor** and select `cms_site`, the list your website reads its title from. You see one row with the language `en` and the title `Crumb & Co`.
 

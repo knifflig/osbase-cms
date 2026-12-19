@@ -24,7 +24,7 @@ publishing. Source: `src/schema/properties.ts`, `src/schema/validate.ts`, `src/c
 
 | Kind | Where (default settings) | Address |
 |---|---|---|
-| page | `pages/**` | `/<lang>/<slug>`; `slug: index` on a top-level page = `/<lang>` (e.g. `/en`) |
+| page | `pages/**`; a menu's pages in `pages/<menu key>/` (`pages/main/`, `pages/footer/`) | `/<lang>/<slug>`; the language's home page (a setting) = `/<lang>` (e.g. `/en`) |
 | content note | `content/<base folder>/**`, e.g. `content/posts/**` | `/<lang>/<route>/<slug>`, e.g. `/en/posts/hello`; pages of a multipage post below its start page |
 | entry | `collections/<collection folder>/**` | `/<lang>/<route>/<slug>` if the collection is public, else none |
 | media note | `collections/media/**` | none |
@@ -35,9 +35,11 @@ publishing. Source: `src/schema/properties.ts`, `src/schema/validate.ts`, `src/c
   `<P>.md` inside it is one post, that note its start page (section 8). A note in a base subfolder
   without such a start page gets no address (`missing-start-page`). Single posts sit directly in the
   base folder.
-- In the pages folder, a folder with a note of its own name (a folder note, e.g. `pages/Guide/Guide.md`)
-  makes that note the parent of the folder's other pages; other subfolders change nothing. In a
-  collection, subfolders change nothing.
+- In the pages folder, the first subfolder named like a menu's key puts a page in that menu
+  (`pages/main/About.md` is in the menu `main`); pages directly in `pages/` (the home pages) are in no
+  menu. A folder with a note of its own name (a folder note, e.g. `pages/main/Guide/Guide.md`) makes that
+  note the parent of the folder's other pages; a menu's own folder note (`pages/main/main.md`) is not a
+  parent, and other subfolders change nothing. In a collection, subfolders change nothing.
 - Conflict copies (`Note (conflict <device> <date> <time>).md`) are ignored.
 
 ## 2. Properties per kind
@@ -155,9 +157,10 @@ collection is public). Entries of a collection are listed in `cms_collections`.
 ## 8. Nesting, chapters and order
 
 - **Pages** nest with `up` (a page of the pages folder), or, without `up`, below the folder note of the
-  nearest folder above them: `pages/Guide/Install/On Linux.md` sits below `pages/Guide/Install/Install.md`,
-  which sits below `pages/Guide/Guide.md`. A written `up` always wins; an `up` that leads nowhere
-  leaves the page at the top level. `pages/pages.md` is never a parent.
+  nearest folder above them: `pages/main/Guide/Install/On Linux.md` sits below
+  `pages/main/Guide/Install/Install.md`, which sits below `pages/main/Guide/Guide.md`. A written `up`
+  always wins; an `up` that leads nowhere leaves the page at the top level. `pages/pages.md` and a
+  menu's folder note (`pages/main/main.md`) are never parents.
 - **Entries of a nested collection** nest with `up` (to an entry of the same collection).
 - **Content nests by folder, never with `up`.** A multipage post (a book, a series):
 
@@ -192,8 +195,12 @@ collection is public). Entries of a collection are listed in `cms_collections`.
 
 - Every address starts with its language (`site.languagePrefix: all`, the default): `/en/…`, `/de/…`.
   With `others` the main language has none. The examples below leave the prefix out.
-- Page: `/<slug>`; nested: parent's address + `/<slug>`. The top-level page with `slug: index` is the
-  language's home: `/en` (with `others`, `/` in the main language).
+- Page: `/<slug>`; nested: parent's address + `/<slug>`. The menu folder is not part of it
+  (`pages/main/About.md` → `/en/about`). The language's home page is the page its **Home page**
+  setting links (default `[[home]]` = `pages/home.md`; another language `[[home.<code>]]` =
+  `pages/home.<code>.md`, a page with that `lang`): `/en` (with `others`, `/` in the main language).
+  There is no `slug: index`. A language without its own home page uses the main language's (its
+  address redirects there, 302).
 - Content note: `/<route>/<slug>`. In a multipage post: start page `/<route>/<start slug>`, then
   section and page slugs below it. Example: the user guide's start page
   `obsidian-supabase-cms/obsidian-supabase-cms.md` in base posts → `/en/posts/obsidian-supabase-cms`; its
@@ -226,8 +233,10 @@ and the issues. A static website build reads as anyone, so it never contains mem
 A note without `lang` is in the site's main language. A note with `lang: de` gets the `/de` prefix and
 belongs to the `de` row in `cms_site` (title and description from **Website → Languages**). Link a
 translation with `translationOf: "[[Original]]"`; `cms_entries.translations` maps each language to the
-other versions' addresses. Every menu is made for every language from that language's pages; an extra
-item can be limited to one language.
+other versions' addresses. Every menu is made for every language from that language's pages in the
+menu's folder; an extra item can be limited to one language, and an item that links a note leads to
+the note's translation in the menu's language where there is one. A language's home page is a
+translation of `[[home]]`, e.g. `pages/home.de.md` with `lang: de` and `translationOf: "[[home]]"`.
 
 ## 12. Renames, aliases and redirects
 
@@ -281,14 +290,13 @@ links:
 Mia has baked sourdough for ten years.
 ```
 
-The home page (`pages/Home.md` → `/en`):
+The home page (`pages/home.md`, the setting Website → Home page `[[home]]` → `/en`):
 
 ```markdown
 ---
 title: Crumb & Co
 description: A small baking blog about sourdough, simple loaves and the tools you need at home.
 draft: false
-slug: index
 ---
 Welcome to Crumb & Co. Start with [[Feed your starter]].
 ```

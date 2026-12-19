@@ -27,9 +27,17 @@ export interface LinkProperty {
 	multiple: boolean;
 }
 
+/** The title and description of a content base's or collection's listing in one language. */
+export interface ListName {
+	title: string;
+	description: string;
+}
+
 export interface ContentBase {
 	/** Shown in settings and commands; also the default folder and route. */
 	name: string;
+	/** The listing's title and description by language code (the main language's is edited on the base). */
+	names: Record<string, ListName>;
 	/** Folder below the content folder. */
 	folder: string;
 	/** First URL segment of its notes, e.g. `posts` for /posts/my-post. */
@@ -39,6 +47,8 @@ export interface ContentBase {
 
 export interface Collection {
 	name: string;
+	/** The listing's title and description by language code (the main language's is edited on the collection). */
+	names: Record<string, ListName>;
 	/** Folder below the collections folder. */
 	folder: string;
 	/** `media`: the built-in collection of media notes (alt text, caption, credit, size of an attachment). */
@@ -51,7 +61,7 @@ export interface Collection {
 	properties: TypedProperty[];
 }
 
-/** An extra entry of a menu, next to the pages it takes from the pages folder. */
+/** An extra entry of a menu, next to the pages it takes from its folder. */
 export interface MenuItem {
 	/** Shown text; empty = the target's title. */
 	label: string;
@@ -63,11 +73,13 @@ export interface MenuItem {
 	lang: string;
 }
 
+/**
+ * A menu: the page tree of its folder (pages/<key>/, in each language from its pages) plus extra items.
+ * The folder is not part of the pages' addresses.
+ */
 export interface Menu {
-	/** Websites ask for a menu by key, e.g. main. */
+	/** Websites ask for a menu by key, e.g. main; also the name of its folder in the pages folder. */
 	key: string;
-	/** Include the pages tree of the pages folder (in each language, from its pages). */
-	pages: boolean;
 	items: MenuItem[];
 }
 
@@ -78,6 +90,11 @@ export interface SiteLanguage {
 	name: string;
 	title: string;
 	description: string;
+	/**
+	 * The language's home page: a link to a page (by default [[home]] for the main language, [[home.<code>]]
+	 * for the others). Empty: none; the language falls back to the main language's home page.
+	 */
+	home: string;
 }
 
 export const LANGUAGE_PREFIXES = ['all', 'others'] as const;
@@ -119,27 +136,39 @@ export const DEFAULT_BASE_PROPERTIES: readonly LinkProperty[] = [
 export const DEFAULT_COLLECTION_PROPERTIES: readonly TypedProperty[] = [{ name: 'links', type: 'multitext' }];
 export const DEFAULT_LANGUAGE = 'en';
 export const DEFAULT_MENU = 'main';
+export const FOOTER_MENU = 'footer';
+/** The menus a fresh install has; they can't be deleted. */
+export const DEFAULT_MENUS = [DEFAULT_MENU, FOOTER_MENU] as const;
+/** The pages the footer menu starts with (in pages/footer/, as drafts). */
+export const FOOTER_PAGES = ['Contact', 'Imprint', 'Privacy policy'] as const;
+/** The home page of the main language: pages/home.md; of another language: pages/home.<code>.md. */
+export const HOME_NOTE = 'home';
 export const DEFAULT_BASE = 'posts';
 export const DEFAULT_COLLECTIONS = ['authors', 'categories', 'media'] as const;
 
 /** A new content base: the same fields as the default one. */
 export function newBase(name: string): ContentBase {
-	return { name, folder: name, route: name.toLowerCase(), properties: structuredClone([...DEFAULT_BASE_PROPERTIES]) };
+	return { name, names: {}, folder: name, route: name.toLowerCase(), properties: structuredClone([...DEFAULT_BASE_PROPERTIES]) };
 }
 
 /** A new collection: the same fields as the defaults; only `media` is of kind media. */
 export function newCollection(name: string): Collection {
 	const media = name === 'media';
-	return { name, folder: name, kind: media ? 'media' : 'entries', public: false, route: name.toLowerCase(), nested: false, properties: structuredClone([...DEFAULT_COLLECTION_PROPERTIES]) };
+	return { name, names: {}, folder: name, kind: media ? 'media' : 'entries', public: false, route: name.toLowerCase(), nested: false, properties: structuredClone([...DEFAULT_COLLECTION_PROPERTIES]) };
 }
 
 export function newMenu(key: string): Menu {
-	return { key, pages: key === DEFAULT_MENU, items: [] };
+	return { key, items: [] };
 }
 
-/** A new language; its name is the language's own name for itself where the runtime knows it. */
+/** The default home page link of a language: [[home]] for the main language, else [[home.<code>]]. */
+export function defaultHome(code: string, main: boolean): string {
+	return main ? `[[${HOME_NOTE}]]` : `[[${HOME_NOTE}.${code}]]`;
+}
+
+/** A new language (not the main one); its name is the language's own name for itself where the runtime knows it. */
 export function newLanguage(code: string): SiteLanguage {
-	return { code, name: languageName(code), title: '', description: '' };
+	return { code, name: languageName(code), title: '', description: '', home: defaultHome(code, false) };
 }
 
 /** The name a language has in itself (de → Deutsch), from Intl.DisplayNames; '' if unknown. */
@@ -159,9 +188,9 @@ export function mainLanguage(s: CmsSettings): string {
 
 export const DEFAULT_SETTINGS: CmsSettings = {
 	version: 3,
-	site: { url: '', languages: [{ code: DEFAULT_LANGUAGE, name: 'English', title: '', description: '' }], languagePrefix: 'all', links: [], icon: '', cover: '', coverAlt: '' },
+	site: { url: '', languages: [{ code: DEFAULT_LANGUAGE, name: 'English', title: '', description: '', home: defaultHome(DEFAULT_LANGUAGE, true) }], languagePrefix: 'all', links: [], icon: '', cover: '', coverAlt: '' },
 	pages: { folder: 'pages', attachments: '_attachments', properties: [] },
-	menus: [newMenu(DEFAULT_MENU)],
+	menus: DEFAULT_MENUS.map(newMenu),
 	content: { folder: 'content', attachments: '_attachments', bases: [newBase(DEFAULT_BASE)] },
 	collections: {
 		folder: 'collections',
@@ -182,7 +211,7 @@ export function isDefault(s: CmsSettings, kind: DefaultKind, name: string): bool
 		case 'language':
 			return name === mainLanguage(s);
 		case 'menu':
-			return name === DEFAULT_MENU;
+			return (DEFAULT_MENUS as readonly string[]).includes(name);
 		case 'base':
 			return name === DEFAULT_BASE;
 		case 'baseProperty':
@@ -267,6 +296,22 @@ function typedProperties(v: unknown): TypedProperty[] {
 	);
 }
 
+/** Listing names by language: codes in lower case; a language with neither title nor description is left out. */
+function listNames(v: unknown): Record<string, ListName> {
+	const out: Record<string, ListName> = {};
+	for (const [k, x] of Object.entries(obj(v))) {
+		const code = k.trim().toLowerCase();
+		const n = { title: str(obj(x)['title'], ''), description: str(obj(x)['description'], '') };
+		if (code !== '' && !(code in out) && (n.title !== '' || n.description !== '')) out[code] = n;
+	}
+	return out;
+}
+
+/** The title of a listing in a language: its own, else the main language's, else the list's name. */
+export function listTitle(s: CmsSettings, item: { name: string; names: Record<string, ListName> }, lang: string): string {
+	return item.names[lang]?.title || item.names[mainLanguage(s)]?.title || item.name;
+}
+
 function menuItems(v: unknown, lang = ''): MenuItem[] {
 	return arr(v)
 		.map(obj)
@@ -291,10 +336,12 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 	const pages = obj(r['pages']);
 	const content = obj(r['content']);
 	const collections = obj(r['collections']);
-	let languages = unique(
+	// home: undefined while the stored language has none (filled in below by its place)
+	type Lang = Omit<SiteLanguage, 'home'> & { home?: string };
+	let languages: Lang[] = unique(
 		arr(site['languages'])
 			.map(obj)
-			.map((l): SiteLanguage => ({ code: name(l['code']).toLowerCase(), name: str(l['name'], ''), title: str(l['title'], ''), description: str(l['description'], '') }))
+			.map((l): Lang => ({ code: name(l['code']).toLowerCase(), name: str(l['name'], ''), title: str(l['title'], ''), description: str(l['description'], ''), home: 'home' in l ? str(l['home'], '') : undefined }))
 			.filter((l) => l.code !== ''),
 		(l) => l.code,
 	);
@@ -302,10 +349,11 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 	// description on the site, outside the list): it moves to the front
 	const main = name(site['mainLanguage']).toLowerCase();
 	if (main !== '') {
-		const old = languages.find((l) => l.code === main) ?? { code: main, name: '', title: str(site['title'], ''), description: str(site['description'], '') };
+		const old: Lang = languages.find((l) => l.code === main) ?? { code: main, name: '', title: str(site['title'], ''), description: str(site['description'], '') };
 		languages = [old, ...languages.filter((l) => l !== old)];
 	}
 	if (languages.length === 0) languages = [{ ...d.site.languages[0]!, title: str(site['title'], ''), description: str(site['description'], '') }];
+	const langs: SiteLanguage[] = languages.map((l, n) => ({ ...l, home: l.home ?? defaultHome(l.code, n === 0) }));
 	const menus = 'menus' in r ? arr(r['menus']).map(obj) : [];
 	const merged = new Map<string, Menu>();
 	for (const m of menus) {
@@ -314,7 +362,7 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 		const items = menuItems(m['items'], name(m['lang']));
 		const old = merged.get(key);
 		if (old) old.items.push(...items);
-		else merged.set(key, { key, pages: bool(m['pages'], key === DEFAULT_MENU), items });
+		else merged.set(key, { key, items });
 	}
 	const bases = arr(content['bases'])
 		.map(obj)
@@ -322,6 +370,7 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 			const n = name(b['name']);
 			return {
 				name: n,
+				names: listNames(b['names']),
 				folder: cleanFolder(str(b['folder'], n)),
 				route: cleanFolder(str(b['route'], n.toLowerCase())),
 				properties: withDefaults(linkProperties(b['properties']), DEFAULT_BASE_PROPERTIES, (p, dp) => ({ ...p, collection: dp.collection, multiple: dp.multiple })),
@@ -335,6 +384,7 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 			const kind: Collection['kind'] = n === 'media' ? 'media' : 'entries';
 			return {
 				name: n,
+				names: listNames(c['names']),
 				folder: cleanFolder(str(c['folder'], n)),
 				kind,
 				public: kind === 'media' ? false : bool(c['public'], false),
@@ -348,7 +398,7 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 		version: 3,
 		site: {
 			url: str(site['url'], ''),
-			languages,
+			languages: langs,
 			languagePrefix: (LANGUAGE_PREFIXES as readonly string[]).includes(site['languagePrefix'] as string) ? (site['languagePrefix'] as LanguagePrefix) : 'all',
 			links: arr(site['links']).filter((l): l is string => typeof l === 'string'),
 			icon: str(site['icon'], ''),
@@ -364,7 +414,7 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 			[...merged.values()].map((m) => ({ ...m, name: m.key })),
 			d.menus.map((m) => ({ ...m, name: m.key })),
 			(m) => m,
-		).map(({ key, pages: p, items: i }) => ({ key, pages: p, items: i })),
+		).map(({ key, items: i }) => ({ key, items: i })),
 		content: {
 			folder: cleanFolder(str(content['folder'], d.content.folder)),
 			attachments: cleanFolder(str(content['attachments'], d.content.attachments)),
@@ -441,6 +491,31 @@ export function locate(path: string, s: CmsSettings): Location | null {
 	return { area: hit.area, name: hit.name, rel: hit.rel, post };
 }
 
+/** Where "New note in…" can put a note: each content base, the pages folder, each menu's folder and each
+ *  collection except media, with its folder (null when the area has no folder). */
+export interface NoteTarget {
+	area: Area;
+	name: string;
+	label: string;
+	folder: string | null;
+}
+
+export function noteTargets(s: CmsSettings): NoteTarget[] {
+	const pages = homeFolder(s, 'page', 'pages');
+	return [
+		...s.content.bases.map((b) => ({ area: 'content' as const, name: b.name, label: `Content: ${b.name}`, folder: homeFolder(s, 'content', b.name) })),
+		{ area: 'page' as const, name: 'pages', label: 'Pages (in no menu)', folder: pages },
+		...s.menus.map((m) => ({ area: 'page' as const, name: 'pages', label: `Menu: ${m.key}`, folder: pages === null ? null : `${pages}/${m.key}` })),
+		...s.collections.items.filter((c) => c.kind !== 'media').map((c) => ({ area: 'collection' as const, name: c.name, label: `Collection: ${c.name}`, folder: homeFolder(s, 'collection', c.name) })),
+	];
+}
+
+/** The menu a page belongs to: the first folder of its path below the pages folder, if a menu has that key. */
+export function pageMenu(rel: string, s: CmsSettings): string | null {
+	const first = rel.includes('/') ? rel.split('/')[0]! : null;
+	return first !== null && s.menus.some((m) => m.key === first) ? first : null;
+}
+
 /** The folder a new note of a page area, base or collection goes to. */
 export function homeFolder(s: CmsSettings, area: Area, itemName: string): string | null {
 	if (area === 'page') return s.pages.folder;
@@ -459,7 +534,7 @@ export function attachmentsFolder(s: CmsSettings, area: Area): string {
 	return a.attachments === '' ? '' : join(a.folder, a.attachments);
 }
 
-/** Every folder the settings name: the three areas, their attachments folders, each base and collection. */
+/** Every folder the settings name: the three areas, their attachments folders, each base and collection, each menu's. */
 export function configuredFolders(s: CmsSettings): string[] {
 	const folders = [
 		s.pages.folder,
@@ -470,6 +545,7 @@ export function configuredFolders(s: CmsSettings): string[] {
 		attachmentsFolder(s, 'collection'),
 		...s.content.bases.map((b) => homeFolder(s, 'content', b.name) ?? ''),
 		...s.collections.items.map((c) => homeFolder(s, 'collection', c.name) ?? ''),
+		...s.menus.map((m) => join(s.pages.folder, m.key)),
 	];
 	return [...new Set(folders.filter((f) => f !== ''))];
 }

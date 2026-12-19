@@ -16,7 +16,7 @@ Authors and categories are two collections the plugin sets up for you. You can a
 2. Type `audience` and click **Create**. The plugin creates the folder `collections/audience`.
 3. Click the new collection to open its settings.
 
-![[collection-audience-settings.png|The settings of the collection audience with Entries get their own pages and Entries can nest switched off, the properties links and skills, and a Delete button]]
+![[collection-audience-settings.png|The settings of the collection audience with Entries get their own pages and Entries can nest switched off, an empty title and description, the properties links and skills, and a Delete button]]
 
 A new collection starts with these settings:
 

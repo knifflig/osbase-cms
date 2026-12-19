@@ -12,7 +12,7 @@ If one photo appears in several notes, describe it once in a media note. Its alt
 
 ## Create the media note
 
-1. In the file list, right-click the image, for example `loaf.jpg` in `content/_attachments`.
+1. In the file list, right-click the image, for example `loaf.jpg` in `pages/_attachments`, the photo on your home page.
 2. Choose **Describe in a media note**.
 
 ![[media-note-file-menu.png|The file menu of the image loaf.jpg with Describe in a media note selected]]
@@ -56,4 +56,4 @@ Write one media note per image. If there are two, the website uses the one whose
 
 ## Where the website finds it
 
-Your website gets the media note's alt text wherever a note gives none, in the same places as a note's own alt text. The caption, credit and size are in `cms_media`. [[Read your content from a website]] shows how to use them, and [[Database views]] lists the columns.
+Your website gets the media note's alt text wherever a note gives none, in the same places as a note's own alt text. The caption, credit and size are in `cms_media`, and `cms_resolve` returns these rows together with the note that uses the image. [[Read your content from a website]] shows how to use them, and [[Database views]] lists the columns.

@@ -10,7 +10,7 @@ These pages explain why Supabase CMS works the way it does. They don't ask you t
 
 The first two pages are for anyone who has published a post. The last three go deeper and help most if you build the website or run the database.
 
-- [[How notes become a website]]: the path a note and the plugin's settings take from Obsidian to your website, how folders make multipage posts, how menus are made from the pages, and why the plugin never goes online.
+- [[How notes become a website]]: the path a note and the plugin's settings take from Obsidian to your website, how folders make multipage posts and menus, and why the plugin never goes online.
 - [[What is public and when]]: drafts, publish dates and expiry dates, entries without a page of their own, and who sees what.
 - [[Addresses, links and redirects]]: where a note's address comes from, how links find their target, and why old addresses keep working.
 - [[Images and privacy]]: why your attachments stay private until public content uses them.
