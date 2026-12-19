@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: why-post-not-public
+expected_outcome: |
+  Finds that the missing date keeps the content note private (missing-date), and also names the other problems: the type property is not registered, audience: guru is not an entry (unknown-entry), the description is too short, the unquoted wikilink, and the image without alt text.
+context:
+  scaffold_script: place-files.sh

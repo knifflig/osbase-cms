@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: website-renders-book
+expected_outcome: |
+  Uses cms_entries filtered by site and parent/post with position ordering for the table of contents, the entry body plus cms_links to replace wikilinks and embeds, and Storage URLs (download/render) for images, all with the anon key; no invented views or columns.

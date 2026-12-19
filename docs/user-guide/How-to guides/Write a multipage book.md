@@ -1,0 +1,110 @@
+---
+title: Write a multipage book
+description: Build a handbook as one post with a start page, sections and pages in reading order, with nested addresses and previous and next links.
+draft: false
+audience: "[[intermediate]]"
+order: 9
+prev: "[[Write a series of posts]]"
+next: "[[Describe images with media notes]]"
+date: 2026-12-19
+---
+A multipage post is one post made of several pages: a start page, optional sections, and pages in a fixed reading order. It lives in a folder of its own. This guide builds the Crumb & Co `Bread handbook`. The documentation you are reading is built the same way.
+
+The folders give the book its structure and its addresses:
+
+```text
+content/posts/Bread handbook/
+├── Bread handbook.md          start page   /posts/bread-handbook
+├── Starter/
+│   ├── Starter.md             section      /posts/bread-handbook/starter
+│   ├── Make a starter.md      page         /posts/bread-handbook/starter/make-a-starter
+│   └── Keep it alive.md       page         /posts/bread-handbook/starter/keep-it-alive
+└── Baking/
+    ├── Baking.md              section      /posts/bread-handbook/baking
+    └── Shape the dough.md     page         /posts/bread-handbook/baking/shape-the-dough
+```
+
+- The **start page** is the note named exactly like the book's folder.
+- A **section** is a subfolder with a note of its own name inside it, called a folder note. That note is the section's page, and the other notes in the folder hang below it.
+- A subfolder without a folder note adds no level: its notes hang below the nearest folder note above.
+
+Folder names never appear in addresses. The addresses come from the slugs of the start page, the section pages and the pages.
+
+## Create the book
+
+1. Run **Supabase CMS: New multipage post in…**, choose **Content: posts** and type `Bread handbook`. The plugin creates the folder `content/posts/Bread handbook` with the start page `Bread handbook.md` inside it and opens it.
+2. Fill in the start page like any post: a **description** and a short introduction.
+
+`content/posts/Bread handbook/Bread handbook.md`, with the empty properties left out:
+
+```markdown
+---
+title: Bread handbook
+description: Everything you need to bake bread at home, from a fresh sourdough starter to shaping and baking your first loaf.
+date: 2026-12-19T09:00
+draft: false
+---
+This handbook takes you from flour and water to a baked loaf, one step at a time.
+```
+
+## Add sections
+
+There is no command for a new section. Make the folder and its note yourself:
+
+3. In Obsidian's file list, right-click the folder `Bread handbook`, choose **New folder** and name it `Starter`.
+4. Open the start page, run **Supabase CMS: New page below this one** and type `Starter`. The new note gets the starting properties of a post. Drag it from the book's folder into the folder `Starter`. It is now `Starter/Starter.md`, the section's page.
+
+Do the same for `Baking`.
+
+## Add the pages
+
+5. Open the section page `Starter` and run **New page below this one** for its first page, `Make a starter`. The page goes into the section's folder.
+6. With `Make a starter` open, run **New chapter after this one** and type `Keep it alive`. The new page goes into the same folder.
+
+![[new-chapter-command.png|The command palette with New chapter after this one selected]]
+
+As in [[Write a series of posts]], the command links the new page to the open one with **prev** and **next**. If a page came after the open one, it now follows the new page. To insert a page between two others, run the command on the earlier one.
+
+Run it on a page, not on the start page or a section page: a chain stays among the pages of one section. Use **New page below this one** there instead.
+
+Every note of the book is a post. The commands give each new note a **date** (the moment you created it) and tick **draft**. Untick **draft** on each page when it is ready, including the start page and the section pages, so the book's start and sections are online too.
+
+Don't use **up** in a book: posts nest only by folder, and **Check this note** reports **up** in a post as `not-registered`.
+
+## Set the order
+
+Pages with the same parent are sorted by **order** first (lowest first; none counts as 0), then by the **prev** and **next** chain, then by title. The chain alone is enough. If you also set **order**, set it on every page of the section and keep it in the same order as the chain. Sections are sorted the same way, so give them an **order** too.
+
+A chain stays within one section: the first page has no **prev**, the last no **next**.
+
+`content/posts/Bread handbook/Starter/Keep it alive.md`:
+
+```markdown
+---
+title: Keep it alive
+description: Feed your starter on a schedule that suits you, store it in the fridge between bakes and wake it up again in a day.
+date: 2026-12-19T09:00
+draft: false
+order: 2
+prev: "[[Make a starter]]"
+---
+A starter that lives in the fridge needs feeding once a week.
+```
+
+## Open the start page by clicking its folder
+
+The optional plugin Folder notes opens the start page or a section page when you click its folder in the file list; [[Use the dashboard and optional plugins]] shows how to set it up.
+
+## Put the book in the menu
+
+A book is content, so it is not in the page tree of your menus. Add an extra item as in [[Add pages and a menu]], with the start page as its **Target**, here `[[Bread handbook]]`.
+
+## Check the book
+
+Run **Check all content**. A note in a subfolder of `content/posts` whose folder has no start page is reported as `missing-start-page` and gets no address. Add the start page, named exactly like the folder, or move the note out.
+
+After a sync, `cms_entries` lists each page with its `parent`, its `position` among its siblings, and its `prev` and `next` as addresses. The column `post` holds the start page's address on every page of the book, so a website can list the book once and build its table of contents ([[Read your content from a website]]).
+
+## Move or rename pages
+
+Moving a page into another section changes its address, and the old address redirects to the new one ([[Rename a note without breaking links]]). If you rename a folder, rename its folder note to the same name. Otherwise the start page or the section page is lost, and its notes are reported as `missing-start-page` or move up a level.

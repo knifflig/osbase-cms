@@ -1,0 +1,186 @@
+# Settings, commands and database setup
+
+Source: `src/config.ts` (`CmsSettings`, `DEFAULT_SETTINGS`, `normalizeSettings`), `src/settings.ts`
+(the tab), `src/manage.ts`, `src/commands.ts`, `src/main.ts`; in SQL `cms.default_config`,
+`cms.normalize_config`. Example: `vault/.obsidian/plugins/supabase-cms/data.json`.
+
+## Contents
+
+1. Where the settings live
+2. Every setting and its default
+3. The settings tab, as the reader sees it
+4. Registering content bases, collections and properties
+5. Commands
+6. Database setup
+
+## 1. Where the settings live
+
+The plugin saves its settings in `<vault>/.obsidian/plugins/supabase-cms/data.json` (version 3).
+SupaBase Jump syncs that file into `public.vault_files` when its option **Sync settings, themes and
+plugins** is on; `cms.process_file` reads it into `cms.sites.config`, and a change to it reprocesses the
+whole site. Without the synced file, or with invalid JSON in it, no note is processed and the site gets
+the issue `no-settings`. The settings tab's first line (**Sync plugin**) shows whether SupaBase Jump is
+enabled, has a vault ID, and syncs settings.
+
+Settings edited by hand or saved by an older version are normalised on load (missing fields get their
+defaults, wrong types are replaced, names are trimmed, folders cleaned of extra slashes; a version-2
+site title and description move into the main language's entry, an older `site.mainLanguage` moves
+that language to the front of the list and is dropped, version-2 menus of the same key are merged). The database normalises the same way (`cms.normalize_config`).
+
+**Defaults.** A fresh install has exactly these, and they can't be deleted or renamed: the main
+language (`en`), the menu `main`, the content base `posts`, the collections `authors`, `categories`,
+`media`, the link properties `authors` and `category` of every content base, and the property `links`
+of every collection. Normalising puts a missing default back at the front of its list and keeps the
+user's order otherwise. On first run the plugin also creates the folders and the page `pages/Home.md`
+(`title: Home`, `slug: index`, a draft), unless a page already has `slug: index` or that file exists.
+
+## 2. Every setting and its default
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `site.url` | empty | The website's address, e.g. `https://example.com`. |
+| `site.languages[]` | `en` (`English`) only | Every language of the website, in order. **The first is the main language**: notes without `lang` are in it, and its addresses have no prefix. Each has `code` (as in `lang`, e.g. `de`), `name` (the language's own name for a language switcher, e.g. `Deutsch`; a new language gets it from the runtime's `Intl.DisplayNames`; empty for an unknown code and for languages from older settings, and the list then shows the code), `title` and `description` of the website in that language. An empty title or description falls back to the main language's. |
+| `site.links[]` | none | Profiles and other sites, URLs. |
+| `site.icon` | empty | An emoji, a Lucide icon name, or an image (link/path/URL). |
+| `site.cover`, `site.coverAlt` | empty | Social image of the site (a link to an attachment, e.g. `[[cover.png]]`) and its alt text. |
+| `pages.folder` | `pages` | Notes in it are pages. Must not be empty. |
+| `pages.attachments` | `_attachments` | Inside the pages folder; files there are not pages. Empty: no attachments folder. |
+| `pages.properties[]` | none | Link properties of pages: `name`, `collection`, `multiple`. |
+| `menus[]` | `main` | Each: `key` (websites ask for it, e.g. `main`, `footer`), `pages` (include the page tree; on for `main`, off for a new menu), `items[]` (extra items). |
+| `menus[].items[]` | none | `target` (a note as wikilink, name or path; a content base's name; a public collection's name; or a URL), `label` (empty = the target's title or name), `order` (place among the top-level pages, compared with their `order`), `lang` (empty = every language). An item without target is left out. |
+| `content.folder` | `content` | Holds one folder per content base. |
+| `content.attachments` | `_attachments` | Inside the content folder. |
+| `content.bases[]` | `posts` | Each: `name`, `folder` (inside the content folder; default = name), `route` (address prefix; default = name in lower case), `properties[]` (link properties). |
+| base properties | `authors` → collection `authors`, several; `category` → `categories`, one | Every content base has them; their collection and multiplicity are fixed. |
+| `collections.folder` | `collections` | Holds one folder per collection. |
+| `collections.attachments` | `_attachments` | Inside the collections folder. |
+| `collections.items[]` | `authors`, `categories`, `media` | Each: `name`, `folder` (default = name), `kind` (`media` for the collection named `media`, else `entries`), `public` (entries get their own pages), `route`, `nested` (entries can sit below each other with `up`), `properties[]` (typed: `name`, `type`). |
+| collection properties | `links` (List) | Every collection has it; its type is fixed. |
+| `authors` | public, route `authors` | |
+| `categories` | public, route `categories`, nested | |
+| `media` | kind `media`, never public | The built-in collection of media notes. |
+
+Typed property types (Obsidian's own): `text`, `multitext` (list), `number`, `checkbox`, `date`
+(`YYYY-MM-DD`), `datetime` (`YYYY-MM-DD` with optional `THH:MM[:SS]`). A value of the wrong type is
+left out and reported as `bad-value`.
+
+Names of bases, collections and properties: letters, digits, `-` and `_`, not already taken; a
+registered property may not reuse a built-in property name (`nameProblem`).
+
+### The menus a website gets
+
+A menu with **Include the pages** on lists the published pages of each language as a tree (up to three
+levels): the home page first, then the top-level pages by `order`, then title, each with its sub-pages
+below it in the same order. A page's parent is its `up`, else the folder note of the nearest folder
+above it (`pages/Guide/Install.md` sits below `pages/Guide/Guide.md`). A page with `menu: false` is left
+out with its sub-pages. The extra items are merged among the top-level pages by `order` (after pages of
+the same order); an item for a content base or public collection links to its listing (`/posts`, in
+another language `/de/posts`); a note item is left out while the note is not public. Menus are made
+for every language of `site.languages` (`cms_menus`, see `website.md`).
+
+## 3. The settings tab, as the reader sees it
+
+Settings → **Supabase CMS**. Lists are edited on their own sub-pages; the settings search finds every
+control. Changes are saved at once. Every entry that is not a default has a **Delete** button on its
+sub-page (with a confirmation); a default shows **Default** instead and its name can't be changed.
+
+- **Sync plugin**: SupaBase Jump's state (see section 1).
+- **Website** (sub-page): Address, Icon, Cover, Cover alternative text, Links (one URL per line); list
+  **Languages** (**Add language**, drag to reorder; each shows its Name and its code, the first with
+  "main language"; each sub-page: Name, Code, Title, Description, then for the main language a
+  **Main language** line (its Code can't be changed, it can't be deleted), for every other one
+  **Make main language** (moves it to the top) and **Delete**).
+- **Pages** (sub-page): Folder, Attachments folder; list **Properties** (**Add property**; each: Name,
+  Collection, Several entries); list **Menus** (**Add menu**; each menu: Key, **Include the pages**,
+  list **Extra items** with **Add item**; each item: Target (suggests content bases, public collections
+  and notes as you type), Label, Order, Language (*Every language* or one)). Menus and items can be
+  reordered.
+- **Content bases** (sub-page): Folder, Attachments folder; list **Content bases** (**Add content
+  base**; each: Name, Folder, Address prefix, list **Properties** as for pages).
+- **Collections** (sub-page): Folder, Attachments folder; list **Collections** (**Add collection**;
+  each: Name, Folder, **Entries get their own pages**, Address prefix (only when public), **Entries can
+  nest**, list **Properties**: Name, Type *Text, List, Number, Checkbox, Date, Date and time*). The media
+  collection shows Name, Folder and Properties.
+- Group **Vault**: **Create dashboard**, **Set property types**, **Create missing folders**.
+- Group **Optional plugins**: Pretty Properties (cover, banner, icon in the note), Front Matter Title
+  (title instead of file name), Breadcrumbs (up/next/prev as trail and chapter navigation), Bases CMS
+  (dashboard as cards with bulk publish), Folder notes (opens a multipage post's start page when you
+  click its folder). Each shows Enabled / Installed, not enabled / Not installed. Folder notes, when
+  enabled, shows a warning unless its **Folder note name template** is `{{folder_name}}` and its **Storage location**
+  is **Inside the folder**. None is required.
+- Group **Database**: **Copy setup SQL** (step 1), **Copy registration SQL** (step 2; needs SupaBase
+  Jump's vault ID), **Copy removal SQL**.
+
+Behaviour worth knowing:
+
+- Changing a folder setting **moves the folder** once typing stops, so notes go along and Obsidian
+  updates links. If the new path exists, the folder and the setting stay as they were and a notice says
+  so. Clearing an Attachments folder moves nothing: the folder stays, it is just no longer special.
+- Renaming a collection updates the link properties that point to it.
+- Deleting a content base or collection only unregisters it: its folder and notes stay in the vault but
+  are no longer published; properties linking to a deleted collection stop working. Deleting a language
+  removes only its `cms_site` row and its menus: its notes keep their `lang` and their `/xx` addresses.
+- Adding a base or collection creates its folder. A new base gets route = name in lower case and the
+  default properties; a new collection starts not public, not nested, with the property `links`.
+
+## 4. Registering content bases, collections and properties
+
+To add a kind of content (e.g. recipes): **Add content base** `recipes` → folder `content/recipes`,
+addresses `/recipes/<slug>`. Notes there are content notes like posts.
+
+To link content to a new kind of thing (e.g. an audience):
+
+1. **Add collection** `audience` (folder `collections/audience`). Leave **Entries get their own pages**
+   off if the entries need no page of their own.
+2. Create its entries as notes: `collections/audience/beginner.md`, `intermediate.md`, `expert.md`
+   (each with a `title`, optionally `description`).
+3. Under **Content bases → posts → Properties**, **Add property** `audience`, Collection `audience`,
+   **Several entries** off (one value) or on (a list).
+4. In a post: `audience: "[[beginner]]"`. The website reads it in `cms_entries.relations`.
+
+To give the entries of a collection their own fields, add typed properties to the collection (e.g.
+`website` of type Text on `authors`); they appear in the entries' `data`.
+
+After changing properties, run **Set property types** so Obsidian shows the right editor (checkbox,
+date, list) for every CMS property.
+
+## 5. Commands
+
+Command palette names (prefix **Supabase CMS:**):
+
+| Command | Does | Available |
+|---|---|---|
+| **New note in…** | Asks where (Content: <base>, Pages, Collection: <name>), then the title; creates the note with the starting properties of that place (below) and opens it. | always |
+| **New multipage post in…** | Asks for the content base and the title; creates the folder `<base>/<title>/` with the start page `<title>.md` inside it (`title` as typed) and opens it. | always |
+| **New page below this one** | Page: a child page with `up` linking to the open page, in a folder named after it, next to it; below a page that is a folder note, a page in that folder without `up`. Content: a new page of the post in the open note's folder. Entry of a nested collection: as for a page. | open note is a page, the start page or a section note (folder note) of a multipage post, or an entry of a nested collection |
+| **New chapter after this one** | A sibling after the open note in the same folder: `prev` = open note (pages also keep the same `up`); the open note's `next` and the following chapter's `prev` are updated. | open note is a page or content note |
+| **Describe this attachment (media note)** | Creates a media note for the open attachment in the media collection with `file`, `width`, `height` filled in. Also in an attachment's file menu as **Describe in a media note**. | open file is an attachment |
+| **Check this note** | Lists the open note's problems. | open file is a note |
+| **Check all content** | Lists the problems of every note in the pages, content and collections folders. | always |
+| **Create content base**, **Create collection** | As **Add …** in the settings. | always |
+| **Create missing folders** | Creates every folder the settings name, and `pages/Home.md` (`slug: index`, a draft) if no page has `slug: index` and the file does not exist. Also runs on the first start. | always |
+| **Create dashboard** | `CMS.base` at the vault root (Obsidian Bases): a view per content base, pages, drafts, scheduled notes, each collection. Cards if Bases CMS is enabled. | always |
+| **Set property types** | Sets Obsidian's property types for the built-in and registered properties. | always |
+| **Copy database setup SQL**, **Copy database removal SQL** | Copies the SQL to the clipboard. | always |
+
+Starting properties of a new note (`src/templates.ts`): page `title, description, draft: true, up,
+cover, coverAlt`; content note `title, description, date (now), draft: true, tags, cover, coverAlt`;
+entry `title, description`; media note `file, alt, caption, credit, width, height`. The registered link
+properties (empty) and typed properties of the area follow.
+
+## 6. Database setup
+
+Once per Supabase project, after SupaBase Jump's own setup:
+
+1. In SupaBase Jump, switch on **Sync settings, themes and plugins** first: the database reads these
+   settings from the synced `data.json`; without it every note stays unprocessed (`no-settings`).
+2. **Copy setup SQL** and run it in Supabase's SQL editor (`supabase/cms.sql`). Safe to run again after
+   an update: everything derived is rebuilt; registered sites and old addresses are kept.
+3. Sync the vault once, then **Copy registration SQL** and run it: `select
+   cms.register_site('<vault id>');` makes the vault a site. The site's public key is the slugified vault
+   ID (a second argument sets another key).
+
+New images dropped into a note go where Obsidian's own attachment setting says (by default the vault
+root), not into an `_attachments` folder: move them there, or drop them onto the folder first.
+
+**Copy removal SQL** (`supabase/cms.down.sql`) removes the content model; the synced notes stay.

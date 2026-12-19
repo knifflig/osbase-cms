@@ -45,13 +45,29 @@ for t in "$root"/supabase/tests/*.sql; do
   if echo "$out" | grep -qE '^(not ok|# Looks like)'; then failed=1; fi
 done
 
+echo "== one writer per site"
+# Syncs that run at once must not lock each other's rows before cms.rebuild serialises them (deadlock),
+# so the per-site lock is taken at the first write of a transaction, in cms.process_file.
+sql -c "insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000c3', 'cc@example.test');
+  insert into public.vault_files (id, vault_id, path, content, frontmatter, mtime, ctime, size, user_id)
+  values ('cc::A', 'cc', 'pages/A.md', 'x', '{\"title\": \"A\"}', 0, 0, 0, '00000000-0000-0000-0000-0000000000c3'),
+         ('cc::S', 'cc', '.obsidian/plugins/supabase-cms/data.json', '{}', null, 0, 0, 0, '00000000-0000-0000-0000-0000000000c3');
+  select cms.register_site('cc');" > /dev/null
+entries=$(sql -At -c "select count(*) from cms.entries where site = 'cc' and file_path = 'pages/A.md'")
+if [ "$entries" = 1 ]; then echo "ok - the fixture note is a page"; else echo "not ok - the fixture note is a page ($entries)"; failed=1; fi
+locks=$(sql -At -c "begin; select cms.process_file(f) from public.vault_files f where id = 'cc::A';
+  select count(*) from pg_locks where locktype = 'advisory' and pid = pg_backend_pid(); commit;" | grep -E '^[0-9]+$')
+if [ "$locks" = 1 ]; then echo "ok - cms.process_file takes the site's lock"; else echo "not ok - cms.process_file takes the site's lock ($locks)"; failed=1; fi
+sql -c "delete from public.vault_files where vault_id = 'cc'; delete from cms.sites where vault_id = 'cc';
+  delete from auth.users where id = '00000000-0000-0000-0000-0000000000c3';" > /dev/null
+
 echo "== cms.down.sql"
 sql -f /work/cms.down.sql > /dev/null
 left=$(sql -At -c "
   select 'schema cms' where exists (select 1 from pg_namespace where nspname = 'cms')
   union all select 'view ' || viewname from pg_views where schemaname = 'public' and viewname like 'cms\_%'
   union all select 'trigger ' || tgname from pg_trigger where tgname like 'cms\_%'
-  union all select 'policy ' || policyname from pg_policies where schemaname = 'cms'")
+  union all select 'policy ' || policyname from pg_policies where schemaname = 'cms' or policyname like 'CMS%'")
 if [ -n "$left" ]; then echo "left after removal:"; echo "$left"; failed=1; fi
 sql -At -c "select 'vault_files kept: ' || (to_regclass('public.vault_files') is not null)"
 echo "== cms.down.sql again"

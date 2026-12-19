@@ -26,6 +26,14 @@ const OBSIDIAN_VERSION = process.env.OBSIDIAN_VERSION ?? '1.15.1';
 const JUMP_VERSION = process.env.JUMP_VERSION ?? '1.2.5';
 const JUMP_ID = 'supabase-jump';
 const OUR_ID = 'supabase-cms';
+// Community plugins whose property names the CMS schema follows (docs/schema.md), pinned, to check
+// the compatibility in the dev vault. DEV_OPTIONAL_PLUGINS=0 leaves them out.
+const OPTIONAL_PLUGINS = [
+	{ id: 'pretty-properties', version: '2.3.8' },
+	{ id: 'obsidian-front-matter-title-plugin', version: '4.5.0' },
+	{ id: 'breadcrumbs', version: '4.23.0' },
+	{ id: 'bases-cms', version: '0.5.15' },
+];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cacheDir = path.join(root, '.obsidian-cache');
@@ -69,7 +77,7 @@ async function prepare() {
 	const appPath = await l.downloadApp(appVersion);
 	await l.downloadInstaller(installerVersion);
 
-	const plugins = [{ id: JUMP_ID, version: JUMP_VERSION }];
+	const plugins = [{ id: JUMP_ID, version: JUMP_VERSION }, ...(process.env.DEV_OPTIONAL_PLUGINS === '0' ? [] : OPTIONAL_PLUGINS)];
 	if (fs.existsSync(path.join(root, 'main.js'))) plugins.push({ path: root });
 	else console.log('main.js is not built yet: the vault gets SupaBase Jump only (run `npm run build`, then setup again)');
 	await l.setupVault({ vault, plugins });
@@ -100,7 +108,7 @@ async function prepare() {
 			vaultId: process.env.JUMP_VAULT_ID,
 			deviceName: process.env.JUMP_DEVICE_NAME ?? `dev-${os.hostname().split('.')[0]}`,
 			syncOnStartup: true,
-			syncConfigFolder: false, // .obsidian of the dev vault stays local: it holds this plugin's build
+			syncConfigFolder: true, // "Sync settings, themes and plugins": .obsidian syncs too (Jump never uploads its own data.json)
 			liveEditing: false,
 		});
 		fs.writeFileSync(jumpData, JSON.stringify(settings, null, '\t'), { mode: 0o600 });

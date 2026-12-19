@@ -1,0 +1,101 @@
+{
+  "version": 3,
+  "site": {
+    "url": "",
+    "languages": [
+      {
+        "code": "en",
+        "name": "English",
+        "title": "",
+        "description": ""
+      }
+    ],
+    "links": [],
+    "icon": "",
+    "cover": "",
+    "coverAlt": ""
+  },
+  "pages": {
+    "folder": "pages",
+    "attachments": "_attachments",
+    "properties": []
+  },
+  "menus": [
+    {
+      "key": "main",
+      "pages": true,
+      "items": []
+    }
+  ],
+  "content": {
+    "folder": "content",
+    "attachments": "_attachments",
+    "bases": [
+      {
+        "name": "posts",
+        "folder": "posts",
+        "route": "posts",
+        "properties": [
+          {
+            "name": "authors",
+            "collection": "authors",
+            "multiple": true
+          },
+          {
+            "name": "category",
+            "collection": "categories",
+            "multiple": false
+          }
+        ]
+      }
+    ]
+  },
+  "collections": {
+    "folder": "collections",
+    "attachments": "_attachments",
+    "items": [
+      {
+        "name": "authors",
+        "folder": "authors",
+        "kind": "entries",
+        "public": true,
+        "route": "authors",
+        "nested": false,
+        "properties": [
+          {
+            "name": "links",
+            "type": "multitext"
+          }
+        ]
+      },
+      {
+        "name": "categories",
+        "folder": "categories",
+        "kind": "entries",
+        "public": true,
+        "route": "categories",
+        "nested": true,
+        "properties": [
+          {
+            "name": "links",
+            "type": "multitext"
+          }
+        ]
+      },
+      {
+        "name": "media",
+        "folder": "media",
+        "kind": "media",
+        "public": false,
+        "route": "media",
+        "nested": false,
+        "properties": [
+          {
+            "name": "links",
+            "type": "multitext"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,80 +1,206 @@
 # Schema
 
-## Note properties
+What is content comes from the **plugin settings** (`src/config.ts`); the built-in properties are in `src/schema/properties.ts`. The same defaults and rules exist in `supabase/cms.sql` (`cms.normalize_config`, `cms.locate`, `cms.value_fits`); `supabase/fixtures/settings.json` is the default settings as JSON, used by the tests on both sides.
 
-Content is every note in the content folder (default `content`). The schema is fixed; the source is `src/schema/properties.ts`.
+## Areas
 
-| Property | Type | Default | Meaning |
+Three folders at the vault root. Each has an attachments folder (default `_attachments`) whose files are never notes.
+
+| Area | Folder (default) | Holds | Note kind | Address |
+|---|---|---|---|---|
+| Pages | `pages/` | Standalone pages: home, about, a guide. | `page` | `/<slug>`, nested below another page by `up` or, without `up`, by a folder note (below): `/guide/install`. A top-level page with slug `index` is the home page `/`. |
+| Content | `content/<base>/` | One folder per registered **content base**. Default: `posts`. | `content` | `/<route>/<slug>`; a **multipage post** (below) nests by folder: `/posts/book/part-1/chapter-1`. |
+| Collections | `collections/<collection>/` | One folder per registered **collection**. Defaults: `authors`, `categories`, `media`. | `entry`, or `media` in a media collection | Public collections: `/<route>/<slug>`, nested by `up` in a nested collection. Others and media notes: none. |
+
+Default collections: `authors` (public, route `authors`), `categories` (public, nested, route `categories`), `media` (the built-in media notes: alternative text, caption, credit and size of one attachment). Every collection has the typed property `links: multitext`. On first run the plugin creates the folders and the home page `pages/Home.md` (`slug: index`, a draft) unless a page already has slug `index`.
+
+A **folder note** is a note named exactly like the folder it is in (`pages/Guide/Guide.md`; `isFolderNote` / `cms.is_folder_note`), the layout of the optional Folder notes plugin. In a content base, a folder with a folder note directly inside it (`content/posts/Book/Book.md`) is **one multipage post**: that note is its start page (`/posts/book`), a subfolder with its own folder note is a section (`/posts/book/part-1`), and every other note of the folder is a page below the folder note of the nearest folder above it (`/posts/book/part-1/chapter-1`). `up` is not used for content (the plugin hints `not-registered`). Notes in a post folder without a start page get no address (`missing-start-page`). In the pages folder, a page without `up` sits below the folder note of the nearest folder above it; a written `up` wins, and one that leads nowhere leaves the page at the top level; `pages/pages.md` is never a parent.
+
+Addresses in a language other than the main one get a prefix: `/de/posts/hallo-welt`. Folder names never appear in addresses; slugs of parents (by `up`, folder notes, post folders) do. Two notes that want the same address: a published note wins over a draft, then the older file; the other gets no address and a `path-taken` issue.
+
+### Which notes are processed (`locate`)
+
+A file is a note of the CMS when it is a `.md` file, not a SupaBase Jump conflict copy, and lies below the pages folder, a registered base folder (`<content folder>/<base folder>`) or a registered collection folder (`<collections folder>/<collection folder>`). If several match, the longest folder wins. A note in that area's attachments folder is not processed. For content, `locate` also returns `post`: the first folder below the base folder, or null for a note directly in it. Everything else is ignored: other folders, unregistered folders inside `content/` or `collections/`, `.obsidian`, `.trash` and other dot folders. The plugin reports such a note as `not-processed`.
+
+`CMS.base` at the vault root is the dashboard (**Create dashboard**): a view per content base (one row per post: single posts and start pages), pages, drafts, scheduled notes and one per collection.
+
+## Settings
+
+The plugin's `data.json` (`version: 3`), edited in the settings tab. SupaBase Jump syncs it to `public.vault_files` as `.obsidian/plugins/supabase-cms/data.json` when its option **Sync settings, themes and plugins** is on; `cms.read_config` reads it from there and `cms.normalize_config` fills in every missing field, as `normalizeSettings` does (version 2's `site.title`/`site.description` become the main language's entry; menus of one key are merged). Without the file (or with invalid JSON) no note is processed and `cms_issues` shows `no-settings`. A change of the settings reprocesses the whole site.
+
+| Field | Meaning |
+|---|---|
+| `site.url` | The website's address. |
+| `site.languages[]` | `{code, name, title, description}`: every language, in order. The first is the main language (default `en`, `English`): notes without `lang` are in it, its addresses have no prefix. `name` is the language's own name for a language switcher. Empty title or description falls back to the main language's. An older `site.mainLanguage` moves its entry to the front and is dropped. |
+| `site.links[]` | Profile and social URLs. |
+| `site.icon`, `site.cover`, `site.coverAlt` | Icon (emoji, Lucide name or image) and social image; links resolved from the vault root. |
+| `pages.folder`, `pages.attachments` | Pages folder and its attachments folder (relative to it). |
+| `pages.properties[]` | Link properties of pages (see below). |
+| `menus[]` | `{key, pages, items[]}`: `pages` includes the page tree (see Navigation). |
+| `menus[].items[]` | Extra items `{label, target, order, lang}`: `target` a note (wikilink, name or path), a content base's name (its listing), a public collection's name (its listing) or a URL; empty target = left out; `label` empty = the target's title or name; `order` places it among the top-level pages; `lang` empty = every language. |
+| `content.folder`, `content.attachments` | Content folder and its attachments folder. |
+| `content.bases[]` | `{name, folder, route, properties[]}`: a content base, its folder below `content/`, the first address segment, its link properties. |
+| `collections.folder`, `collections.attachments` | Collections folder and its attachments folder. |
+| `collections.items[]` | `{name, folder, kind, public, route, nested, properties[]}`: `kind` is `media` for the collection named `media`, else `entries`; `public` gives entries their own pages at `/<route>/<slug>` (never for media); `nested` lets entries sit below each other with `up`; `properties` are typed properties. |
+
+**Defaults** (`DEFAULT_SETTINGS`, `isDefault`; `cms.default_config`) can't be deleted or renamed: the main language entry, the menu `main`, the content base `posts`, the collections `authors`, `categories`, `media`, the link properties `authors` (→ `authors`, several) and `category` (→ `categories`, one) of every content base, and the typed property `links` (multitext) of every collection; the default properties keep their collection, multiplicity and type. Normalising puts a missing default in front of its list and keeps the stored order otherwise.
+
+Names of bases, collections and properties: letters, digits, `-` and `_`, unique; a registered property may not reuse a built-in name (`nameProblem`).
+
+**Link properties** (`{name, collection, multiple}`, on pages and content bases) link to entries of one collection, e.g. the defaults of every base: `authors` → `authors` (several), `category` → `categories` (one). A value that does not resolve to an entry of that collection is left out and reported as `unknown-entry`. In `cms_entries` they appear in `relations`.
+
+**Typed properties** (`{name, type}`, on collections) have an Obsidian property type: `text`, `multitext`, `number`, `checkbox`, `date`, `datetime`. A value that does not fit the type (`valueFits` / `cms.value_fits`) is left out and reported as `bad-value`. Fitting values are stored in the entry's `data`.
+
+No other property is processed. The plugin hints `not-registered` for one in a note; properties written by Obsidian or the optional plugins (`cssclasses`, `cover_shape`, `cover_position`, `banner_position`, `publish`, `permalink`) are not reported.
+
+## Built-in properties
+
+Every property is flat: text, number, checkbox, date or a simple list. SupaBase Jump keeps nothing else intact. Kinds: `page` (pages), `content` (notes of a content base), `entry` (collection entries), `media` (media notes).
+
+| Property | Type | Kinds | Meaning |
 |---|---|---|---|
-| `type` | text | from the folder | `post` or `page`. Without it: notes in `<content>/posts/` are posts, all others are pages. |
-| `title` | text | file name | Title. |
-| `slug` | text | slugified file name | URL segment and identity of the entry. Unique per site and type. |
-| `description` | text | | Summary for lists and meta tags. |
-| `date` | date | | Publish date. |
-| `updated` | date | | Date of the last substantial change. |
-| `tags` | tags | | Tags. |
-| `draft` | checkbox | `true` | Drafts are never public. A note without this property is a draft. |
-| `image` | text | | Cover image: a wikilink to an attachment, or a URL. |
-| `imageAlt` | text | | Alternative text for the cover image. |
+| `title` | text | all | Title (Front Matter Title reads it too). Defaults to the file name. |
+| `slug` | text | page, content, entry | Last URL segment. Defaults to the slugified file name; `index` makes a top-level page the home page. |
+| `description` | text | page, content, entry | Summary for lists, search results and social cards (50–160 characters). |
+| `excerpt` | text | page, content | Teaser for lists. Defaults to the first paragraph. |
+| `lang` | text | page, content, entry | Language (e.g. en, de). Defaults to the main language in the settings. |
+| `translationOf` | text → note | page, content, entry | The note this one translates. |
+| `aliases` | aliases | page, content, entry | Former names or paths (Obsidian aliases); each becomes a redirect. |
+| `draft` | checkbox | page, content, entry | Drafts are never public. A page or content note without it is a draft; a collection entry is live. |
+| `date` | datetime | page, content, entry | Publish date. In the future, the note is scheduled; content notes need it. |
+| `updated` | datetime | page, content | Date of the last substantial change. |
+| `expires` | datetime | page, content, entry | The note is hidden again after this date. |
+| `featured` | checkbox | page, content | Highlight in lists. |
+| `cover` | text → media | page, content, entry | Card and social image (Pretty Properties cover). |
+| `coverAlt` | text | page, content, entry | Alternative text of the cover. |
+| `banner` | text → media | page, content, entry | Hero image at the top of the page (Pretty Properties banner). |
+| `bannerAlt` | text | page, content, entry | Alternative text of the banner. |
+| `icon` | text | page, content, entry | An emoji, a Lucide icon name or an image (Pretty Properties icon). |
+| `metaTitle` | text | page, content, entry | Title for search engines if it should differ from title (at most 60 characters). |
+| `canonical` | text | page, content, entry | Canonical URL if the content first appeared elsewhere. |
+| `noindex` | checkbox | page, content, entry | Ask search engines not to index the page. |
+| `ogImage` | text → media | page, content, entry | Social image if it should differ from cover. |
+| `tags` | tags | page, content, entry | Tags; `cms_tags` counts pages and content notes. |
+| `order` | number | page, content, entry | Position among siblings (lowest first). |
+| `up` | text → note | page, entry | Parent: nests pages and entries of nested collections (Breadcrumbs up). Content notes nest by folder: a folder with a note of its own name is one multipage post. |
+| `menu` | checkbox | page | `false` keeps the page and its sub-pages out of the generated menus. Default: true. |
+| `next` | text → note | page, content, entry | Next note, e.g. the next chapter (Breadcrumbs next). |
+| `prev` | text → note | page, content, entry | Previous note (Breadcrumbs prev). |
+| `same` | multitext → note | page, content, entry | Related notes (Breadcrumbs same). |
+| `file` | text → media | media | The attachment this note describes. |
+| `alt` | text | media | Alternative text, used wherever the file appears without its own. |
+| `caption` | text | media | Caption. |
+| `credit` | text | media | Author or source of the file. |
+| `width` | number | media | Width in pixels (filled by the plugin). |
+| `height` | number | media | Height in pixels (filled by the plugin). |
 
-Every other property of a note is kept as it is in the entry's `data`.
+**Links** (`→ note`, `→ media`, link properties, menu targets) are written as in Obsidian: `"[[Note]]"`, `"[[Note|label]]"`, `"![[image.png]]"`, `"[label](path/to/note.md)"`, a vault path, or a URL. They are resolved as Obsidian does: exact or relative path, then among files with that name the one in the note's folder, then the shortest path. Links in the settings resolve from the vault root.
 
-Rules:
+**Public** means: not a draft, a `date` that has passed (content notes must have one; others may leave it out), no `expires` that has passed, and for notes with their own page an address. Scheduled and expired notes appear and disappear by themselves; nothing has to run. Entries of a collection that is not public have no address but are public in `cms_collections` under the same rules. Media notes are never listed as entries; their data shows in `cms_media`.
 
-- **Public** means: `draft: false` and a `date` that is not in the future.
-- **Slug**: lower case; `ä ö ü ß` become `ae oe ue ss`; every other run of characters outside `a-z0-9` becomes one hyphen. `Über uns.md` → `ueber-uns`.
-- Keep properties **flat**: text, numbers, checkboxes, dates and simple lists. SupaBase Jump does not sync nested properties or multi-line text intact.
-- Notes outside the content folder, conflict copies of SupaBase Jump and everything in `.obsidian` are ignored.
+**Slug**: lower case; `ä ö ü ß` become `ae oe ue ss`; every other run of characters outside `a-z0-9` becomes one hyphen. `Über uns.md` → `ueber-uns`.
 
-Example:
+### Media
+
+Attachments stay where SupaBase Jump puts them: in the private bucket `vault-attachments`. The setup SQL adds one read policy, `"CMS: media of published content"`: a file can be downloaded with the public key while a public entry uses it (`cover`, `banner`, `ogImage`, `icon`, an embed or a link in the body), or the settings make it the site's icon or cover. Nothing else in the bucket is readable. Drafts and their images stay private.
+
+Alternative text comes from the note (`coverAlt`, `bannerAlt`, `![[image.png|text]]`), or else from the file's media note (`alt`).
+
+### Navigation
+
+`up`, `next`, `prev` and `same` are [Breadcrumbs](https://github.com/michaelpporter/breadcrumbs)' field names, so Breadcrumbs shows the same tree in Obsidian. `up` nests only pages below pages and entries of a nested collection below entries of that collection; content nests by folder (multipage posts, above). Children's order: `order` (missing = 0), then the `next`/`prev` chain, then the title. `next` and `prev` imply each other.
+
+Menus are settings, not notes. `cms_menus` makes every menu for every language of `site.languages`. A menu with `pages` lists the published pages of that language as a tree, up to three levels (`depth` 0–2): the home page first, then siblings by `order`, then title; a page with `menu: false` (the home page too) is left out with its subtree. The extra items for every language or that one join the top-level pages, placed by their `order` (after pages of the same order). A listing item links to `/<route>` (in another language `/<lang>/<route>`); a note item is left out while the note is not public.
+
+### Optional Obsidian plugins
+
+None is required; installed, they read the same properties. The settings tab shows whether each is enabled.
+
+| Plugin | Version checked | Reads |
+|---|---|---|
+| [Pretty Properties](https://github.com/anareaty/pretty-properties) | 2.3.8 | `cover`, `banner`, `icon` (its own `cover_shape`, `cover_position`, `banner_position` are not processed and not reported) |
+| [Front Matter Title](https://github.com/snezhig/obsidian-front-matter-title) | 4.5.0 | `title` |
+| [Breadcrumbs](https://github.com/michaelpporter/breadcrumbs) | 4.23.0 | `up`, `next`, `prev`, `same` |
+| [Bases CMS](https://github.com/davidvkimball/obsidian-bases-cms) | 0.5.15 | **Create dashboard** writes `CMS.base` with its card view when it is enabled, else tables. |
+| [Folder notes](https://github.com/LostPaul/obsidian-folder-notes) | 1.8.29 | Opens a folder's note (a multipage post's start page or a section) when the folder is clicked. Needs folder note name `{{folder_name}}` and storage location inside the folder; the settings tab warns otherwise (`folderNoteMismatch`). |
+
+## Example
+
+`content/posts/Postgres basics/Tables.md`, with the default settings (the folder has the start page `Postgres basics.md`):
 
 ```markdown
 ---
-title: Hello world
-date: 2026-12-19
+title: Tables
+description: Part one of the book, about tables, rows and columns.
+date: 2026-12-19T09:00
 draft: false
-tags:
-  - news
-description: The first post.
+tags: [postgres]
+authors:
+  - "[[Ada Lovelace]]"
+category: "[[Databases]]"
+order: 1
+cover: "[[sql.png]]"
+coverAlt: A table drawn as a green card
 ---
-The text of the post.
+Tables hold rows. Next: [[Queries]].
+
+![[diagram.png|The diagram]]
 ```
+
+`authors` and `category` are the link properties of `posts`; `[[Ada Lovelace]]` must be a note in `collections/authors/`, `[[Databases]]` one in `collections/categories/`. The folder makes it a page of the post `Postgres basics`: `/posts/postgres-basics/tables`, with `post` = `/posts/postgres-basics`.
 
 ## Database surface
 
-Read with the anon (publishable) key:
+Everything is read with the anon (publishable) key; a signed-in owner of the site also sees drafts. Views, all with a `site` column (the site key):
 
-**`public.cms_entries`**: one row per public entry. A signed-in owner of the site also sees its drafts.
-
-| Column | |
-|---|---|
-| `site` | The site's key (set when the vault is registered). |
-| `type`, `slug` | Identity within the site. |
-| `title`, `description`, `date`, `updated`, `draft`, `tags`, `image`, `image_alt` | The properties above. |
-| `body` | The note without its frontmatter, as Obsidian markdown. |
-| `data` | All other properties (jsonb). |
-| `word_count` | Words in the body. |
+| View | One row per | Columns |
+|---|---|---|
+| `cms_entries` | entry with its own page (pages, content, entries of public collections) | `area` (`page`, `content`, `collection`), `base` (content base or collection; `pages`), `lang`, `slug`, `path`, `title`, `meta_title`, `description`, `excerpt`, `date`, `updated`, `expires`, `draft`, `featured`, `noindex`, `canonical`, `order`, `position` (among siblings), `depth`, `tags`, `cover`, `cover_alt`, `banner`, `banner_alt`, `og_image` (storage keys; alt texts fall back to the link label, then the media note), `icon`, `parent`, `prev`, `next`, `post` (content: the address of the post's start page; a single post or a start page: its own), `post_title` (content: the start page's title), `same[]` (paths), `relations` (`{"authors": [{"path", "slug", "title"}]}`), `translations` (`{"de": "/de/…"}`), `body` (Obsidian markdown), `data` (typed properties of a collection entry), `word_count`, `reading_time` (minutes) |
+| `cms_collections` | entry of a collection (not media notes), with or without its own page | `collection`, `lang`, `slug`, `title`, `path` (null if the collection is not public), `description`, `data`, `order`, `position`, `parent_slug`, `draft` |
+| `cms_links` | link or embed in the body of an entry with a page | `source`, `kind` (`link`, `embed`), `position`, `target`, `heading`, `label`, `size`, and what it resolves to: `path` (a public entry), `media` (a storage key) or `url`. Backlinks: filter by `path`. |
+| `cms_media` | public file | `key`, `name`, `mime`, `kind` (`image`, `video`, `audio`, `document`, `other`), `bytes`, `alt`, `caption`, `credit`, `width`, `height`, `download`, `render` (storage paths) |
+| `cms_site` | entry of `site.languages` | `lang`, `name`, `position` (from 1), `main` (the first), `title`, `description` (per language, falling back to the main one's), `url`, `links`, `icon`, `cover`, `cover_alt` |
+| `cms_menus` | visible menu item, per menu and language | `lang`, `menu` (key), `position` (from 1, display order), `depth` (0–2), `parent` (position of the item above), `label`, `path` (a page, a note, or a listing) or `url` |
+| `cms_redirects` | old address | `from_path`, `to_path`, `status` (301): former addresses (renames, slug or parent changes) and `aliases` |
+| `cms_tags` | tag per language | `lang`, `tag`, `entries` |
+| `cms_issues` | problem (owner only) | `path`, `scope` (`note` or `site`), `code`, `message` |
 
 ```js
-const { data } = await supabase
+const { data: posts } = await supabase
   .from('cms_entries')
-  .select('slug, title, description, date, tags')
-  .eq('site', 'my-site').eq('type', 'post')
+  .select('path, title, description, date, cover, cover_alt, relations')
+  .eq('site', 'my-site').eq('area', 'content').eq('base', 'posts').eq('lang', 'en')
   .order('date', { ascending: false });
 ```
 
-**`public.cms_issues`** (signed-in owner only): why a note is not an entry, or not quite what was meant.
+Files: `download` is the storage path `storage/v1/object/authenticated/vault-attachments/<key>`, fetched from `<url>/<download>` with the anon key as `apikey` and bearer token. Storage serves every file as `text/plain` (SupaBase Jump uploads them so); take the type from `mime`. Images can be resized through `<url>/<render>?width=800` (`render` is empty for files that are not resizable images) where the project has image transformations (Supabase's platform, or a self-hosted stack with imgproxy enabled).
 
-| Code | Meaning |
-|---|---|
-| `unknown-type` | `type` is neither `post` nor `page`. No entry. |
-| `slug-taken` | Another note of the same type has the slug. No entry until one of them changes. |
-| `bad-slug` | The `slug` property was normalised, or no slug can be made. |
-| `bad-date` | `date` or `updated` is not a date; it is left empty. |
-| `missing-title` | No `title`; the file name is used. |
-| `error` | Unexpected error while processing the note. |
+### Issues
 
-Functions, for the database owner (SQL editor) only:
+| Code | Scope | Meaning |
+|---|---|---|
+| `not-processed` | plugin only | The note is not in the pages folder, a registered content base or a registered collection. |
+| `not-registered` | plugin only | A property that is neither built in for this kind nor registered in the settings; it is not published. |
+| `missing-title` | note | No `title`; the file name is used. |
+| `bad-slug` | note | `slug` was normalised, or no slug can be made (then no entry). |
+| `bad-date` | note | `date`, `updated` or `expires` is not a date; it is left empty. |
+| `bad-value` | note | A typed collection property does not fit its type; it is left out. |
+| `missing-date` | note | A content note without `date`: not public. |
+| `title-length` | note | `metaTitle` or `title` of a page or content note is longer than 60 characters. |
+| `missing-description`, `description-length` | note | A page or content note without a description, or one outside 50–160 characters. |
+| `no-settings` | site | The plugin's `data.json` is not synced or is not valid JSON. Nothing is processed. |
+| `broken-link`, `ambiguous-link` | site | A link (also a menu target) leads nowhere, or to several files with that name. |
+| `missing-media` | site | An embed, media property or the site's icon/cover leads nowhere, or to a note. (A plain link to a missing file is `broken-link`.) |
+| `unknown-entry` | site | A link property's value is not an entry of its collection; it is left out. |
+| `missing-alt` | site | `cover` or `banner` without alternative text, or an image embed without one (neither in the note nor in a media note). |
+| `path-taken` | site | Another note has the address. No address until one changes. |
+| `up-cycle` | site | `up` goes round in a circle. No address. |
+| `missing-start-page` | site (plugin too) | A note in a folder of a content base that has no start page (`<folder>/<folder>.md`). No address. |
+| `error` | note or site | Unexpected error while processing. |
 
-- `cms.register_site(vault_id, content_root default 'content', key default null)`: makes a synced vault a site, or changes its content folder or key.
-- `cms.reprocess(vault_id)`: rebuilds a site's entries from the synced files.
+Issues about the settings (`no-settings`, menu and site links) have the settings file as `path`. The plugin's **Check this note** and **Check all content** report the note problems, broken links, missing media, `unknown-entry`, `missing-start-page` and missing alternative text before a sync, using Obsidian's own link resolution; taken addresses and loops only the database can see.
+
+### Functions (database owner, SQL editor)
+
+- `cms.register_site(vault_id, key default null)`: makes a synced vault a site (its key defaults to the slugified vault id), or changes its key; processes it and returns the number of entries.
+- `cms.reprocess(vault_id)`: rebuilds a site from the synced files and settings.

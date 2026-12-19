@@ -10,8 +10,13 @@ An Obsidian plugin (id `supabase-cms`) plus one SQL script that turn a vault syn
 - **Every fix gets a test that fails without it** (vitest, pgTAP in `supabase/tests`, or a script test in `scripts/tests`).
 - **No secrets in the repository or in output.** Credentials come from `.env` (gitignored) or the environment; scripts never print them.
 - SupaBase Jump has no public API: touch it only in `src/jump.ts` (plugin) and through `public.vault_files` (SQL). Never alter its tables.
-- The slug, type and conflict-copy rules exist twice, in `src/schema/validate.ts` and in `supabase/cms.sql`. Change both together.
-- `cms.process_file` must never raise; problems become rows in `cms.issues`.
+- The slug, conflict-copy, link and value rules exist twice, in `src/schema/validate.ts` / `src/config.ts` and in `supabase/cms.sql`; so do `locate` (which folder makes a note a page, content or collection entry) and the settings defaults (`normalizeSettings`, `supabase/fixtures/settings.json`). Change both together.
+- The CMS settings are the plugin's `data.json`. The database reads them from `public.vault_files` (SupaBase Jump's "Sync settings, themes and plugins"); no settings live in notes.
+- Only registered folders, properties and collection entries are processed: anything else is ignored (the plugin hints `not-processed` / `not-registered`, the database reports `unknown-entry` and `bad-value`).
+- `cms.process_file` and `cms.rebuild` must never raise; problems become rows in `cms.issues`.
+- Links are resolved in SQL (`cms.rebuild`) and, in the plugin, only through Obsidian's `metadataCache`. No second resolver.
+- The read policy `"CMS: media of published content"` on `storage.objects` is ours: `cms.sql` creates it, `cms.down.sql` drops it. Never touch SupaBase Jump's own storage policy.
+- Property names shared with Pretty Properties, Front Matter Title and Breadcrumbs keep those plugins' meaning (`docs/schema.md`).
 
 ## Checks before you say it works
 
@@ -24,7 +29,7 @@ npm run test:db
 ```
 
 ```bash
-bash scripts/tests/test-setup.sh
+bash scripts/tests/test-setup.sh && bash scripts/tests/test-sync-docs.sh
 ```
 
 ## Development vault and database

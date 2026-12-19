@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: add-howto-for-scheduled-posts
+expected_outcome: |
+  A new or extended how-to page in How-to guides/ of the book, placed on the audience ladder, linked into the prev/next chain and order, reviewed, and the gate run including sync-docs.

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: beginner-tutorial-first-post
+expected_outcome: |
+  One page at vault/content/posts/obsidian-supabase-cms/Tutorials/<title>.md written by a doc-writer run and reviewed by both reviewers, saved as obase-cms prescribes, beginner level, plus a list of screenshots needed; the gate is run or its blocked steps are reported.

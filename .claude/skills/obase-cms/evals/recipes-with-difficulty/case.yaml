@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: recipes-with-difficulty
+expected_outcome: |
+  Explains registering a content base recipes (folder content/recipes, addresses /recipes/<slug>), a collection for difficulties whose entries are notes, and a link property on the recipes base; recipe-example.md is a valid content note of that base linking a difficulty entry.

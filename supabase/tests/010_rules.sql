@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(21);
+select plan(100);
 
 select is(cms.slugify('Hello World'), 'hello-world', 'slugify: spaces');
 select is(cms.slugify('  Über Größe & Maß  '), 'ueber-groesse-mass', 'slugify: umlauts');
@@ -14,11 +14,6 @@ select is(cms.base_name('content/posts/My Note.md'), 'My Note', 'base_name');
 select ok(cms.is_conflict_copy('content/posts/My note (conflict iPhone 2026-11-20 1405).md'), 'conflict copy');
 select ok(not cms.is_conflict_copy('content/posts/My note (conflict).md'), 'not a conflict copy');
 
-select is(cms.resolve_type('Page', 'posts/a.md'), 'page', 'type property wins');
-select is(cms.resolve_type('doc', 'posts/a.md'), null, 'unknown type property');
-select is(cms.resolve_type(null, 'posts/2026/a.md'), 'post', 'type from the posts folder');
-select is(cms.resolve_type('', 'about.md'), 'page', 'type defaults to page');
-select is(cms.resolve_type(null, 'misc/a.md'), 'page', 'other folders are pages');
 
 select is(cms.unquote('"[[a.png]]"'), '[[a.png]]', 'unquote: double quotes');
 select is(cms.unquote(' plain '), 'plain', 'unquote: nothing to take off');
@@ -30,6 +25,166 @@ select is(cms.to_date('2026-13-45'), null, 'impossible date');
 select is(cms.body(E'---\ntitle: A\n---\nHello\n\n---\n\nrule'), E'Hello\n\n---\n\nrule', 'body: frontmatter off, a later rule stays');
 select is(cms.body(E'Hello\n---\nnot frontmatter\n---\n'), E'Hello\n---\nnot frontmatter\n---\n', 'body: frontmatter only on line one');
 select is(cms.body(E'---\r\ntitle: A\r\n---\r\nHello'), 'Hello', 'body: CRLF');
+
+
+-- links: the examples mirror parseLink in tests/schema.test.ts
+select is((select row(target, heading, label, size, embed, url)::text from cms.parse_link('[[Note#Head|Alias]]')),
+  '(Note,Head,Alias,,f,)', 'wikilink with heading and alias');
+select is((select row(target, heading, label, size, embed, url)::text from cms.parse_link('![[img one.png|A cat|300]]')),
+  '("img one.png",,"A cat",300,t,)', 'embed with alt text and size');
+select is((select row(target, label, size)::text from cms.parse_link('![[a.png|300x200]]')), '(a.png,,300x200)', 'embed with size only');
+select is((select target from cms.parse_link('"[[x]]"')), 'x', 'quoted wikilink (a SupaBase Jump list item)');
+select is((select target from cms.parse_link('[x]')), 'x', 'what SupaBase Jump makes of an unquoted [[x]]');
+select is((select row(target, heading, label, embed)::text from cms.parse_link('[t](../a%20b.md#Sec)')),
+  '("../a b.md",Sec,t,f)', 'markdown link: decoded, relative, with heading');
+select is((select row(target, label, embed)::text from cms.parse_link('![alt](<my img.png>)')),
+  '("my img.png",alt,t)', 'markdown embed with spaces in angle brackets');
+select is((select row(target, url)::text from cms.parse_link('https://e.com/x.png')), '(,https://e.com/x.png)', 'a URL');
+select is((select row(target, url)::text from cms.parse_link('[site](https://e.com)')), '(,https://e.com)', 'a markdown link to a URL');
+select is((select target from cms.parse_link('media/cover.png')), 'media/cover.png', 'a plain vault path');
+select is((select target from cms.parse_link('[[#Heading]]')), null, 'a link to a heading of the same note has no target');
+
+select is(cms.url_decode('%C3%BCber%20x'), 'über x', 'url_decode: UTF-8');
+select is(cms.url_decode('100%'), '100%', 'url_decode: a lone percent sign stays');
+select is(cms.normalize_path('a/b/../c/./d'), 'a/c/d', 'normalize_path');
+select is(cms.normalize_path('../../x'), 'x', 'normalize_path: above the root');
+select is(cms.folder('a/b/c.md'), 'a/b', 'folder');
+
+select is(cms.strip_code(E'a [[x]]\n```\n[[y]]\n```\nb `[[z]]` c %%[[w]]%%'), E'a [[x]]\nb  c ', 'strip_code: fences, inline code, comments');
+select is(cms.excerpt(E'# T\n\n![[pic.png]]\n\nFirst **para** with [[A|alias]], [[B]] and [l](x).\n\nSecond'),
+  'First para with alias, B and l.', 'excerpt: first paragraph as text');
+select ok((select length(x) <= 301 and x ~ 'word…$' from cms.excerpt(repeat('word ', 100)) x), 'excerpt: cut after a whole word, at most 300 characters');
+
+select is((select array_agg(value order by n) from cms.prop_values('{"a": ["\"x\"", "", "y"]}', 'a')), array['x', 'y'], 'prop_values: list, unquoted, empty left out');
+select is((select array_agg(value) from cms.prop_values('{"a": 3}', 'a')), array['3'], 'prop_values: one value');
+select is((select count(*) from cms.prop_values('{"a": null}', 'a')), 0::bigint, 'prop_values: null');
+
+-- the settings file
+select ok(cms.is_settings_path('.obsidian/plugins/supabase-cms/data.json'), 'settings: the plugin''s data.json');
+select ok(cms.is_settings_path('.my-config/plugins/supabase-cms/data.json'), 'settings: any config folder');
+select ok(not cms.is_settings_path('plugins/supabase-cms/data.json'), 'settings: not outside a config folder');
+select ok(not cms.is_settings_path('.obsidian/plugins/supabase-cms/data (conflict iPhone 2026-11-20 1405).json'), 'settings: not a conflict copy');
+select ok(not cms.is_settings_path('.obsidian/plugins/other/data.json'), 'settings: not another plugin''s');
+select is(cms.parse_json('{"a": '), null, 'parse_json: broken JSON is null, no error');
+
+-- normalising: the same defaults as normalizeSettings in src/config.ts
+select is(cms.default_config(), pg_read_file('/work/fixtures/settings.json')::jsonb, 'the defaults are supabase/fixtures/settings.json');
+select is(cms.normalize_config('{}'), cms.default_config(), 'empty settings are the defaults');
+select is(cms.normalize_config(cms.default_config()), cms.default_config(), 'the defaults stay as they are');
+select is(cms.normalize_config(null), null, 'no settings stay none');
+select is(cms.normalize_config('{"site": {"mainLanguage": "  ", "languages": []}}') #> '{site,languages}',
+  '[{"code": "en", "name": "English", "title": "", "description": ""}]', 'no languages: the default language English (en)');
+select is(cms.normalize_config('{"site": {"languages": [{"code": "FR", "name": "Français"}, {"code": "de", "name": 3}]}}') #> '{site,languages}',
+  '[{"code": "fr", "name": "Français", "title": "", "description": ""}, {"code": "de", "name": "", "title": "", "description": ""}]',
+  'languages: the first is the main one, no default added in front; a name of the wrong type is empty');
+select is((cms.normalize_config('{"site": {"url": 3, "links": ["a", 1, "b"]}}') -> 'site') - array['description', 'languages', 'icon', 'cover', 'coverAlt'],
+  '{"url": "", "links": ["a", "b"]}', 'values of the wrong type are left out or replaced');
+select is(cms.normalize_config('{"pages": {"folder": "\\web//pages/"}}') #>> '{pages,folder}', 'web/pages', 'folders are cleaned');
+select is(cms.normalize_config('{"content": {"bases": [{"name": " books "}, {"folder": "x"}]}}') #> '{content,bases}',
+  '[{"name": "posts", "folder": "posts", "route": "posts", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
+      {"name": "category", "collection": "categories", "multiple": false}]},
+    {"name": "books", "folder": "books", "route": "books", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
+      {"name": "category", "collection": "categories", "multiple": false}]}]',
+  'a base without folder and route uses its name, one without name is left out; posts and the default properties are added in front');
+select is(cms.normalize_config('{"content": {"bases": [{"name": "Recipes"}]}, "collections": {"items": [{"name": "Audience"}]}}') #>> '{content,bases,1,route}',
+  'recipes', 'a base without route gets its name in lower case, as newBase in src/config.ts');
+select is(cms.normalize_config('{"collections": {"items": [{"name": "Audience"}]}}') #>> '{collections,items,3,route}',
+  'audience', 'a collection without route gets its name in lower case, as newCollection in src/config.ts');
+select is(cms.normalize_config('{"collections": {"items": [{"name": "m", "kind": "media", "public": true}, {"name": "a", "public": "yes",
+  "properties": [{"name": "n", "type": "color"}, {"type": "text"}]}]}}') #> '{collections,items}' -> 3,
+  '{"name": "m", "folder": "m", "kind": "entries", "public": true, "route": "m", "nested": false, "properties": [{"name": "links", "type": "multitext"}]}',
+  'collections: only the collection named media is of kind media');
+select is(cms.normalize_config('{"collections": {"items": [{"name": "a", "public": "yes",
+  "properties": [{"name": "n", "type": "color"}, {"type": "text"}]}]}}') #> '{collections,items}' -> 3,
+  '{"name": "a", "folder": "a", "kind": "entries", "public": false, "route": "a", "nested": false,
+    "properties": [{"name": "links", "type": "multitext"}, {"name": "n", "type": "text"}]}',
+  'collections: an unknown type is text, a property without name is left out, links is added in front');
+select is(cms.normalize_config('{"pages": {"properties": [{"name": "audience", "collection": "audience"}, {"name": "audience", "collection": "x"}]}}') #> '{pages,properties}',
+  '[{"name": "audience", "collection": "audience", "multiple": false}]', 'link properties: single by default, the first of a name wins');
+
+-- the defaults are always there and can't be changed where they are fixed; the stored order is kept
+select is(cms.normalize_config('{"content": {"bases": [{"name": "news"}, {"name": "posts", "folder": "blog", "properties": [
+    {"name": "extra", "collection": "x"}, {"name": "category", "collection": "x", "multiple": true}]}, {"name": "news", "folder": "dup"}]}}') #> '{content,bases}',
+  '[{"name": "news", "folder": "news", "route": "news", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
+      {"name": "category", "collection": "categories", "multiple": false}]},
+    {"name": "posts", "folder": "blog", "route": "posts", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
+      {"name": "extra", "collection": "x", "multiple": false}, {"name": "category", "collection": "categories", "multiple": false}]}]',
+  'bases: stored order kept, posts keeps its fields, authors is added in front, category is forced in place; the first of a name wins');
+select is(cms.normalize_config('{"collections": {"items": [{"name": "tags", "properties": [{"name": "colour"}, {"name": "links", "type": "number"}]},
+    {"name": "media", "public": true, "folder": "m"}, {"name": "authors", "public": false}]}}') #> '{collections,items}',
+  '[{"name": "categories", "folder": "categories", "kind": "entries", "public": true, "route": "categories", "nested": true, "properties": [{"name": "links", "type": "multitext"}]},
+    {"name": "tags", "folder": "tags", "kind": "entries", "public": false, "route": "tags", "nested": false,
+     "properties": [{"name": "colour", "type": "text"}, {"name": "links", "type": "multitext"}]},
+    {"name": "media", "folder": "m", "kind": "media", "public": false, "route": "media", "nested": false, "properties": [{"name": "links", "type": "multitext"}]},
+    {"name": "authors", "folder": "authors", "kind": "entries", "public": false, "route": "authors", "nested": false, "properties": [{"name": "links", "type": "multitext"}]}]',
+  'collections: a missing default in front, stored ones in place; media is of kind media and never public; links is forced to multitext');
+
+-- version 2 -> 3: languages and menus
+select is(cms.normalize_config('{"site": {"title": "Example", "description": "About", "mainLanguage": "EN",
+    "languages": [{"code": "DE", "title": "Beispiel"}, {"code": "de", "title": "dup"}, {"code": " "}]}}') -> 'site' -> 'languages',
+  '[{"code": "en", "name": "", "title": "Example", "description": "About"}, {"code": "de", "name": "", "title": "Beispiel", "description": ""}]',
+  'languages: version 2''s site title and description become the main language''s entry, in front; codes lower case, the first wins');
+select is(cms.normalize_config('{"site": {"title": "Old", "mainLanguage": "de", "languages": [{"code": "en"}, {"code": "de", "title": "Neu"}]}}') -> 'site' -> 'languages',
+  '[{"code": "de", "name": "", "title": "Neu", "description": ""}, {"code": "en", "name": "", "title": "", "description": ""}]',
+  'languages: an earlier mainLanguage in the list moves to the front and keeps its own title');
+select is(cms.normalize_config('{"menus": [{"key": "footer", "lang": "", "items": [{"label": "A", "target": "[[A]]", "level": 1}]},
+    {"key": "main", "lang": "", "items": [{"target": "[[B]]"}, "x", {"target": "[[C]]", "order": "5"}]},
+    {"key": "main", "lang": "DE", "pages": false, "items": [{"target": "[[D]]"}, {"target": "[[E]]", "lang": "fr", "order": ""}]},
+    {"key": " "}]}') -> 'menus',
+  '[{"key": "footer", "pages": false, "items": [{"label": "A", "target": "[[A]]", "order": 10, "lang": ""}]},
+    {"key": "main", "pages": true, "items": [{"label": "", "target": "[[B]]", "order": 10, "lang": ""}, {"label": "", "target": "", "order": 20, "lang": ""},
+      {"label": "", "target": "[[C]]", "order": 5, "lang": ""}, {"label": "", "target": "[[D]]", "order": 10, "lang": "de"},
+      {"label": "", "target": "[[E]]", "order": 20, "lang": "fr"}]}]',
+  'menus: same keys merged (first wins, items appended), order from the place in the old menu, lang from the old menu, pages only for main, no key left out');
+select is(cms.normalize_config('{"menus": []}') -> 'menus', '[{"key": "main", "pages": true, "items": []}]', 'the menu main is always there');
+select is(cms.normalize_config('{"menus": [{"key": "footer"}, {"key": "main", "pages": false}]}') -> 'menus',
+  '[{"key": "footer", "pages": false, "items": []}, {"key": "main", "pages": false, "items": []}]', 'a stored main keeps its place and its pages');
+select is(cms.j_order('null', 7), 0::numeric, 'order: null is 0, as Number(null)');
+select ok(cms.is_folder_note('content/posts/P/P.md') and not cms.is_folder_note('content/posts/P/a.md') and not cms.is_folder_note('P.md'),
+  'folder notes: named like their folder');
+
+-- where a note belongs
+create temp table cfg as select cms.normalize_config('{"content": {"bases": [
+    {"name": "posts", "folder": "posts", "route": "posts"},
+    {"name": "books", "folder": "posts/books", "route": "books"}]},
+  "collections": {"items": [{"name": "categories"}, {"name": "audience"}]}}') as c;
+select is((select row(area, name, rel)::text from cms.locate((select c from cfg), 'content/posts/hello/a.md')), '(content,posts,hello/a.md)', 'locate: a content note');
+select is((select row(area, name, rel)::text from cms.locate((select c from cfg), 'content/posts/books/b.md')), '(content,books,b.md)', 'locate: the longest folder wins');
+select is((select post from cms.locate((select c from cfg), 'content/posts/hello/a.md')), 'hello', 'locate: a note in a folder of a base belongs to the multipage post of that folder');
+select is((select post from cms.locate((select c from cfg), 'content/posts/hello/part/b.md')), 'hello', 'locate: also in a subfolder (a section)');
+select is((select post from cms.locate((select c from cfg), 'content/posts/single.md')), null, 'locate: a note directly in the base folder is a single post');
+select is((select post from cms.locate((select c from cfg), 'pages/docs/a.md')), null, 'locate: pages have no post');
+select is((select row(area, name, rel)::text from cms.locate((select c from cfg), 'pages/docs/a.md')), '(page,pages,docs/a.md)', 'locate: a page');
+select is((select row(area, name, rel)::text from cms.locate((select c from cfg), 'collections/audience/expert.md')), '(collection,audience,expert.md)', 'locate: a collection entry');
+select is((select area from cms.locate((select c from cfg), 'content/news/a.md')), null, 'locate: a folder that is no content base is not processed');
+select is((select area from cms.locate((select c from cfg), 'collections/tags/a.md')), null, 'locate: a folder that is no collection is not processed');
+select is((select area from cms.locate((select c from cfg), 'notes/a.md')), null, 'locate: outside the three folders');
+select is((select area from cms.locate((select c from cfg), 'content/_attachments/a.md')), null, 'locate: not in the content attachments');
+select is((select area from cms.locate((select c from cfg), 'pages/_attachments/a.md')), null, 'locate: not in the pages attachments');
+select is((select area from cms.locate((select c from cfg), 'collections/_attachments/a.md')), null, 'locate: not in the collections attachments');
+select is((select area from cms.locate((select c from cfg), 'pages/a.png')), null, 'locate: notes only');
+select is((select area from cms.locate((select c from cfg), 'pages/a (conflict iPhone 2026-11-20 1405).md')), null, 'locate: not a conflict copy');
+select is((select row(area, name)::text from cms.locate(cms.normalize_config('{"pages": {"folder": ""}, "content": {"folder": ""}}'), 'posts/a.md')),
+  '(content,posts)', 'locate: a content folder at the vault root');
+select is((select area from cms.locate(cms.normalize_config('{"pages": {"folder": ""}}'), 'a.md')), null, 'locate: a pages folder at the root takes nothing');
+select is((select area from cms.locate(cms.normalize_config('{"pages": {"folder": "pages", "attachments": ""}}'), 'pages/about.md')), 'page',
+  'locate: an empty attachments folder is none, not the whole area');
+
+-- values of typed collection properties, as valueFits in src/config.ts
+select ok(cms.value_fits('text', '"a"') and cms.value_fits('text', '3'), 'value_fits: text and numbers are text');
+select ok(not cms.value_fits('text', 'true') and not cms.value_fits('text', '["a"]'), 'value_fits: no boolean or list as text');
+select ok(cms.value_fits('multitext', '["a", 1]') and cms.value_fits('multitext', '"a"'), 'value_fits: a list or one text');
+select ok(not cms.value_fits('multitext', '["a", true]'), 'value_fits: a list of texts only');
+select ok(cms.value_fits('number', '1.5') and cms.value_fits('number', '" 12 "'), 'value_fits: numbers, also as text');
+select ok(not cms.value_fits('number', '"x"') and not cms.value_fits('number', '" "'), 'value_fits: no other text as number');
+select ok(cms.value_fits('checkbox', 'false') and cms.value_fits('checkbox', '"true"') and not cms.value_fits('checkbox', '"yes"'), 'value_fits: checkbox');
+select ok(cms.value_fits('date', '"2026-12-19"') and not cms.value_fits('date', '"2026-12-19 10:00"'), 'value_fits: date');
+select ok(cms.value_fits('datetime', '"2026-12-19T10:00"') and cms.value_fits('datetime', '"2026-12-19"') and not cms.value_fits('datetime', '"today"'), 'value_fits: datetime');
+select ok(cms.value_fits('number', 'null') and cms.value_fits('date', '""'), 'value_fits: empty values fit every type');
+select is(cms.typed_value('number', '" 12 "'), '12'::jsonb, 'typed_value: a number');
+select is(cms.typed_value('multitext', '["\"a\"", "b"]'), '["a", "b"]'::jsonb, 'typed_value: a list, SupaBase Jump''s quotes off');
+select is(cms.typed_value('multitext', '"a"'), '["a"]'::jsonb, 'typed_value: one text is a list');
+select is(cms.typed_value('checkbox', '"false"'), 'false'::jsonb, 'typed_value: a checkbox');
 
 select * from finish();
 rollback;

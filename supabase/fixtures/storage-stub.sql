@@ -17,3 +17,6 @@ create or replace function storage.foldername(name text) returns text[]
 language sql immutable as $$
   select (string_to_array(name, '/'))[1 : array_length(string_to_array(name, '/'), 1) - 1];
 $$;
+-- as in a Supabase project: the API roles reach storage.objects, row level security decides what they see
+grant usage on schema storage to anon, authenticated;
+grant select on storage.objects to anon, authenticated;

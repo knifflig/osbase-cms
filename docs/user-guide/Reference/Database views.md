@@ -1,0 +1,284 @@
+---
+title: Database views
+description: "The public cms_ views a website reads from Supabase: every column, who can read each view, how files are downloaded, and the owner's functions."
+draft: false
+audience: "[[expert]]"
+order: 4
+prev: "[[Commands]]"
+next: "[[Problem codes]]"
+date: 2026-12-19
+---
+The setup SQL creates nine views in the `public` schema. A website reads them through Supabase's Data API. This page lists each view with its columns, who can read it, how files are downloaded, and the two functions for the database owner.
+
+## Access
+
+| View | One row per | Readable by |
+|---|---|---|
+| `cms_entries` | page, content note, or entry of a collection whose entries get their own pages | everyone (anon key) |
+| `cms_collections` | entry of a collection, with or without its own page; no media notes | everyone |
+| `cms_links` | link or embed in the text of a row of `cms_entries` | everyone |
+| `cms_media` | attachment used by public content, or the site's icon or cover | everyone |
+| `cms_menus` | menu item, per language | everyone |
+| `cms_site` | language of the website | everyone |
+| `cms_redirects` | former address | everyone |
+| `cms_tags` | tag and language | everyone |
+| `cms_issues` | problem | the signed-in owner only |
+
+- All views are `security_invoker`: row level security on the tables in the private schema `cms` decides which rows a reader sees.
+- With the anon key a reader sees public rows only. When a note is public: [[What is public and when]]. Scheduled and expired notes appear and disappear when the views are read, without another sync.
+- The owner of a site is the Supabase user whose account SupaBase Jump syncs the vault with. Signed in, the owner also sees drafts, scheduled and expired notes, notes without an address, and every attachment of the site. With the anon key, `cms_issues` returns a permission error.
+- The views change in the same transaction that writes each synced file.
+
+Conventions in every view:
+
+- `site` is the site key: the key given to `cms.register_site`, slugified, or else the slugified vault ID. Filter on it.
+- Paths are addresses such as `/posts/feed-your-starter`. Rows refer to each other by path.
+- Media columns hold storage keys, the object names in the bucket `vault-attachments`. A URL written in a property is returned as it is.
+- A link to a note the reader cannot see comes out empty, or is left out of a list.
+
+## cms_entries
+
+Pages, content notes, and entries of collections whose entries get their own pages.
+
+| Column | Type | Content |
+|---|---|---|
+| `site` | text | Site key. |
+| `area` | text | `page`, `content` or `collection`. |
+| `base` | text | The content base or collection name; `pages` for pages. |
+| `lang` | text | `lang`, else the main language. |
+| `slug` | text | Last part of the address. |
+| `path` | text | Address. In rows only the owner sees, it can be empty (`up-cycle`, `missing-start-page`) or held by another note (`path-taken`). |
+| `title` | text | `title`, else the file name. |
+| `meta_title` | text | `metaTitle`. |
+| `description` | text | `description`. |
+| `excerpt` | text | `excerpt`, else the first paragraph as plain text, at most 300 characters. |
+| `date` | timestamptz | `date`. |
+| `updated` | timestamptz | `updated`. |
+| `expires` | timestamptz | `expires`. |
+| `draft` | boolean | Pages and content notes: `true` unless `draft: false`. Entries: `false` unless `draft: true`. |
+| `featured` | boolean | `featured`. |
+| `noindex` | boolean | `noindex`. |
+| `canonical` | text | `canonical`. |
+| `order` | numeric | `order`. |
+| `position` | integer | Position among rows of the same area, base, parent and language, from 1: by `order` (missing is 0), then the `prev`/`next` chain, then title. Drafts count, so public rows can have gaps. |
+| `depth` | integer | Nesting depth: 0 at the top. Single posts and the start pages of multipage posts have 0, the pages of a post 1 or more. |
+| `tags` | text[] | Tags. |
+| `cover` | text | Storage key or URL of `cover`. |
+| `cover_alt` | text | `coverAlt`, else the label of the `cover` link, else the `alt` of the file's media note. |
+| `banner` | text | Storage key or URL of `banner`. |
+| `banner_alt` | text | As `cover_alt`, for `banner`. |
+| `og_image` | text | Storage key or URL of `ogImage`, else of `cover`. |
+| `icon` | text | Storage key or URL of an image icon, else the emoji or icon name. |
+| `parent` | text | Path of the parent: the `up` note, else the folder note above (pages, and the pages of a multipage post). |
+| `prev` | text | Path of the previous note, from `prev` or from another note's `next`. |
+| `next` | text | Path of the next note, from `next` or from another note's `prev`. |
+| `post` | text | Content notes: the path of the post the note belongs to, that is the start page of its multipage post, or the note itself for a single post or a start page. Empty for pages and entries, and when the reader can't see the start page. |
+| `post_title` | text | Content notes: the title of that post, as `post`. |
+| `same` | text[] | Paths of the `same` notes. |
+| `relations` | jsonb | The link properties: `{"<property>": [{"path": ..., "slug": ..., "title": ...}]}`. Only entries of the property's collection. `path` is empty if the collection has no pages. |
+| `translations` | jsonb | The other languages of the note: `{"de": "/de/posts/sauerteig-fuettern"}`. |
+| `body` | text | The note's markdown without frontmatter, as written in Obsidian. |
+| `data` | jsonb | The typed properties of a collection entry, e.g. `{"links": ["https://crumb.example/about"]}`. Empty for pages and content notes. |
+| `word_count` | integer | Words outside code. |
+| `reading_time` | integer | Minutes at 200 words a minute, rounded up. |
+
+## cms_collections
+
+Every entry of every collection except media, whether its collection gives it a page or not. A website reads entries without pages, such as those of an audience collection, from here.
+
+| Column | Type | Content |
+|---|---|---|
+| `site` | text | Site key. |
+| `collection` | text | Collection name. |
+| `lang` | text | `lang`, else the main language. |
+| `slug` | text | Slug. |
+| `title` | text | `title`, else the file name. |
+| `path` | text | Address; empty if the collection has no pages. |
+| `description` | text | `description`. |
+| `data` | jsonb | The collection's typed properties. |
+| `order` | numeric | `order`. |
+| `position` | integer | Position among entries with the same parent and language, from 1, as in `cms_entries`. |
+| `parent_slug` | text | Slug of the parent entry, if the collection's entries can nest. |
+| `draft` | boolean | `false` unless `draft: true`. |
+
+## cms_links
+
+One row per wikilink, embed or markdown link to a vault file in the `body` of a row of `cms_entries`. A website replaces the links in `body` with these targets. Links inside code are not listed.
+
+| Column | Type | Content |
+|---|---|---|
+| `site` | text | Site key. |
+| `source` | text | Path of the entry that holds the link. |
+| `kind` | text | `link` or `embed`. |
+| `position` | integer | Number of the link in the note, from 1: wikilinks and embeds first, then markdown links, each in text order. |
+| `target` | text | The target as written, without heading and label. |
+| `heading` | text | The `#heading` or `^block` part. |
+| `label` | text | Link text. For an embed, its alternative text, else the `alt` of the file's media note. |
+| `size` | text | Size of an embed: `300` or `300x200`. |
+| `path` | text | Path of the note the link leads to; empty if the reader cannot see it. |
+| `media` | text | Storage key of the attachment the link leads to. |
+| `url` | text | Always empty; links to web addresses stay in `body`. |
+
+The backlinks of an entry are the rows whose `path` is that entry's path.
+
+## cms_media
+
+One row per attachment that public content uses, or that the settings make the site's icon or cover. The owner sees every attachment of the site.
+
+| Column | Type | Content |
+|---|---|---|
+| `site` | text | Site key. |
+| `key` | text | Storage key. |
+| `name` | text | File name with extension. |
+| `mime` | text | MIME type, from the extension. |
+| `kind` | text | `image`, `video`, `audio`, `document` or `other`. |
+| `bytes` | bigint | File size. |
+| `alt` | text | `alt` of the file's media note. |
+| `caption` | text | `caption` of the media note. |
+| `credit` | text | `credit` of the media note. |
+| `width` | integer | `width` of the media note. |
+| `height` | integer | `height` of the media note. |
+| `download` | text | `storage/v1/object/authenticated/vault-attachments/<key>` |
+| `render` | text | `storage/v1/render/image/authenticated/vault-attachments/<key>` for images except svg and ico; else empty. |
+
+If several media notes describe one file, the first by path counts.
+
+| Kind | Extensions |
+|---|---|
+| `image` | png, jpg, jpeg, gif, webp, avif, svg, bmp, ico, tif, tiff, heic, heif |
+| `video` | mp4, webm, mov, mkv, ogv |
+| `audio` | mp3, wav, m4a, ogg, opus, flac, aac |
+| `document` | pdf, epub |
+| `other` | zip, and every other extension |
+
+## cms_menus
+
+The menus of **Pages → Menus**, made for each language of **Website → Languages**: one row per item a reader can see. How a menu is made, from the pages folder and the extra items, is described in [[Folders and settings]].
+
+| Column | Type | Content |
+|---|---|---|
+| `site` | text | Site key. |
+| `lang` | text | The language this copy of the menu is for. |
+| `menu` | text | The menu's **Key**. |
+| `position` | integer | Number of the item in display order, from 1, per menu and language. Parents come before their sub-pages. |
+| `depth` | integer | 0 for top-level pages and extra items, 1 and 2 for sub-pages. |
+| `parent` | integer | `position` of the item it sits below, or empty. |
+| `label` | text | A page: its title. An extra item: its **Label**, else the content base or collection name, else the label in its target link, else the note's title, else the URL. |
+| `path` | text | A page, a note, or a listing such as `/posts` (in another language `/de/posts`). |
+| `url` | text | External URL of an extra item. |
+
+Pages and extra items whose note the reader can't see are left out. A page that is left out takes its sub-pages with it.
+
+## cms_site
+
+One row for each language of **Website → Languages**. Order the rows by `position` to get the order of the settings; `main` marks the first, the main language.
+
+| Column | Type | Content |
+|---|---|---|
+| `site` | text | Site key. |
+| `lang` | text | Language code. |
+| `name` | text | The language's **Name**, written in that language, e.g. `Deutsch`, for a language switcher. Null if **Name** is empty. |
+| `position` | integer | The language's place in **Languages**, from 1. |
+| `main` | boolean | `true` for the main language, the first in the list. |
+| `title` | text | The language's **Title**, else the main language's. |
+| `description` | text | The language's **Description**, else the main language's. |
+| `url` | text | **Address**. The same in every row. |
+| `links` | jsonb | **Links** as a JSON array. The same in every row. |
+| `icon` | text | Storage key or URL of an image icon, else the emoji or icon name. |
+| `cover` | text | Storage key or URL of **Cover**. |
+| `cover_alt` | text | **Cover alternative text**, else the label of the cover link, else the `alt` of the file's media note. |
+
+## cms_redirects
+
+One row per former address.
+
+| Column | Type | Content |
+|---|---|---|
+| `site` | text | Site key. |
+| `from_path` | text | The former address. |
+| `to_path` | text | The current path of the note. |
+| `status` | integer | Always `301`. |
+
+Former addresses come from two sources:
+
+- Every address a public note had before: after a rename, a new `slug`, a new parent (another `up`, or a move to another folder) or a new address prefix. They are kept across updates of the setup SQL.
+- Each `aliases` value. A value that starts with `/` is used as it is. Any other value is slugified and replaces the last part of the current path: `Starter feeding` on `/posts/feed-your-starter` gives `/posts/starter-feeding`.
+
+An address that a note holds now is never a redirect. A reader sees only redirects to notes they can see.
+
+## cms_tags
+
+| Column | Type | Content |
+|---|---|---|
+| `site` | text | Site key. |
+| `lang` | text | Language. |
+| `tag` | text | The tag. |
+| `entries` | integer | Number of pages and content notes with this tag that the reader can see. |
+
+## cms_issues
+
+Owner only. The codes are listed in [[Problem codes]].
+
+| Column | Type | Content |
+|---|---|---|
+| `site` | text | Site key. |
+| `path` | text | Vault path of the note, or of the settings file. Empty when the settings file is missing or processing the whole site failed. |
+| `scope` | text | `note` or `site`. |
+| `code` | text | Problem code. |
+| `message` | text | Description of the problem. |
+
+## Files
+
+Attachments stay in SupaBase Jump's private bucket `vault-attachments`. The setup SQL adds one read policy to it, `CMS: media of published content`: anyone can read an object while public content links to it or embeds it, or while it is the site's icon or cover. A media note's `file` link does not count. Nothing else in the bucket is readable.
+
+| Use | Request |
+|---|---|
+| Download | `GET <project URL>/<download>` |
+| Resized image | `GET <project URL>/<render>?width=800` |
+
+Send the anon key in the headers `apikey` and `Authorization: Bearer <anon key>`. SupaBase Jump uploads every file as `text/plain`, so take the file type from `mime`. Resizing needs Supabase's image transformation in the project.
+
+## Functions
+
+For the database owner, in the SQL editor. They cannot be called with the anon key.
+
+| Function | Returns | What it does |
+|---|---|---|
+| `cms.register_site(p_vault_id text, p_key text default null)` | integer | Makes a synced vault a site, or changes its key, then processes it again. Returns the number of entries, media notes not counted. A new site gets the slugified vault ID as its key; a `null` key keeps the current one. Fails if the vault has no synced files yet. |
+| `cms.reprocess(p_vault_id text)` | integer | Reads the settings again and processes the whole site from the synced files. Returns the number of entries, media notes not counted. |
+
+## Example
+
+The newest posts of Crumb & Co (registered with `select cms.register_site('<vault id>', 'crumb-co');`), with supabase-js and the anon key:
+
+```js
+const { data: posts } = await supabase
+  .from('cms_entries')
+  .select('path, title, description, date, cover, cover_alt, relations')
+  .eq('site', 'crumb-co')
+  .eq('area', 'content')
+  .eq('base', 'posts')
+  .eq('lang', 'en')
+  .eq('depth', 0)
+  .order('date', { ascending: false });
+```
+
+The same in SQL:
+
+```sql
+select path, title, date
+from cms_entries
+where site = 'crumb-co' and area = 'content' and base = 'posts' and lang = 'en' and depth = 0
+order by date desc;
+```
+
+Every page of one multipage post (the start page first; for reading order, build the tree from `parent` and `position`):
+
+```sql
+select path, title, depth, position
+from cms_entries
+where site = 'crumb-co' and post = '/posts/sourdough-basics'
+order by depth, position;
+```
+
+A complete website built on these views is shown in [[Read your content from a website]].

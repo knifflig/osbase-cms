@@ -1,0 +1,54 @@
+# Checks and issue codes
+
+Source: `src/schema/validate.ts` (`validateNote`, rules of one note), `src/check.ts` (links with
+Obsidian's resolver), `supabase/cms.sql` (`cms.process_file`: issues of one note, scope `note`;
+`cms.rebuild`: issues across notes and settings, scope `site`).
+
+## Where problems show
+
+- **Check this note** (command): the open note. **Check all content**: every note in the pages, content
+  and collections folders (attachments folders excluded), sorted by path. Both open a window listing
+  `path — message (code)`; a click opens the note. "No problems found." when clean. The window reminds
+  that some problems only the database finds.
+- **`cms_issues`** (view, only for the signed-in owner, not the anon key): `site, path, scope, code,
+  message` for every synced note, refreshed on every sync. The database never rejects a note; every
+  problem becomes a row here.
+
+A problem never stops other notes from publishing. Most leave something out (a link, a value) and say so.
+
+## Issue codes
+
+| Code | Found by | Cause | Fix |
+|---|---|---|---|
+| `not-processed` | plugin | The note is not in the pages folder, a registered content base or a collection (e.g. an unregistered folder under `content/`, or the vault root). | Move it, or register its folder in the settings. |
+| `not-registered` | plugin | A property that is neither built in for this kind of note nor registered for its area (e.g. `up` on a content note: content nests by folder). | Register it (link property or collection property), or remove it. |
+| `no-settings` | database | The settings file is not synced or not valid JSON; nothing is processed. | Turn on SupaBase Jump's **Sync settings, themes and plugins**; change any setting to save the file again. |
+| `missing-title` | both | No `title` (media notes need none). The file name is used. | Add `title`. |
+| `title-length` | both | Page or content `metaTitle`, else `title`, else the file name, over 60 characters. | Shorten it, or set a shorter `metaTitle`. |
+| `missing-description` | both | Page or content note without `description`. | Add one. |
+| `description-length` | both | `description` not 50–160 characters. | Rewrite to that length. |
+| `missing-date` | both | Content note without `date`; it is never public. | Add `date`. |
+| `bad-date` | both | `date`, `updated` or `expires` not `YYYY-MM-DD[THH:MM[:SS]]`. | Use that form. |
+| `bad-slug` | both / database | `slug` with other characters than `a-z`, `0-9`, single hyphens (both; the database normalises it); or no slug can be made from the file name (database only; the note is dropped). | Fix `slug` or set one. |
+| `bad-value` | both | A collection's typed property with a value of the wrong type; left out. | Use the property's type. |
+| `missing-alt` | both | An embedded image, `cover` or `banner` without alt text, and no media note with `alt` for the file. | `![[file|alt]]`, `coverAlt`/`bannerAlt`, or a media note. |
+| `broken-link` | both | A link (text, `up`, `next`, `prev`, `same`, `translationOf`, a menu item) to a note that does not exist. | Fix the link or create the note. |
+| `missing-media` | both | An embed, `cover`, `banner`, `ogImage`, image `icon`, media note `file`, or the site's icon/cover pointing to a missing file; or one of these properties (not an embed) pointing to a note instead of an attachment. | Fix the link or add the file. |
+| `unknown-entry` | both | A link property's value that is not a note of its collection; left out. | Link an entry of that collection (create it first), or register the property for the right collection. |
+| `ambiguous-link` | database | Several files have the linked name and none is the exact path or in the note's folder. | Rename one, or write the path. |
+| `path-taken` | database | Another note has the same address; this one gets none. | Change `slug` or the file name. |
+| `up-cycle` | database | `up` leads in a circle; those notes get no address. | Fix `up`. |
+| `missing-start-page` | both | A note in a subfolder of a content base whose folder has no start page (`<folder>/<folder>.md`); it gets no address. | Add the start page named exactly like the folder (**New multipage post in…** creates both), or move the note into the base folder. |
+| `error` | database | An unexpected error while processing; message is the database error. | Report it as a bug. |
+
+The plugin checks notes only; links in the settings (menu items, the site's icon and cover) are
+checked by the database alone. Their issues have the settings file as `path`
+(`.obsidian/plugins/supabase-cms/data.json`) and messages like `Menu main, item 3: "Install" does not exist.`
+
+## The gate after changing notes
+
+1. **Check all content** shows no problem in the notes you changed.
+2. Sync (SupaBase Jump **Sync now**; in the dev vault `node scripts/dev-vault.mjs sync`).
+3. `select * from public.cms_issues where path like '<folder>/%';` returns nothing for those notes.
+   (Run it as the owner or with the SQL editor; the anon key cannot read `cms_issues`.)
+4. `cms_entries` lists the notes with the expected `path`, `parent`, `position`, `prev`, `next`.

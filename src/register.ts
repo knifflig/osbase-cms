@@ -4,6 +4,7 @@ function literal(value: string): string {
 	return `'${value.replace(/'/g, "''")}'`;
 }
 
-export function registerSiteSql(vaultId: string, contentRoot: string): string {
-	return `select cms.register_site(${literal(vaultId)}, ${literal(contentRoot)});\n`;
+/** The site reads its settings from this plugin's synced data.json, so only the vault id is needed. */
+export function registerSiteSql(vaultId: string): string {
+	return `select cms.register_site(${literal(vaultId)});\n`;
 }

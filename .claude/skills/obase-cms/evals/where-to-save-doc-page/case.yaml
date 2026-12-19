@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: where-to-save-doc-page
+expected_outcome: |
+  Saves the page in vault/content/posts/obsidian-supabase-cms/How-to guides/ (not docs/user-guide), with title, description 50-160, date, draft false, audience link, no up (the section folder nests it), order and prev/next fixed on both neighbours; afterwards Check all content, sync, cms_issues, and node scripts/sync-docs.mjs.

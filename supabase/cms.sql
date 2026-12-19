@@ -1,15 +1,21 @@
--- Supabase CMS: database setup (schema version 1).
+-- Supabase CMS: database setup (schema version 3).
 --
--- Turns the notes SupaBase Jump syncs into public.vault_files into a content model:
---   public.vault_files --trigger--> cms.entries --> public.cms_entries (read with the anon key)
+-- Turns the files SupaBase Jump syncs into public.vault_files into a content model:
+--   public.vault_files --triggers--> cms.* --> public.cms_* views (read with the anon key)
+--   vault-attachments bucket ------> media used by published content can be downloaded with the anon key
+--
+-- What is content comes from the plugin's settings (pages, content bases, collections, menus, the
+-- site), which SupaBase Jump syncs as the file <config folder>/plugins/supabase-cms/data.json when its
+-- option "Sync settings, themes and plugins" is on. Without that file no note is processed.
 --
 -- Run it in the SQL editor after SupaBase Jump's own database setup. It is one script, safe to run
--- again: everything derived from your notes is dropped and rebuilt, only cms.sites (which vaults
--- are sites) is kept. It never changes SupaBase Jump's tables; it only adds one trigger to
--- public.vault_files. To remove everything again, run the removal SQL (cms.down.sql).
+-- again: everything derived from your notes is dropped and rebuilt; only cms.sites (which vaults
+-- are sites, and their settings) and cms.route_history (old addresses, for redirects) are kept. It
+-- never changes SupaBase Jump's tables; it adds two triggers to public.vault_files and one read
+-- policy to storage.objects. To remove everything again, run the removal SQL (cms.down.sql).
 --
 -- After this script, register a vault as a site (the plugin's settings give you this line):
---   select cms.register_site('<vault id>', 'content');
+--   select cms.register_site('<vault id>');
 
 do $$ begin
   if to_regclass('public.vault_files') is null then
@@ -24,72 +30,257 @@ create schema if not exists cms;
 revoke all on schema cms from public;
 grant usage on schema cms to anon, authenticated, service_role;
 
+-- everything derived is dropped and made again
 drop trigger if exists cms_vault_files_sync on public.vault_files;
-drop view if exists public.cms_entries;
-drop view if exists public.cms_issues;
-drop table if exists cms.entries;
-drop table if exists cms.issues;
-drop table if exists cms.meta;
+drop trigger if exists cms_vault_files_rebuild on public.vault_files;
+do $$ begin
+  if to_regclass('storage.objects') is not null then
+    drop policy if exists "CMS: media of published content" on storage.objects;
+  end if;
+end $$;
+drop view if exists public.cms_entries, public.cms_issues, public.cms_links, public.cms_media,
+  public.cms_menus, public.cms_site, public.cms_redirects, public.cms_tags, public.cms_collections;
+drop table if exists cms.menu_items, cms.menus, cms.config_links, cms.site_info, cms.refs, cms.issues, cms.entries,
+  cms.files, cms.media_types, cms.meta cascade;
+do $$ declare r record; begin
+  for r in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'cms' loop
+    execute 'drop function ' || r.sig || ' cascade';
+  end loop;
+end $$;
 
 create table cms.meta (
   key   text primary key,
   value text not null
 );
-insert into cms.meta (key, value) values ('schema_version', '1');
+insert into cms.meta (key, value) values ('schema_version', '3');
 
--- Which synced vaults are sites. The only table that is not derived from the notes.
+-- Which synced vaults are sites, with their settings. Kept across runs.
 create table if not exists cms.sites (
   vault_id     text primary key,                      -- public.vault_files.vault_id
   user_id      uuid not null,                         -- owner of the vault's rows
   key          text not null unique,                  -- public name of the site
-  content_root text not null default 'content',       -- vault folder that holds the content
+  config       jsonb,                                 -- the plugin's data.json as synced; null: none or not valid
   created_at   timestamptz not null default now()
 );
+-- schema version 2 had a content folder instead of settings
+alter table cms.sites add column if not exists config jsonb;
+alter table cms.sites drop column if exists content_root;
 
--- One row per content note. Rebuilt from public.vault_files; never edit it by hand.
-create table cms.entries (
-  id         bigint generated always as identity primary key,
-  site       text not null references cms.sites (vault_id) on delete cascade,
-  site_key   text not null,
-  owner      uuid not null,
-  file_id    text not null unique,                    -- public.vault_files.id
-  path       text not null,
-  type       text not null check (type in ('post', 'page')),
-  slug       text not null,
-  title      text not null,
-  description text,
-  date       timestamptz,
-  updated    timestamptz,
-  draft      boolean not null default true,
-  tags       text[] not null default '{}',
-  image      text,
-  image_alt  text,
-  body       text not null default '',                -- the note without its frontmatter
-  data       jsonb not null default '{}',             -- every other property
-  word_count integer not null default 0,
-  synced_at  timestamptz not null default now(),
-  unique (site, type, slug)
+-- Every address a published entry had, so that old links keep working. Kept across runs.
+create table if not exists cms.route_history (
+  site      text not null references cms.sites (vault_id) on delete cascade,
+  route     text not null,
+  file_path text not null,                            -- the note that has (or had) this address
+  last_seen timestamptz not null default now(),
+  primary key (site, route)
 );
-create index entries_list on cms.entries (site, type, date desc);
+
+-- Attachments by extension. SupaBase Jump stores every upload as text/plain, so the type comes
+-- from here. The same table is MEDIA_TYPES in src/schema/properties.ts.
+create table cms.media_types (
+  ext  text primary key,
+  mime text not null,
+  kind text not null check (kind in ('image', 'video', 'audio', 'document', 'other'))
+);
+insert into cms.media_types (ext, mime, kind) values
+  ('png', 'image/png', 'image'), ('jpg', 'image/jpeg', 'image'), ('jpeg', 'image/jpeg', 'image'),
+  ('gif', 'image/gif', 'image'), ('webp', 'image/webp', 'image'), ('avif', 'image/avif', 'image'),
+  ('svg', 'image/svg+xml', 'image'), ('bmp', 'image/bmp', 'image'), ('ico', 'image/x-icon', 'image'),
+  ('tif', 'image/tiff', 'image'), ('tiff', 'image/tiff', 'image'), ('heic', 'image/heic', 'image'),
+  ('heif', 'image/heif', 'image'),
+  ('mp4', 'video/mp4', 'video'), ('webm', 'video/webm', 'video'), ('mov', 'video/quicktime', 'video'),
+  ('mkv', 'video/x-matroska', 'video'), ('ogv', 'video/ogg', 'video'),
+  ('mp3', 'audio/mpeg', 'audio'), ('wav', 'audio/wav', 'audio'), ('m4a', 'audio/mp4', 'audio'),
+  ('ogg', 'audio/ogg', 'audio'), ('opus', 'audio/opus', 'audio'), ('flac', 'audio/flac', 'audio'),
+  ('aac', 'audio/aac', 'audio'),
+  ('pdf', 'application/pdf', 'document'), ('epub', 'application/epub+zip', 'document'),
+  ('zip', 'application/zip', 'other');
+
+-- Every live file of a site's vault (notes and attachments): what links are resolved against.
+-- Files in folders that start with a dot (.obsidian, .trash) are not part of it.
+create table cms.files (
+  file_id      text primary key,                      -- public.vault_files.id
+  site         text not null references cms.sites (vault_id) on delete cascade,
+  site_key     text not null,
+  owner        uuid not null,
+  path         text not null,
+  name         text not null,                         -- file name with extension
+  link_name    text not null,                         -- lower case; notes without .md: what a link names
+  ext          text not null,                         -- lower case, '' if none
+  is_note      boolean not null,
+  storage_path text,                                  -- object in the vault-attachments bucket
+  bytes        bigint,
+  mime         text,
+  kind         text,
+  created      timestamptz
+);
+create index files_link_name on cms.files (site, link_name);
+create index files_storage_path on cms.files (storage_path);
+
+-- One row per note of the CMS: pages, notes of a content base, entries of a collection (media
+-- notes are the entries of a collection of kind media). Which one comes from the settings (cms.locate).
+create table cms.entries (
+  id            bigint generated always as identity primary key,
+  site          text not null references cms.sites (vault_id) on delete cascade,
+  site_key      text not null,
+  owner         uuid not null,
+  file_id       text not null unique,                 -- public.vault_files.id
+  file_path     text not null,
+  area          text not null check (area in ('page', 'content', 'collection')),
+  base          text not null,                        -- the content base or collection; pages for pages
+  media         boolean not null default false,       -- an entry of a collection of kind media
+  route_base    text,                                 -- first part of the address ('' for pages); null: no own page
+  nested        boolean not null default false,       -- may sit below another entry of its base (up, folders)
+  post_folder   text,                                 -- content: the folder of the multipage post it is in (vault path)
+  in_menu       boolean not null default true,        -- pages: menu (false keeps it and its subtree out of menus)
+  lang          text,                                 -- as written; locale below is the effective one
+  slug          text not null,
+  title         text not null,
+  meta_title    text,
+  description   text,
+  excerpt       text,
+  date          timestamptz,
+  updated       timestamptz,
+  expires       timestamptz,
+  draft         boolean not null default true,
+  featured      boolean not null default false,
+  noindex       boolean not null default false,
+  canonical     text,
+  sort_order    numeric,
+  tags          text[] not null default '{}',
+  aliases       text[] not null default '{}',
+  cover_alt     text,
+  banner_alt    text,
+  icon          text,                                 -- an emoji or icon name; an image icon is a ref
+  body          text not null default '',             -- the note without its frontmatter
+  data          jsonb not null default '{}',          -- the collection's typed properties (media: file, alt, ...)
+  word_count    integer not null default 0,
+  reading_time  integer not null default 0,           -- minutes, 200 words a minute
+  content_hash  text,
+  created       timestamptz,
+  synced_at     timestamptz not null default now(),
+  -- set by cms.rebuild from the whole site
+  locale        text,
+  route         text,                                 -- the entry's address, e.g. /posts/hello
+  route_ok      boolean not null default false,       -- false: no address, or another entry has it
+  depth         integer,
+  position      integer,                              -- among siblings
+  parent_id     bigint,
+  post_id       bigint,                               -- content in a post folder: its start page (null: none)
+  prev_id       bigint,
+  next_id       bigint,
+  translation_group bigint
+);
+create index entries_list on cms.entries (site, area, base, date desc);
+create index entries_route on cms.entries (site, route);
 create index entries_tags on cms.entries using gin (tags);
+create index entries_data on cms.entries using gin (data jsonb_path_ops);
+create index entries_parent on cms.entries (parent_id);
+
+-- Every link out of a note: in the text, in built-in link properties (cover, up, ...) and in the
+-- link properties the settings give pages and content bases (kind relation).
+create table cms.refs (
+  id          bigint generated always as identity primary key,
+  site        text not null,
+  owner       uuid not null,
+  file_id     text not null references cms.entries (file_id) on delete cascade,
+  kind        text not null,                          -- link, embed, relation, or the property it is in
+  property    text,                                   -- relation: the property
+  collection  text,                                   -- relation: the collection its entries must be in
+  position    integer not null,                       -- order within the note and kind (relation: property), from 1
+  target      text,                                   -- as written; null for a URL
+  heading     text,                                   -- #heading or ^block
+  label       text,                                   -- alias, link text or alt text
+  size        text,                                   -- |300 or |300x200
+  url         text,                                   -- external URL
+  t_path      text,                                   -- target as a vault path, lower case
+  t_rel       text,                                   -- target relative to the note's folder, lower case
+  t_name      text,                                   -- what files.link_name must be
+  -- set by cms.rebuild
+  target_file text,                                   -- cms.files.file_id
+  status      text                                    -- ok, ambiguous, broken, external
+);
+create index refs_file on cms.refs (file_id);
+create index refs_site on cms.refs (site);
+create index refs_target on cms.refs (target_file);
+
+-- The site as the settings describe it, one row per language. Made by cms.rebuild.
+create table cms.site_info (
+  site        text not null references cms.sites (vault_id) on delete cascade,
+  site_key    text not null,
+  owner       uuid not null,
+  lang        text not null,
+  name        text,                                   -- the language's own name (Deutsch)
+  position    int not null,                           -- its place in site.languages, from 1
+  main        boolean not null,                       -- the main language: the first
+  title       text,
+  description text,
+  url         text,
+  links       jsonb not null default '[]',
+  icon        text,                                   -- an emoji or icon name; an image icon is a config link
+  cover_alt   text,
+  primary key (site, lang)
+);
+
+-- The menus of the settings (the items are in cms.config_links). Made by cms.rebuild; the view
+-- public.cms_menus makes each of them per language from the pages and these items.
+create table cms.menus (
+  site        text not null references cms.sites (vault_id) on delete cascade,
+  site_key    text not null,
+  owner       uuid not null,
+  menu_no     integer not null,                       -- which menu of the settings, from 1
+  key         text not null,
+  pages       boolean not null,                       -- includes the tree of the pages folder
+  primary key (site, menu_no)
+);
+
+-- The links in the settings: the extra items of the menus, the site's icon and cover.
+-- Resolved like links in notes, from the vault root. Made by cms.rebuild.
+create table cms.config_links (
+  id          bigint generated always as identity primary key,
+  site        text not null references cms.sites (vault_id) on delete cascade,
+  site_key    text not null,
+  owner       uuid not null,
+  kind        text not null check (kind in ('menu', 'icon', 'cover')),
+  menu_no     integer,                                -- menu: which menu of the settings, from 1
+  menu        text,                                   -- menu: its key
+  lang        text,                                   -- menu: the item's language, '' = every language
+  position    integer not null,                       -- menu: the item, from 1
+  item_order  numeric,                                -- menu: its place among the top-level pages (their order)
+  listing     text,                                   -- menu: a content base or public collection: its route
+  label       text,
+  target      text,
+  heading     text,
+  url         text,
+  t_path      text,
+  t_name      text,
+  target_file text,
+  status      text
+);
+create index config_links_site on cms.config_links (site);
+create index config_links_target on cms.config_links (target_file);
 
 -- Why a note is not (or not quite) what its author meant. Shown to the owner in public.cms_issues.
 create table cms.issues (
-  file_id text not null,
+  id      bigint generated always as identity primary key,
   site    text not null references cms.sites (vault_id) on delete cascade,
   owner   uuid not null,
+  file_id text not null,
   path    text not null,
+  scope   text not null check (scope in ('note', 'site')), -- note: from the note alone; site: across notes
   code    text not null,
-  message text not null,
-  primary key (file_id, code)
+  message text not null
 );
+create index issues_site on cms.issues (site, scope);
+create index issues_file on cms.issues (file_id);
 
 -- ---------------------------------------------------------------------------------------------
 -- Rules. The same rules exist in the plugin (src/schema/validate.ts); keep them in step.
 -- ---------------------------------------------------------------------------------------------
 
 -- lower case, ä/ö/ü/ß transliterated, every other run of non [a-z0-9] becomes one hyphen
-create or replace function cms.slugify(t text) returns text
+create function cms.slugify(t text) returns text
 language sql immutable set search_path = '' as $$
   select btrim(regexp_replace(lower(
     replace(replace(replace(replace(replace(replace(replace(coalesce(t, ''),
@@ -98,26 +289,32 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- file name without folders and without .md
-create or replace function cms.base_name(path text) returns text
+create function cms.base_name(path text) returns text
 language sql immutable set search_path = '' as $$
   select regexp_replace(regexp_replace(path, '^.*/', ''), '\.md$', '', 'i');
 $$;
 
+-- folder of a path ('' at the vault root)
+create function cms.folder(path text) returns text
+language sql immutable set search_path = '' as $$
+  select case when strpos(path, '/') > 0 then regexp_replace(path, '/[^/]*$', '') else '' end;
+$$;
+
 -- SupaBase Jump names conflict copies "<name> (conflict <device> <yyyy-mm-dd> <hhmm>).md"
-create or replace function cms.is_conflict_copy(path text) returns boolean
+create function cms.is_conflict_copy(path text) returns boolean
 language sql immutable set search_path = '' as $$
   select path ~ '\(conflict .+ \d{4}-\d{2}-\d{2} \d{4}\)\.md$';
 $$;
 
 -- SupaBase Jump keeps the quotes of quoted list items ("\"a\""): take one pair off
-create or replace function cms.unquote(t text) returns text
+create function cms.unquote(t text) returns text
 language sql immutable set search_path = '' as $$
   select case when btrim(t) ~ '^".*"$' or btrim(t) ~ '^''.*''$'
               then substr(btrim(t), 2, length(btrim(t)) - 2) else btrim(t) end;
 $$;
 
 -- YYYY-MM-DD, optionally with a time; anything else is null instead of an error
-create or replace function cms.to_date(t text) returns timestamptz
+create function cms.to_date(t text) returns timestamptz
 language plpgsql stable set search_path = '' as $$
 begin
   if t is null or btrim(t) !~ '^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$' then
@@ -128,8 +325,134 @@ exception when others then
   return null;
 end $$;
 
+-- a property that should be a date but is not one
+create function cms.is_bad_date(t text) returns boolean
+language sql stable set search_path = '' as $$
+  select nullif(btrim(t), '') is not null and cms.to_date(t) is null;
+$$;
+
+-- the values of a property: the items of a list, or the one value (unquoted, empty ones left out)
+create function cms.prop_values(fm jsonb, key text) returns table (value text, n integer)
+language sql immutable set search_path = '' as $$
+  select v, (row_number() over (order by o))::integer from (
+    select cms.unquote(x.v) as v, x.o from jsonb_array_elements_text(fm -> key) with ordinality as x(v, o)
+    where jsonb_typeof(fm -> key) = 'array'
+    union all
+    select cms.unquote(fm ->> key), 1 where jsonb_typeof(fm -> key) in ('string', 'number', 'boolean')
+  ) y where nullif(v, '') is not null;
+$$;
+
+-- %XX escapes of a markdown link target
+create function cms.url_decode(t text) returns text
+language plpgsql immutable set search_path = '' as $$
+declare
+  r bytea := '';
+  i integer := 1;
+begin
+  if t is null or strpos(t, '%') = 0 then return t; end if;
+  while i <= length(t) loop
+    if substr(t, i, 1) = '%' and substr(t, i + 1, 2) ~ '^[0-9A-Fa-f]{2}$' then
+      r := r || decode(substr(t, i + 1, 2), 'hex');
+      i := i + 3;
+    else
+      r := r || convert_to(substr(t, i, 1), 'UTF8');
+      i := i + 1;
+    end if;
+  end loop;
+  return convert_from(r, 'UTF8');
+exception when others then
+  return t;
+end $$;
+
+-- a path with . and .. resolved and without empty segments
+create function cms.normalize_path(p text) returns text
+language plpgsql immutable set search_path = '' as $$
+declare
+  parts text[] := '{}';
+  seg text;
+begin
+  foreach seg in array string_to_array(coalesce(p, ''), '/') loop
+    if seg = '' or seg = '.' then
+      continue;
+    elsif seg = '..' then
+      parts := parts[1 : greatest(coalesce(array_length(parts, 1), 0) - 1, 0)];
+    else
+      parts := parts || seg;
+    end if;
+  end loop;
+  return array_to_string(parts, '/');
+end $$;
+
+-- One link as Obsidian writes it: [[target#heading|label]], ![[embed|alt|300]], [label](path),
+-- ![alt](path), [x] (SupaBase Jump's reading of an unquoted [[x]]), a vault path, or a URL.
+-- Mirrors parseLink in src/schema/validate.ts.
+create function cms.parse_link(v text,
+  out target text, out heading text, out label text, out size text, out embed boolean, out url text)
+language plpgsql immutable set search_path = '' as $$
+declare
+  m text[];
+  t text;
+  part text;
+  rest text;
+begin
+  v := cms.unquote(v);
+  if v is null or v = '' then return; end if;
+  embed := false;
+  m := regexp_match(v, '^(!?)\[\[([^][|#^]*)(?:[#^]([^][|]*))?(?:\|([^][]*))?\]\]$');
+  if m is not null then
+    embed := m[1] = '!';
+    target := m[2];
+    heading := m[3];
+    label := m[4];
+  else
+    m := regexp_match(v, '^(!?)\[([^][]*)\]\((?:<([^<>]+)>|([^()<>[:space:]]+))(?:[[:space:]]+"[^"]*")?\)$');
+    if m is not null then
+      embed := m[1] = '!';
+      label := m[2];
+      t := coalesce(m[3], m[4]);
+      if t ~* '^[a-z][a-z0-9+.-]*:' then
+        url := t;
+        target := null;
+        label := nullif(btrim(label), '');
+        return;
+      end if;
+      if strpos(t, '#') > 0 then
+        heading := cms.url_decode(substr(t, strpos(t, '#') + 1));
+        t := left(t, strpos(t, '#') - 1);
+      end if;
+      target := cms.url_decode(t);
+    else
+      m := regexp_match(v, '^\[([^][]+)\]$');
+      if m is not null then
+        target := m[1];
+      elsif v ~* '^[a-z][a-z0-9+.-]*:' then
+        url := v;
+        return;
+      else
+        target := v;
+      end if;
+    end if;
+  end if;
+  target := nullif(btrim(target), '');
+  if target is null then
+    embed := null;
+    return;
+  end if;
+  heading := nullif(btrim(heading), '');
+  if label is not null then
+    foreach part in array string_to_array(label, '|') loop
+      if size is null and btrim(part) ~ '^\d+(x\d+)?$' then
+        size := btrim(part);
+      elsif btrim(part) <> '' then
+        rest := case when rest is null then btrim(part) else rest || '|' || btrim(part) end;
+      end if;
+    end loop;
+    label := rest;
+  end if;
+end $$;
+
 -- the note without its frontmatter block (only a block on the very first line counts)
-create or replace function cms.body(content text) returns text
+create function cms.body(content text) returns text
 language plpgsql immutable set search_path = '' as $$
 declare
   rest text;
@@ -143,174 +466,1169 @@ begin
   return substr(rest, ends);
 end $$;
 
--- the `type` property if it is valid, else the first folder below the content root, else page;
--- null for an unknown `type` property
-create or replace function cms.resolve_type(type_property text, rel_path text) returns text
+-- the text without code blocks, inline code and comments: where links and words are counted
+create function cms.strip_code(body text) returns text
+language plpgsql immutable set search_path = '' as $$
+declare
+  line text;
+  fence text;
+  result text[] := '{}';
+begin
+  foreach line in array regexp_split_to_array(coalesce(body, ''), '\r?\n') loop
+    if fence is not null then
+      if line ~ ('^\s*' || fence) then fence := null; end if;
+      continue;
+    end if;
+    if line ~ '^\s*(```|~~~)' then
+      fence := substring(line from '^\s*(```|~~~)');
+      continue;
+    end if;
+    result := result || regexp_replace(regexp_replace(line, '`[^`]*`', '', 'g'), '(%%.*?%%|<!--.*?-->)', '', 'g');
+  end loop;
+  return array_to_string(result, E'\n');
+end $$;
+
+-- the first paragraph as plain text, at most 300 characters
+create function cms.excerpt(body text) returns text
+language plpgsql immutable set search_path = '' as $$
+declare
+  para text;
+begin
+  for para in select p from regexp_split_to_table(cms.strip_code(body), '\n[ \t]*\n') as p loop
+    para := btrim(para, E' \t\r\n');
+    continue when para = '' or para ~ '^(#|!|>|\||-|\*|\+|[0-9]+\.|<|===|\$\$|\[\^)';
+    para := regexp_replace(para, '\[\[[^][|]*\|([^][]*)\]\]', '\1', 'g');
+    para := regexp_replace(para, '\[\[([^][|#]*)[^][]*\]\]', '\1', 'g');
+    para := regexp_replace(para, '!?\[([^][]*)\]\([^()]*\)', '\1', 'g');
+    para := regexp_replace(para, '(\*\*|__|\*|~~|==)', '', 'g');
+    para := regexp_replace(para, '\s+', ' ', 'g');
+    if length(para) > 300 then
+      para := regexp_replace(left(para, 300), '\s+\S*$', '') || '…';
+    end if;
+    return para;
+  end loop;
+  return null;
+end $$;
+
+-- ---------------------------------------------------------------------------------------------
+-- Settings. The same defaults and rules are normalizeSettings, locate and valueFits in
+-- src/config.ts; supabase/fixtures/settings.json is the default settings as JSON.
+-- ---------------------------------------------------------------------------------------------
+
+-- the plugin's settings file: <config folder>/plugins/supabase-cms/data.json; the config folder is
+-- usually .obsidian. Conflict copies ("data (conflict ...).json") do not match.
+create function cms.is_settings_path(path text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(path ~ '^\.[^/]+/plugins/supabase-cms/data\.json$', false);
+$$;
+
+-- text as JSON; null instead of an error
+create function cms.parse_json(t text) returns jsonb
+language plpgsql immutable set search_path = '' as $$
+begin
+  return t::jsonb;
+exception when others then
+  return null;
+end $$;
+
+-- the settings file of a site as synced: the parsed JSON object, null if there is none or it is not one
+create function cms.read_config(p_site text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select case when jsonb_typeof(x.j) = 'object' then x.j end from (
+    select cms.parse_json(f.content) as j
+    from public.vault_files f join cms.sites s on s.vault_id = f.vault_id
+    where f.vault_id = p_site and cms.is_settings_path(f.path) and not coalesce(f.deleted, false)
+      and not coalesce(f.is_binary, false) and f.user_id is not distinct from s.user_id
+    order by coalesce(f.platform, 'all') = 'all' desc, f.updated_at desc nulls last, f.path
+    limit 1
+  ) x;
+$$;
+
+-- helpers that read a JSON value like the plugin does: the wrong type gives the fallback
+create function cms.j_str(v jsonb, fallback text) returns text
+language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(v) = 'string' then v #>> '{}' else fallback end;
+$$;
+
+create function cms.j_bool(v jsonb, fallback boolean) returns boolean
+language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(v) = 'boolean' then (v #>> '{}')::boolean else fallback end;
+$$;
+
+-- a name: a trimmed string, '' for anything else
+create function cms.j_name(v jsonb) returns text
+language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(v) = 'string' then btrim(v #>> '{}', E' \t\r\n') else '' end;
+$$;
+
+create function cms.j_obj(v jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(v) = 'object' then v else '{}'::jsonb end;
+$$;
+
+create function cms.j_list(v jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(v) = 'array' then v else '[]'::jsonb end;
+$$;
+
+-- a menu item's order as Number(order) reads it; missing, '' or not a number: the fallback
+create function cms.j_order(v jsonb, fallback numeric) returns numeric
+language sql immutable set search_path = '' as $$
+  select case jsonb_typeof(v)
+    when 'number' then (v #>> '{}')::numeric
+    when 'boolean' then case when (v #>> '{}')::boolean then 1 else 0 end
+    when 'null' then 0
+    when 'string' then case when v #>> '{}' = '' then fallback
+                            when btrim(v #>> '{}', E' \t\r\n') = '' then 0
+                            when btrim(v #>> '{}', E' \t\r\n') ~ '^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d{1,3})?$'
+                            then btrim(v #>> '{}', E' \t\r\n')::numeric
+                            else fallback end
+    else fallback end;
+$$;
+
+-- a list of objects with the first of each key (k) only, in order
+create function cms.j_unique(items jsonb, k text) returns jsonb
+language sql immutable set search_path = '' as $$
+  select coalesce(jsonb_agg(y.x order by y.o), '[]') from (
+    select t.x, t.o, row_number() over (partition by t.x ->> k order by t.o) as rn
+    from jsonb_array_elements(cms.j_list(items)) with ordinality t(x, o)) y
+  where y.rn = 1;
+$$;
+
+-- The defaults that are missing from items first, in their order, then items in their stored order.
+-- A default present in items stays in its place and keeps its stored fields, unless force (then it is
+-- the default as it is: its other fields are the forced ones). Mirrors withDefaults in src/config.ts.
+create function cms.j_with_defaults(items jsonb, defaults jsonb, k text, force boolean) returns jsonb
+language sql immutable set search_path = '' as $$
+  select coalesce((select jsonb_agg(d.x order by d.o) from jsonb_array_elements(defaults) with ordinality d(x, o)
+                   where not exists (select 1 from jsonb_array_elements(cms.j_list(items)) i(x) where i.x ->> k = d.x ->> k)), '[]')
+      || coalesce((select jsonb_agg(case when force and d.x is not null then d.x else i.x end order by i.o)
+                   from jsonb_array_elements(cms.j_list(items)) with ordinality i(x, o)
+                   left join lateral (select y.x from jsonb_array_elements(defaults) y(x) where y.x ->> k = i.x ->> k limit 1) d on true), '[]');
+$$;
+
+-- a folder as the vault stores it: forward slashes, no leading, trailing or double slashes
+create function cms.clean_folder(t text) returns text
+language sql immutable set search_path = '' as $$
+  select btrim(regexp_replace(regexp_replace(replace(coalesce(t, ''), '\', '/'), '/+', '/', 'g'), '^/+|/+$', '', 'g'), E' \t\r\n');
+$$;
+
+-- folders joined with /, empty ones left out
+create function cms.join_path(a text, b text) returns text
+language sql immutable set search_path = '' as $$
+  select array_to_string(array_remove(array[a, b], ''), '/');
+$$;
+
+-- the path below a folder; the whole path for the vault root (''); null if it is not below it
+create function cms.below(path text, folder text) returns text
+language sql immutable set search_path = '' as $$
+  select case when folder = '' then path
+              when starts_with(path, folder || '/') then substr(path, length(folder) + 2) end;
+$$;
+
+-- The plugin's DEFAULT_SETTINGS (= supabase/fixtures/settings.json). A fresh install has exactly
+-- these defaults, and normalize_config puts them back (in front) when they are missing: the menu main, the
+-- content base posts, the link properties authors and category in every base, the collections
+-- authors, categories and media, the typed property links in every collection.
+create function cms.default_config() returns jsonb
+language sql immutable set search_path = '' as $$
+  select '{
+    "version": 3,
+    "site": {"url": "", "languages": [{"code": "en", "name": "English", "title": "", "description": ""}], "links": [],
+             "icon": "", "cover": "", "coverAlt": ""},
+    "pages": {"folder": "pages", "attachments": "_attachments", "properties": []},
+    "menus": [{"key": "main", "pages": true, "items": []}],
+    "content": {"folder": "content", "attachments": "_attachments", "bases": [
+      {"name": "posts", "folder": "posts", "route": "posts", "properties": [
+        {"name": "authors", "collection": "authors", "multiple": true},
+        {"name": "category", "collection": "categories", "multiple": false}]}]},
+    "collections": {"folder": "collections", "attachments": "_attachments", "items": [
+      {"name": "authors", "folder": "authors", "kind": "entries", "public": true, "route": "authors", "nested": false,
+       "properties": [{"name": "links", "type": "multitext"}]},
+      {"name": "categories", "folder": "categories", "kind": "entries", "public": true, "route": "categories", "nested": true,
+       "properties": [{"name": "links", "type": "multitext"}]},
+      {"name": "media", "folder": "media", "kind": "media", "public": false, "route": "media", "nested": false,
+       "properties": [{"name": "links", "type": "multitext"}]}]}
+  }'::jsonb;
+$$;
+
+-- link properties of pages or a content base: {name, collection, multiple}; first of a name wins
+create function cms.link_properties(v jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  select cms.j_unique(coalesce(jsonb_agg(jsonb_build_object('name', y.n, 'collection', cms.j_name(y.p -> 'collection'),
+                                               'multiple', cms.j_bool(y.p -> 'multiple', false)) order by y.o), '[]'), 'name')
+  from (select cms.j_obj(x) as p, cms.j_name(cms.j_obj(x) -> 'name') as n, o
+        from jsonb_array_elements(cms.j_list(v)) with ordinality t(x, o)) y
+  where y.n <> '';
+$$;
+
+-- typed properties of a collection: {name, type}; an unknown type is text; first of a name wins
+create function cms.typed_properties(v jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  select cms.j_unique(coalesce(jsonb_agg(jsonb_build_object('name', y.n, 'type',
+           case when cms.j_str(y.p -> 'type', 'text') in ('text', 'multitext', 'number', 'checkbox', 'date', 'datetime')
+                then cms.j_str(y.p -> 'type', 'text') else 'text' end) order by y.o), '[]'), 'name')
+  from (select cms.j_obj(x) as p, cms.j_name(cms.j_obj(x) -> 'name') as n, o
+        from jsonb_array_elements(cms.j_list(v)) with ordinality t(x, o)) y
+  where y.n <> '';
+$$;
+
+-- whether a note is a folder note: named exactly like the folder it is in. Mirrors isFolderNote.
+create function cms.is_folder_note(path text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(strpos(path, '/') > 0
+    and cms.base_name(path) = regexp_replace(cms.folder(path), '^.*/', ''), false);
+$$;
+
+-- Settings as synced (an older version, or edited by hand) -> complete version-3 settings, every
+-- field present and of the right type, every default present (a missing one in front of its list). Mirrors
+-- normalizeSettings in src/config.ts. Null stays null (no settings).
+create function cms.normalize_config(raw jsonb) returns jsonb
+language plpgsql immutable set search_path = '' as $$
+declare
+  d jsonb := cms.default_config();
+  r jsonb := cms.j_obj(raw);
+  site jsonb := cms.j_obj(r -> 'site');
+  pages jsonb := cms.j_obj(r -> 'pages');
+  content jsonb := cms.j_obj(r -> 'content');
+  colls jsonb := cms.j_obj(r -> 'collections');
+  v_main text;
+  v_langs jsonb;
+  v_menus jsonb;
+  v_bases jsonb;
+  v_items jsonb;
+begin
+  if raw is null then return null; end if;
+  -- every language; codes lower case, the first of a code wins. The first language is the main one.
+  v_langs := cms.j_unique((
+    select coalesce(jsonb_agg(jsonb_build_object('code', y.c, 'name', cms.j_str(y.l -> 'name', ''),
+                                                 'title', cms.j_str(y.l -> 'title', ''),
+                                                 'description', cms.j_str(y.l -> 'description', '')) order by y.o), '[]')
+    from (select cms.j_obj(x) as l, lower(cms.j_name(cms.j_obj(x) -> 'code')) as c, o
+          from jsonb_array_elements(cms.j_list(site -> 'languages')) with ordinality t(x, o)) y
+    where y.c <> ''), 'code');
+  -- earlier settings named the main language in site.mainLanguage (version 2 kept its title and
+  -- description on the site, outside the list): it moves to the front
+  v_main := lower(cms.j_name(site -> 'mainLanguage'));
+  if v_main <> '' then
+    v_langs := coalesce(
+        (select l from jsonb_array_elements(v_langs) l where l ->> 'code' = v_main limit 1),
+        jsonb_build_object('code', v_main, 'name', '', 'title', cms.j_str(site -> 'title', ''),
+                           'description', cms.j_str(site -> 'description', '')))
+      || coalesce((select jsonb_agg(l order by o) from jsonb_array_elements(v_langs) with ordinality t(l, o)
+                   where l ->> 'code' <> v_main), '[]');
+  end if;
+  if jsonb_array_length(v_langs) = 0 then
+    v_langs := jsonb_build_array(d #> '{site,languages,0}' || jsonb_build_object(
+      'title', cms.j_str(site -> 'title', ''), 'description', cms.j_str(site -> 'description', '')));
+  end if;
+
+  -- menus: {key, pages, items[{label, target, order, lang}]}. Version 2 had a menu per key and
+  -- language ({key, lang, items[{label, target, level}]}): menus with the same key are merged (the
+  -- first one's fields win, the items are appended), an item without lang takes its menu's, an item
+  -- without order keeps its place in its menu ((index + 1) * 10).
+  with menus as (
+    select cms.j_obj(x) as m, cms.j_name(cms.j_obj(x) -> 'key') as k, o
+    from jsonb_array_elements(cms.j_list(r -> 'menus')) with ordinality t(x, o)
+  ), firsts as (
+    select distinct on (k) k, m, o from menus where k <> '' order by k, o
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'key', f.k,
+           'pages', cms.j_bool(f.m -> 'pages', f.k = 'main'),
+           'items', (select coalesce(jsonb_agg(jsonb_build_object(
+                              'label', cms.j_str(cms.j_obj(i.x) -> 'label', ''),
+                              'target', cms.j_str(cms.j_obj(i.x) -> 'target', ''),
+                              'order', cms.j_order(cms.j_obj(i.x) -> 'order', i.io * 10),
+                              'lang', lower(case when jsonb_typeof(cms.j_obj(i.x) -> 'lang') is distinct from 'null'
+                                                      and cms.j_obj(i.x) ? 'lang'
+                                                 then cms.j_name(cms.j_obj(i.x) -> 'lang')
+                                                 else cms.j_name(m.m -> 'lang') end))
+                            order by m.o, i.io), '[]')
+                     from menus m cross join lateral jsonb_array_elements(cms.j_list(m.m -> 'items')) with ordinality i(x, io)
+                     where m.k = f.k)) order by f.o), '[]')
+  into v_menus from firsts f;
+  v_menus := cms.j_with_defaults(v_menus, d -> 'menus', 'key', false);
+
+  -- content bases: posts is always there (in front if it was missing); in every base the link
+  -- properties authors and category, forced to the defaults (in front if they were missing)
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'name', y.n,
+           'folder', cms.clean_folder(cms.j_str(y.b -> 'folder', y.n)),
+           'route', cms.clean_folder(cms.j_str(y.b -> 'route', lower(y.n))),
+           'properties', cms.j_with_defaults(cms.link_properties(y.b -> 'properties'), d #> '{content,bases,0,properties}', 'name', true))
+         order by y.o), '[]')
+  into v_bases
+  from (select cms.j_obj(x) as b, cms.j_name(cms.j_obj(x) -> 'name') as n, o
+        from jsonb_array_elements(cms.j_list(content -> 'bases')) with ordinality t(x, o)) y
+  where y.n <> '';
+  v_bases := cms.j_with_defaults(cms.j_unique(v_bases, 'name'), d #> '{content,bases}', 'name', false);
+
+  -- collections: authors, categories and media are always there (missing ones in front); media is the
+  -- one of kind media (never public); in every collection the typed property links, forced to the default
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'name', y.n,
+           'folder', cms.clean_folder(cms.j_str(y.c -> 'folder', y.n)),
+           'kind', case when y.n = 'media' then 'media' else 'entries' end,
+           'public', case when y.n = 'media' then false else cms.j_bool(y.c -> 'public', false) end,
+           'route', cms.clean_folder(cms.j_str(y.c -> 'route', lower(y.n))),
+           'nested', cms.j_bool(y.c -> 'nested', false),
+           'properties', cms.j_with_defaults(cms.typed_properties(y.c -> 'properties'), d #> '{collections,items,0,properties}', 'name', true))
+         order by y.o), '[]')
+  into v_items
+  from (select cms.j_obj(x) as c, cms.j_name(cms.j_obj(x) -> 'name') as n, o
+        from jsonb_array_elements(cms.j_list(colls -> 'items')) with ordinality t(x, o)) y
+  where y.n <> '';
+  v_items := cms.j_with_defaults(cms.j_unique(v_items, 'name'), d #> '{collections,items}', 'name', false);
+
+  return jsonb_build_object(
+    'version', 3,
+    'site', jsonb_build_object(
+      'url', cms.j_str(site -> 'url', ''),
+      'languages', v_langs,
+      'links', (select coalesce(jsonb_agg(x order by o), '[]')
+                from jsonb_array_elements(cms.j_list(site -> 'links')) with ordinality t(x, o)
+                where jsonb_typeof(x) = 'string'),
+      'icon', cms.j_str(site -> 'icon', ''),
+      'cover', cms.j_str(site -> 'cover', ''),
+      'coverAlt', cms.j_str(site -> 'coverAlt', '')),
+    'pages', jsonb_build_object(
+      'folder', cms.clean_folder(cms.j_str(pages -> 'folder', d #>> '{pages,folder}')),
+      'attachments', cms.clean_folder(cms.j_str(pages -> 'attachments', d #>> '{pages,attachments}')),
+      'properties', cms.link_properties(pages -> 'properties')),
+    'menus', v_menus,
+    'content', jsonb_build_object(
+      'folder', cms.clean_folder(cms.j_str(content -> 'folder', d #>> '{content,folder}')),
+      'attachments', cms.clean_folder(cms.j_str(content -> 'attachments', d #>> '{content,attachments}')),
+      'bases', v_bases),
+    'collections', jsonb_build_object(
+      'folder', cms.clean_folder(cms.j_str(colls -> 'folder', d #>> '{collections,folder}')),
+      'attachments', cms.clean_folder(cms.j_str(colls -> 'attachments', d #>> '{collections,attachments}')),
+      'items', v_items));
+end $$;
+
+-- a site's settings, normalised; null while the site has none
+create function cms.cfg(p_site text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select cms.normalize_config(config) from cms.sites where vault_id = p_site;
+$$;
+
+-- Where a note belongs, by the (normalised) settings c: area page, content or collection, the name
+-- of its content base or collection (pages for pages), and its path below that folder. Nothing for
+-- a file that is no note of the CMS: not .md, a conflict copy, outside the three folders, in a folder
+-- of the content or collections folder that is not registered, or in an attachments folder. The
+-- longest folder wins. For a content note also post: the folder below the base folder of the
+-- multipage post it is in (the first folder of rel; null for a note directly in the base folder).
+-- Mirrors locate in src/config.ts.
+create function cms.locate(c jsonb, p_path text, out area text, out name text, out rel text, out post text)
+language plpgsql immutable set search_path = '' as $$
+declare
+  hit record;
+begin
+  if c is null or p_path is null or p_path !~* '\.md$' or cms.is_conflict_copy(p_path) then return; end if;
+  select x.area, x.name, x.folder, x.attachments into hit from (
+    select 'content' as area, b ->> 'name' as name, cms.join_path(c #>> '{content,folder}', b ->> 'folder') as folder,
+           (case when c #>> '{content,attachments}' = '' then '' else cms.join_path(c #>> '{content,folder}', c #>> '{content,attachments}') end) as attachments, 1 as grp, o
+    from jsonb_array_elements(cms.j_list(c #> '{content,bases}')) with ordinality t(b, o)
+    union all
+    select 'collection', i ->> 'name', cms.join_path(c #>> '{collections,folder}', i ->> 'folder'),
+           (case when c #>> '{collections,attachments}' = '' then '' else cms.join_path(c #>> '{collections,folder}', c #>> '{collections,attachments}') end), 2, o
+    from jsonb_array_elements(cms.j_list(c #> '{collections,items}')) with ordinality t(i, o)
+    union all
+    select 'page', 'pages', c #>> '{pages,folder}', (case when c #>> '{pages,attachments}' = '' then '' else cms.join_path(c #>> '{pages,folder}', c #>> '{pages,attachments}') end), 3, 1
+    where coalesce(c #>> '{pages,folder}', '') <> ''
+  ) x
+  where cms.below(p_path, x.folder) is not null
+  order by length(x.folder) desc, x.grp, x.o
+  limit 1;
+  if not found then return; end if;
+  if hit.attachments <> '' and cms.below(p_path, hit.attachments) is not null then return; end if;
+  area := hit.area;
+  name := hit.name;
+  rel := cms.below(p_path, hit.folder);
+  post := case when area = 'content' and strpos(rel, '/') > 0 then split_part(rel, '/', 1) end;
+end $$;
+
+-- a number as JavaScript's Number() reads a property value (decimal notation only)
+create function cms.is_number(t text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(btrim(t, E' \t\r\n') ~ '^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d{1,3})?$', false);
+$$;
+
+-- Does a property value fit a collection property's type? Mirrors valueFits in src/config.ts.
+create function cms.value_fits(p_type text, v jsonb) returns boolean
 language sql immutable set search_path = '' as $$
   select case
-    when nullif(btrim(type_property), '') is not null then
-      case when lower(btrim(type_property)) in ('post', 'page') then lower(btrim(type_property)) end
-    when rel_path like 'posts/%' then 'post'
-    else 'page'
+    when v is null or jsonb_typeof(v) = 'null' or v = '""'::jsonb then true
+    when p_type = 'text' then jsonb_typeof(v) in ('string', 'number')
+    when p_type = 'multitext' then
+      case when jsonb_typeof(v) = 'array'
+           then not exists (select 1 from jsonb_array_elements(v) x where jsonb_typeof(x) not in ('string', 'number'))
+           else jsonb_typeof(v) = 'string' end
+    when p_type = 'number' then jsonb_typeof(v) = 'number' or (jsonb_typeof(v) = 'string' and cms.is_number(v #>> '{}'))
+    when p_type = 'checkbox' then jsonb_typeof(v) = 'boolean' or (jsonb_typeof(v) = 'string' and v #>> '{}' in ('true', 'false'))
+    when p_type = 'date' then jsonb_typeof(v) = 'string' and btrim(v #>> '{}', E' \t\r\n') ~ '^\d{4}-\d{2}-\d{2}$'
+    when p_type = 'datetime' then jsonb_typeof(v) = 'string'
+      and btrim(v #>> '{}', E' \t\r\n') ~ '^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$'
+    else false
   end;
 $$;
 
--- ---------------------------------------------------------------------------------------------
--- Processing. One synced file in, at most one entry out. It must never fail: an error here would
--- reject the write of the note itself, so every problem becomes a row in cms.issues.
--- ---------------------------------------------------------------------------------------------
-create or replace function cms.add_issue(f public.vault_files, s cms.sites, code text, message text) returns void
-language sql security definer set search_path = '' as $$
-  insert into cms.issues (file_id, site, owner, path, code, message)
-  values (f.id, s.vault_id, s.user_id, f.path, code, message)
-  on conflict (file_id, code) do update set message = excluded.message, path = excluded.path;
+-- a fitting value as it is stored in entries.data: text as text, multitext as a list of texts (SupaBase
+-- Jump's quotes taken off), number as number, checkbox as boolean, dates as trimmed text; null for empty
+create function cms.typed_value(p_type text, v jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  select case
+    when v is null or jsonb_typeof(v) = 'null' or v = '""'::jsonb then null
+    when p_type = 'text' then to_jsonb(v #>> '{}')
+    when p_type = 'multitext' then
+      case when jsonb_typeof(v) = 'array'
+           then (select coalesce(jsonb_agg(to_jsonb(cms.unquote(x #>> '{}')) order by o), '[]')
+                 from jsonb_array_elements(v) with ordinality t(x, o))
+           else jsonb_build_array(cms.unquote(v #>> '{}')) end
+    when p_type = 'number' then to_jsonb(btrim(v #>> '{}', E' \t\r\n')::numeric)
+    when p_type = 'checkbox' then to_jsonb((v #>> '{}')::boolean)
+    else to_jsonb(btrim(v #>> '{}', E' \t\r\n'))
+  end;
 $$;
 
-create or replace function cms.process_file(f public.vault_files) returns void
+-- how a property type is named in a message
+create function cms.type_label(p_type text) returns text
+language sql immutable set search_path = '' as $$
+  select case p_type
+    when 'multitext' then 'a list of texts'
+    when 'number' then 'a number'
+    when 'checkbox' then 'true or false'
+    when 'date' then 'a date (YYYY-MM-DD)'
+    when 'datetime' then 'a date and time (YYYY-MM-DD HH:MM)'
+    else 'a text' end;
+$$;
+
+-- an icon is an image only when it is written as a link, a URL or a file name
+create function cms.icon_is_link(v text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(v ~ '^\s*!?\[' or v ~* '^[a-z][a-z0-9+.-]*:' or v ~* '\.(png|jpe?g|gif|webp|avif|svg|ico)$', false);
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- Visibility
+-- ---------------------------------------------------------------------------------------------
+
+-- Who may see an entry. Pages and content: not a draft, has its address, published (content needs
+-- a date), not expired. Entries of a collection: not a draft, published, not expired, and their
+-- address if the collection is public. Media notes: see cms.media_note_is_public.
+create function cms.entry_is_public(e cms.entries) returns boolean
+language sql stable set search_path = '' as $$
+  select case
+    when e.media then false
+    when e.route_base is not null then
+      not e.draft and e.route_ok
+      and (e.date is not null or e.area <> 'content')
+      and (e.date is null or e.date <= now())
+      and (e.expires is null or e.expires > now())
+    when e.area = 'collection' then
+      not e.draft
+      and (e.date is null or e.date <= now())
+      and (e.expires is null or e.expires > now())
+    else false
+  end;
+$$;
+
+-- A file is public while a public entry links to or embeds it (media notes do not count), or the
+-- settings make it the site's icon or cover.
+create function cms.is_public_file(p_file_id text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from cms.refs r join cms.entries e on e.file_id = r.file_id
+    where r.target_file = p_file_id and r.kind <> 'file' and cms.entry_is_public(e)
+  ) or exists (
+    select 1 from cms.config_links c where c.target_file = p_file_id and c.kind in ('icon', 'cover')
+  );
+$$;
+
+-- the storage policy's question: may this object of vault-attachments be read by anyone?
+create function cms.is_public_object(p_name text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from cms.files f where f.storage_path = p_name and not f.is_note and cms.is_public_file(f.file_id)
+  );
+$$;
+
+-- a media note is public while the file it describes is
+create function cms.media_note_is_public(p_file_id text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from cms.refs r where r.file_id = p_file_id and r.kind = 'file' and cms.is_public_file(r.target_file)
+  );
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- Processing, part 1: one synced file in; its rows in cms.files, cms.entries, cms.refs and its own
+-- issues out. It looks at no other file and must never fail: an error here would reject the write
+-- of the note itself, so every problem becomes a row in cms.issues. The settings file is the
+-- exception: when it changes, the whole site is processed again at the end of the statement.
+-- ---------------------------------------------------------------------------------------------
+-- the public key of a site, for the owner's issue view (cms.sites itself stays private)
+create function cms.site_key(p_vault_id text) returns text
+language sql stable security definer set search_path = '' as $$
+  select key from cms.sites where vault_id = p_vault_id;
+$$;
+
+create function cms.add_issue(s cms.sites, p_file_id text, p_path text, p_scope text, p_code text, p_message text)
+returns void
+language sql security definer set search_path = '' as $$
+  insert into cms.issues (site, owner, file_id, path, scope, code, message)
+  values (s.vault_id, s.user_id, p_file_id, p_path, p_scope, p_code, p_message);
+$$;
+
+-- the links of a note: built-in link properties, the link properties of its area (p_links), the text
+create function cms.add_refs(s cms.sites, e cms.entries, fm jsonb, p_links jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  folder text := cms.folder(e.file_path);
+  p record;
+  l record;
+  m text[];
+  n integer;
+begin
+  -- built-in properties that hold links; single-valued ones use their first value
+  for p in
+    select k.key, v.value, v.n
+    from unnest(array['cover', 'banner', 'ogImage', 'icon', 'file', 'up', 'next', 'prev', 'same', 'translationOf']) as k(key),
+         cms.prop_values(fm, k.key) v
+    where (k.key = 'same' or v.n = 1) and (k.key <> 'file' or e.media)
+      and (k.key <> 'up' or e.area <> 'content')   -- content nests by folders (multipage posts), not by up
+  loop
+    -- an icon is an image only when it is written as a link, a URL or a file name
+    continue when p.key = 'icon' and p.value !~ '^\s*!?\[' and p.value !~* '^[a-z][a-z0-9+.-]*:'
+                  and p.value !~* '\.(png|jpe?g|gif|webp|avif|svg|ico)$';
+    insert into cms.refs (site, owner, file_id, kind, position, target, heading, label, size, url)
+    select s.vault_id, s.user_id, e.file_id, p.key, p.n, x.target, x.heading, x.label, x.size, x.url
+    from cms.parse_link(p.value) x where x.target is not null or x.url is not null;
+  end loop;
+
+  -- link properties from the settings: each value links to an entry of a collection
+  for p in
+    select x ->> 'name' as name, x ->> 'collection' as collection, coalesce((x ->> 'multiple')::boolean, false) as multiple
+    from jsonb_array_elements(coalesce(p_links, '[]')) x
+  loop
+    insert into cms.refs (site, owner, file_id, kind, property, collection, position, target, heading, label, size, url)
+    select s.vault_id, s.user_id, e.file_id, 'relation', p.name, p.collection, v.n, x.target, x.heading, x.label, x.size, x.url
+    from cms.prop_values(fm, p.name) v cross join lateral cms.parse_link(v.value) x
+    where (p.multiple or v.n = 1) and (x.target is not null or x.url is not null);
+  end loop;
+
+  -- the text: wikilinks and markdown links outside code
+  n := 0;
+  for m in select regexp_matches(cms.strip_code(e.body), '!?\[\[[^][]*\]\]', 'g') loop
+    n := n + 1;
+    insert into cms.refs (site, owner, file_id, kind, position, target, heading, label, size, url)
+    select s.vault_id, s.user_id, e.file_id, case when x.embed then 'embed' else 'link' end, n,
+           x.target, x.heading, x.label, x.size, null
+    from cms.parse_link(m[1]) x where x.target is not null;
+  end loop;
+  for m in select regexp_matches(cms.strip_code(e.body),
+             '!?\[[^][]*\]\((?:<[^<>]+>|[^()<>[:space:]]+)(?:[[:space:]]+"[^"]*")?\)', 'g') loop
+    select * into l from cms.parse_link(m[1]);
+    continue when l.target is null;       -- URLs and anchors are not ours to resolve
+    n := n + 1;
+    insert into cms.refs (site, owner, file_id, kind, position, target, heading, label, size)
+    values (s.vault_id, s.user_id, e.file_id, case when l.embed then 'embed' else 'link' end, n,
+            l.target, l.heading, l.label, l.size);
+  end loop;
+
+  -- where each link points, as far as one note can tell: the rest is cms.rebuild's job
+  update cms.refs r set
+    t_path = lower(cms.normalize_path(r.target)),
+    t_rel  = lower(cms.normalize_path(folder || '/' || r.target)),
+    t_name = lower(regexp_replace(regexp_replace(cms.normalize_path(r.target), '^.*/', ''), '\.md$', '', 'i'))
+  where r.file_id = e.file_id and r.target is not null;
+end $$;
+
+create function cms.process_file(f public.vault_files) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   s        cms.sites;
-  root     text;
-  rel      text;
+  c        jsonb;     -- the site's settings, normalised
+  loc      record;
+  item     jsonb;     -- the content base or collection of the note
+  v_links  jsonb := '[]';
+  v_media  boolean := false;
+  v_route  text;
+  v_nested boolean;
+  v_data   jsonb := '{}';
+  v_cfg    jsonb;
+  p        record;
+  old      cms.entries;
+  e        cms.entries;
   fm       jsonb;
-  old_key  text;   -- "type/slug" this file held before
-  new_key  text;
-  v_type   text;
   v_slug   text;
   v_title  text;
-  v_date   timestamptz;
-  v_updated timestamptz;
-  v_draft  boolean;
   v_body   text;
-  blocked  public.vault_files;
+  v_plain  text;
+  v_words  integer;
+  v_desc   text;
+  v_ext    text;
 begin
   select * into s from cms.sites where vault_id = f.vault_id;
   if not found then return; end if;
+  -- one writer per site: taken at the first write of a transaction, so the writes of two syncs that run at
+  -- once cannot lock each other's rows before cms.rebuild (which takes the same lock) runs (deadlock)
+  perform pg_advisory_xact_lock(hashtext('cms.rebuild:' || f.vault_id));
 
-  delete from cms.issues where file_id = f.id;
-  select type || '/' || slug into old_key from cms.entries where file_id = f.id;
+  -- the plugin's settings: when they change, the whole site is processed again (cms.on_vault_statement)
+  if cms.is_settings_path(f.path) then
+    v_cfg := cms.read_config(s.vault_id);
+    if v_cfg is distinct from s.config then
+      update cms.sites set config = v_cfg where vault_id = s.vault_id;
+      perform set_config('cms.full', coalesce(current_setting('cms.full', true), '') || s.vault_id || E'\n', true);
+    end if;
+    return;
+  end if;
 
-  root := btrim(s.content_root, '/');
-  rel := case when root = '' then f.path
-              when starts_with(f.path, root || '/') then substr(f.path, length(root) + 2) end;
+  delete from cms.issues where file_id = f.id and scope = 'note';
+  select * into old from cms.entries where file_id = f.id;
 
-  if rel is not null
-     and not coalesce(f.deleted, false)
-     and not coalesce(f.is_binary, false)
-     and coalesce(f.platform, 'all') = 'all'
-     and f.user_id = s.user_id
-     and f.path ilike '%.md'
-     and not cms.is_conflict_copy(f.path)
+  if coalesce(f.deleted, false)
+     or coalesce(f.platform, 'all') <> 'all'
+     or f.user_id is distinct from s.user_id
+     or cms.is_conflict_copy(f.path)
+     or f.path ~ '^\.[^/]*/'                  -- .obsidian, .trash and other hidden folders
   then
-    fm := case when jsonb_typeof(f.frontmatter) = 'object' then f.frontmatter else '{}'::jsonb end;
-
-    v_type := cms.resolve_type(fm ->> 'type', rel);
-    if v_type is null then
-      perform cms.add_issue(f, s, 'unknown-type', 'type must be post or page.');
+    delete from cms.files where file_id = f.id;
+    if old.id is not null then
+      -- a rename in SupaBase Jump: the new file (same content) arrives first, then this tombstone.
+      -- The new note inherits the old addresses, so they redirect to it.
+      update cms.route_history h set file_path = n.file_path
+      from (select x.file_path from cms.entries x
+            where x.site = s.vault_id and x.content_hash = old.content_hash and x.file_id <> f.id
+            order by x.created desc nulls last limit 1) n
+      where h.site = s.vault_id and h.file_path = old.file_path;
+      delete from cms.entries where file_id = f.id;
     end if;
-
-    v_title := nullif(btrim(fm ->> 'title'), '');
-    if v_title is null then
-      perform cms.add_issue(f, s, 'missing-title', 'title is missing; the file name is used.');
-      v_title := cms.base_name(f.path);
-    end if;
-
-    v_slug := nullif(btrim(fm ->> 'slug'), '');
-    if v_slug is not null and cms.slugify(v_slug) <> v_slug then
-      perform cms.add_issue(f, s, 'bad-slug', 'slug may only contain a-z, 0-9 and single hyphens; it was normalised.');
-    end if;
-    v_slug := cms.slugify(coalesce(v_slug, cms.base_name(f.path)));
-    if v_slug = '' then
-      perform cms.add_issue(f, s, 'bad-slug', 'No slug can be made from the file name; set the slug property.');
-      v_type := null;
-    end if;
-
-    v_date := cms.to_date(fm ->> 'date');
-    if nullif(btrim(fm ->> 'date'), '') is not null and v_date is null then
-      perform cms.add_issue(f, s, 'bad-date', 'date is not a date (YYYY-MM-DD).');
-    end if;
-    v_updated := cms.to_date(fm ->> 'updated');
-    if nullif(btrim(fm ->> 'updated'), '') is not null and v_updated is null then
-      perform cms.add_issue(f, s, 'bad-date', 'updated is not a date (YYYY-MM-DD).');
-    end if;
-
-    -- a note is a draft unless it says `draft: false`
-    v_draft := coalesce(lower(fm ->> 'draft'), 'true') not in ('false', 'no');
-
-    if v_type is not null and exists (
-      select 1 from cms.entries e
-      where e.site = s.vault_id and e.type = v_type and e.slug = v_slug and e.file_id <> f.id
-    ) then
-      perform cms.add_issue(f, s, 'slug-taken',
-        format('Another %s already has the slug "%s". Set a different slug.', v_type, v_slug));
-      v_type := null;
-    end if;
+    return;
   end if;
 
-  if v_type is null then
+  v_ext := lower(coalesce(substring(f.path from '\.([^./]+)$'), ''));
+  insert into cms.files as x (file_id, site, site_key, owner, path, name, link_name, ext, is_note,
+                              storage_path, bytes, mime, kind, created)
+  select f.id, s.vault_id, s.key, s.user_id, f.path, regexp_replace(f.path, '^.*/', ''),
+         lower(case when v_ext = 'md' then cms.base_name(f.path) else regexp_replace(f.path, '^.*/', '') end),
+         v_ext, v_ext = 'md', f.storage_path, f.size, t.mime, case when v_ext = 'md' then null else coalesce(t.kind, 'other') end,
+         to_timestamp(f.ctime / 1000.0)
+  from (select 1) one left join cms.media_types t on t.ext = v_ext
+  on conflict (file_id) do update set
+    site_key = excluded.site_key, owner = excluded.owner, path = excluded.path, name = excluded.name,
+    link_name = excluded.link_name, ext = excluded.ext, is_note = excluded.is_note,
+    storage_path = excluded.storage_path, bytes = excluded.bytes, mime = excluded.mime,
+    kind = excluded.kind, created = excluded.created;
+
+  -- which note of the CMS it is, by the settings (none: no note of the CMS)
+  c := cms.normalize_config(s.config);
+  select * into loc from cms.locate(c, f.path);
+  if loc.area is null or coalesce(f.is_binary, false) then
     delete from cms.entries where file_id = f.id;
+    return;
+  end if;
+  if loc.area = 'page' then
+    v_route := '';
+    v_nested := true;
+    v_links := c #> '{pages,properties}';
+  elsif loc.area = 'content' then
+    select x into item from jsonb_array_elements(c #> '{content,bases}') x where x ->> 'name' = loc.name limit 1;
+    v_route := item ->> 'route';
+    v_nested := true;
+    v_links := item -> 'properties';
   else
-    v_body := cms.body(f.content);
-    new_key := v_type || '/' || v_slug;
-    insert into cms.entries as e
-      (site, site_key, owner, file_id, path, type, slug, title, description, date, updated, draft,
-       tags, image, image_alt, body, data, word_count, synced_at)
-    values
-      (s.vault_id, s.key, s.user_id, f.id, f.path, v_type, v_slug, v_title,
-       nullif(btrim(fm ->> 'description'), ''), v_date, v_updated, v_draft,
-       coalesce((select array_agg(u) from (select nullif(cms.unquote(t), '') as u from unnest(f.tags) t) x where u is not null), '{}'),
-       nullif(cms.unquote(fm ->> 'image'), ''), nullif(btrim(fm ->> 'imageAlt'), ''),
-       v_body,
-       fm - array['type', 'title', 'slug', 'description', 'date', 'updated', 'tags', 'tag', 'draft', 'image', 'imageAlt'],
-       coalesce(array_length(regexp_split_to_array(nullif(btrim(v_body), ''), '\s+'), 1), 0),
-       now())
-    on conflict (file_id) do update set
-      site_key = excluded.site_key, owner = excluded.owner, path = excluded.path, type = excluded.type,
-      slug = excluded.slug, title = excluded.title, description = excluded.description,
-      date = excluded.date, updated = excluded.updated, draft = excluded.draft, tags = excluded.tags,
-      image = excluded.image, image_alt = excluded.image_alt, body = excluded.body, data = excluded.data,
-      word_count = excluded.word_count, synced_at = excluded.synced_at;
+    select x into item from jsonb_array_elements(c #> '{collections,items}') x where x ->> 'name' = loc.name limit 1;
+    v_media := item ->> 'kind' = 'media';
+    v_route := case when (item ->> 'public')::boolean and not v_media then item ->> 'route' end;
+    v_nested := (item ->> 'nested')::boolean;
   end if;
 
-  -- this file gave up a slug (deleted, renamed, retyped): notes that were waiting for it get their turn.
-  -- A rename in SupaBase Jump is a new row first and the tombstone of the old row second.
-  if old_key is not null and old_key is distinct from new_key then
-    for blocked in
-      select v.* from cms.issues i join public.vault_files v on v.id = i.file_id
-      where i.site = s.vault_id and i.code = 'slug-taken' and i.file_id <> f.id
-      order by v.path
-    loop
-      perform cms.process_file(blocked);
+  fm := case when jsonb_typeof(f.frontmatter) = 'object' then f.frontmatter else '{}'::jsonb end;
+
+  v_title := nullif(btrim(fm ->> 'title'), '');
+  if v_title is null then
+    if not v_media then
+      perform cms.add_issue(s, f.id, f.path, 'note', 'missing-title', 'title is missing; the file name is used.');
+    end if;
+    v_title := cms.base_name(f.path);
+  end if;
+
+  v_slug := nullif(btrim(fm ->> 'slug'), '');
+  if v_slug is not null and cms.slugify(v_slug) <> v_slug then
+    perform cms.add_issue(s, f.id, f.path, 'note', 'bad-slug', 'slug may only contain a-z, 0-9 and single hyphens; it was normalised.');
+  end if;
+  v_slug := cms.slugify(coalesce(v_slug, cms.base_name(f.path)));
+  if v_slug = '' then
+    perform cms.add_issue(s, f.id, f.path, 'note', 'bad-slug', 'No slug can be made from the file name; set the slug property.');
+    delete from cms.entries where file_id = f.id;
+    return;
+  end if;
+
+  if cms.is_bad_date(fm ->> 'date') then
+    perform cms.add_issue(s, f.id, f.path, 'note', 'bad-date', 'date is not a date (YYYY-MM-DD, optionally with a time).');
+  end if;
+  if cms.is_bad_date(fm ->> 'updated') then
+    perform cms.add_issue(s, f.id, f.path, 'note', 'bad-date', 'updated is not a date (YYYY-MM-DD, optionally with a time).');
+  end if;
+  if cms.is_bad_date(fm ->> 'expires') then
+    perform cms.add_issue(s, f.id, f.path, 'note', 'bad-date', 'expires is not a date (YYYY-MM-DD, optionally with a time).');
+  end if;
+  if loc.area = 'content' and nullif(btrim(fm ->> 'date'), '') is null then
+    perform cms.add_issue(s, f.id, f.path, 'note', 'missing-date', 'A content note needs a date to be published.');
+  end if;
+  if loc.area in ('page', 'content') then
+    if length(coalesce(nullif(btrim(fm ->> 'metaTitle'), ''), v_title)) > 60 then
+      perform cms.add_issue(s, f.id, f.path, 'note', 'title-length', 'The title is longer than 60 characters; set a shorter metaTitle.');
+    end if;
+    v_desc := nullif(btrim(fm ->> 'description'), '');
+    if v_desc is null then
+      perform cms.add_issue(s, f.id, f.path, 'note', 'missing-description', 'description is missing.');
+    elsif length(v_desc) not between 50 and 160 then
+      perform cms.add_issue(s, f.id, f.path, 'note', 'description-length', 'description should have 50–160 characters.');
+    end if;
+  end if;
+
+  -- data: the collection's typed properties; nothing else of the frontmatter is kept
+  if loc.area = 'collection' then
+    if v_media then
+      v_data := jsonb_strip_nulls(jsonb_build_object('file', fm -> 'file', 'alt', fm -> 'alt', 'caption', fm -> 'caption',
+                                                     'credit', fm -> 'credit', 'width', fm -> 'width', 'height', fm -> 'height'));
+    end if;
+    for p in select x ->> 'name' as name, x ->> 'type' as type from jsonb_array_elements(item -> 'properties') x loop
+      continue when not fm ? p.name;
+      if cms.value_fits(p.type, fm -> p.name) then
+        if cms.typed_value(p.type, fm -> p.name) is not null then
+          v_data := v_data || jsonb_build_object(p.name, cms.typed_value(p.type, fm -> p.name));
+        end if;
+      else
+        perform cms.add_issue(s, f.id, f.path, 'note', 'bad-value',
+          format('%s should be %s; the value was left out.', p.name, cms.type_label(p.type)));
+      end if;
     end loop;
   end if;
+
+  v_body := cms.body(f.content);
+  v_plain := btrim(cms.strip_code(v_body));
+  v_words := coalesce(array_length(regexp_split_to_array(nullif(v_plain, ''), '\s+'), 1), 0);
+
+  insert into cms.entries as x
+    (site, site_key, owner, file_id, file_path, area, base, media, route_base, nested, post_folder, in_menu, lang, slug, title, meta_title,
+     description, excerpt, date, updated, expires, draft, featured, noindex, canonical, sort_order, tags, aliases,
+     cover_alt, banner_alt, icon, body, data, word_count, reading_time, content_hash, created, synced_at)
+  values
+    (s.vault_id, s.key, s.user_id, f.id, f.path, loc.area, loc.name, v_media, v_route, coalesce(v_nested, false),
+     -- the multipage post's folder as a vault path: the base folder, then loc.post
+     case when loc.post is not null then left(f.path, length(f.path) - length(loc.rel)) || loc.post end,
+     -- menu: a page is in the generated menus unless it says menu: false
+     loc.area <> 'page' or coalesce(lower(btrim(fm ->> 'menu')), 'true') <> 'false',
+     nullif(lower(btrim(fm ->> 'lang')), ''), v_slug, v_title,
+     nullif(btrim(fm ->> 'metaTitle'), ''), nullif(btrim(fm ->> 'description'), ''),
+     coalesce(nullif(btrim(fm ->> 'excerpt'), ''), cms.excerpt(v_body)),
+     cms.to_date(fm ->> 'date'), cms.to_date(fm ->> 'updated'), cms.to_date(fm ->> 'expires'),
+     -- pages and content are drafts unless they say `draft: false`; collection entries are live unless `draft: true`
+     coalesce(lower(fm ->> 'draft'), case when loc.area = 'collection' then 'false' else 'true' end) in ('true', 'yes'),
+     coalesce(lower(fm ->> 'featured'), 'false') in ('true', 'yes'),
+     coalesce(lower(fm ->> 'noindex'), 'false') in ('true', 'yes'),
+     nullif(cms.unquote(fm ->> 'canonical'), ''),
+     case when btrim(fm ->> 'order') ~ '^-?\d+(\.\d+)?$' then btrim(fm ->> 'order')::numeric end,
+     coalesce((select array_agg(u) from (select nullif(btrim(cms.unquote(t), ' #'), '') as u from unnest(f.tags) t) y where u is not null), '{}'),
+     coalesce((select array_agg(value order by n) from cms.prop_values(fm, 'aliases')), '{}'),
+     nullif(btrim(fm ->> 'coverAlt'), ''), nullif(btrim(fm ->> 'bannerAlt'), ''),
+     (select value from cms.prop_values(fm, 'icon') where n = 1 and not cms.icon_is_link(value)),
+     v_body, v_data,
+     v_words, case when v_words = 0 then 0 else ceil(v_words / 200.0)::integer end,
+     md5(coalesce(f.content, '')), to_timestamp(f.ctime / 1000.0), now())
+  on conflict (file_id) do update set
+    site_key = excluded.site_key, owner = excluded.owner, file_path = excluded.file_path, area = excluded.area,
+    base = excluded.base, media = excluded.media, route_base = excluded.route_base, nested = excluded.nested,
+    post_folder = excluded.post_folder, in_menu = excluded.in_menu,
+    lang = excluded.lang, slug = excluded.slug, title = excluded.title, meta_title = excluded.meta_title,
+    description = excluded.description, excerpt = excluded.excerpt, date = excluded.date,
+    updated = excluded.updated, expires = excluded.expires, draft = excluded.draft,
+    featured = excluded.featured, noindex = excluded.noindex, canonical = excluded.canonical,
+    sort_order = excluded.sort_order, tags = excluded.tags, aliases = excluded.aliases,
+    cover_alt = excluded.cover_alt, banner_alt = excluded.banner_alt, icon = excluded.icon,
+    body = excluded.body, data = excluded.data, word_count = excluded.word_count,
+    reading_time = excluded.reading_time, content_hash = excluded.content_hash,
+    created = excluded.created, synced_at = excluded.synced_at
+  returning * into e;
+
+  delete from cms.refs where file_id = f.id;
+  perform cms.add_refs(s, e, fm, v_links);
 exception when others then
   begin
-    insert into cms.issues (file_id, site, owner, path, code, message)
-    values (f.id, s.vault_id, s.user_id, f.path, 'error', sqlerrm)
-    on conflict (file_id, code) do update set message = excluded.message;
+    insert into cms.issues (site, owner, file_id, path, scope, code, message)
+    values (s.vault_id, s.user_id, f.id, f.path, 'note', 'error', sqlerrm);
   exception when others then
     null;
   end;
 end $$;
 
--- rebuild a site's entries from its synced files
-create or replace function cms.reprocess(p_vault_id text) returns integer
+-- ---------------------------------------------------------------------------------------------
+-- Processing, part 2: what needs the whole site. The site and menus of the settings are written
+-- out, links are resolved, addresses and the order of pages computed, old addresses remembered and
+-- the issues across notes found. Runs once at the end of every statement that changed a site's
+-- files, and never fails either.
+-- ---------------------------------------------------------------------------------------------
+
+-- Where a link leads, by Obsidian's rules: the exact path (from the vault root, or relative to the
+-- note's folder, for every kind of link), else among files of that name the one in the note's folder, else the
+-- shortest path. The one resolver for links in notes (cms.refs) and in the settings (cms.config_links).
+create function cms.resolve_link(p_site text, p_path text, p_rel text, p_name text, p_folder text,
+  out file_id text, out status text)
+language sql stable set search_path = '' as $$
+  select c.file_id,
+         case when c.file_id is null then 'broken'
+              when c.n > 1 and not c.exact and not c.same_folder then 'ambiguous'
+              else 'ok' end
+  from (select 1) one
+  left join lateral (
+    select f.file_id,
+           lower(f.path) in (p_path, p_path || '.md', p_rel, p_rel || '.md') as exact,
+           cms.folder(f.path) = p_folder as same_folder,
+           count(*) over () as n
+    from cms.files f
+    where p_name is not null and f.site = p_site and f.link_name = p_name
+      and (strpos(p_path, '/') = 0
+           or lower(f.path) in (p_path, p_path || '.md', p_rel, p_rel || '.md')
+           or lower(f.path) like '%/' || p_path or lower(f.path) like '%/' || p_path || '.md')
+    order by 2 desc, 3 desc, length(f.path), f.path
+    limit 1
+  ) c on true;
+$$;
+
+create function cms.rebuild(p_site text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  s cms.sites;
+  c jsonb;
+  v_main text;
+  v_pages text;
+  v_settings_id text;
+  v_settings_path text;
+begin
+  select * into s from cms.sites where vault_id = p_site;
+  if not found then return; end if;
+  perform pg_advisory_xact_lock(hashtext('cms.rebuild:' || p_site));
+  delete from cms.issues where site = p_site and scope = 'site';
+  c := cms.normalize_config(s.config);
+  v_main := coalesce(c #>> '{site,languages,0,code}', 'en');
+  v_pages := coalesce(c #>> '{pages,folder}', '');
+  select f.id, f.path into v_settings_id, v_settings_path from public.vault_files f
+  where f.vault_id = p_site and cms.is_settings_path(f.path) and not coalesce(f.deleted, false)
+  order by coalesce(f.platform, 'all') = 'all' desc, f.updated_at desc nulls last, f.path limit 1;
+
+  -- 0. the settings: the site per language, the menus and their extra items, the site's icon and cover
+  delete from cms.site_info where site = p_site;
+  delete from cms.menus where site = p_site;
+  delete from cms.config_links where site = p_site;
+  if c is null then
+    insert into cms.issues (site, owner, file_id, path, scope, code, message)
+    values (s.vault_id, s.user_id, coalesce(v_settings_id, ''), coalesce(v_settings_path, ''), 'site', 'no-settings',
+      case when v_settings_path is null
+        then 'The CMS settings are not in the database, so no note is processed. In SupaBase Jump, switch on "Sync settings, themes and plugins" and let it sync.'
+        else 'The CMS settings file is not valid JSON, so no note is processed. Change a setting of the plugin to save it again, and let SupaBase Jump sync it.' end);
+  else
+    -- one row per language of site.languages, in their order; an empty title or description is the main language's
+    insert into cms.site_info (site, site_key, owner, lang, name, position, main, title, description, url, links, icon, cover_alt)
+    select s.vault_id, s.key, s.user_id, l.x ->> 'code', nullif(btrim(l.x ->> 'name'), ''), l.o::int, l.o = 1,
+           coalesce(nullif(l.x ->> 'title', ''), nullif(m.x ->> 'title', '')),
+           coalesce(nullif(l.x ->> 'description', ''), nullif(m.x ->> 'description', '')),
+           nullif(btrim(c #>> '{site,url}'), ''), c #> '{site,links}',
+           case when not cms.icon_is_link(c #>> '{site,icon}') then nullif(btrim(c #>> '{site,icon}'), '') end,
+           nullif(btrim(c #>> '{site,coverAlt}'), '')
+    from jsonb_array_elements(c #> '{site,languages}') with ordinality l(x, o)
+    left join lateral (select y.x from jsonb_array_elements(c #> '{site,languages}') y(x)
+                       where y.x ->> 'code' = v_main limit 1) m on true
+    on conflict (site, lang) do nothing;
+
+    insert into cms.config_links (site, site_key, owner, kind, position, label, target, heading, url)
+    select s.vault_id, s.key, s.user_id, k.kind, 1, x.label, x.target, x.heading, x.url
+    from (values ('icon', c #>> '{site,icon}'), ('cover', c #>> '{site,cover}')) k(kind, v)
+    cross join lateral cms.parse_link(k.v) x
+    where (x.target is not null or x.url is not null) and (k.kind <> 'icon' or cms.icon_is_link(k.v));
+
+    insert into cms.menus (site, site_key, owner, menu_no, key, pages)
+    select s.vault_id, s.key, s.user_id, m.o, m.x ->> 'key', (m.x ->> 'pages')::boolean
+    from jsonb_array_elements(c -> 'menus') with ordinality m(x, o);
+
+    -- the extra items of the menus. A target is a content base (its name: the base's listing), a
+    -- public collection (its name: its listing; a collection that is not public is left out), a URL
+    -- or a note (wikilink, name or path; resolved below). An item without a target is left out.
+    insert into cms.config_links (site, site_key, owner, kind, menu_no, menu, lang, position, item_order, listing,
+                                  label, target, heading, url)
+    select s.vault_id, s.key, s.user_id, 'menu', m.o, m.x ->> 'key', i.x ->> 'lang', i.o, (i.x ->> 'order')::numeric,
+           coalesce(b.route, col.route),
+           coalesce(nullif(btrim(i.x ->> 'label'), ''), b.name, col.name, case when b.name is null and col.name is null then l.label end,
+                    case when b.name is null and col.name is null then l.url end),
+           case when b.name is null and col.name is null then l.target end,
+           case when b.name is null and col.name is null then l.heading end,
+           case when b.name is null and col.name is null then l.url end
+    from jsonb_array_elements(c -> 'menus') with ordinality m(x, o)
+    cross join lateral jsonb_array_elements(m.x -> 'items') with ordinality i(x, o)
+    left join lateral (select y ->> 'name' as name, y ->> 'route' as route from jsonb_array_elements(c #> '{content,bases}') y
+                       where y ->> 'name' = btrim(i.x ->> 'target') limit 1) b on true
+    left join lateral (select y ->> 'name' as name, y ->> 'route' as route, (y ->> 'public')::boolean and y ->> 'kind' = 'entries' as public
+                       from jsonb_array_elements(c #> '{collections,items}') y
+                       where b.name is null and y ->> 'name' = btrim(i.x ->> 'target') limit 1) col on true
+    left join lateral cms.parse_link(i.x ->> 'target') l on true
+    where nullif(btrim(i.x ->> 'target'), '') is not null
+      and (col.name is null or col.public)
+      and (b.name is not null or col.name is not null or l.target is not null or l.url is not null);
+
+    update cms.config_links set
+      t_path = lower(cms.normalize_path(target)),
+      t_name = lower(regexp_replace(regexp_replace(cms.normalize_path(target), '^.*/', ''), '\.md$', '', 'i'))
+    where site = p_site and target is not null;
+  end if;
+
+  -- 1. links, by Obsidian's rules (cms.resolve_link); links in the settings from the vault root
+  update cms.refs r set target_file = x.file_id, status = x.status
+  from (
+    select r2.id, l.file_id, case when r2.url is not null then 'external' else l.status end as status
+    from cms.refs r2
+    join cms.entries e on e.file_id = r2.file_id
+    cross join lateral cms.resolve_link(r2.site, r2.t_path, r2.t_rel, r2.t_name, cms.folder(e.file_path)) l
+    where r2.site = p_site
+  ) x
+  where r.id = x.id;
+  update cms.config_links k set target_file = x.file_id, status = x.status
+  from (
+    select k2.id, l.file_id,
+           case when k2.url is not null then 'external' when k2.target is null then null else l.status end as status
+    from cms.config_links k2
+    cross join lateral cms.resolve_link(k2.site, k2.t_path, k2.t_path, k2.t_name, '') l
+    where k2.site = p_site
+  ) x
+  where k.id = x.id;
+
+  -- 2. parents, neighbours and translations from the first link of up, prev, next, translationOf
+  update cms.entries e set
+    parent_id = l.up, prev_id = l.prev, next_id = l.next,
+    translation_group = coalesce(l.tr, e.id)
+  from (
+    select x.id,
+           max(t.id) filter (where r.kind = 'up') as up,
+           max(t.id) filter (where r.kind = 'prev') as prev,
+           max(t.id) filter (where r.kind = 'next') as next,
+           max(t.id) filter (where r.kind = 'translationOf') as tr
+    from cms.entries x
+    left join cms.refs r on r.file_id = x.file_id and r.position = 1
+                        and r.kind in ('up', 'prev', 'next', 'translationOf') and r.status in ('ok', 'ambiguous')
+    left join cms.entries t on t.file_id = r.target_file and t.id <> x.id
+    where x.site = p_site
+    group by x.id
+  ) l
+  where e.id = l.id;
+  -- multipage posts: a folder below a base folder with a note named like it (posts/P/P.md, a folder
+  -- note) is one post, and that note its start page. Every other note in the folder hangs below the
+  -- folder note of the nearest folder above it that has one (a subfolder with a folder note is a
+  -- section); a folder note below the one of the folder above. up does not count for content.
+  update cms.entries e set parent_id = null, post_id = null where e.site = p_site and e.area = 'content';
+  update cms.entries e set post_id = sp.id
+  from cms.entries sp
+  where e.site = p_site and e.area = 'content' and e.post_folder is not null
+    and sp.site = p_site and sp.area = 'content' and sp.base = e.base and sp.post_folder = e.post_folder
+    and cms.folder(sp.file_path) = sp.post_folder and cms.is_folder_note(sp.file_path);
+  update cms.entries e set parent_id = (
+    select p.id from cms.entries p
+    where p.site = e.site and p.area = 'content' and p.base = e.base and p.post_folder = e.post_folder
+      and p.id <> e.id and cms.is_folder_note(p.file_path)
+      and starts_with(case when cms.is_folder_note(e.file_path) then cms.folder(cms.folder(e.file_path))
+                           else cms.folder(e.file_path) end || '/', cms.folder(p.file_path) || '/')
+    order by length(cms.folder(p.file_path)) desc, p.id limit 1)
+  where e.site = p_site and e.area = 'content' and e.post_id is not null and e.post_id <> e.id;
+  -- pages without up: below the folder note of the nearest folder above them (in the pages folder) that has one
+  update cms.entries e set parent_id = (
+    select p.id from cms.entries p
+    where p.site = e.site and p.area = 'page' and p.id <> e.id and cms.is_folder_note(p.file_path)
+      and starts_with(cms.folder(p.file_path), case when v_pages = '' then '' else v_pages || '/' end)
+      and starts_with(case when cms.is_folder_note(e.file_path) then cms.folder(cms.folder(e.file_path))
+                           else cms.folder(e.file_path) end || '/', cms.folder(p.file_path) || '/')
+    order by length(cms.folder(p.file_path)) desc, p.id limit 1)
+  where e.site = p_site and e.area = 'page'
+    and not exists (select 1 from cms.refs r where r.file_id = e.file_id and r.kind = 'up');
+
+  -- Breadcrumbs' implied edges: A next B means B prev A, and the other way round
+  update cms.entries e set prev_id = p.id
+  from cms.entries p where e.site = p_site and e.prev_id is null and p.next_id = e.id;
+  update cms.entries e set next_id = n.id
+  from cms.entries n where e.site = p_site and e.next_id is null and n.prev_id = e.id;
+
+  -- 3. languages: notes without lang are in the main language of the settings
+  update cms.entries e set locale = coalesce(e.lang, v_main) where e.site = p_site;
+
+  -- 4. addresses: /<slug> for pages, /<route>/<slug> for content and public collections; entries
+  -- nest below their parent of the same base (pages: up or folder notes, content: the folders of a
+  -- multipage post, nested collections: up); a top-level page with slug index is the home page; a
+  -- language other than the main one is a prefix. A note in a post folder without a start page has none.
+  update cms.entries e set route = null, route_ok = false, depth = null where e.site = p_site;
+  with recursive tree as (
+    select e.id, e.area, e.base,
+           case when e.area = 'page' and e.slug = 'index' then coalesce(nullif(lp.p, ''), '/')
+                else lp.p || case when e.route_base = '' then '' else '/' || e.route_base end || '/' || e.slug
+           end as route,
+           0 as depth,
+           array[e.id] as seen
+    from cms.entries e
+    cross join lateral (select case when e.locale is distinct from v_main and e.locale is not null
+                                    then '/' || e.locale else '' end as p) lp
+    where e.site = p_site and e.route_base is not null
+      and not (e.area = 'content' and e.post_folder is not null and e.post_id is null)
+      and not (e.nested and exists (select 1 from cms.entries p
+                                    where p.id = e.parent_id and p.area = e.area and p.base = e.base))
+    union all
+    select c.id, c.area, c.base,
+           case when t.route = '/' then '' else t.route end || '/' || c.slug,
+           t.depth + 1,
+           t.seen || c.id
+    from tree t join cms.entries c on c.parent_id = t.id and c.area = t.area and c.base = t.base and c.nested
+    where c.id <> all (t.seen) and t.depth < 32
+  )
+  update cms.entries e set route = t.route, depth = t.depth
+  from tree t where e.id = t.id;
+  -- one address, one entry: published notes first, then the oldest file, then the one known longest
+  update cms.entries e set route_ok = true
+  from (
+    select x.id, row_number() over (partition by x.route order by x.draft, x.created nulls last, x.id) as rank
+    from cms.entries x where x.site = p_site and x.route is not null
+  ) r
+  where e.id = r.id and r.rank = 1;
+
+  -- 5. order among siblings of a base: order property (none = 0), then next/prev chains, then title
+  with recursive chain as (
+    select e.id, e.title as head, 0 as idx, array[e.id] as seen
+    from cms.entries e
+    where e.site = p_site and not e.media
+      and not exists (select 1 from cms.entries p
+                      where p.id = e.prev_id and p.parent_id is not distinct from e.parent_id
+                        and p.area = e.area and p.base = e.base)
+    union all
+    select n.id, c.head, c.idx + 1, c.seen || n.id
+    from chain c
+    join cms.entries cur on cur.id = c.id
+    join cms.entries n on n.id = cur.next_id and n.parent_id is not distinct from cur.parent_id
+                      and n.area = cur.area and n.base = cur.base
+    where n.id <> all (c.seen) and c.idx < 1000
+  ),
+  ranked as (
+    select e.id, row_number() over (
+             partition by e.area, e.base, e.parent_id, e.locale
+             order by coalesce(e.sort_order, 0), ch.head nulls last, ch.idx nulls last, e.title, e.file_path) as pos
+    from cms.entries e
+    left join (select distinct on (id) id, head, idx from chain order by id, idx) ch on ch.id = e.id
+    where e.site = p_site and not e.media
+  )
+  update cms.entries e set position = r.pos from ranked r where e.id = r.id;
+
+  -- 6. remember every address a published entry has, for redirects when it changes. Not while an
+  -- entry that nests with an up link is not nested under it: files arrive (and are restored) one
+  -- by one, and a child that comes before its parent is briefly at the top.
+  insert into cms.route_history (site, route, file_path, last_seen)
+  select e.site, e.route, e.file_path, now() from cms.entries e
+  where e.site = p_site and e.route_ok and cms.entry_is_public(e)
+    and (e.depth > 0 or not e.nested or e.area = 'content'
+         or not exists (select 1 from cms.refs r where r.file_id = e.file_id and r.kind = 'up'))
+  on conflict (site, route) do update set file_path = excluded.file_path, last_seen = excluded.last_seen;
+
+  -- 7. issues across notes
+  insert into cms.issues (site, owner, file_id, path, scope, code, message)
+  select s.vault_id, s.user_id, e.file_id, e.file_path, 'site', i.code, i.message
+  from cms.entries e
+  cross join lateral (
+    -- links that lead nowhere (a link property's value: see unknown-entry)
+    select case when r.kind in ('cover', 'banner', 'ogImage', 'icon', 'file')
+                  or (r.kind = 'embed' and r.target ~* '\.[a-z0-9]+$' and r.target !~* '\.md$')
+                then 'missing-media' else 'broken-link' end as code,
+           format('"%s" (%s) does not exist.', r.target, r.kind) as message
+    from cms.refs r where r.file_id = e.file_id and r.status = 'broken' and r.kind <> 'relation'
+    union all
+    select 'ambiguous-link', format('"%s" (%s) matches several files; write its path.', r.target, coalesce(r.property, r.kind))
+    from cms.refs r where r.file_id = e.file_id and r.status = 'ambiguous'
+    -- image properties that point to a note
+    union all
+    select 'missing-media', format('%s "%s" is a note, not an attachment.', r.kind, r.target)
+    from cms.refs r join cms.files f on f.file_id = r.target_file
+    where r.file_id = e.file_id and r.kind in ('cover', 'banner', 'ogImage', 'icon', 'file') and f.is_note
+    -- link properties: every value must be an entry of the property's collection
+    union all
+    select 'unknown-entry', format('%s "%s" is not an entry of the collection %s; it is left out.',
+                                   r.property, coalesce(r.target, r.url), r.collection)
+    from cms.refs r left join cms.entries t on t.file_id = r.target_file
+    where r.file_id = e.file_id and r.kind = 'relation'
+      and (t.id is null or t.area <> 'collection' or t.base is distinct from r.collection)
+    -- images without alternative text (a media note's alt counts)
+    union all
+    select 'missing-alt', format('%s %s has no alternative text.', r.kind, coalesce(r.target, r.url))
+    from cms.refs r left join cms.files f on f.file_id = r.target_file
+    where r.file_id = e.file_id
+      and ((r.kind = 'cover' and e.cover_alt is null and r.label is null)
+           or (r.kind = 'banner' and e.banner_alt is null and r.label is null)
+           or (r.kind = 'embed' and f.kind = 'image' and r.label is null))
+      and (r.url is not null or f.kind = 'image')
+      and not exists (select 1 from cms.refs mr join cms.entries m on m.file_id = mr.file_id
+                      where mr.kind = 'file' and mr.target_file = r.target_file and m.media
+                        and nullif(btrim(m.data ->> 'alt'), '') is not null)
+    -- addresses
+    union all
+    select 'path-taken', format('Another note already has the address %s; change the slug.', e.route)
+    where e.route is not null and not e.route_ok
+    union all
+    select 'up-cycle', 'up leads in a circle; the note has no address.'
+    where e.route_base is not null and e.route is null and e.post_folder is null
+    union all
+    select 'missing-start-page', format('The post folder %s has no start page %s.md; the note has no address.',
+                                        e.post_folder, regexp_replace(e.post_folder, '^.*/', ''))
+    where e.post_folder is not null and e.post_id is null
+  ) i
+  where e.site = p_site;
+
+  -- the links in the settings
+  insert into cms.issues (site, owner, file_id, path, scope, code, message)
+  select s.vault_id, s.user_id, coalesce(v_settings_id, ''), coalesce(v_settings_path, ''), 'site',
+         case when k.status = 'ambiguous' then 'ambiguous-link' when k.kind = 'menu' then 'broken-link' else 'missing-media' end,
+         case when k.kind = 'menu' then format('Menu %s, item %s: ', k.menu, k.position) else format('Site %s: ', k.kind) end
+         || case when k.status = 'ambiguous' then format('"%s" matches several files; write its path.', k.target)
+                 else format('"%s" does not exist.', k.target) end
+  from cms.config_links k where k.site = p_site and k.status in ('broken', 'ambiguous')
+  union all
+  select s.vault_id, s.user_id, coalesce(v_settings_id, ''), coalesce(v_settings_path, ''), 'site', 'missing-media',
+         format('Site %s: "%s" is a note, not an attachment.', k.kind, k.target)
+  from cms.config_links k join cms.files f on f.file_id = k.target_file
+  where k.site = p_site and k.kind in ('icon', 'cover') and f.is_note;
+exception when others then
+  begin
+    insert into cms.issues (site, owner, file_id, path, scope, code, message)
+    values (s.vault_id, s.user_id, '', '', 'site', 'error', sqlerrm);
+  exception when others then
+    null;
+  end;
+end $$;
+
+-- rebuild a site from its synced files and settings; returns the number of entries (media notes not counted)
+create function cms.reprocess(p_vault_id text) returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
   f public.vault_files;
   n integer;
 begin
+  update cms.sites set config = cms.read_config(p_vault_id) where vault_id = p_vault_id;
   delete from cms.entries where site = p_vault_id;
+  delete from cms.files where site = p_vault_id;
   delete from cms.issues where site = p_vault_id;
   for f in select * from public.vault_files where vault_id = p_vault_id order by path loop
     perform cms.process_file(f);
   end loop;
-  select count(*) into n from cms.entries where site = p_vault_id;
+  perform cms.rebuild(p_vault_id);
+  select count(*) into n from cms.entries where site = p_vault_id and not media;
   return n;
 end $$;
 
--- make a synced vault a site (or change its content folder or key); returns the number of entries
-create or replace function cms.register_site(p_vault_id text, p_content_root text default 'content', p_key text default null)
+-- make a synced vault a site (or change its key); returns the number of entries
+create function cms.register_site(p_vault_id text, p_key text default null)
 returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -322,62 +1640,330 @@ begin
   if v_user is null then
     raise exception 'No synced files with vault id "%". Sync the vault with SupaBase Jump first.', p_vault_id;
   end if;
-  insert into cms.sites (vault_id, user_id, key, content_root)
-  values (p_vault_id, v_user, coalesce(nullif(cms.slugify(p_key), ''), cms.slugify(p_vault_id)), btrim(coalesce(p_content_root, ''), '/'))
+  insert into cms.sites (vault_id, user_id, key)
+  values (p_vault_id, v_user, coalesce(nullif(cms.slugify(p_key), ''), cms.slugify(p_vault_id)))
   on conflict (vault_id) do update set
-    user_id = excluded.user_id, content_root = excluded.content_root,
+    user_id = excluded.user_id,
     key = case when p_key is null then cms.sites.key else excluded.key end;
   return cms.reprocess(p_vault_id);
 end $$;
 
-create or replace function cms.on_vault_file() returns trigger
+-- per row: process the file and note its site; per statement: process the sites whose settings
+-- changed again, and rebuild the other noted sites once
+create function cms.on_vault_file() returns trigger
 language plpgsql security definer set search_path = '' as $$
+declare
+  v_site text;
 begin
   if tg_op = 'DELETE' then
     old.deleted := true;
     perform cms.process_file(old);
+    v_site := old.vault_id;
   else
     perform cms.process_file(new);
+    v_site := new.vault_id;
   end if;
+  if exists (select 1 from cms.sites where vault_id = v_site) then
+    perform set_config('cms.dirty', coalesce(current_setting('cms.dirty', true), '') || v_site || E'\n', true);
+  end if;
+  return null;
+end $$;
+
+create function cms.on_vault_statement() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  dirty text := coalesce(current_setting('cms.dirty', true), '');
+  changed text := coalesce(current_setting('cms.full', true), '');
+  v_site text;
+begin
+  if dirty = '' and changed = '' then return null; end if;
+  perform set_config('cms.dirty', '', true);
+  perform set_config('cms.full', '', true);
+  for v_site in select distinct x from unnest(string_to_array(changed, E'\n')) x where x <> '' loop
+    perform cms.reprocess(v_site);
+  end loop;
+  for v_site in select distinct x from unnest(string_to_array(dirty, E'\n')) x
+                where x <> '' and x <> all (string_to_array(changed, E'\n')) loop
+    perform cms.rebuild(v_site);
+  end loop;
+  perform set_config('cms.full', '', true);
   return null;
 end $$;
 
 create trigger cms_vault_files_sync
   after insert or update or delete on public.vault_files
   for each row execute function cms.on_vault_file();
+create trigger cms_vault_files_rebuild
+  after insert or update or delete on public.vault_files
+  for each statement execute function cms.on_vault_statement();
 
 -- ---------------------------------------------------------------------------------------------
--- Access. Functions are for the database owner only. Everyone may read published entries; the
--- owner of a site (signed in) also reads its drafts and its issues.
+-- Access. Functions are for the database owner, except the ones that policies and views call.
+-- Everyone may read what is published; the owner of a site (signed in) also reads its drafts and
+-- its issues.
 -- ---------------------------------------------------------------------------------------------
 revoke all on all functions in schema cms from public, anon, authenticated;
 revoke all on all tables in schema cms from public, anon, authenticated;
+grant execute on function cms.entry_is_public(cms.entries), cms.is_public_file(text),
+  cms.is_public_object(text), cms.media_note_is_public(text), cms.slugify(text) to anon, authenticated;
+grant execute on function cms.site_key(text) to authenticated;
 
 alter table cms.meta enable row level security;
 alter table cms.sites enable row level security;
+alter table cms.route_history enable row level security;
+alter table cms.media_types enable row level security;
+alter table cms.files enable row level security;
 alter table cms.entries enable row level security;
+alter table cms.refs enable row level security;
+alter table cms.site_info enable row level security;
+alter table cms.menus enable row level security;
+alter table cms.config_links enable row level security;
 alter table cms.issues enable row level security;
 
-grant select on cms.entries to anon, authenticated;
+grant select on cms.entries, cms.files, cms.refs, cms.site_info, cms.menus, cms.config_links, cms.route_history to anon, authenticated;
 grant select on cms.issues to authenticated;
 
 create policy "Published entries are public" on cms.entries for select to anon, authenticated
-  using (not draft and date is not null and date <= now());
+  using (cms.entry_is_public(entries) or (media and cms.media_note_is_public(file_id)));
 create policy "Owners read their entries" on cms.entries for select to authenticated
   using (owner = (select auth.uid()));
+create policy "Media of published entries are public" on cms.files for select to anon, authenticated
+  using (not is_note and cms.is_public_file(file_id));
+create policy "Owners read their files" on cms.files for select to authenticated
+  using (owner = (select auth.uid()));
+create policy "Links of visible entries are visible" on cms.refs for select to anon, authenticated
+  using (exists (select 1 from cms.entries e where e.file_id = refs.file_id));
+create policy "The site is public" on cms.site_info for select to anon, authenticated
+  using (true);
+create policy "Menus are public" on cms.menus for select to anon, authenticated
+  using (true);
+create policy "Menus and site links are public" on cms.config_links for select to anon, authenticated
+  using (true);
+drop policy if exists "Old addresses are public" on cms.route_history;
+create policy "Old addresses are public" on cms.route_history for select to anon, authenticated
+  using (true);
 create policy "Owners read their issues" on cms.issues for select to authenticated
   using (owner = (select auth.uid()));
 
+-- The bucket stays private: an object is readable by anyone only while published content uses it
+-- (download: /storage/v1/object/authenticated/vault-attachments/<key>, resize:
+-- /storage/v1/render/image/authenticated/vault-attachments/<key>?width=800, with the anon key).
+do $$ begin
+  if to_regclass('storage.objects') is not null then
+    create policy "CMS: media of published content" on storage.objects for select to anon, authenticated
+      using (bucket_id = 'vault-attachments' and cms.is_public_object(name));
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------------------------
+-- The Data API. Addresses (path) are how entries refer to each other; media are storage keys.
+-- ---------------------------------------------------------------------------------------------
+
+-- the alternative text a media note gives a file (the first media note by path that the reader can see)
+create function cms.media_alt(p_file_id text) returns text
+language sql stable set search_path = '' as $$
+  select nullif(btrim(me.data ->> 'alt'), '') from cms.refs mr
+  join cms.entries me on me.file_id = mr.file_id and me.media
+  where mr.kind = 'file' and mr.target_file = p_file_id
+  order by me.file_path limit 1;
+$$;
+grant execute on function cms.media_alt(text) to anon, authenticated;
+
+-- the first link of a kind out of an entry, as an address (entries) or a storage key / URL (media)
+create view cms.first_refs with (security_invoker = on) as
+  select r.file_id, r.kind,
+         t.route as path,
+         coalesce(f.storage_path, r.url) as media,
+         coalesce(r.label, cms.media_alt(f.file_id)) as label
+  from cms.refs r
+  left join cms.entries t on t.file_id = r.target_file and t.route_ok
+  left join cms.files f on f.file_id = r.target_file and not f.is_note
+  where r.position = 1;
+
+-- entries with their own page: pages, content, entries of public collections
 create view public.cms_entries with (security_invoker = on) as
-  select site_key as site, type, slug, title, description, date, updated, draft, tags,
-         image, image_alt, body, data, word_count
-  from cms.entries;
+  select e.site_key as site, e.area, e.base, e.locale as lang, e.slug, e.route as path,
+         e.title, e.meta_title, e.description, e.excerpt,
+         e.date, e.updated, e.expires, e.draft, e.featured, e.noindex, e.canonical,
+         e.sort_order as "order", e.position, e.depth, e.tags,
+         cover.media as cover, coalesce(e.cover_alt, cover.label) as cover_alt,
+         banner.media as banner, coalesce(e.banner_alt, banner.label) as banner_alt,
+         coalesce(og.media, cover.media) as og_image,
+         coalesce(icon.media, e.icon) as icon,
+         p.route as parent, pv.route as prev, nx.route as next,
+         -- content: the post it belongs to (its start page; a single post or a start page: itself)
+         case when e.area = 'content' then case when e.post_folder is null or e.post_id = e.id then e.route else sp.route end end as post,
+         case when e.area = 'content' then case when e.post_folder is null or e.post_id = e.id then e.title else sp.title end end as post_title,
+         (select array_agg(t.route order by r.position) from cms.refs r
+            join cms.entries t on t.file_id = r.target_file and t.route_ok
+            where r.file_id = e.file_id and r.kind = 'same') as same,
+         -- link properties: {property: [{path, slug, title}, ...]}, only entries of the property's collection
+         coalesce((select jsonb_object_agg(x.property, x.items) from (
+             select r.property, jsonb_agg(jsonb_build_object('path', case when t.route_ok then t.route end,
+                                                             'slug', t.slug, 'title', t.title) order by r.position) as items
+             from cms.refs r
+             join cms.entries t on t.file_id = r.target_file and t.area = 'collection' and t.base = r.collection
+             where r.file_id = e.file_id and r.kind = 'relation'
+             group by r.property) x), '{}'::jsonb) as relations,
+         (select jsonb_object_agg(t.locale, t.route) from cms.entries t
+            where t.translation_group = e.translation_group and t.id <> e.id and t.route_ok and t.locale is not null) as translations,
+         e.body, e.data, e.word_count, e.reading_time
+  from cms.entries e
+  left join cms.first_refs cover on cover.file_id = e.file_id and cover.kind = 'cover'
+  left join cms.first_refs banner on banner.file_id = e.file_id and banner.kind = 'banner'
+  left join cms.first_refs og on og.file_id = e.file_id and og.kind = 'ogImage'
+  left join cms.first_refs icon on icon.file_id = e.file_id and icon.kind = 'icon'
+  left join cms.entries p on p.id = e.parent_id and p.route_ok
+  left join cms.entries sp on sp.id = e.post_id and sp.route_ok
+  left join cms.entries pv on pv.id = e.prev_id and pv.route_ok
+  left join cms.entries nx on nx.id = e.next_id and nx.route_ok
+  where e.route_base is not null;
+
+-- every entry of every collection (media notes: see cms_media), with or without its own page
+create view public.cms_collections with (security_invoker = on) as
+  select e.site_key as site, e.base as collection, e.locale as lang, e.slug, e.title,
+         case when e.route_ok then e.route end as path,
+         e.description, e.data, e.sort_order as "order", e.position, p.slug as parent_slug, e.draft
+  from cms.entries e
+  left join cms.entries p on p.id = e.parent_id and p.area = 'collection' and p.base = e.base and e.nested
+  where e.area = 'collection' and not e.media;
+
+-- every link in the text of an entry, with what it points to (null if that is not published):
+-- the site replaces [[target]] / ![[target]] in body with these
+create view public.cms_links with (security_invoker = on) as
+  select e.site_key as site, e.route as source, r.kind, r.position,
+         r.target, r.heading,
+         case when r.kind = 'embed' then coalesce(r.label, cms.media_alt(f.file_id)) else r.label end as label, r.size,
+         t.route as path, f.storage_path as media, r.url
+  from cms.refs r
+  join cms.entries e on e.file_id = r.file_id
+  left join cms.entries t on t.file_id = r.target_file and t.route_ok
+  left join cms.files f on f.file_id = r.target_file and not f.is_note
+  where e.route_base is not null and r.kind in ('link', 'embed');
+
+-- media used by published content; alt, caption, credit and size from a media note if there is one
+create view public.cms_media with (security_invoker = on) as
+  select f.site_key as site, f.storage_path as key, f.name, f.mime, f.kind, f.bytes,
+         nullif(btrim(m.data ->> 'alt'), '') as alt,
+         nullif(btrim(m.data ->> 'caption'), '') as caption,
+         nullif(btrim(m.data ->> 'credit'), '') as credit,
+         case when m.data ->> 'width' ~ '^\d+$' then (m.data ->> 'width')::integer end as width,
+         case when m.data ->> 'height' ~ '^\d+$' then (m.data ->> 'height')::integer end as height,
+         'storage/v1/object/authenticated/vault-attachments/' || f.storage_path as download,
+         case when f.kind = 'image' and f.ext not in ('svg', 'ico')
+              then 'storage/v1/render/image/authenticated/vault-attachments/' || f.storage_path end as render
+  from cms.files f
+  left join lateral (
+    select me.data from cms.refs mr join cms.entries me on me.file_id = mr.file_id and me.media
+    where mr.kind = 'file' and mr.target_file = f.file_id
+    order by me.file_path limit 1
+  ) m on true
+  where not f.is_note and f.storage_path is not null;
+
+-- The menus, made for each language of the site. A menu with pages: the published pages of the
+-- language as a tree (levels 0 to 2; a page with menu: false is left out with its subtree): the
+-- home page first, then the top-level pages by order and title, each with its children below it in
+-- the same order. Plus the menu's extra items for every language or this one, at level 0, among the
+-- top-level pages by their order (after pages of the same order). An extra item whose note the
+-- reader cannot see, or that does not exist, is left out. position counts from 1 per menu and
+-- language; parent is the position of the item above.
+create view public.cms_menus with (security_invoker = on) as
+  with recursive langs as (
+    select m.site, m.site_key, m.menu_no, m.key as menu, m.pages, i.lang, i.main
+    from cms.menus m join cms.site_info i on i.site = m.site
+  ), tree as (
+    select l.site, l.site_key, l.menu_no, l.menu, l.lang, e.id, null::bigint as parent_id, 0 as depth,
+           e.title as label, e.route as path,
+           e.route = case when l.main then '/' else '/' || l.lang end as home,
+           coalesce(e.sort_order, 0) as ord, e.file_path
+    from langs l join cms.entries e on e.site = l.site and e.area = 'page' and e.locale = l.lang and e.depth = 0
+    where l.pages and e.in_menu and e.route_ok and cms.entry_is_public(e)
+    union all
+    select t.site, t.site_key, t.menu_no, t.menu, t.lang, c.id, t.id, t.depth + 1, c.title, c.route, false,
+           coalesce(c.sort_order, 0), c.file_path
+    from tree t join cms.entries c on c.parent_id = t.id and c.area = 'page' and c.locale = t.lang
+    where t.depth < 2 and c.in_menu and c.route_ok and cms.entry_is_public(c)
+  ), nodes as (
+    select t.site, t.site_key, t.menu_no, t.menu, t.lang, 'e' || t.id as key, 'e' || t.parent_id as parent_key,
+           t.depth, t.label, t.path, null::text as url,
+           case when t.home and t.depth = 0 then 0 else 1 end as grp, t.ord, 0 as kind, t.label as title, 0 as idx, t.file_path
+    from tree t
+    union all
+    select l.site, l.site_key, l.menu_no, l.menu, l.lang, 'i' || k.id, null, 0,
+           coalesce(k.label, t.title),
+           case when k.listing is not null then case when l.main then '' else '/' || l.lang end || '/' || k.listing
+                else t.route end,
+           k.url, 1, k.item_order, 1, null, k.position, null
+    from langs l
+    join cms.config_links k on k.site = l.site and k.kind = 'menu' and k.menu_no = l.menu_no and k.lang in ('', l.lang)
+    left join cms.entries t on t.file_id = k.target_file and k.listing is null and k.url is null
+    where k.listing is not null or k.url is not null or (t.route_ok and cms.entry_is_public(t))
+  ), ranked as (
+    select n.*, row_number() over (partition by n.site, n.menu_no, n.lang, n.parent_key
+                                   order by n.grp, n.ord, n.kind, n.title, n.idx, n.file_path) as rn
+    from nodes n
+  ), paths as (
+    select r.*, array[r.rn] as sort_path from ranked r where r.parent_key is null
+    union all
+    select r.*, p.sort_path || r.rn
+    from paths p join ranked r on r.site = p.site and r.menu_no = p.menu_no and r.lang = p.lang and r.parent_key = p.key
+  ), numbered as (
+    select p.*, row_number() over (partition by p.site, p.menu_no, p.lang order by p.sort_path)::integer as position
+    from paths p
+  )
+  select n.site_key as site, n.lang, n.menu, n.position, n.depth, pn.position as parent, n.label, n.path, n.url
+  from numbered n
+  left join numbered pn on pn.site = n.site and pn.menu_no = n.menu_no and pn.lang = n.lang and pn.key = n.parent_key;
+
+-- the site from the settings, one row per language of site.languages (position: its place in the list;
+-- main: the first, the main language)
+create view public.cms_site with (security_invoker = on) as
+  select i.site_key as site, i.lang, i.name, i.position, i.main, i.title, i.description, i.url, i.links,
+         coalesce(icon.media, i.icon) as icon,
+         cover.media as cover, coalesce(i.cover_alt, cover.label) as cover_alt
+  from cms.site_info i
+  left join lateral (
+    select coalesce(f.storage_path, k.url) as media, coalesce(k.label, cms.media_alt(f.file_id)) as label
+    from cms.config_links k left join cms.files f on f.file_id = k.target_file and not f.is_note
+    where k.site = i.site and k.kind = 'icon'
+  ) icon on true
+  left join lateral (
+    select coalesce(f.storage_path, k.url) as media, coalesce(k.label, cms.media_alt(f.file_id)) as label
+    from cms.config_links k left join cms.files f on f.file_id = k.target_file and not f.is_note
+    where k.site = i.site and k.kind = 'cover'
+  ) cover on true;
+
+-- old addresses (slug changes, renames) and aliases, each to the entry's current address
+create view public.cms_redirects with (security_invoker = on) as
+  select x.site, x.from_path, x.to_path, 301 as status
+  from (
+    select e.site_key as site, h.route as from_path, e.route as to_path
+    from cms.route_history h
+    join cms.entries e on e.site = h.site and e.file_path = h.file_path and e.route_ok
+    where h.route is distinct from e.route
+    union
+    select e.site_key, case when a.alias like '/%' then a.alias
+                            else regexp_replace(e.route, '[^/]*$', cms.slugify(a.alias)) end, e.route
+    from cms.entries e cross join unnest(e.aliases) as a(alias)
+    where e.route_ok and e.route_base is not null
+  ) x
+  where x.from_path is distinct from x.to_path
+    and not exists (select 1 from cms.entries o where o.site_key = x.site and o.route = x.from_path and o.route_ok);
+
+create view public.cms_tags with (security_invoker = on) as
+  select e.site_key as site, e.locale as lang, t.tag, count(*)::integer as entries
+  from cms.entries e cross join unnest(e.tags) as t(tag)
+  where e.area in ('page', 'content')
+  group by e.site_key, e.locale, t.tag;
 
 create view public.cms_issues with (security_invoker = on) as
-  select site, path, code, message from cms.issues;
+  select cms.site_key(site) as site, path, scope, code, message from cms.issues;
 
-revoke all on public.cms_entries, public.cms_issues from public, anon, authenticated;
-grant select on public.cms_entries to anon, authenticated;
+revoke all on public.cms_entries, public.cms_collections, public.cms_links, public.cms_media, public.cms_menus,
+  public.cms_site, public.cms_redirects, public.cms_tags, public.cms_issues from public, anon, authenticated;
+grant select on cms.first_refs to anon, authenticated;
+grant select on public.cms_entries, public.cms_collections, public.cms_links, public.cms_media, public.cms_menus,
+  public.cms_site, public.cms_redirects, public.cms_tags to anon, authenticated;
 grant select on public.cms_issues to authenticated;
 
 -- rebuild every registered site (a second run of this script, or an update)
