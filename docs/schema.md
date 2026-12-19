@@ -8,15 +8,15 @@ Three folders at the vault root. Each has an attachments folder (default `_attac
 
 | Area | Folder (default) | Holds | Note kind | Address |
 |---|---|---|---|---|
-| Pages | `pages/` | Standalone pages: home, about, a guide. | `page` | `/<slug>`, nested below another page by `up` or, without `up`, by a folder note (below): `/guide/install`. A top-level page with slug `index` is the home page `/`. |
-| Content | `content/<base>/` | One folder per registered **content base**. Default: `posts`. | `content` | `/<route>/<slug>`; a **multipage post** (below) nests by folder: `/posts/book/part-1/chapter-1`. |
+| Pages | `pages/` | Standalone pages: home, about, a guide. | `page` | `/<slug>` after the language prefix (below), nested below another page by `up` or, without `up`, by a folder note (below): `/en/guide/install`. A top-level page with slug `index` is the home page `/en`. |
+| Content | `content/<base>/` | One folder per registered **content base**. Default: `posts`. | `content` | `/<route>/<slug>`; a **multipage post** (below) nests by folder: `/en/posts/book/part-1/chapter-1`. |
 | Collections | `collections/<collection>/` | One folder per registered **collection**. Defaults: `authors`, `categories`, `media`. | `entry`, or `media` in a media collection | Public collections: `/<route>/<slug>`, nested by `up` in a nested collection. Others and media notes: none. |
 
 Default collections: `authors` (public, route `authors`), `categories` (public, nested, route `categories`), `media` (the built-in media notes: alternative text, caption, credit and size of one attachment). Every collection has the typed property `links: multitext`. On first run the plugin creates the folders and the home page `pages/Home.md` (`slug: index`, a draft) unless a page already has slug `index`.
 
-A **folder note** is a note named exactly like the folder it is in (`pages/Guide/Guide.md`; `isFolderNote` / `cms.is_folder_note`), the layout of the optional Folder notes plugin. In a content base, a folder with a folder note directly inside it (`content/posts/Book/Book.md`) is **one multipage post**: that note is its start page (`/posts/book`), a subfolder with its own folder note is a section (`/posts/book/part-1`), and every other note of the folder is a page below the folder note of the nearest folder above it (`/posts/book/part-1/chapter-1`). `up` is not used for content (the plugin hints `not-registered`). Notes in a post folder without a start page get no address (`missing-start-page`). In the pages folder, a page without `up` sits below the folder note of the nearest folder above it; a written `up` wins, and one that leads nowhere leaves the page at the top level; `pages/pages.md` is never a parent.
+A **folder note** is a note named exactly like the folder it is in (`pages/Guide/Guide.md`; `isFolderNote` / `cms.is_folder_note`), the layout of the optional Folder notes plugin. In a content base, a folder with a folder note directly inside it (`content/posts/Book/Book.md`) is **one multipage post**: that note is its start page (`/en/posts/book`), a subfolder with its own folder note is a section (`/en/posts/book/part-1`), and every other note of the folder is a page below the folder note of the nearest folder above it (`/en/posts/book/part-1/chapter-1`). `up` is not used for content (the plugin hints `not-registered`). Notes in a post folder without a start page get no address (`missing-start-page`). In the pages folder, a page without `up` sits below the folder note of the nearest folder above it; a written `up` wins, and one that leads nowhere leaves the page at the top level; `pages/pages.md` is never a parent.
 
-Addresses in a language other than the main one get a prefix: `/de/posts/hallo-welt`. Folder names never appear in addresses; slugs of parents (by `up`, folder notes, post folders) do. Two notes that want the same address: a published note wins over a draft, then the older file; the other gets no address and a `path-taken` issue.
+Every address starts with its language: `/en/posts/hello`, `/de/posts/hallo-welt`; the home page is `/en`. With `site.languagePrefix: others` the main language's addresses have no prefix (`/posts/hello`, home `/`). Changing the main language or the prefix setting moves addresses; the old ones redirect. Folder names never appear in addresses; slugs of parents (by `up`, folder notes, post folders) do. Two notes that want the same address: a published note wins over a draft, then the older file; the other gets no address and a `path-taken` issue.
 
 ### Which notes are processed (`locate`)
 
@@ -31,12 +31,13 @@ The plugin's `data.json` (`version: 3`), edited in the settings tab. SupaBase Ju
 | Field | Meaning |
 |---|---|
 | `site.url` | The website's address. |
-| `site.languages[]` | `{code, name, title, description}`: every language, in order. The first is the main language (default `en`, `English`): notes without `lang` are in it, its addresses have no prefix. `name` is the language's own name for a language switcher. Empty title or description falls back to the main language's. An older `site.mainLanguage` moves its entry to the front and is dropped. |
+| `site.languages[]` | `{code, name, title, description}`: every language, in order. The first is the main language (default `en`, `English`): notes without `lang` are in it. `name` is the language's own name for a language switcher. Empty title or description falls back to the main language's. An older `site.mainLanguage` moves its entry to the front and is dropped. |
 | `site.links[]` | Profile and social URLs. |
 | `site.icon`, `site.cover`, `site.coverAlt` | Icon (emoji, Lucide name or image) and social image; links resolved from the vault root. |
 | `pages.folder`, `pages.attachments` | Pages folder and its attachments folder (relative to it). |
 | `pages.properties[]` | Link properties of pages (see below). |
 | `menus[]` | `{key, pages, items[]}`: `pages` includes the page tree (see Navigation). |
+| `site.languagePrefix` | `all` (default): every address starts with its language (`/en/…`). `others`: all but the main language's. Anything else is `all`. |
 | `menus[].items[]` | Extra items `{label, target, order, lang}`: `target` a note (wikilink, name or path), a content base's name (its listing), a public collection's name (its listing) or a URL; empty target = left out; `label` empty = the target's title or name; `order` places it among the top-level pages; `lang` empty = every language. |
 | `content.folder`, `content.attachments` | Content folder and its attachments folder. |
 | `content.bases[]` | `{name, folder, route, properties[]}`: a content base, its folder below `content/`, the first address segment, its link properties. |
@@ -70,6 +71,7 @@ Every property is flat: text, number, checkbox, date or a simple list. SupaBase 
 | `date` | datetime | page, content, entry | Publish date. In the future, the note is scheduled; content notes need it. |
 | `updated` | datetime | page, content | Date of the last substantial change. |
 | `expires` | datetime | page, content, entry | The note is hidden again after this date. |
+| `access` | text | page, content, entry | Who reads the published note: `public` (default, everyone) or `members` (signed-in readers only, see "Who reads what"). Any other value is reported (`bad-value`) and read as `members`. |
 | `featured` | checkbox | page, content | Highlight in lists. |
 | `cover` | text → media | page, content, entry | Card and social image (Pretty Properties cover). |
 | `coverAlt` | text | page, content, entry | Alternative text of the cover. |
@@ -96,13 +98,23 @@ Every property is flat: text, number, checkbox, date or a simple list. SupaBase 
 
 **Links** (`→ note`, `→ media`, link properties, menu targets) are written as in Obsidian: `"[[Note]]"`, `"[[Note|label]]"`, `"![[image.png]]"`, `"[label](path/to/note.md)"`, a vault path, or a URL. They are resolved as Obsidian does: exact or relative path, then among files with that name the one in the note's folder, then the shortest path. Links in the settings resolve from the vault root.
 
-**Public** means: not a draft, a `date` that has passed (content notes must have one; others may leave it out), no `expires` that has passed, and for notes with their own page an address. Scheduled and expired notes appear and disappear by themselves; nothing has to run. Entries of a collection that is not public have no address but are public in `cms_collections` under the same rules. Media notes are never listed as entries; their data shows in `cms_media`.
+**Published** means: not a draft, a `date` that has passed (content notes must have one; others may leave it out), no `expires` that has passed, and for notes with their own page an address. Scheduled and expired notes appear and disappear by themselves; nothing has to run. **Public** means published with `access` `public` (the default).
+
+### Who reads what
+
+| Reader | Reads |
+|---|---|
+| Anyone (the publishable key, signed out) | Public notes, their media, the site, menus, redirects. |
+| A member (`cms.is_member(site)`: today every signed-in user who is not an anonymous sign-in) | Also published notes with `access: members`, their media and their menu items. |
+| An editor (`cms.can_edit(site)`: today the owner of the synced vault) | Everything of the site: drafts, scheduled and expired notes, every file, `cms_issues`. |
+
+Every policy, view and function asks these two functions, so members, roles or teams (for example a `cms.members (site, user_id, role)` table) change only their bodies. Members-only notes exist only for a website that signs readers in (server mode); a static build reads as anyone. Control who can sign up in Supabase Auth (disable open sign-ups, or invite readers); Supabase's anonymous sign-ins are never members. Entries of a collection that is not public have no address but are public in `cms_collections` under the same rules. Media notes are never listed as entries; their data shows in `cms_media`.
 
 **Slug**: lower case; `ä ö ü ß` become `ae oe ue ss`; every other run of characters outside `a-z0-9` becomes one hyphen. `Über uns.md` → `ueber-uns`.
 
 ### Media
 
-Attachments stay where SupaBase Jump puts them: in the private bucket `vault-attachments`. The setup SQL adds one read policy, `"CMS: media of published content"`: a file can be downloaded with the public key while a public entry uses it (`cover`, `banner`, `ogImage`, `icon`, an embed or a link in the body), or the settings make it the site's icon or cover. Nothing else in the bucket is readable. Drafts and their images stay private.
+Attachments stay where SupaBase Jump puts them: in the private bucket `vault-attachments`. The setup SQL adds one read policy, `"CMS: media of published content"`: a file can be downloaded while a note the reader may read uses it (`cover`, `banner`, `ogImage`, `icon`, an embed or a link in the body), or the settings make it the site's icon or cover; editors read every file. So the images of a members-only note are for members, and drafts and their images stay private.
 
 Alternative text comes from the note (`coverAlt`, `bannerAlt`, `![[image.png|text]]`), or else from the file's media note (`alt`).
 
@@ -110,7 +122,7 @@ Alternative text comes from the note (`coverAlt`, `bannerAlt`, `![[image.png|tex
 
 `up`, `next`, `prev` and `same` are [Breadcrumbs](https://github.com/michaelpporter/breadcrumbs)' field names, so Breadcrumbs shows the same tree in Obsidian. `up` nests only pages below pages and entries of a nested collection below entries of that collection; content nests by folder (multipage posts, above). Children's order: `order` (missing = 0), then the `next`/`prev` chain, then the title. `next` and `prev` imply each other.
 
-Menus are settings, not notes. `cms_menus` makes every menu for every language of `site.languages`. A menu with `pages` lists the published pages of that language as a tree, up to three levels (`depth` 0–2): the home page first, then siblings by `order`, then title; a page with `menu: false` (the home page too) is left out with its subtree. The extra items for every language or that one join the top-level pages, placed by their `order` (after pages of the same order). A listing item links to `/<route>` (in another language `/<lang>/<route>`); a note item is left out while the note is not public.
+Menus are settings, not notes. `cms_menus` makes every menu for every language of `site.languages`. A menu with `pages` lists the published pages of that language as a tree, up to three levels (`depth` 0–2): the home page first, then siblings by `order`, then title; a page with `menu: false` (the home page too) is left out with its subtree. The extra items for every language or that one join the top-level pages, placed by their `order` (after pages of the same order). A listing item links to `/<lang>/<route>` (with `languagePrefix: others`, `/<route>` in the main language); a note item is left out while the reader may not read the note.
 
 ### Optional Obsidian plugins
 
@@ -147,15 +159,15 @@ Tables hold rows. Next: [[Queries]].
 ![[diagram.png|The diagram]]
 ```
 
-`authors` and `category` are the link properties of `posts`; `[[Ada Lovelace]]` must be a note in `collections/authors/`, `[[Databases]]` one in `collections/categories/`. The folder makes it a page of the post `Postgres basics`: `/posts/postgres-basics/tables`, with `post` = `/posts/postgres-basics`.
+`authors` and `category` are the link properties of `posts`; `[[Ada Lovelace]]` must be a note in `collections/authors/`, `[[Databases]]` one in `collections/categories/`. The folder makes it a page of the post `Postgres basics`: `/en/posts/postgres-basics/tables`, with `post` = `/en/posts/postgres-basics`.
 
 ## Database surface
 
-Everything is read with the anon (publishable) key; a signed-in owner of the site also sees drafts. Views, all with a `site` column (the site key):
+Everything is read with the anon (publishable) key, with the reader's rights (see "Who reads what"): members also see members-only notes, the owner also sees drafts. Views, all with a `site` column (the site key):
 
 | View | One row per | Columns |
 |---|---|---|
-| `cms_entries` | entry with its own page (pages, content, entries of public collections) | `area` (`page`, `content`, `collection`), `base` (content base or collection; `pages`), `lang`, `slug`, `path`, `title`, `meta_title`, `description`, `excerpt`, `date`, `updated`, `expires`, `draft`, `featured`, `noindex`, `canonical`, `order`, `position` (among siblings), `depth`, `tags`, `cover`, `cover_alt`, `banner`, `banner_alt`, `og_image` (storage keys; alt texts fall back to the link label, then the media note), `icon`, `parent`, `prev`, `next`, `post` (content: the address of the post's start page; a single post or a start page: its own), `post_title` (content: the start page's title), `same[]` (paths), `relations` (`{"authors": [{"path", "slug", "title"}]}`), `translations` (`{"de": "/de/…"}`), `body` (Obsidian markdown), `data` (typed properties of a collection entry), `word_count`, `reading_time` (minutes) |
+| `cms_entries` | entry with its own page (pages, content, entries of public collections) | `area` (`page`, `content`, `collection`), `base` (content base or collection; `pages`), `lang`, `slug`, `path`, `title`, `meta_title`, `description`, `excerpt`, `date`, `updated`, `expires`, `draft`, `access` (`public`, `members`), `published` (false for a draft, scheduled or expired note only an editor sees: a preview), `featured`, `noindex`, `canonical`, `order`, `position` (among siblings), `depth`, `tags`, `cover`, `cover_alt`, `banner`, `banner_alt`, `og_image` (storage keys; alt texts fall back to the link label, then the media note), `icon`, `parent`, `prev`, `next`, `post` (content: the address of the post's start page; a single post or a start page: its own), `post_title` (content: the start page's title), `same[]` (paths), `relations` (`{"authors": [{"path", "slug", "title"}]}`), `translations` (`{"de": "/de/…"}`), `body` (Obsidian markdown), `data` (typed properties of a collection entry), `word_count`, `reading_time` (minutes) |
 | `cms_collections` | entry of a collection (not media notes), with or without its own page | `collection`, `lang`, `slug`, `title`, `path` (null if the collection is not public), `description`, `data`, `order`, `position`, `parent_slug`, `draft` |
 | `cms_links` | link or embed in the body of an entry with a page | `source`, `kind` (`link`, `embed`), `position`, `target`, `heading`, `label`, `size`, and what it resolves to: `path` (a public entry), `media` (a storage key) or `url`. Backlinks: filter by `path`. |
 | `cms_media` | public file | `key`, `name`, `mime`, `kind` (`image`, `video`, `audio`, `document`, `other`), `bytes`, `alt`, `caption`, `credit`, `width`, `height`, `download`, `render` (storage paths) |
@@ -163,7 +175,15 @@ Everything is read with the anon (publishable) key; a signed-in owner of the sit
 | `cms_menus` | visible menu item, per menu and language | `lang`, `menu` (key), `position` (from 1, display order), `depth` (0–2), `parent` (position of the item above), `label`, `path` (a page, a note, or a listing) or `url` |
 | `cms_redirects` | old address | `from_path`, `to_path`, `status` (301): former addresses (renames, slug or parent changes) and `aliases` |
 | `cms_tags` | tag per language | `lang`, `tag`, `entries` |
-| `cms_issues` | problem (owner only) | `path`, `scope` (`note` or `site`), `code`, `message` |
+| `cms_paths` | address the reader may open | `lang`, `path`, `kind` (`entry`, or `listing`: a content base's or public collection's list per language), `area`, `base`, `access`. For a static build's list of pages and for sitemaps. |
+| `cms_issues` | problem (editors only) | `path`, `scope` (`note` or `site`), `code`, `message` |
+
+One function: `cms_resolve(p_site, p_path)` answers what is at an address, in one call (`supabase.rpc('cms_resolve', { p_site, p_path })`). The address is normalised (lower case, leading slash, no trailing slash). The answer is JSON with `kind`:
+- `entry`: `lang`, `entry` (the `cms_entries` row) and `links` (its `cms_links` rows);
+- `listing`: `lang`, `area`, `base`;
+- `redirect`: `to_path`, `status`;
+- `login-required`: a members-only note, and the reader is not a member;
+- `not-found`: also for a bad input; it never raises.
 
 ```js
 const { data: posts } = await supabase

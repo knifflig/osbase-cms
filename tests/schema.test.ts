@@ -81,6 +81,13 @@ describe('validateNote', () => {
 		const codes = validateNote({ type: 'doc', date: 'soon', expires: 'never', slug: 'Not A Slug' }, post, settings).map((i) => i.code);
 		expect(codes).toEqual(['not-registered', 'missing-title', 'bad-date', 'bad-date', 'bad-slug', 'missing-description']);
 	});
+	it('accepts access public or members and reports anything else, which the database reads as members', () => {
+		expect(validateNote({ ...ok, access: 'members' }, post, settings)).toEqual([]);
+		expect(validateNote({ ...ok, access: 'public' }, post, settings)).toEqual([]);
+		expect(validateNote({ title: 'Ada', access: 'members' }, at('collections/authors/ada.md'), settings)).toEqual([]);
+		expect(validateNote({ ...ok, access: 'Members' }, post, settings).map((i) => i.code)).toEqual(['bad-value']);
+		expect(validateNote({ ...ok, access: true }, post, settings).map((i) => i.code)).toEqual(['bad-value']);
+	});
 	it('checks pages and content for search engines, not collection entries', () => {
 		const codes = validateNote({ title: 'x'.repeat(61), description: 'short' }, post, settings).map((i) => i.code);
 		expect(codes).toEqual(['missing-date', 'title-length', 'description-length']);

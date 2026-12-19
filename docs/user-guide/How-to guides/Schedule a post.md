@@ -5,7 +5,7 @@ draft: false
 audience: "[[intermediate]]"
 order: 4
 prev: "[[Check your notes for problems]]"
-next: "[[Add authors, categories and tags]]"
+next: "[[Keep a note for signed-in readers]]"
 date: 2026-12-19
 ---
 Write a post now and let it go online later, or take it offline on a set date. The same works for pages.

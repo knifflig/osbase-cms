@@ -38,9 +38,9 @@ the start page and the sections, and the folders make the addresses (no `up`):
 
 | Note | Path below the book folder | Address |
 |---|---|---|
-| Start page (title Documentation) | `obsidian-supabase-cms.md` | `/posts/obsidian-supabase-cms` |
-| Section page | `Tutorials/Tutorials.md`, `How-to guides/How-to guides.md`, `Reference/Reference.md`, `Explanation/Explanation.md`, `order` 1–4 in that order | `/posts/obsidian-supabase-cms/tutorials` |
-| Page in a section | `<Section>/<Page title>.md`, e.g. `Tutorials/Publish your first post.md` | `/posts/obsidian-supabase-cms/tutorials/publish-your-first-post` |
+| Start page (title Documentation) | `obsidian-supabase-cms.md` | `/en/posts/obsidian-supabase-cms` |
+| Section page | `Tutorials/Tutorials.md`, `How-to guides/How-to guides.md`, `Reference/Reference.md`, `Explanation/Explanation.md`, `order` 1–4 in that order | `/en/posts/obsidian-supabase-cms/tutorials` |
+| Page in a section | `<Section>/<Page title>.md`, e.g. `Tutorials/Publish your first post.md` | `/en/posts/obsidian-supabase-cms/tutorials/publish-your-first-post` |
 
 - The pages of one section form a chain: `order` 1, 2, 3 … and `prev`/`next` in the same order. The
   first page has no `prev`, the last no `next`. Chains do not cross sections; section pages and the
@@ -110,7 +110,7 @@ tab, or edit `data.json` (the plugin reloads it when the file changes on disk).
 The outer fences use `~~~~` only so this file can show inner ```` ``` ```` blocks; in the vault each
 file is just its content.
 
-`obsidian-supabase-cms.md` → `/posts/obsidian-supabase-cms`
+`obsidian-supabase-cms.md` → `/en/posts/obsidian-supabase-cms`
 
 ~~~~markdown
 ---
@@ -128,7 +128,7 @@ Supabase CMS turns the notes in your Obsidian vault into the content of a websit
 - Want to know how it works? Read the [[Explanation]].
 ~~~~
 
-`Tutorials/Tutorials.md` → `/posts/obsidian-supabase-cms/tutorials`
+`Tutorials/Tutorials.md` → `/en/posts/obsidian-supabase-cms/tutorials`
 
 ~~~~markdown
 ---
@@ -142,7 +142,7 @@ order: 1
 Follow these lessons in order. Start with [[Set up Supabase CMS]].
 ~~~~
 
-`Tutorials/Publish your first post.md` → `/posts/obsidian-supabase-cms/tutorials/publish-your-first-post`
+`Tutorials/Publish your first post.md` → `/en/posts/obsidian-supabase-cms/tutorials/publish-your-first-post`
 
 ~~~~markdown
 ---
@@ -192,6 +192,6 @@ Next: [[Add pages and a menu]].
 2. `node scripts/dev-vault.mjs sync`; in the development database (`supabase_get_project_url` must be the
    `obsidian` workspace): `cms_issues` has no rows with `path like 'content/posts/obsidian-supabase-cms/%'`;
    `cms_entries` lists every page with the expected `path`, `parent`, `position`, `prev`, `next` and
-   `post` = `/posts/obsidian-supabase-cms`; `cms_menus` lists the book's menu item.
+   `post` = `/en/posts/obsidian-supabase-cms`; `cms_menus` lists the book's menu item.
 3. `node scripts/sync-docs.mjs`, then `node scripts/sync-docs.mjs --check` prints that
    `docs/user-guide` matches the vault.

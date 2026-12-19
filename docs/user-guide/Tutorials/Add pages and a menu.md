@@ -15,7 +15,7 @@ In this tutorial you finish the home page of Crumb & Co, add an About page, and 
 
 ![[pages-home-properties.png|The properties of the Home page: title Home, a description, slug index and draft unticked]]
 
-Notice the property **slug** with the value `index`. A page's slug is the last part of its address, and `index` makes this page the home page, at `/`.
+Notice the property **slug** with the value `index`. A page's slug is the last part of its address, and `index` makes this page the home page, at `/en`.
 
 2. Now add a photo. Use any photo and name it `loaf.jpg`, so the line below works. Drag it from your computer onto the folder `pages/_attachments` in Obsidian's file list. Files in this folder are images for your pages, not pages. Then type this line into the Home note, below the welcome line:
 
@@ -43,7 +43,7 @@ Welcome to Crumb & Co. Start with [[Feed your starter]].
 
 3. Run **Supabase CMS: New note in…**, choose **Pages** and type the title `About`. Fill in **description**, for example `Who bakes at Crumb & Co, and why this blog shares simple bread recipes.` Write a few lines about the blog and untick **draft**.
 
-The plugin puts the note in the folder `pages`. Notes in this folder are the fixed pages of your site, separate from your posts. This one gets the address `/about`.
+The plugin puts the note in the folder `pages`. Notes in this folder are the fixed pages of your site, separate from your posts. This one gets the address `/en/about`.
 
 You don't add the pages to a menu yourself. Every published page in the folder `pages` is in the main menu, with the home page first. So the menu already has Home and About.
 
@@ -65,8 +65,8 @@ The menu can also have extra items that are not pages, such as a link to all you
 ## See the result
 
 6. Run **SupaBase Jump: Sync now**. In your Supabase project, open the **Table Editor**:
-   - `cms_entries` now also lists `Home` with the path `/` and `About` with the path `/about`.
-   - `cms_menus` lists three rows for the menu `main`: Home with the path `/`, About with `/about` and Blog with `/posts`.
+   - `cms_entries` now also lists `Home` with the path `/en` and `About` with the path `/en/about`.
+   - `cms_menus` lists three rows for the menu `main`: Home with the path `/en`, About with `/en/about` and Blog with `/en/posts`.
 
 If Home or About is missing, check that you unticked **draft** in it and sync again.
 

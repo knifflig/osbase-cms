@@ -1,16 +1,16 @@
 ---
 title: Read your content from a website
-description: "Build the Crumb & Co website with supabase-js: site, menu, post lists, entries of collections, pages with children, redirects and images."
+description: "Build the Crumb & Co website with supabase-js: site, menu, post lists, collections, one page per address, signed-in readers and images."
 draft: false
 audience: "[[expert]]"
-order: 14
+order: 15
 prev: "[[Use the dashboard and optional plugins]]"
 next: "[[Update or remove the database setup]]"
 date: 2026-12-19
 ---
 This guide reads everything a website needs from Supabase, using the Crumb & Co example site: posts, recipes, authors, nested categories, the `audience` collection and a German translation. The code uses [supabase-js](https://github.com/supabase/supabase-js), so it fits any JavaScript framework or a plain build script.
 
-The `cms_*` views run with the reader's rights. With the anon key they return only public content: no drafts, no scheduled notes before their `date`, no expired notes. `cms_issues` is for the signed-in owner only; [[Check your notes for problems]] covers it.
+The `cms_*` views run with the reader's rights. With the anon key they return only public content: no drafts, no scheduled notes before their `date`, no expired notes, no members-only notes. Signed-in readers get more; see the last section. `cms_issues` is for the signed-in owner only; [[Check your notes for problems]] covers it.
 
 You need:
 
@@ -64,7 +64,7 @@ const { data: languages } = await supabase
   .order('position');
 ```
 
-Link each language to the translation of the current note (see `translations` below), or else to that language's home page if it has one: `/` for the main language, `/de` for German.
+Link each language to the translation of the current note (see `translations` below), or else to that language's home page if it has one: `/en` for English, `/de` for German.
 
 ## The main menu
 
@@ -86,12 +86,12 @@ function menuTree(items, parent = null) {
 }
 
 const mainMenu = menuTree(items);
-// [{ label: 'Home', path: '/', children: [] },
-//  { label: 'About', path: '/about', children: [] },
-//  { label: 'Blog', path: '/posts', children: [] }]
+// [{ label: 'Home', path: '/en', children: [] },
+//  { label: 'About', path: '/en/about', children: [] },
+//  { label: 'Blog', path: '/en/posts', children: [] }]
 ```
 
-Pages the reader cannot see are left out, together with the pages below them, and so are extra items for such notes. A page with `menu: false` is left out with its sub-pages. An extra item for a content base leads to its list, such as `/posts`, or `/de/posts` in the German menu.
+Pages the reader cannot see are left out, together with the pages below them, and so are extra items for such notes. A page with `menu: false` is left out with its sub-pages. An extra item for a content base leads to its list, such as `/en/posts`, or `/de/posts` in the German menu.
 
 ## Lists of posts and recipes
 
@@ -118,8 +118,8 @@ A multipage post appears once in this list, as its start page. Its other pages h
 
 ```json
 {
-  "authors": [{ "path": "/authors/mia-baker", "slug": "mia-baker", "title": "Mia Baker" }],
-  "category": [{ "path": "/categories/recipes/bread", "slug": "bread", "title": "Bread" }],
+  "authors": [{ "path": "/en/authors/mia-baker", "slug": "mia-baker", "title": "Mia Baker" }],
+  "category": [{ "path": "/en/categories/recipes/bread", "slug": "bread", "title": "Bread" }],
   "audience": [{ "path": null, "slug": "beginner", "title": "Beginner" }]
 }
 ```
@@ -130,8 +130,8 @@ Narrow the list with one more filter:
 
 ```js
 .contains('tags', ['sourdough'])                                          // tagged sourdough
-.contains('relations', { category: [{ path: '/categories/recipes/bread' }] }) // in Bread
-.contains('relations', { authors: [{ path: '/authors/mia-baker' }] })     // by Mia Baker
+.contains('relations', { category: [{ path: '/en/categories/recipes/bread' }] }) // in Bread
+.contains('relations', { authors: [{ path: '/en/authors/mia-baker' }] })  // by Mia Baker
 .contains('relations', { audience: [{ slug: 'beginner' }] })              // for beginners
 ```
 
@@ -159,32 +159,24 @@ For nested collections, `parent_slug` names the entry above.
 
 ## One page by its address
 
-Look up the address in `cms_entries`. If nothing is there, look in `cms_redirects`, and only then answer 404:
+`cms_resolve` tells you in one call what is at an address: a note, a listing, a redirect, a members-only note, or nothing.
 
 ```js
 async function loadPage(path) {
-  const { data: entry } = await supabase
-    .from('cms_entries')
-    .select('*')
-    .eq('site', SITE)
-    .eq('path', path)
-    .maybeSingle();
-  if (entry) return { entry };
-
-  const { data: redirect } = await supabase
-    .from('cms_redirects')
-    .select('to_path, status')
-    .eq('site', SITE)
-    .eq('from_path', path)
-    .limit(1)
-    .maybeSingle();
-  if (redirect) return { redirect };                      // send a 301 to redirect.to_path
-
-  return { notFound: true };
+  const { data: page } = await supabase.rpc('cms_resolve', { p_site: SITE, p_path: path });
+  switch (page.kind) {
+    case 'entry':          return { entry: page.entry, links: page.links };
+    case 'listing':        return { listing: page.base, lang: page.lang };   // list it as above
+    case 'redirect':       return { redirect: page.to_path };                // send a 301
+    case 'login-required': return { login: true };                           // see Signed-in readers
+    default:               return { notFound: true };                        // answer 404
+  }
 }
+
+const { entry } = await loadPage('/en/posts/feed-your-starter');
 ```
 
-The home page has the path `/`, the German one `/de`. Old addresses of renamed notes and every alias are in `cms_redirects`; see [[Rename a note without breaking links]].
+The home page has the path `/en`, the German one `/de`, and the list of posts `/en/posts`. With **Language prefix** set to **All but the main language**, the main language has none: the home page is `/` and the list of posts `/posts`. Old addresses of renamed notes and every alias come back as `redirect`, except that a reader who is not a member gets `login-required` for those of a members-only note; see [[Rename a note without breaking links]]. [[Database views]] lists every field of the answer.
 
 ### Children and neighbours
 
@@ -228,7 +220,7 @@ const { data: pages } = await supabase
 
 ### Links and images in the text
 
-`body` is the note's Obsidian markdown, with `[[wikilinks]]` and `![[embeds]]`. `cms_links` says where each one leads:
+`body` is the note's Obsidian markdown, with `[[wikilinks]]` and `![[embeds]]`. The rows of `cms_links` say where each one leads. `cms_resolve` returns them as `links`; for an entry you loaded from `cms_entries`, read them yourself:
 
 ```js
 const { data: links } = await supabase
@@ -239,7 +231,21 @@ const { data: links } = await supabase
   .order('position');
 ```
 
-Replace the links in `body` with these rows in `position` order. A `link` with a `path` becomes a link to that address; one without a `path` points at a note that is not public, so render its text only. An `embed` with a `media` key is a file, loaded as below, and its `label` is the alt text.
+Replace the links in `body` with these rows in `position` order: first every `[[wikilink]]` and `![[embed]]` in text order, then every markdown link to a vault file. A `link` with a `path` becomes a link to that address; one without a `path` points at a note that is not public, so render its text only. An `embed` with a `media` key is a file, loaded as below, and its `label` is the alt text.
+
+## Every address for a static build
+
+If you build the site ahead of time, `cms_paths` lists every address to build, with `kind` `entry` or `listing`:
+
+```js
+const { data: paths } = await supabase
+  .from('cms_paths')
+  .select('path, lang, kind')
+  .eq('site', SITE);
+// [{ path: '/en', lang: 'en', kind: 'entry' }, { path: '/en/posts', lang: 'en', kind: 'listing' }, ...]
+```
+
+Build each one with `loadPage`. With the anon key, the list holds only what anyone may read, so no drafts and no members-only notes. Redirects are not in it; read them from `cms_redirects` if your host needs them as rules.
 
 ## Images
 
@@ -282,3 +288,14 @@ async function downloadResized(media, width) {
 Because the request needs headers, a plain `<img src>` pointing at Supabase does not work. Download the files when you build the site, or serve them through a route of your own, and send `mime` as the `Content-Type`.
 
 For alt text, use `cover_alt` or `banner_alt` on the entry and `label` on an embed. Each holds the note's own text, or else the `alt` of the image's media note ([[Describe images with media notes]]). Resizing needs Supabase's image transformations; without them, `downloadResized` falls back to the original. [[Images and privacy]] explains why the bucket stays private.
+
+## Signed-in readers
+
+Everything above reads as anyone. A website that renders each request on its server can also read as the visitor: sign visitors in with Supabase Auth and create the client with their session (in Next.js, the server client of `@supabase/ssr`). The same queries and `cms_resolve` then answer for that reader.
+
+- Draft preview: when you sign in with the account SupaBase Jump syncs your vault with, drafts, scheduled and expired notes resolve too. Their `published` is `false`; show a preview banner on them and send `noindex`.
+- Members-only notes: every signed-in reader except an anonymous sign-in also gets notes with `access: members`. Anyone else gets `login-required` for them, so send them to your sign-in page.
+- Images of these notes need the reader's access token: send it as `Authorization: Bearer <access token>`; keep the anon key in `apikey`.
+- Don't keep these pages or their images in a cache shared by all visitors.
+
+A static build reads as anyone, so it never contains drafts or members-only notes. [[Keep a note for signed-in readers]] covers the notes and who can sign up; [[Database views]] lists who reads what.

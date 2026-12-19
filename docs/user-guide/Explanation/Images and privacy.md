@@ -1,6 +1,6 @@
 ---
 title: Images and privacy
-description: Why your images stay in a private bucket, how only the files that public content uses become readable, and what that means for your website.
+description: Why your images stay in a private bucket, which files of published notes become readable to whom, and what that means for your website.
 draft: false
 audience: "[[expert]]"
 order: 4
@@ -12,7 +12,7 @@ SupaBase Jump uploads every attachment in your vault, not only the ones on your 
 
 ## The files stay where SupaBase Jump puts them
 
-SupaBase Jump stores attachments in a private storage bucket called `vault-attachments`. Supabase CMS doesn't copy them anywhere. Its setup SQL adds one read rule to the bucket, the storage policy `"CMS: media of published content"`: with the project's public key, anyone may download a file while public content uses it. "Uses" means that a public note names the file in `cover`, `banner`, `ogImage` or `icon`, or embeds or links it in its text. Public notes here are pages, content notes and live collection entries. The settings count too: the file you choose as the site's icon or cover is always readable. No other file in the bucket can be read without signing in.
+SupaBase Jump stores attachments in a private storage bucket called `vault-attachments`. Supabase CMS doesn't copy them anywhere. Its setup SQL adds one read rule to the bucket, the storage policy `"CMS: media of published content"`: a reader may download a file while a note that reader may read uses it. With the project's public key, that means public notes. "Uses" means that the note names the file in `cover`, `banner`, `ogImage` or `icon`, or embeds or links it in its text. Notes here are pages, content notes and live collection entries. The settings count too: the file you choose as the site's icon or cover is always readable. No other file in the bucket can be read, except by you, signed in as the owner of the vault.
 
 There are two other ways to do it, and both cost more. A public bucket would expose every file in your vault, and the images of your drafts with them. Uploading the website's images a second time, to a separate public place, would need network code and a key in the plugin, plus a second copy that can fall out of step with the first. With the policy, the file you dropped into Obsidian is the file your website shows.
 
@@ -20,11 +20,17 @@ The policy belongs to Supabase CMS. The removal SQL drops it again, and SupaBase
 
 ## Checked at download time
 
-The storage policy asks the same question as the views: is a public note using this file right now? It asks when the file is requested, so images follow the rules on [[What is public and when]] without any extra step. The cover of "Bake the loaf", scheduled for January, can't be downloaded in December, even by someone who guesses its name. On the morning the post goes live, the cover can be downloaded too. When you set a post back to draft, its images become private again, unless another public note still uses them.
+The storage policy asks the same question as the views: is a note this reader may read using this file right now? It asks when the file is requested, so images follow the rules on [[What is public and when]] without any extra step. The cover of "Bake the loaf", scheduled for January, can't be downloaded in December, even by someone who guesses its name. On the morning the post goes live, the cover can be downloaded too. When you set a post back to draft, its images become private again, unless another public note still uses them.
 
 A file is public as soon as one public note uses it. If a draft and a published post share a photo, the photo is readable because of the post. Collection entries count like any other public note. Since entries are live unless they say `draft: true`, the photo embedded in Mia's author note is readable as soon as that note is synced, whether or not authors get pages of their own. A media note never makes a file readable on its own. It only describes the file, and becomes readable together with it.
 
 This has two consequences for your website. Once a visitor's browser or your build has downloaded an image, the policy can't take it back, and a cached copy outlives the note. And the file name of every public image is visible to anyone who reads `cms_media`, so name files as you would name them on any website.
+
+## Images of members-only notes
+
+The images of a note with `access: members` are for members. When Mia's class recipe embeds a photo of the shaped dough, her signed-in students can download it, and a request with only the public key gets nothing. If a public post uses the same photo, the photo is public because of that post, as above. You, signed in as the owner of the vault, can read every file of the site, which a draft preview needs.
+
+A website has to send the reader's own access token when it downloads these images, and must not put them in a cache that every visitor shares. [[Read your content from a website]] covers the website's side, in its section on signed-in readers.
 
 ## Where attachments live in the vault
 

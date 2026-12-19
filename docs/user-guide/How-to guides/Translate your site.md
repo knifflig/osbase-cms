@@ -3,12 +3,12 @@ title: Translate your site
 description: "Publish your site in a second language: add the language in the settings, translate notes with lang and translationOf, and fill its menu."
 draft: false
 audience: "[[intermediate]]"
-order: 12
+order: 13
 prev: "[[Rename a note without breaking links]]"
 next: "[[Use the dashboard and optional plugins]]"
 date: 2026-12-19
 ---
-This guide adds German to the English Crumb & Co site. Every translation is a note of its own, linked to the original with **translationOf**. Notes in the second language get addresses that start with the language code, such as `/de/ueber-uns`.
+This guide adds German to the English Crumb & Co site. Every translation is a note of its own, linked to the original with **translationOf**. Every address starts with its language code, so the English About page is at `/en/about` and the German one at `/de/ueber-uns`.
 
 ## Add the language
 
@@ -16,7 +16,7 @@ This guide adds German to the English Crumb & Co site. Every translation is a no
 
    The list now shows **Deutsch** below **English**, which is marked `main language`. The plugin filled in the name from the code.
 
-![[setup-site-settings.png|The Website settings with the address, icon, cover and links, and the list Languages with English, marked en, main language, and Deutsch, marked de]]
+![[setup-site-settings.png|The Website settings with the address, icon, cover, links and the dropdown Language prefix, and the list Languages with English, marked en, main language, and Deutsch, marked de]]
 
 2. Click **Deutsch** and check **Name**: the name your website shows in its list of languages (a language switcher). Then fill in **Title** and **Description**: the site's name and description in German.
 
@@ -26,11 +26,15 @@ If you leave **Title** or **Description** empty, the German site uses the main l
 
 To remove a language, use **Delete** on its page; [[Folders and settings]] says what happens to its notes.
 
+## Leave the main language without a prefix
+
+By default every language has its prefix, the main language too. If your English addresses should have none, for example because your old site had `/about`, open **Settings → Supabase CMS → Website** and set **Language prefix** to **All but the main language**. English addresses then lose `/en`: About is at `/about` and the home page at `/`. German keeps `/de`. After the next sync, the old addresses redirect to the new ones. Tell whoever builds your website: it has to expect English addresses without `/en` (in next-intl, `localePrefix: "as-needed"` instead of `"always"`).
+
 ## Change the main language
 
-The first language in **Languages** is the main language: notes without **lang** are in it, and its addresses have no prefix.
+The first language in **Languages** is the main language: notes without **lang** are in it.
 
-Before you switch, add **lang** to every note in the current main language, such as `lang: en`. Otherwise those notes count as the new main language. Then drag the new language to the top of **Languages**, or open it and click **Make main language**. The settings go back to the list, which now shows that language first, marked `main language`. Notes without **lang** are now in it, and their addresses have no language prefix; notes in the former main language get its prefix. Old addresses of public notes redirect to the new ones.
+Before you switch, add **lang** to every note in the current main language, such as `lang: en`. Otherwise those notes move to the new main language, and their addresses with them: with the default **Language prefix**, `/en/about` becomes `/de/about`. Then drag the new language to the top of **Languages**, or open it and click **Make main language**. The settings go back to the list, which now shows that language first, marked `main language`. Old addresses of published notes redirect to the new ones.
 
 Drag the other languages into the order a language switcher on your website should show.
 

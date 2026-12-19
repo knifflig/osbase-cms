@@ -12,7 +12,7 @@ The bridge between them already exists: [SupaBase Jump](https://github.com/brian
 ```
 Obsidian vault ──SupaBase Jump──▶ public.vault_files ──trigger──▶ cms.* tables ──▶ public.cms_* views ──▶ site (anon key)
   │  pages/ content/ collections/   ▲ (incl. .obsidian/plugins/supabase-cms/data.json = the settings)
-  │                     └──────▶ storage: vault-attachments ──policy: used by public content──▶ site (anon key)
+  │                     └──────▶ storage: vault-attachments ──policy: used by content the reader may read──▶ site (anon key)
   ▲
  Supabase CMS plugin: settings, note commands, property types, checks, dashboard, "Copy setup SQL"
 ```
@@ -38,12 +38,15 @@ Pages and content bases get **link properties** that point to entries of one col
 | **One setup script, one removal script**, never a chain of migrations. | It is pasted by hand, as SupaBase Jump's is. Everything derived from notes is dropped and rebuilt on every run, so an update is "run it again". Only `cms.sites` (with the read settings) and the address history `cms.route_history` are kept. |
 | Tables in a private schema **`cms`**, read access through **`public.cms_*` views**. | No dashboard step ("exposed schemas") for the user; the prefix keeps the views apart from the user's own objects. |
 | Views are `security_invoker`; row level security on the tables decides. | The Supabase advisors flag owner-rights views; the rule "published or yours" lives in one place. |
+| **The website API is views plus one SQL function** (`cms_paths` for every address, `cms_resolve` for what is at one), read with supabase-js; no Edge Functions. | Everything installs and rolls back with the one setup SQL. PostgREST serves views and functions with the caller's rights, so a static build (anon) and a signed-in reader get the same API. An Edge Function would be a second deploy step, and a static build gains nothing from it. |
+| **Access goes through two functions**, `cms.can_edit(site)` (today: the vault's owner) and `cms.is_member(site)` (today: every signed-in user who is not an anonymous sign-in). Notes opt into members only with `access: members`. | Members, roles or teams later change two function bodies, not every policy. Members-only notes need a website that signs readers in; a static build never contains them. |
+| **Every address has its language prefix by default** (`/en/…`, `site.languagePrefix`). | The same URLs as a website with a prefix per language (next-intl's `localePrefix: "always"`); a note with its own `lang` keeps its address when the main language changes. `others` keeps the main language unprefixed. |
 | Properties are **flat** scalars and simple lists. | SupaBase Jump's frontmatter parser keeps nothing else intact. |
 | An entry is one **file**; its address is computed for the whole site. | SupaBase Jump has no stable file id: a rename is a new row plus a tombstone of the old one. Addresses depend on other notes (`up`, folder notes, `lang`), so they are recomputed after every statement, not per row. |
-| **Media stay in SupaBase Jump's private bucket**; one read policy on `storage.objects` opens exactly the files that public content (or the site's icon and cover) uses. | No second upload, no plugin network code, no public bucket that leaks drafts. Visibility is checked at download time, so scheduling and drafts apply to images too. |
+| **Media stay in SupaBase Jump's private bucket**; one read policy on `storage.objects` opens exactly the files that content the reader may read (or the site's icon and cover) uses. | No second upload, no plugin network code, no public bucket that leaks drafts. Visibility is checked at download time, so scheduling and drafts apply to images too. |
 | **Links are resolved in SQL** (and in the plugin only through Obsidian's own `metadataCache`). | Obsidian's rules (exact path, relative path, shortest path) in one place for the site; no second resolver in TypeScript. |
 | Property names follow **Pretty Properties, Front Matter Title and Breadcrumbs**. | The same notes then look right in Obsidian with those plugins, and none is required. |
-| **Redirects come from history**: every address a public entry had is kept in `cms.route_history`. | Renames, slug changes and moved parents redirect without anyone writing a rule. A rename is matched by content hash. |
+| **Redirects come from history**: every address a published entry had is kept in `cms.route_history`. | Renames, slug changes and moved parents redirect without anyone writing a rule. A rename is matched by content hash. |
 | Processing **never fails**. Every problem is a row in `cms.issues`. | The trigger runs inside the write of the note. An error would reject the sync of that note. |
 | SupaBase Jump is used through **one adapter** (`src/jump.ts`) that reads three settings fields with guards. | It has no public API; this keeps the unsupported surface small and in one file. |
 | Dashboards are `.base` files, not an own view. | Obsidian Bases and the Bases CMS plugin already provide the views. |
@@ -73,15 +76,15 @@ Two stages, both inside SupaBase Jump's write:
 1. **Per file** (`cms_vault_files_sync`, a row trigger → `cms.process_file`): the settings file updates `cms.sites.config` and marks the site for a full reprocess. Any other file goes into `cms.files` (with MIME type and kind from its extension; SupaBase Jump stores every object as `text/plain`); a note that `cms.locate` places becomes a row in `cms.entries` (area, base, built-in properties, typed collection properties in `data`, body, excerpt, word count); its links (body wikilinks, markdown links outside code, built-in link properties, registered link properties as `relation`) go to `cms.refs`; note problems to `cms.issues`.
 2. **Per site** (`cms_vault_files_rebuild`, a statement trigger → `cms.reprocess` for changed settings, else `cms.rebuild`, once per statement): writes the site per language (`cms.site_info`), the menus (`cms.menus`) and their extra items, icon and cover (`cms.config_links`) from the settings; resolves every link against `cms.files`; computes parents (pages: `up`, else folder notes; content: the start page and sections of a multipage post; nested collections: `up`), implied `prev`/`next`, languages and translation groups, addresses (recursive along the parents within a base), who wins a taken address, sibling positions, the address history and the site problems.
 
-Visibility is decided by row level security on the tables, with the time checks (`date`, `expires`) in `cms.entry_is_public`, so it changes without a job. The storage policy asks `cms.is_public_object(name)`, a `security definer` function that finds public entries (or the settings) referring to the file.
+Visibility is decided by row level security on the tables, with the time checks (`date`, `expires`) in `cms.entry_is_published` and the reader in `cms.entry_is_readable` (public, or members only for `cms.is_member`), so it changes without a job. Editors (`cms.can_edit`) read everything. The storage policy asks `cms.is_readable_object(name)`, a `security definer` function that finds readable entries (or the settings) referring to the file.
 
-The views in `public` (`cms_entries`, `cms_collections`, `cms_links`, `cms_media`, `cms_menus`, `cms_site`, `cms_redirects`, `cms_tags`, `cms_issues`) are `security_invoker` and only join and rename; `cms_menus` also builds each menu per language from the published page tree and the extra items. See [schema.md](schema.md).
+The views in `public` (`cms_entries`, `cms_collections`, `cms_links`, `cms_media`, `cms_menus`, `cms_site`, `cms_redirects`, `cms_tags`, `cms_paths`, `cms_issues`) are `security_invoker` and only join and rename; `cms_menus` also builds each menu per language from the readable page tree and the extra items. `public.cms_resolve(site, path)` (`security invoker`) answers what is at an address in one call. See [schema.md](schema.md).
 
-`cms.down.sql` removes the triggers, the storage policy, the views and the schema; SupaBase Jump's tables and files are untouched.
+`cms.down.sql` removes the triggers, the storage policy, the views, `cms_resolve` and the schema; SupaBase Jump's tables and files are untouched.
 
 ## Not built yet
 
 - Building blocks (heroes, cards, callouts) as fenced code blocks, and a renderer for Obsidian markdown.
-- A website starter (Next.js or Astro) that reads the views and downloads media at build time.
-- Editor roles beyond "owner and the public"; revisions (SupaBase Jump keeps its own version history).
+- The website starter (obase-cms-starter, Next.js) reads `cms_paths` and `cms_resolve`; its content layer and sign-in are built there.
+- Members, roles and teams beyond "owner, signed-in readers and the public" (through `cms.can_edit` / `cms.is_member`); revisions (SupaBase Jump keeps its own version history).
 - Reading Breadcrumbs' body-based list notes and `down` fields.

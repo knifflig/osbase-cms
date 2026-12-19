@@ -3,7 +3,7 @@ title: Use the dashboard and optional plugins
 description: See all your posts, pages, drafts and scheduled notes in one dashboard, get date pickers for properties, and add plugins that show covers and chapters.
 draft: false
 audience: "[[intermediate]]"
-order: 13
+order: 14
 prev: "[[Translate your site]]"
 next: "[[Read your content from a website]]"
 date: 2026-12-19

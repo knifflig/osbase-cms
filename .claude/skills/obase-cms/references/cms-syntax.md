@@ -24,9 +24,9 @@ publishing. Source: `src/schema/properties.ts`, `src/schema/validate.ts`, `src/c
 
 | Kind | Where (default settings) | Address |
 |---|---|---|
-| page | `pages/**` | `/<slug>`; `slug: index` on a top-level page = `/` |
-| content note | `content/<base folder>/**`, e.g. `content/posts/**` | `/<route>/<slug>`, e.g. `/posts/hello`; pages of a multipage post below its start page |
-| entry | `collections/<collection folder>/**` | `/<route>/<slug>` if the collection is public, else none |
+| page | `pages/**` | `/<lang>/<slug>`; `slug: index` on a top-level page = `/<lang>` (e.g. `/en`) |
+| content note | `content/<base folder>/**`, e.g. `content/posts/**` | `/<lang>/<route>/<slug>`, e.g. `/en/posts/hello`; pages of a multipage post below its start page |
+| entry | `collections/<collection folder>/**` | `/<lang>/<route>/<slug>` if the collection is public, else none |
 | media note | `collections/media/**` | none |
 
 - Only `.md` files count. Files in an area's `_attachments` folder are never notes of the CMS.
@@ -57,6 +57,7 @@ publishing. Source: `src/schema/properties.ts`, `src/schema/validate.ts`, `src/c
 | `date` | date/time | ✓ | ✓ | ✓ | | Publish date; future = scheduled. **Content notes need it.** |
 | `updated` | date/time | ✓ | ✓ | | | Last substantial change. |
 | `expires` | date/time | ✓ | ✓ | ✓ | | Hidden again from this moment. |
+| `access` | text | ✓ | ✓ | ✓ | | `public` (default) or `members`: signed-in readers only. Another value is `bad-value` and read as `members`. |
 | `featured` | checkbox | ✓ | ✓ | | | Highlight in lists. |
 | `cover`, `coverAlt` | link, text | ✓ | ✓ | ✓ | | Card and social image and its alt text (Pretty Properties cover). |
 | `banner`, `bannerAlt` | link, text | ✓ | ✓ | ✓ | | Hero image and its alt text (Pretty Properties banner). |
@@ -162,11 +163,11 @@ collection is public). Entries of a collection are listed in `cms_collections`.
 
   ```
   content/posts/Postgres basics/
-  ├── Postgres basics.md     start page: /posts/postgres-basics
-  ├── Tables.md              page:       /posts/postgres-basics/tables
+  ├── Postgres basics.md     start page: /en/posts/postgres-basics
+  ├── Tables.md              page:       /en/posts/postgres-basics/tables
   └── Advanced/
-      ├── Advanced.md        section:    /posts/postgres-basics/advanced
-      └── Indexes.md         page:       /posts/postgres-basics/advanced/indexes
+      ├── Advanced.md        section:    /en/posts/postgres-basics/advanced
+      └── Indexes.md         page:       /en/posts/postgres-basics/advanced/indexes
   ```
 
   The start page is the note named exactly like the post folder; a subfolder with its own folder note
@@ -189,13 +190,15 @@ collection is public). Entries of a collection are listed in `cms_collections`.
 
 ## 9. Addresses
 
-- Page: `/<slug>`; nested: parent's address + `/<slug>`. The top-level page with `slug: index` is `/`.
+- Every address starts with its language (`site.languagePrefix: all`, the default): `/en/…`, `/de/…`.
+  With `others` the main language has none. The examples below leave the prefix out.
+- Page: `/<slug>`; nested: parent's address + `/<slug>`. The top-level page with `slug: index` is the
+  language's home: `/en` (with `others`, `/` in the main language).
 - Content note: `/<route>/<slug>`. In a multipage post: start page `/<route>/<start slug>`, then
   section and page slugs below it. Example: the user guide's start page
-  `obsidian-supabase-cms/obsidian-supabase-cms.md` in base posts → `/posts/obsidian-supabase-cms`; its
-  section `Tutorials/Tutorials.md` → `/posts/obsidian-supabase-cms/tutorials`.
+  `obsidian-supabase-cms/obsidian-supabase-cms.md` in base posts → `/en/posts/obsidian-supabase-cms`; its
+  section `Tutorials/Tutorials.md` → `/en/posts/obsidian-supabase-cms/tutorials`.
 - Entry of a public collection: `/<route>/<slug>` (nested: below its parent). Other entries: none.
-- A language other than the main one adds a prefix: `/de/posts/hallo-welt`.
 - Folder names never appear in addresses (only the slugs of folder notes do). The slug comes from `slug` or the file name, slugified: lower case,
   `ä ö ü ß` → `ae oe ue ss`, every other run of non-`[a-z0-9]` → one hyphen.
 - One address, one note: if two notes get the same address, the published one wins (then the older
@@ -210,10 +213,13 @@ collection is public). Entries of a collection are listed in `cms_collections`.
 | `draft: false`, `date` in the future | scheduled: public from that moment |
 | `expires` in the past | hidden again |
 | Collection entry without `draft` | live |
+| Published, `access: members` | only signed-in readers (members) read it, its images and its menu item |
 | Note outside a registered folder | not processed at all |
 
 Visibility is decided at read time (row-level security), so a scheduled post appears at its `date`
-without another sync. The owner, signed in, also sees their drafts in the views.
+without another sync. Signed-in readers who are not anonymous sign-ins are members; the owner of the
+vault, signed in, also sees drafts, scheduled and expired notes (`published` false in `cms_entries`)
+and the issues. A static website build reads as anyone, so it never contains members-only notes.
 
 ## 11. Languages and translations
 
@@ -225,7 +231,10 @@ item can be limited to one language.
 
 ## 12. Renames, aliases and redirects
 
-Every address a public note has had is remembered. After a rename, a slug change or a move under
+Every address a published note has had is remembered. Changing **Language prefix** moves addresses, and the old ones redirect too. Changing the main
+language moves the notes without `lang` into the new main language: with the default prefix their
+addresses move (`/en/about` → `/de/about`); with `others` they keep theirs (`/about`), and notes
+with a `lang` of the old or new main language move instead. After a rename, a slug change or a move under
 another parent (`up`, or another folder), the old address redirects (301) to the new one in `cms_redirects`. Renaming in Obsidian
 also updates links (Obsidian's setting). `aliases` add redirects: `aliases: [/old/path]` redirects that
 exact path; `aliases: [Old name]` redirects the address with the last segment replaced by `old-name`.
@@ -234,7 +243,7 @@ redirects to the first note, even if the other note moves away.
 
 ## 13. Example notes
 
-A post (`content/posts/Feed your starter.md` → `/posts/feed-your-starter`):
+A post (`content/posts/Feed your starter.md` → `/en/posts/feed-your-starter`):
 
 ```markdown
 ---
@@ -260,7 +269,7 @@ See also [[Bake your first loaf]].
 The entries it links to: `collections/authors/Mia Baker.md`, `collections/categories/Bread.md`;
 images in `content/_attachments/`.
 
-An entry (`collections/authors/Mia Baker.md` → `/authors/mia-baker`):
+An entry (`collections/authors/Mia Baker.md` → `/en/authors/mia-baker`):
 
 ```markdown
 ---
@@ -272,7 +281,7 @@ links:
 Mia has baked sourdough for ten years.
 ```
 
-The home page (`pages/Home.md` → `/`):
+The home page (`pages/Home.md` → `/en`):
 
 ```markdown
 ---

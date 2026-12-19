@@ -3,7 +3,7 @@ title: Write a series of posts
 description: Link posts that are meant to be read in order, either as separate posts with previous and next links or as one post with several pages.
 draft: false
 audience: "[[intermediate]]"
-order: 8
+order: 9
 prev: "[[Add a content base]]"
 next: "[[Write a multipage book]]"
 date: 2026-12-19
@@ -15,7 +15,7 @@ You can build a series in two ways:
 | | Separate posts | One multipage post |
 |---|---|---|
 | In lists of posts | Each part has its own row. | The series has one row, its start page. |
-| Addresses | `/posts/mix-the-dough` | `/posts/sourdough-basics/mix-the-dough` |
+| Addresses | `/en/posts/mix-the-dough` | `/en/posts/sourdough-basics/mix-the-dough` |
 | Good for | Parts that also make sense alone, published one by one | Parts that only make sense together, with an introduction |
 
 Each part keeps its own **date** in both cases, so you can publish one part a week ([[Schedule a post]]).
@@ -62,12 +62,12 @@ The parts now hang below the start page:
 
 | Note | Address |
 |---|---|
-| `Sourdough basics/Sourdough basics.md` | `/posts/sourdough-basics` |
-| `Sourdough basics/Feed your starter.md` | `/posts/sourdough-basics/feed-your-starter` |
-| `Sourdough basics/Mix the dough.md` | `/posts/sourdough-basics/mix-the-dough` |
-| `Sourdough basics/Bake the loaf.md` | `/posts/sourdough-basics/bake-the-loaf` |
+| `Sourdough basics/Sourdough basics.md` | `/en/posts/sourdough-basics` |
+| `Sourdough basics/Feed your starter.md` | `/en/posts/sourdough-basics/feed-your-starter` |
+| `Sourdough basics/Mix the dough.md` | `/en/posts/sourdough-basics/mix-the-dough` |
+| `Sourdough basics/Bake the loaf.md` | `/en/posts/sourdough-basics/bake-the-loaf` |
 
-`Feed your starter` was already online at `/posts/feed-your-starter`. That address now redirects to the new one ([[Rename a note without breaking links]]).
+`Feed your starter` was already online at `/en/posts/feed-your-starter`. That address now redirects to the new one ([[Rename a note without breaking links]]).
 
 Don't use **up** to group posts. Posts nest only by folder, and **Check this note** reports **up** in a post as `not-registered`.
 

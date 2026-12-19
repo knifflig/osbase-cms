@@ -40,7 +40,9 @@ do $$ begin
 end $$;
 drop view if exists public.cms_entries, public.cms_issues, public.cms_links, public.cms_media,
   public.cms_menus, public.cms_site, public.cms_redirects, public.cms_tags, public.cms_collections;
-drop table if exists cms.menu_items, cms.menus, cms.config_links, cms.site_info, cms.refs, cms.issues, cms.entries,
+drop view if exists public.cms_paths;
+drop function if exists public.cms_resolve(text, text);
+drop table if exists cms.listings, cms.menu_items, cms.menus, cms.config_links, cms.site_info, cms.refs, cms.issues, cms.entries,
   cms.files, cms.media_types, cms.meta cascade;
 do $$ declare r record; begin
   for r in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -144,6 +146,7 @@ create table cms.entries (
   updated       timestamptz,
   expires       timestamptz,
   draft         boolean not null default true,
+  access        text not null default 'public' check (access in ('public', 'members')),
   featured      boolean not null default false,
   noindex       boolean not null default false,
   canonical     text,
@@ -214,6 +217,7 @@ create table cms.site_info (
   name        text,                                   -- the language's own name (Deutsch)
   position    int not null,                           -- its place in site.languages, from 1
   main        boolean not null,                       -- the main language: the first
+  prefix      text not null default '',               -- how its addresses start: '/de', or '' (cms.lang_prefix)
   title       text,
   description text,
   url         text,
@@ -233,6 +237,18 @@ create table cms.menus (
   key         text not null,
   pages       boolean not null,                       -- includes the tree of the pages folder
   primary key (site, menu_no)
+);
+
+-- The listings of the settings: every content base and every public collection, with the route
+-- its listing page has (/<prefix>/<route>, per language in public.cms_paths). Made by cms.rebuild.
+create table cms.listings (
+  site        text not null references cms.sites (vault_id) on delete cascade,
+  site_key    text not null,
+  owner       uuid not null,
+  area        text not null check (area in ('content', 'collection')),
+  base        text not null,                          -- the content base or collection
+  route       text not null,
+  primary key (site, area, base)
 );
 
 -- The links in the settings: the extra items of the menus, the site's icon and cover.
@@ -634,7 +650,8 @@ create function cms.default_config() returns jsonb
 language sql immutable set search_path = '' as $$
   select '{
     "version": 3,
-    "site": {"url": "", "languages": [{"code": "en", "name": "English", "title": "", "description": ""}], "links": [],
+    "site": {"url": "", "languages": [{"code": "en", "name": "English", "title": "", "description": ""}],
+             "languagePrefix": "all", "links": [],
              "icon": "", "cover": "", "coverAlt": ""},
     "pages": {"folder": "pages", "attachments": "_attachments", "properties": []},
     "menus": [{"key": "main", "pages": true, "items": []}],
@@ -678,6 +695,15 @@ create function cms.is_folder_note(path text) returns boolean
 language sql immutable set search_path = '' as $$
   select coalesce(strpos(path, '/') > 0
     and cms.base_name(path) = regexp_replace(cms.folder(path), '^.*/', ''), false);
+$$;
+
+-- The start of every address in a language: '/<lang>', or '' for the main language when
+-- site.languagePrefix is others. c: normalised settings.
+create function cms.lang_prefix(c jsonb, p_lang text) returns text
+language sql immutable set search_path = '' as $$
+  select case when c #>> '{site,languagePrefix}' = 'others'
+                   and p_lang is not distinct from coalesce(c #>> '{site,languages,0,code}', 'en') then ''
+              else '/' || coalesce(p_lang, c #>> '{site,languages,0,code}', 'en') end;
 $$;
 
 -- Settings as synced (an older version, or edited by hand) -> complete version-3 settings, every
@@ -786,6 +812,7 @@ begin
     'site', jsonb_build_object(
       'url', cms.j_str(site -> 'url', ''),
       'languages', v_langs,
+      'languagePrefix', case when site ->> 'languagePrefix' in ('all', 'others') then site ->> 'languagePrefix' else 'all' end,
       'links', (select coalesce(jsonb_agg(x order by o), '[]')
                 from jsonb_array_elements(cms.j_list(site -> 'links')) with ordinality t(x, o)
                 where jsonb_typeof(x) = 'string'),
@@ -914,10 +941,31 @@ $$;
 -- Visibility
 -- ---------------------------------------------------------------------------------------------
 
--- Who may see an entry. Pages and content: not a draft, has its address, published (content needs
--- a date), not expired. Entries of a collection: not a draft, published, not expired, and their
--- address if the collection is public. Media notes: see cms.media_note_is_public.
-create function cms.entry_is_public(e cms.entries) returns boolean
+-- Who may read what. Two questions, asked by every policy, view and function below, are the
+-- place to add members, roles or teams later (e.g. a cms.members (site, user_id, role) table): only
+-- their bodies change.
+--   cms.can_edit(site):  may the caller see everything of the site (drafts, issues)? Today: the
+--                        owner of the vault (the SupaBase Jump user who syncs it).
+--   cms.is_member(site): may the caller read notes with `access: members`? Today: every signed-in
+--                        user who is not an anonymous one (Supabase's anonymous sign-ins are
+--                        authenticated too), and the editors.
+create function cms.can_edit(p_site text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from cms.sites s where s.vault_id = p_site and s.user_id = auth.uid());
+$$;
+
+create function cms.is_member(p_site text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  -- the claims as auth.jwt() reads them (not every Postgres with Supabase's roles has auth.jwt())
+  select (auth.uid() is not null
+          and coalesce((nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'is_anonymous')::boolean, false) = false)
+      or cms.can_edit(p_site);
+$$;
+
+-- Whether an entry is published. Pages and content: not a draft, has its address, published (content
+-- needs a date), not expired. Entries of a collection: not a draft, published, not expired, and their
+-- address if the collection is public. Media notes: see cms.media_note_is_readable.
+create function cms.entry_is_published(e cms.entries) returns boolean
 language sql stable set search_path = '' as $$
   select case
     when e.media then false
@@ -934,31 +982,45 @@ language sql stable set search_path = '' as $$
   end;
 $$;
 
--- A file is public while a public entry links to or embeds it (media notes do not count), or the
--- settings make it the site's icon or cover.
-create function cms.is_public_file(p_file_id text) returns boolean
+-- published, for everyone
+create function cms.entry_is_public(e cms.entries) returns boolean
+language sql stable set search_path = '' as $$
+  select cms.entry_is_published(e) and e.access = 'public';
+$$;
+
+-- published, for this reader: public, or members only and the reader is a member
+create function cms.entry_is_readable(e cms.entries) returns boolean
+language sql stable set search_path = '' as $$
+  select cms.entry_is_published(e) and (e.access = 'public' or cms.is_member(e.site));
+$$;
+
+-- A file is readable while an entry the reader may read links to or embeds it (media notes do not
+-- count), or the settings make it the site's icon or cover; an editor reads every file of the site.
+create function cms.is_readable_file(p_file_id text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
     select 1 from cms.refs r join cms.entries e on e.file_id = r.file_id
-    where r.target_file = p_file_id and r.kind <> 'file' and cms.entry_is_public(e)
+    where r.target_file = p_file_id and r.kind <> 'file' and cms.entry_is_readable(e)
   ) or exists (
     select 1 from cms.config_links c where c.target_file = p_file_id and c.kind in ('icon', 'cover')
+  ) or exists (
+    select 1 from cms.files f where f.file_id = p_file_id and cms.can_edit(f.site)
   );
 $$;
 
--- the storage policy's question: may this object of vault-attachments be read by anyone?
-create function cms.is_public_object(p_name text) returns boolean
+-- the storage policy's question: may the caller read this object of vault-attachments?
+create function cms.is_readable_object(p_name text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
-    select 1 from cms.files f where f.storage_path = p_name and not f.is_note and cms.is_public_file(f.file_id)
+    select 1 from cms.files f where f.storage_path = p_name and not f.is_note and cms.is_readable_file(f.file_id)
   );
 $$;
 
--- a media note is public while the file it describes is
-create function cms.media_note_is_public(p_file_id text) returns boolean
+-- a media note is readable while the file it describes is
+create function cms.media_note_is_readable(p_file_id text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
-    select 1 from cms.refs r where r.file_id = p_file_id and r.kind = 'file' and cms.is_public_file(r.target_file)
+    select 1 from cms.refs r where r.file_id = p_file_id and r.kind = 'file' and cms.is_readable_file(r.target_file)
   );
 $$;
 
@@ -1068,6 +1130,7 @@ declare
   v_plain  text;
   v_words  integer;
   v_desc   text;
+  v_access text;
   v_ext    text;
 begin
   select * into s from cms.sites where vault_id = f.vault_id;
@@ -1176,6 +1239,15 @@ begin
   if cms.is_bad_date(fm ->> 'expires') then
     perform cms.add_issue(s, f.id, f.path, 'note', 'bad-date', 'expires is not a date (YYYY-MM-DD, optionally with a time).');
   end if;
+  -- access: public (default) or members; anything else is reported and read as members, so a typo
+  -- never publishes a note. Mirrors validateNote (src/schema/validate.ts). Media notes have none.
+  v_access := coalesce(nullif(btrim(cms.unquote(fm ->> 'access')), ''), 'public');
+  if v_media then
+    v_access := 'public';
+  elsif v_access not in ('public', 'members') then
+    perform cms.add_issue(s, f.id, f.path, 'note', 'bad-value', 'access must be public or members; the note is treated as members only.');
+    v_access := 'members';
+  end if;
   if loc.area = 'content' and nullif(btrim(fm ->> 'date'), '') is null then
     perform cms.add_issue(s, f.id, f.path, 'note', 'missing-date', 'A content note needs a date to be published.');
   end if;
@@ -1216,7 +1288,7 @@ begin
 
   insert into cms.entries as x
     (site, site_key, owner, file_id, file_path, area, base, media, route_base, nested, post_folder, in_menu, lang, slug, title, meta_title,
-     description, excerpt, date, updated, expires, draft, featured, noindex, canonical, sort_order, tags, aliases,
+     description, excerpt, date, updated, expires, draft, access, featured, noindex, canonical, sort_order, tags, aliases,
      cover_alt, banner_alt, icon, body, data, word_count, reading_time, content_hash, created, synced_at)
   values
     (s.vault_id, s.key, s.user_id, f.id, f.path, loc.area, loc.name, v_media, v_route, coalesce(v_nested, false),
@@ -1230,6 +1302,7 @@ begin
      cms.to_date(fm ->> 'date'), cms.to_date(fm ->> 'updated'), cms.to_date(fm ->> 'expires'),
      -- pages and content are drafts unless they say `draft: false`; collection entries are live unless `draft: true`
      coalesce(lower(fm ->> 'draft'), case when loc.area = 'collection' then 'false' else 'true' end) in ('true', 'yes'),
+     v_access,
      coalesce(lower(fm ->> 'featured'), 'false') in ('true', 'yes'),
      coalesce(lower(fm ->> 'noindex'), 'false') in ('true', 'yes'),
      nullif(cms.unquote(fm ->> 'canonical'), ''),
@@ -1247,7 +1320,7 @@ begin
     post_folder = excluded.post_folder, in_menu = excluded.in_menu,
     lang = excluded.lang, slug = excluded.slug, title = excluded.title, meta_title = excluded.meta_title,
     description = excluded.description, excerpt = excluded.excerpt, date = excluded.date,
-    updated = excluded.updated, expires = excluded.expires, draft = excluded.draft,
+    updated = excluded.updated, expires = excluded.expires, draft = excluded.draft, access = excluded.access,
     featured = excluded.featured, noindex = excluded.noindex, canonical = excluded.canonical,
     sort_order = excluded.sort_order, tags = excluded.tags, aliases = excluded.aliases,
     cover_alt = excluded.cover_alt, banner_alt = excluded.banner_alt, icon = excluded.icon,
@@ -1325,6 +1398,7 @@ begin
   delete from cms.site_info where site = p_site;
   delete from cms.menus where site = p_site;
   delete from cms.config_links where site = p_site;
+  delete from cms.listings where site = p_site;
   if c is null then
     insert into cms.issues (site, owner, file_id, path, scope, code, message)
     values (s.vault_id, s.user_id, coalesce(v_settings_id, ''), coalesce(v_settings_path, ''), 'site', 'no-settings',
@@ -1333,8 +1407,9 @@ begin
         else 'The CMS settings file is not valid JSON, so no note is processed. Change a setting of the plugin to save it again, and let SupaBase Jump sync it.' end);
   else
     -- one row per language of site.languages, in their order; an empty title or description is the main language's
-    insert into cms.site_info (site, site_key, owner, lang, name, position, main, title, description, url, links, icon, cover_alt)
+    insert into cms.site_info (site, site_key, owner, lang, name, position, main, prefix, title, description, url, links, icon, cover_alt)
     select s.vault_id, s.key, s.user_id, l.x ->> 'code', nullif(btrim(l.x ->> 'name'), ''), l.o::int, l.o = 1,
+           cms.lang_prefix(c, l.x ->> 'code'),
            coalesce(nullif(l.x ->> 'title', ''), nullif(m.x ->> 'title', '')),
            coalesce(nullif(l.x ->> 'description', ''), nullif(m.x ->> 'description', '')),
            nullif(btrim(c #>> '{site,url}'), ''), c #> '{site,links}',
@@ -1350,6 +1425,15 @@ begin
     from (values ('icon', c #>> '{site,icon}'), ('cover', c #>> '{site,cover}')) k(kind, v)
     cross join lateral cms.parse_link(k.v) x
     where (x.target is not null or x.url is not null) and (k.kind <> 'icon' or cms.icon_is_link(k.v));
+
+    insert into cms.listings (site, site_key, owner, area, base, route)
+    select s.vault_id, s.key, s.user_id, 'content', y ->> 'name', y ->> 'route'
+    from jsonb_array_elements(c #> '{content,bases}') y where y ->> 'route' <> ''
+    union all
+    select s.vault_id, s.key, s.user_id, 'collection', y ->> 'name', y ->> 'route'
+    from jsonb_array_elements(c #> '{collections,items}') y
+    where (y ->> 'public')::boolean and y ->> 'kind' = 'entries' and y ->> 'route' <> ''
+    on conflict do nothing;
 
     insert into cms.menus (site, site_key, owner, menu_no, key, pages)
     select s.vault_id, s.key, s.user_id, m.o, m.x ->> 'key', (m.x ->> 'pages')::boolean
@@ -1464,7 +1548,7 @@ begin
   -- 4. addresses: /<slug> for pages, /<route>/<slug> for content and public collections; entries
   -- nest below their parent of the same base (pages: up or folder notes, content: the folders of a
   -- multipage post, nested collections: up); a top-level page with slug index is the home page; a
-  -- language other than the main one is a prefix. A note in a post folder without a start page has none.
+  -- language's prefix comes first (cms.lang_prefix). A note in a post folder without a start page has none.
   update cms.entries e set route = null, route_ok = false, depth = null where e.site = p_site;
   with recursive tree as (
     select e.id, e.area, e.base,
@@ -1474,8 +1558,7 @@ begin
            0 as depth,
            array[e.id] as seen
     from cms.entries e
-    cross join lateral (select case when e.locale is distinct from v_main and e.locale is not null
-                                    then '/' || e.locale else '' end as p) lp
+    cross join lateral (select cms.lang_prefix(c, e.locale) as p) lp
     where e.site = p_site and e.route_base is not null
       and not (e.area = 'content' and e.post_folder is not null and e.post_id is null)
       and not (e.nested and exists (select 1 from cms.entries p
@@ -1529,7 +1612,7 @@ begin
   -- by one, and a child that comes before its parent is briefly at the top.
   insert into cms.route_history (site, route, file_path, last_seen)
   select e.site, e.route, e.file_path, now() from cms.entries e
-  where e.site = p_site and e.route_ok and cms.entry_is_public(e)
+  where e.site = p_site and e.route_ok and cms.entry_is_published(e)
     and (e.depth > 0 or not e.nested or e.area = 'content'
          or not exists (select 1 from cms.refs r where r.file_id = e.file_id and r.kind = 'up'))
   on conflict (site, route) do update set file_path = excluded.file_path, last_seen = excluded.last_seen;
@@ -1699,13 +1782,14 @@ create trigger cms_vault_files_rebuild
 
 -- ---------------------------------------------------------------------------------------------
 -- Access. Functions are for the database owner, except the ones that policies and views call.
--- Everyone may read what is published; the owner of a site (signed in) also reads its drafts and
--- its issues.
+-- Everyone may read what is published for everyone; members (cms.is_member) also read what is
+-- published for members; editors (cms.can_edit) also read drafts and issues.
 -- ---------------------------------------------------------------------------------------------
 revoke all on all functions in schema cms from public, anon, authenticated;
 revoke all on all tables in schema cms from public, anon, authenticated;
-grant execute on function cms.entry_is_public(cms.entries), cms.is_public_file(text),
-  cms.is_public_object(text), cms.media_note_is_public(text), cms.slugify(text) to anon, authenticated;
+grant execute on function cms.can_edit(text), cms.is_member(text), cms.entry_is_published(cms.entries),
+  cms.entry_is_public(cms.entries), cms.entry_is_readable(cms.entries), cms.is_readable_file(text),
+  cms.is_readable_object(text), cms.media_note_is_readable(text), cms.slugify(text) to anon, authenticated;
 grant execute on function cms.site_key(text) to authenticated;
 
 alter table cms.meta enable row level security;
@@ -1717,41 +1801,44 @@ alter table cms.entries enable row level security;
 alter table cms.refs enable row level security;
 alter table cms.site_info enable row level security;
 alter table cms.menus enable row level security;
+alter table cms.listings enable row level security;
 alter table cms.config_links enable row level security;
 alter table cms.issues enable row level security;
 
-grant select on cms.entries, cms.files, cms.refs, cms.site_info, cms.menus, cms.config_links, cms.route_history to anon, authenticated;
+grant select on cms.entries, cms.files, cms.refs, cms.site_info, cms.menus, cms.listings, cms.config_links, cms.route_history to anon, authenticated;
 grant select on cms.issues to authenticated;
 
-create policy "Published entries are public" on cms.entries for select to anon, authenticated
-  using (cms.entry_is_public(entries) or (media and cms.media_note_is_public(file_id)));
-create policy "Owners read their entries" on cms.entries for select to authenticated
-  using (owner = (select auth.uid()));
-create policy "Media of published entries are public" on cms.files for select to anon, authenticated
-  using (not is_note and cms.is_public_file(file_id));
-create policy "Owners read their files" on cms.files for select to authenticated
-  using (owner = (select auth.uid()));
+create policy "Published entries are readable" on cms.entries for select to anon, authenticated
+  using (cms.entry_is_readable(entries) or (media and cms.media_note_is_readable(file_id)));
+create policy "Editors read every entry" on cms.entries for select to authenticated
+  using (cms.can_edit(site));
+create policy "Media of readable entries are readable" on cms.files for select to anon, authenticated
+  using (not is_note and cms.is_readable_file(file_id));
+create policy "Editors read every file" on cms.files for select to authenticated
+  using (cms.can_edit(site));
 create policy "Links of visible entries are visible" on cms.refs for select to anon, authenticated
   using (exists (select 1 from cms.entries e where e.file_id = refs.file_id));
 create policy "The site is public" on cms.site_info for select to anon, authenticated
   using (true);
 create policy "Menus are public" on cms.menus for select to anon, authenticated
   using (true);
+create policy "Listings are public" on cms.listings for select to anon, authenticated
+  using (true);
 create policy "Menus and site links are public" on cms.config_links for select to anon, authenticated
   using (true);
 drop policy if exists "Old addresses are public" on cms.route_history;
 create policy "Old addresses are public" on cms.route_history for select to anon, authenticated
   using (true);
-create policy "Owners read their issues" on cms.issues for select to authenticated
-  using (owner = (select auth.uid()));
+create policy "Editors read the issues" on cms.issues for select to authenticated
+  using (cms.can_edit(site));
 
--- The bucket stays private: an object is readable by anyone only while published content uses it
--- (download: /storage/v1/object/authenticated/vault-attachments/<key>, resize:
+-- The bucket stays private: an object is readable while content the caller may read uses it, and
+-- by the site's editors (download: /storage/v1/object/authenticated/vault-attachments/<key>, resize:
 -- /storage/v1/render/image/authenticated/vault-attachments/<key>?width=800, with the anon key).
 do $$ begin
   if to_regclass('storage.objects') is not null then
     create policy "CMS: media of published content" on storage.objects for select to anon, authenticated
-      using (bucket_id = 'vault-attachments' and cms.is_public_object(name));
+      using (bucket_id = 'vault-attachments' and cms.is_readable_object(name));
   end if;
 end $$;
 
@@ -1785,6 +1872,9 @@ create view public.cms_entries with (security_invoker = on) as
   select e.site_key as site, e.area, e.base, e.locale as lang, e.slug, e.route as path,
          e.title, e.meta_title, e.description, e.excerpt,
          e.date, e.updated, e.expires, e.draft, e.featured, e.noindex, e.canonical,
+         -- access: public or members; published: false for what only an editor sees (a draft, a scheduled
+         -- or an expired note), for a preview banner
+         e.access, cms.entry_is_published(e) as published,
          e.sort_order as "order", e.position, e.depth, e.tags,
          cover.media as cover, coalesce(e.cover_alt, cover.label) as cover_alt,
          banner.media as banner, coalesce(e.banner_alt, banner.label) as banner_alt,
@@ -1869,20 +1959,20 @@ create view public.cms_media with (security_invoker = on) as
 -- language; parent is the position of the item above.
 create view public.cms_menus with (security_invoker = on) as
   with recursive langs as (
-    select m.site, m.site_key, m.menu_no, m.key as menu, m.pages, i.lang, i.main
+    select m.site, m.site_key, m.menu_no, m.key as menu, m.pages, i.lang, i.main, i.prefix
     from cms.menus m join cms.site_info i on i.site = m.site
   ), tree as (
     select l.site, l.site_key, l.menu_no, l.menu, l.lang, e.id, null::bigint as parent_id, 0 as depth,
            e.title as label, e.route as path,
-           e.route = case when l.main then '/' else '/' || l.lang end as home,
+           e.route = coalesce(nullif(l.prefix, ''), '/') as home,
            coalesce(e.sort_order, 0) as ord, e.file_path
     from langs l join cms.entries e on e.site = l.site and e.area = 'page' and e.locale = l.lang and e.depth = 0
-    where l.pages and e.in_menu and e.route_ok and cms.entry_is_public(e)
+    where l.pages and e.in_menu and e.route_ok and cms.entry_is_readable(e)
     union all
     select t.site, t.site_key, t.menu_no, t.menu, t.lang, c.id, t.id, t.depth + 1, c.title, c.route, false,
            coalesce(c.sort_order, 0), c.file_path
     from tree t join cms.entries c on c.parent_id = t.id and c.area = 'page' and c.locale = t.lang
-    where t.depth < 2 and c.in_menu and c.route_ok and cms.entry_is_public(c)
+    where t.depth < 2 and c.in_menu and c.route_ok and cms.entry_is_readable(c)
   ), nodes as (
     select t.site, t.site_key, t.menu_no, t.menu, t.lang, 'e' || t.id as key, 'e' || t.parent_id as parent_key,
            t.depth, t.label, t.path, null::text as url,
@@ -1891,13 +1981,13 @@ create view public.cms_menus with (security_invoker = on) as
     union all
     select l.site, l.site_key, l.menu_no, l.menu, l.lang, 'i' || k.id, null, 0,
            coalesce(k.label, t.title),
-           case when k.listing is not null then case when l.main then '' else '/' || l.lang end || '/' || k.listing
+           case when k.listing is not null then l.prefix || '/' || k.listing
                 else t.route end,
            k.url, 1, k.item_order, 1, null, k.position, null
     from langs l
     join cms.config_links k on k.site = l.site and k.kind = 'menu' and k.menu_no = l.menu_no and k.lang in ('', l.lang)
     left join cms.entries t on t.file_id = k.target_file and k.listing is null and k.url is null
-    where k.listing is not null or k.url is not null or (t.route_ok and cms.entry_is_public(t))
+    where k.listing is not null or k.url is not null or (t.route_ok and cms.entry_is_readable(t))
   ), ranked as (
     select n.*, row_number() over (partition by n.site, n.menu_no, n.lang, n.parent_key
                                    order by n.grp, n.ord, n.kind, n.title, n.idx, n.file_path) as rn
@@ -1965,6 +2055,71 @@ grant select on cms.first_refs to anon, authenticated;
 grant select on public.cms_entries, public.cms_collections, public.cms_links, public.cms_media, public.cms_menus,
   public.cms_site, public.cms_redirects, public.cms_tags to anon, authenticated;
 grant select on public.cms_issues to authenticated;
+
+-- Every address the reader may open: the entries with their own page, and per language the
+-- listing of every content base and public collection. For a static build (generateStaticParams)
+-- and sitemaps; what a reader sees depends on who reads (anon: public; members: also members only;
+-- editors: also drafts).
+create view public.cms_paths with (security_invoker = on) as
+  select e.site_key as site, e.locale as lang, e.route as path, 'entry' as kind, e.area, e.base, e.access
+  from cms.entries e
+  where e.route_base is not null and e.route_ok
+  union all
+  select l.site_key, i.lang, i.prefix || '/' || l.route, 'listing', l.area, l.base, 'public'
+  from cms.listings l join cms.site_info i on i.site = l.site;
+grant select on public.cms_paths to anon, authenticated;
+
+-- whether a published members-only entry has this address, or had it (an old address or an alias):
+-- lets cms_resolve tell a reader who is not a member to sign in. Says nothing else about the entry.
+-- (security definer: it sees every redirect, also those a non-member's cms_redirects hides)
+create function cms.members_only_at(p_site text, p_path text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from cms.entries e
+    where e.site_key = p_site and e.access = 'members' and cms.entry_is_published(e)
+      and (e.route = p_path
+           or e.route = (select r.to_path from public.cms_redirects r where r.site = p_site and r.from_path = p_path limit 1)));
+$$;
+grant execute on function cms.members_only_at(text, text) to anon, authenticated;
+
+-- What is at an address, in one call (supabase.rpc('cms_resolve', {p_site, p_path})). The address is
+-- normalised (lower case, a leading slash, no trailing slash). The answer, as the reader may see it:
+--   {"kind": "entry", "lang", "entry": <the cms_entries row>, "links": [<its cms_links rows by position>]}
+--   {"kind": "listing", "lang", "area", "base"}
+--   {"kind": "redirect", "to_path", "status"}
+--   {"kind": "login-required"}   a members-only note, and the reader is not a member
+--   {"kind": "not-found"}        also for a bad input: it never raises
+-- Checked first: PostgREST serves views and functions with the caller's rights, which covers this;
+-- an Edge Function would be a second thing to deploy beside this SQL script, so there is none.
+create function public.cms_resolve(p_site text, p_path text) returns jsonb
+language plpgsql stable security invoker set search_path = '' as $$
+declare
+  v_path text;
+  v_row jsonb;
+begin
+  v_path := lower(btrim(coalesce(p_path, '')));
+  if p_site is null or v_path = '' then return jsonb_build_object('kind', 'not-found'); end if;
+  if left(v_path, 1) <> '/' then v_path := '/' || v_path; end if;
+  v_path := coalesce(nullif(rtrim(v_path, '/'), ''), '/');
+
+  select to_jsonb(x) into v_row from public.cms_entries x where x.site = p_site and x.path = v_path limit 1;
+  if v_row is not null then
+    return jsonb_build_object('kind', 'entry', 'lang', v_row ->> 'lang', 'entry', v_row,
+      'links', (select coalesce(jsonb_agg(to_jsonb(l) order by l.position), '[]'::jsonb)
+                from public.cms_links l where l.site = p_site and l.source = v_path));
+  end if;
+  select jsonb_build_object('kind', 'listing', 'lang', p.lang, 'area', p.area, 'base', p.base) into v_row
+  from public.cms_paths p where p.site = p_site and p.path = v_path and p.kind = 'listing' limit 1;
+  if v_row is not null then return v_row; end if;
+  select jsonb_build_object('kind', 'redirect', 'to_path', r.to_path, 'status', r.status) into v_row
+  from public.cms_redirects r where r.site = p_site and r.from_path = v_path limit 1;
+  if v_row is not null then return v_row; end if;
+  if cms.members_only_at(p_site, v_path) then return jsonb_build_object('kind', 'login-required'); end if;
+  return jsonb_build_object('kind', 'not-found');
+exception when others then
+  return jsonb_build_object('kind', 'not-found');
+end $$;
+grant execute on function public.cms_resolve(text, text) to anon, authenticated;
 
 -- rebuild every registered site (a second run of this script, or an update)
 select vault_id, cms.reprocess(vault_id) as entries from cms.sites;

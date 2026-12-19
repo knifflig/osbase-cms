@@ -366,9 +366,14 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 				{ name: 'Cover alternative text', control: { type: 'text', key: 'site.coverAlt' } },
 				{ name: 'Links', desc: 'Profiles and other sites, one URL per line.', control: { type: 'textarea', key: 'site.links' } },
 				{
+					name: 'Language prefix',
+					desc: 'Which addresses start with their language. Changing it moves addresses; the old ones redirect to the new ones.',
+					control: { type: 'dropdown', key: 'site.languagePrefix', options: { all: 'Every language (/en/…)', others: 'All but the main language' } },
+				},
+				{
 					type: 'list',
 					heading: 'Languages',
-					desc: 'The first language is the main one: notes without lang are in it, and its addresses have no language prefix. Drag a language to the top, or open it and click Make main language, to change it.',
+					desc: 'The first language is the main one: notes without lang are in it. Drag a language to the top, or open it and click Make main language, to change it.',
 					emptyState: 'No languages.',
 					items: s.languages.map((l, i) => ({
 						type: 'page' as const,
@@ -392,7 +397,7 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 								? { name: 'Main language', desc: "Notes without lang are in this language. It can't be deleted, and its code can't change: make another language the main one first." }
 								: {
 										name: 'Make main language',
-										desc: 'Moves this language to the top. Notes without lang are then in it, and its addresses lose their prefix.',
+										desc: 'Moves this language to the top. Notes without lang are then in it.',
 										action: () => {
 											this.move(this.plugin.settings.site.languages, i, 0);
 											this.leavePage();

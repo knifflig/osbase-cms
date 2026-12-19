@@ -39,7 +39,8 @@ user's order otherwise. On first run the plugin also creates the folders and the
 | Setting | Default | Meaning |
 |---|---|---|
 | `site.url` | empty | The website's address, e.g. `https://example.com`. |
-| `site.languages[]` | `en` (`English`) only | Every language of the website, in order. **The first is the main language**: notes without `lang` are in it, and its addresses have no prefix. Each has `code` (as in `lang`, e.g. `de`), `name` (the language's own name for a language switcher, e.g. `Deutsch`; a new language gets it from the runtime's `Intl.DisplayNames`; empty for an unknown code and for languages from older settings, and the list then shows the code), `title` and `description` of the website in that language. An empty title or description falls back to the main language's. |
+| `site.languages[]` | `en` (`English`) only | Every language of the website, in order. **The first is the main language**: notes without `lang` are in it. Each has `code` (as in `lang`, e.g. `de`), `name` (the language's own name for a language switcher, e.g. `Deutsch`; a new language gets it from the runtime's `Intl.DisplayNames`; empty for an unknown code and for languages from older settings, and the list then shows the code), `title` and `description` of the website in that language. An empty title or description falls back to the main language's. |
+| `site.languagePrefix` | `all` | Which addresses start with their language: `all` = every one (`/en/about`, home `/en`), `others` = all but the main language's (`/about`, home `/`). Changing it moves addresses; the old ones redirect. |
 | `site.links[]` | none | Profiles and other sites, URLs. |
 | `site.icon` | empty | An emoji, a Lucide icon name, or an image (link/path/URL). |
 | `site.cover`, `site.coverAlt` | empty | Social image of the site (a link to an attachment, e.g. `[[cover.png]]`) and its alt text. |
@@ -74,8 +75,8 @@ levels): the home page first, then the top-level pages by `order`, then title, e
 below it in the same order. A page's parent is its `up`, else the folder note of the nearest folder
 above it (`pages/Guide/Install.md` sits below `pages/Guide/Guide.md`). A page with `menu: false` is left
 out with its sub-pages. The extra items are merged among the top-level pages by `order` (after pages of
-the same order); an item for a content base or public collection links to its listing (`/posts`, in
-another language `/de/posts`); a note item is left out while the note is not public. Menus are made
+the same order); an item for a content base or public collection links to its listing (`/en/posts`, `/de/posts`;
+with `languagePrefix: others`, `/posts` in the main language); a note item is left out while the reader may not read the note. Menus are made
 for every language of `site.languages` (`cms_menus`, see `website.md`).
 
 ## 3. The settings tab, as the reader sees it
@@ -85,7 +86,8 @@ control. Changes are saved at once. Every entry that is not a default has a **De
 sub-page (with a confirmation); a default shows **Default** instead and its name can't be changed.
 
 - **Sync plugin**: SupaBase Jump's state (see section 1).
-- **Website** (sub-page): Address, Icon, Cover, Cover alternative text, Links (one URL per line); list
+- **Website** (sub-page): Address, Icon, Cover, Cover alternative text, Links (one URL per line),
+  **Language prefix** (dropdown: "Every language (/en/…)" or "All but the main language"); list
   **Languages** (**Add language**, drag to reorder; each shows its Name and its code, the first with
   "main language"; each sub-page: Name, Code, Title, Description, then for the main language a
   **Main language** line (its Code can't be changed, it can't be deleted), for every other one
@@ -119,14 +121,14 @@ Behaviour worth knowing:
 - Renaming a collection updates the link properties that point to it.
 - Deleting a content base or collection only unregisters it: its folder and notes stay in the vault but
   are no longer published; properties linking to a deleted collection stop working. Deleting a language
-  removes only its `cms_site` row and its menus: its notes keep their `lang` and their `/xx` addresses.
+  removes only its `cms_site` row and its menus: its notes keep their `lang` and their `/xx/…` addresses.
 - Adding a base or collection creates its folder. A new base gets route = name in lower case and the
   default properties; a new collection starts not public, not nested, with the property `links`.
 
 ## 4. Registering content bases, collections and properties
 
 To add a kind of content (e.g. recipes): **Add content base** `recipes` → folder `content/recipes`,
-addresses `/recipes/<slug>`. Notes there are content notes like posts.
+addresses `/en/recipes/<slug>`. Notes there are content notes like posts.
 
 To link content to a new kind of thing (e.g. an audience):
 

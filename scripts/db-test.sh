@@ -66,6 +66,8 @@ sql -f /work/cms.down.sql > /dev/null
 left=$(sql -At -c "
   select 'schema cms' where exists (select 1 from pg_namespace where nspname = 'cms')
   union all select 'view ' || viewname from pg_views where schemaname = 'public' and viewname like 'cms\_%'
+  union all select 'function ' || p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public' and p.proname like 'cms\_%'
   union all select 'trigger ' || tgname from pg_trigger where tgname like 'cms\_%'
   union all select 'policy ' || policyname from pg_policies where schemaname = 'cms' or policyname like 'CMS%'")
 if [ -n "$left" ]; then echo "left after removal:"; echo "$left"; failed=1; fi

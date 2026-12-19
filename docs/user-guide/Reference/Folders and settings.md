@@ -15,9 +15,11 @@ The folder a note is in decides what it is. There is no `type` property.
 
 | Area | Folder setting | Default folder | Holds | Kind of note | Address |
 |---|---|---|---|---|---|
-| Pages | **Pages → Folder** | `pages` | Standalone pages such as Home and About | page | `/<slug>`; a top-level page with `slug: index` is `/` |
-| Content | **Content bases → Folder** | `content` | One folder per content base | content note | `/<address prefix>/<slug>`, e.g. `/posts/feed-your-starter`; the pages of a multipage post sit below its start page |
-| Collections | **Collections → Folder** | `collections` | One folder per collection | entry, or media note in the media collection | `/<address prefix>/<slug>` if the collection's entries get their own pages; otherwise none |
+| Pages | **Pages → Folder** | `pages` | Standalone pages such as Home and About | page | `/<language>/<slug>`, e.g. `/en/about`; a top-level page with `slug: index` is `/en` |
+| Content | **Content bases → Folder** | `content` | One folder per content base | content note | `/<language>/<address prefix>/<slug>`, e.g. `/en/posts/feed-your-starter`; the pages of a multipage post sit below its start page |
+| Collections | **Collections → Folder** | `collections` | One folder per collection | entry, or media note in the media collection | `/<language>/<address prefix>/<slug>` if the collection's entries get their own pages; otherwise none |
+
+`<language>` is the note's `lang`, or the main language for notes without one. With **Language prefix** set to **All but the main language**, addresses in the main language have none: `/about`, and the home page `/` (see Website below).
 
 With the default settings and one multipage post, the vault looks like this:
 
@@ -45,8 +47,8 @@ What a subfolder means depends on the area. A folder note is a note named exactl
 
 | Area | A subfolder | Example |
 |---|---|---|
-| Pages | With a folder note, the folder's other pages sit below the folder note. Without one, it changes nothing. A page's own `up` always wins. | `pages/Guide/Install.md` sits below `pages/Guide/Guide.md`: `/guide/install` |
-| Content | A folder directly in the base folder is a **multipage post**. The note named like the folder is its start page; every other note in it is a page of the post. A deeper folder with a folder note is a section; without one it adds no level. | `content/posts/Sourdough basics/Mix the dough.md`: `/posts/sourdough-basics/mix-the-dough` |
+| Pages | With a folder note, the folder's other pages sit below the folder note. Without one, it changes nothing. A page's own `up` always wins. | `pages/Guide/Install.md` sits below `pages/Guide/Guide.md`: `/en/guide/install` |
+| Content | A folder directly in the base folder is a **multipage post**. The note named like the folder is its start page; every other note in it is a page of the post. A deeper folder with a folder note is a section; without one it adds no level. | `content/posts/Sourdough basics/Mix the dough.md`: `/en/posts/sourdough-basics/mix-the-dough` |
 | Collections | Changes nothing. Entries nest only with `up`, if **Entries can nest** is on. | `collections/categories/old/Rye.md` is the entry `Rye` |
 
 A note in a post folder without a start page gets no address and is reported as `missing-start-page`. Folder names never appear in addresses; only the slugs of folder notes do. How to build a multipage post: [[Write a multipage book]].
@@ -55,7 +57,7 @@ A note in a post folder without a start page gets no address and is reported as 
 
 Each area has its own attachments folder, set by **Attachments folder** (default `_attachments`): `pages/_attachments`, `content/_attachments` and `collections/_attachments`. Files in it are never notes of the CMS, even `.md` files. Subfolders are allowed. An empty value means the area has no attachments folder.
 
-Links to files in other folders of the vault work too. An attachment becomes readable from the website only while public content uses it; see [[Images and privacy]].
+Links to files in other folders of the vault work too. An attachment becomes readable from the website only while a published note uses it, and only for readers who may read that note; see [[Images and privacy]].
 
 ## Which notes count
 
@@ -87,7 +89,7 @@ The JSON names in the tables below are the keys in `data.json`. If you edit the 
 
 ## Website
 
-![[setup-site-settings.png|The Website page with Address, Icon, Cover, Cover alternative text, Links and the list Languages with English, marked en, main language, and Deutsch, marked de]]
+![[setup-site-settings.png|The Website page with Address, Icon, Cover, Cover alternative text, Links, the dropdown Language prefix set to Every language, and the list Languages with English, marked en, main language, and Deutsch, marked de]]
 
 | Field | JSON | Default | Meaning |
 |---|---|---|---|
@@ -96,7 +98,8 @@ The JSON names in the tables below are the keys in `data.json`. If you edit the 
 | **Cover** | `site.cover` | empty | Social image of the website: a link to an attachment, e.g. `[[cover.png]]`. |
 | **Cover alternative text** | `site.coverAlt` | empty | Alternative text of the cover. |
 | **Links** | `site.links` | none | Profiles and other sites, one URL per line. |
-| **Languages** | `site.languages` | English (`en`) | Every language of the website, in order. The first is the main language: notes without `lang` are in it, and its addresses have no language prefix. The list shows each language's **Name** with its code, the first with `main language`. Click **+** next to **Languages** to add one; it asks for the code. Drag a language to change the order; dragging one to the top makes it the main language. |
+| **Language prefix** | `site.languagePrefix` | **Every language (/en/…)** (`all`) | Which addresses start with their language. **Every language (/en/…)**: all of them, such as `/en/about`, `/de/ueber-uns`, and the home pages `/en` and `/de`. **All but the main language** (`others`): the main language's addresses have none, such as `/about` and the home page `/`; the others keep theirs. Changing it moves addresses, and the old ones redirect to the new ones. |
+| **Languages** | `site.languages` | English (`en`) | Every language of the website, in order. The first is the main language: notes without `lang` are in it. The list shows each language's **Name** with its code, the first with `main language`. Click **+** next to **Languages** to add one; it asks for the code. Drag a language to change the order; dragging one to the top makes it the main language. |
 
 Settings saved by an older version of the plugin may name the main language in `site.mainLanguage`. When the plugin loads them, it moves that language to the front of the list and drops `site.mainLanguage`.
 
@@ -156,7 +159,7 @@ Each extra item:
 
 | Field | JSON | Default | Meaning |
 |---|---|---|---|
-| **Target** | `target` | empty | What the item links to: a note (suggested as you type and written as `[[Note]]`; a name or a vault path works too), the name of a content base, the name of a collection whose entries get their own pages, or a URL. A content base or collection links to its listing, e.g. `/posts`. An item without a target, or with a collection whose entries have no pages, is left out. |
+| **Target** | `target` | empty | What the item links to: a note (suggested as you type and written as `[[Note]]`; a name or a vault path works too), the name of a content base, the name of a collection whose entries get their own pages, or a URL. A content base or collection links to its listing, e.g. `/en/posts`. An item without a target, or with a collection whose entries have no pages, is left out. |
 | **Label** | `label` | empty | The text of the item. Empty: the base or collection name, else the label in the target link, else the title of the note, else the URL. |
 | **Order** | `order` | | A number. The item's place among the top-level pages, compared with their `order` property. |
 | **Language** | `lang` | **Every language** (empty) | **Every language**, or one of the **Languages**: the item then appears only in that language's menu. |
@@ -167,7 +170,7 @@ A website gets each menu once per language, in the view `cms_menus` ([[Database 
 - The home page comes first. The other top-level pages follow by `order` (a missing `order` counts as 0), then by title. Sub-pages are sorted the same way below their parent.
 - A page with `menu: false` is left out, together with its sub-pages.
 - The extra items sit among the top-level pages by **Order**. On the same order, pages come first. The order of the list in the settings only decides between items of the same **Order**.
-- An extra item for a note that isn't public is left out. In another language, a listing gets the language prefix, e.g. `/de/posts`.
+- An extra item for a note the reader can't read is left out, so a members-only note appears only in the menus members get. A listing gets the address in the menu's language, e.g. `/en/posts` or `/de/posts`.
 
 Menu targets are links in the settings, so only the database checks them. A note target that does not exist gives `broken-link` on the settings file, with a message such as `Menu main, item 3: "Bake the loaf" does not exist.`
 
@@ -185,7 +188,7 @@ Each content base:
 |---|---|---|---|
 | **Name** | `name` | | Shown in the settings, in **New note in…** and as the `base` column in the database. |
 | **Folder** | `folder` | the name | Inside the content folder. A folder in it with a note of the same name is one multipage post. |
-| **Address prefix** | `route` | the name in lower case | Notes get addresses like `/<prefix>/<slug>`. |
+| **Address prefix** | `route` | the name in lower case | Notes get addresses like `/<language>/<prefix>/<slug>`. |
 | **Properties** | `properties` | `authors`, `category` | Link properties, as on the **Pages** page. |
 
 Every content base has the link properties `authors` (collection `authors`, several entries) and `category` (collection `categories`, one entry). A content base whose folder is missing shows a warning mark.
@@ -205,7 +208,7 @@ Each collection:
 | **Name** | `name` | | Link properties refer to the collection by this name. |
 | **Folder** | `folder` | the name | Inside the collections folder. |
 | **Entries get their own pages** | `public` | off | On: each entry has an address and appears in `cms_entries`. Off: entries have no address; websites read them from `cms_collections`. See [[Database views]]. |
-| **Address prefix** | `route` | the name in lower case | Shown only when entries get their own pages. Addresses like `/<prefix>/<slug>`. |
+| **Address prefix** | `route` | the name in lower case | Shown only when entries get their own pages. Addresses like `/<language>/<prefix>/<slug>`. |
 | **Entries can nest** | `nested` | off | An entry can sit below another entry of the same collection with `up`, like subcategories. |
 | **Properties** | `properties` | `links` | Typed properties of the entries, each with **Name** and **Type**; see [[Properties]]. |
 
@@ -250,8 +253,9 @@ Names of content bases, collections, properties, menu keys and language codes ma
 | Set an **Attachments folder** that was empty | Nothing moves and no folder is created. Run **Create missing folders**. |
 | Add a content base or collection | Its folder is created. |
 | Rename a collection | Link properties that point to it are updated to the new name. |
-| Change an **Address prefix** | Addresses change. A public note's old address redirects to the new one. |
-| Move another language to the top of **Languages** (by dragging, or with **Make main language**) | That language is now the main one. Notes without `lang` are in it, and its addresses lose their language prefix. Notes whose `lang` is the former main language get that language's prefix. Old addresses of public notes redirect to the new ones. Give the notes of the former main language a `lang` first; see [[Translate your site]]. |
+| Change an **Address prefix** | Addresses change. A published note's old address redirects to the new one. |
+| Change **Language prefix** | Every address of the main language gains or loses its prefix, such as `/en/about` and `/about`. Old addresses of published notes redirect to the new ones. |
+| Move another language to the top of **Languages** (by dragging, or with **Make main language**) | That language is now the main one. Notes without `lang` are in it, so their addresses move to that language; with the default **Language prefix**, `/en/about` becomes `/de/about`. With **All but the main language**, their addresses stay as they are, without a prefix; instead, notes with `lang: en` gain `/en` and notes with `lang: de` lose `/de`. Old addresses of published notes redirect to the new ones. Give the notes of the former main language a `lang` first; see [[Translate your site]]. |
 | Delete a content base or collection | It is unregistered. Its folder and notes stay in the vault but are no longer published. Link properties that point to a deleted collection stop working. |
 | Delete a language | The language gets no row in `cms_site` and no menus. Notes that still have that `lang` keep their addresses with its prefix. |
 | Delete a link property or collection property | Notes keep the property, but it is no longer published. |

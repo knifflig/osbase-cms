@@ -4,11 +4,11 @@ description: Add a second kind of content, such as news or recipes, with its own
 date: 2026-12-19
 draft: false
 audience: "[[intermediate]]"
-order: 7
+order: 8
 prev: "[[Create your own collection]]"
 next: "[[Write a series of posts]]"
 ---
-A content base is a kind of content with its own folder and its own addresses. Every vault starts with one, `posts`. This guide adds `recipes` to Crumb & Co, so recipes live apart from the blog posts and get addresses such as `/recipes/overnight-white-loaf`.
+A content base is a kind of content with its own folder and its own addresses. Every vault starts with one, `posts`. This guide adds `recipes` to Crumb & Co, so recipes live apart from the blog posts and get addresses such as `/en/recipes/overnight-white-loaf`.
 
 ## Add the base
 
@@ -18,7 +18,7 @@ A content base is a kind of content with its own folder and its own addresses. E
 
 ![[content-base-recipes-settings.png|The settings of the content base recipes with its name, folder, address prefix, the properties authors, category and audience, and a Delete button]]
 
-**Address prefix** sets the first part of each address: `recipes` gives `/recipes/<slug>`. Changing **Folder** moves the folder with its notes.
+**Address prefix** sets the part of each address after the language: `recipes` gives `/en/recipes/<slug>`. Changing **Folder** moves the folder with its notes.
 
 ## Give it link properties
 
@@ -49,7 +49,7 @@ audience: "[[beginner]]"
 Mix 500 g flour, 350 g water, 10 g salt and 2 g dry yeast.
 ```
 
-Recipes follow the same rules as posts: they need a **date** and stay private while **draft** is ticked. The address is `/recipes/overnight-white-loaf`. A folder in `content/recipes` with a note of its own name is a recipe of several pages, as for posts ([[Write a multipage book]]).
+Recipes follow the same rules as posts: they need a **date** and stay private while **draft** is ticked. The address is `/en/recipes/overnight-white-loaf`. A folder in `content/recipes` with a note of its own name is a recipe of several pages, as for posts ([[Write a multipage book]]).
 
 If you have already created the dashboard ([[Use the dashboard and optional plugins]]), it has no Recipes view yet. Delete `CMS.base` and run **Create dashboard** again. Your website also has to ask for the new base, with `base` = `recipes` ([[Read your content from a website]]). To link the list of recipes from your menu, add an extra item with the target `recipes` ([[Add pages and a menu]]).
 

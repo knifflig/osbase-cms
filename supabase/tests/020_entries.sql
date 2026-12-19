@@ -3,11 +3,17 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(44);
+select plan(54);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
   ('00000000-0000-0000-0000-0000000000b2', 'other@example.test');
+
+-- sign in as an anonymous user (Supabase's anonymous sign-in: role authenticated, is_anonymous true)
+create function pg_temp.sign_in_anonymously(p_user uuid) returns void language sql as $$
+  select set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated', 'is_anonymous', true)::text, true),
+         set_config('request.jwt.claim.sub', p_user::text, true);
+$$;
 
 -- sign in as a user: both the current claims setting and the legacy one (the bare test image's auth.uid() reads the latter)
 create function pg_temp.sign_in(p_user uuid) returns void language sql as $$
@@ -72,11 +78,11 @@ select is((select count(*) from cms.files where path like '.obsidian/%'), 0::big
 
 select results_eq(
   $$select area, base, slug, title, draft, tags, word_count, reading_time, data, route from cms.entries where file_path = 'content/posts/Hello World.md'$$,
-  $$values ('content', 'posts', 'hello-world', 'Hello', false, array['news', 'dev'], 3, 1, '{}'::jsonb, '/posts/hello-world')$$,
+  $$values ('content', 'posts', 'hello-world', 'Hello', false, array['news', 'dev'], 3, 1, '{}'::jsonb, '/en/posts/hello-world')$$,
   'content: properties, default slug, clean tags, no unregistered property, body without frontmatter, address');
 select results_eq(
   $$select area, base, slug, title, route from cms.entries where file_path = 'pages/About.md'$$,
-  $$values ('page', 'pages', 'about', 'About', '/about')$$,
+  $$values ('page', 'pages', 'about', 'About', '/en/about')$$,
   'a page; the title defaults to the file name');
 select is((select count(*) from cms.issues where code = 'missing-title'), 1::bigint, 'the missing title is reported');
 
@@ -111,22 +117,34 @@ select lives_ok($$select pg_temp.put('content/posts/Weird.md', 'x', '["not", "an
 -- slug collisions, and a rename as SupaBase Jump does it: new row first, tombstone second
 select pg_temp.put('content/posts/hello world.md', 'renamed', '{"title": "Hello again", "date": "2020-01-02", "draft": false}');
 select is((select count(*) from cms.issues where code = 'path-taken'), 1::bigint, 'second note with the same address is reported');
-select is((select title from cms.entries where route = '/posts/hello-world' and route_ok), 'Hello', 'the first note keeps the address');
+select is((select title from cms.entries where route = '/en/posts/hello-world' and route_ok), 'Hello', 'the first note keeps the address');
 update public.vault_files set deleted = true where path = 'content/posts/Hello World.md';
-select is((select title from cms.entries where route = '/posts/hello-world' and route_ok), 'Hello again', 'the waiting note takes over the freed address');
+select is((select title from cms.entries where route = '/en/posts/hello-world' and route_ok), 'Hello again', 'the waiting note takes over the freed address');
 select is((select count(*) from cms.issues where code = 'path-taken'), 0::bigint, 'and the report is cleared');
 
 -- a change of the settings processes the whole site again
 select pg_temp.settings(jsonb_set(pg_temp.config(), '{content,bases,0,route}', '"blog"')::text);
-select is((select route from cms.entries where title = 'Hello again'), '/blog/hello-world', 'a new route of the content base moves its notes');
+select is((select route from cms.entries where title = 'Hello again'), '/en/blog/hello-world', 'a new route of the content base moves its notes');
 select pg_temp.settings('{"content": ');
 select is((select count(*) from cms.entries), 0::bigint, 'settings that are not valid JSON: nothing is processed');
 select ok((select message from cms.issues where code = 'no-settings') like '%not valid JSON%', 'and the owner is told why');
 select pg_temp.settings(pg_temp.config()::text);
-select is((select route from cms.entries where title = 'Hello again'), '/posts/hello-world', 'valid settings again: everything is back');
+select is((select route from cms.entries where title = 'Hello again'), '/en/posts/hello-world', 'valid settings again: everything is back');
+
+-- members only: access members; any other value is reported and read as members
+select pg_temp.put('content/posts/Members.md', 'for members', '{"title": "Members", "date": "2020-01-02", "draft": false, "access": "members"}');
+select pg_temp.put('content/posts/Typo.md', 'typo', '{"title": "Typo", "date": "2020-01-02", "draft": false, "access": "everyone"}');
+select results_eq($$select file_path, access from cms.entries where file_path in ('content/posts/Members.md', 'content/posts/Typo.md', 'pages/About.md') order by file_path$$,
+  $$values ('content/posts/Members.md', 'members'), ('content/posts/Typo.md', 'members'), ('pages/About.md', 'public')$$,
+  'access: public by default, members as written, an unknown value read as members');
+select is((select message from cms.issues where path = 'content/posts/Typo.md' and code = 'bad-value'),
+  'access must be public or members; the note is treated as members only.', 'and reported');
 
 -- who reads what
 set local role anon;
+select is(public.cms_resolve('my-site', '/en/posts/members')->>'kind', 'login-required', 'anon asking for a members-only address is told to sign in');
+select is(public.cms_resolve('my-site', '/en/posts/draft')->>'kind', 'not-found', 'but learns nothing about a draft');
+select ok(not cms.is_member('v1') and not cms.can_edit('v1'), 'anon is no member and no editor');
 select results_eq($$select slug from public.cms_entries order by slug$$, array['about', 'hello-world'],
   'anon reads published entries only: no draft, no future date, nothing outside the CMS folders, no conflict copy');
 select results_eq($$select collection, slug, path, data from public.cms_collections$$,
@@ -143,13 +161,23 @@ reset role;
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000a1');
 set local role authenticated;
 select ok((select count(*) from public.cms_entries where draft) > 0, 'the owner also reads drafts');
+select ok(cms.can_edit('v1') and cms.is_member('v1'), 'the owner is an editor and a member');
+select is((select published from public.cms_entries where slug = 'draft'), false, 'a draft is marked as not published, for a preview');
 select ok((select count(*) from public.cms_issues) > 0, 'the owner reads the issues');
 select is((select array_agg(distinct site) from public.cms_issues), array['my-site'], 'issues name the site by its key, as the other views do');
 reset role;
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
 set local role authenticated;
-select results_eq($$select slug from public.cms_entries order by slug$$, array['about', 'hello-world'], 'another user reads published entries only');
+select results_eq($$select slug from public.cms_entries order by slug$$, array['about', 'hello-world', 'members', 'typo'],
+  'another signed-in user is a member: published entries, members only ones too, no drafts');
 select is((select count(*) from public.cms_issues), 0::bigint, 'another user reads no issues');
+select ok(cms.is_member('v1') and not cms.can_edit('v1'), 'another user is a member, no editor');
+select is(public.cms_resolve('my-site', '/en/posts/members/')->>'kind', 'entry', 'a member gets the members-only entry (trailing slash ignored)');
+reset role;
+select pg_temp.sign_in_anonymously('00000000-0000-0000-0000-0000000000c3');
+set local role authenticated;
+select results_eq($$select slug from public.cms_entries order by slug$$, array['about', 'hello-world'],
+  'an anonymous sign-in is no member: public entries only');
 reset role;
 
 select * from finish();

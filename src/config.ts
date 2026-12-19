@@ -80,15 +80,20 @@ export interface SiteLanguage {
 	description: string;
 }
 
+export const LANGUAGE_PREFIXES = ['all', 'others'] as const;
+export type LanguagePrefix = (typeof LANGUAGE_PREFIXES)[number];
+
 export interface CmsSettings {
 	version: 3;
 	site: {
 		url: string;
 		/**
 		 * Every language, with the website's title and description in it. The first is the main language:
-		 * notes without `lang` are in it, and its addresses have no language prefix.
+		 * notes without `lang` are in it.
 		 */
 		languages: SiteLanguage[];
+		/** Which addresses start with their language: every one (/en/…, the default) or all but the main language's. */
+		languagePrefix: LanguagePrefix;
 		links: string[];
 		/** An emoji, a Lucide icon name or an image (vault path or URL). */
 		icon: string;
@@ -154,7 +159,7 @@ export function mainLanguage(s: CmsSettings): string {
 
 export const DEFAULT_SETTINGS: CmsSettings = {
 	version: 3,
-	site: { url: '', languages: [{ code: DEFAULT_LANGUAGE, name: 'English', title: '', description: '' }], links: [], icon: '', cover: '', coverAlt: '' },
+	site: { url: '', languages: [{ code: DEFAULT_LANGUAGE, name: 'English', title: '', description: '' }], languagePrefix: 'all', links: [], icon: '', cover: '', coverAlt: '' },
 	pages: { folder: 'pages', attachments: '_attachments', properties: [] },
 	menus: [newMenu(DEFAULT_MENU)],
 	content: { folder: 'content', attachments: '_attachments', bases: [newBase(DEFAULT_BASE)] },
@@ -344,6 +349,7 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 		site: {
 			url: str(site['url'], ''),
 			languages,
+			languagePrefix: (LANGUAGE_PREFIXES as readonly string[]).includes(site['languagePrefix'] as string) ? (site['languagePrefix'] as LanguagePrefix) : 'all',
 			links: arr(site['links']).filter((l): l is string => typeof l === 'string'),
 			icon: str(site['icon'], ''),
 			cover: str(site['cover'], ''),

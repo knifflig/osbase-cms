@@ -8,7 +8,7 @@
  * Obsidian's own resolver instead (see src/check.ts).
  */
 import { type CmsSettings, collectionOf, type Location, linkPropertiesOf, type TypedProperty, valueFits } from '../config';
-import { DESCRIPTION_MAX, DESCRIPTION_MIN, FOREIGN_PROPERTIES, MEDIA_TYPES, type NoteKind, propertiesFor, TITLE_MAX } from './properties';
+import { ACCESS_VALUES, DESCRIPTION_MAX, DESCRIPTION_MIN, FOREIGN_PROPERTIES, MEDIA_TYPES, type NoteKind, propertiesFor, TITLE_MAX } from './properties';
 
 export type IssueCode =
 	| 'not-processed'
@@ -194,6 +194,11 @@ export function validateNote(
 		if (value !== undefined && value !== null && value !== '' && !isDate(value)) {
 			issues.push({ code: 'bad-date', message: `${name} is not a date (YYYY-MM-DD, optionally with a time).` });
 		}
+	}
+	// as in cms.process_file: a value other than public or members is read as members
+	const access = frontmatter['access'];
+	if (known.has('access') && access !== undefined && access !== null && access !== '' && !(typeof access === 'string' && (ACCESS_VALUES as readonly string[]).includes(access.trim() || 'public'))) {
+		issues.push({ code: 'bad-value', message: `access must be ${ACCESS_VALUES.join(' or ')}; the note is treated as members only.` });
 	}
 	const slug = frontmatter['slug'];
 	if (slug !== undefined && slug !== null && slug !== '' && (typeof slug !== 'string' || slugify(slug) !== slug)) {

@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(25);
+select plan(30);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -45,7 +45,9 @@ $$;
 -- the default settings, with a site cover
 insert into public.vault_files (id, vault_id, path, content, mtime, ctime, size, user_id)
 select 'v1::settings', 'v1', '.obsidian/plugins/supabase-cms/data.json',
-       jsonb_set(pg_read_file('/work/fixtures/settings.json')::jsonb, '{site,cover}', '"[[site.png]]"')::text,
+       -- the main language's addresses without prefix, as these tests were written
+       jsonb_set(jsonb_set(pg_read_file('/work/fixtures/settings.json')::jsonb, '{site,cover}', '"[[site.png]]"'),
+                 '{site,languagePrefix}', '"others"')::text,
        0, 0, 0, '00000000-0000-0000-0000-0000000000a1';
 
 select pg_temp.attach('media/site.png');
@@ -115,6 +117,27 @@ reset role;
 select pg_temp.put('content/posts/Wip.md', E'![[draft.png]]', '{"title": "Wip", "date": "2020-01-01", "draft": false}');
 set local role anon;
 select ok('media/draft.png' in (select * from pg_temp.downloadable()), 'publishing an entry makes its media downloadable');
+reset role;
+
+-- a members-only note: its image and its media note are for members (signed in, not anonymous)
+select pg_temp.attach('media/club.png');
+select pg_temp.put('content/posts/Club.md', E'![[club.png]]', '{"title": "Club", "date": "2020-01-01", "draft": false, "access": "members"}');
+select pg_temp.put('collections/media/Club.md', '', '{"file": "[[club.png]]", "alt": "The club"}');
+-- signed out: no claims (sign-ins above last for the transaction)
+select set_config('request.jwt.claims', '', true), set_config('request.jwt.claim.sub', '', true);
+set local role anon;
+select ok('media/club.png' not in (select * from pg_temp.downloadable()), 'anon may not download the image of a members-only note');
+select is((select count(*) from cms.entries where media and data ->> 'alt' = 'The club'), 0::bigint, 'nor read its media note');
+reset role;
+select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
+set local role authenticated;
+select ok('media/club.png' in (select * from pg_temp.downloadable()), 'a member may download it');
+select is((select alt from public.cms_media where name = 'club.png'), 'The club', 'and reads its media note');
+reset role;
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000000000c3', 'role', 'authenticated', 'is_anonymous', true)::text, true),
+       set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c3', true);
+set local role authenticated;
+select ok('media/club.png' not in (select * from pg_temp.downloadable()), 'an anonymous sign-in may not');
 reset role;
 
 -- renaming an attachment as SupaBase Jump does: new row and object first, then the old row is tombstoned

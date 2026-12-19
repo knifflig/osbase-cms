@@ -10,7 +10,7 @@ Obsidian's resolver), `supabase/cms.sql` (`cms.process_file`: issues of one note
   and collections folders (attachments folders excluded), sorted by path. Both open a window listing
   `path — message (code)`; a click opens the note. "No problems found." when clean. The window reminds
   that some problems only the database finds.
-- **`cms_issues`** (view, only for the signed-in owner, not the anon key): `site, path, scope, code,
+- **`cms_issues`** (view, only for editors: the signed-in owner of the vault, not the anon key): `site, path, scope, code,
   message` for every synced note, refreshed on every sync. The database never rejects a note; every
   problem becomes a row here.
 
@@ -30,7 +30,7 @@ A problem never stops other notes from publishing. Most leave something out (a l
 | `missing-date` | both | Content note without `date`; it is never public. | Add `date`. |
 | `bad-date` | both | `date`, `updated` or `expires` not `YYYY-MM-DD[THH:MM[:SS]]`. | Use that form. |
 | `bad-slug` | both / database | `slug` with other characters than `a-z`, `0-9`, single hyphens (both; the database normalises it); or no slug can be made from the file name (database only; the note is dropped). | Fix `slug` or set one. |
-| `bad-value` | both | A collection's typed property with a value of the wrong type; left out. | Use the property's type. |
+| `bad-value` | both | A collection's typed property with a value of the wrong type (left out), or `access` other than `public`/`members` (read as `members`). | Use the property's type; write `access: public` or `access: members`. |
 | `missing-alt` | both | An embedded image, `cover` or `banner` without alt text, and no media note with `alt` for the file. | `![[file|alt]]`, `coverAlt`/`bannerAlt`, or a media note. |
 | `broken-link` | both | A link (text, `up`, `next`, `prev`, `same`, `translationOf`, a menu item) to a note that does not exist. | Fix the link or create the note. |
 | `missing-media` | both | An embed, `cover`, `banner`, `ogImage`, image `icon`, media note `file`, or the site's icon/cover pointing to a missing file; or one of these properties (not an embed) pointing to a note instead of an attachment. | Fix the link or add the file. |

@@ -1,6 +1,6 @@
 ---
 title: Database views
-description: "The public cms_ views a website reads from Supabase: every column, who can read each view, how files are downloaded, and the owner's functions."
+description: "The cms_ views and the function cms_resolve a website reads from Supabase: every column, who reads what, file downloads and the owner's functions."
 draft: false
 audience: "[[expert]]"
 order: 4
@@ -8,31 +8,39 @@ prev: "[[Commands]]"
 next: "[[Problem codes]]"
 date: 2026-12-19
 ---
-The setup SQL creates nine views in the `public` schema. A website reads them through Supabase's Data API. This page lists each view with its columns, who can read it, how files are downloaded, and the two functions for the database owner.
+The setup SQL creates ten views and the function `cms_resolve` in the `public` schema. A website reads them through Supabase's Data API. This page lists each view with its columns, what `cms_resolve` returns, who reads what, how files are downloaded, and the two functions for the database owner.
 
-## Access
+## Who reads what
+
+Every view and `cms_resolve` answer with the rights of the reader. There are three kinds of reader:
+
+| Reader | Who | Reads |
+|---|---|---|
+| Anyone | A request with the anon key and no signed-in user. A static build of a website reads this way. | Published notes with `access: public` (the default), the files they use, the site, the menus, the listings and the redirects. |
+| Member | A user signed in with Supabase Auth, except an anonymous sign-in. | Also published notes with `access: members`, the files they use and their menu items. |
+| Editor | The owner of the site, signed in: the Supabase user whose account SupaBase Jump syncs the vault with. | Everything of the site: also drafts, scheduled and expired notes (`published` is `false`), notes without an address, every attachment, and `cms_issues`. |
 
 | View | One row per | Readable by |
 |---|---|---|
-| `cms_entries` | page, content note, or entry of a collection whose entries get their own pages | everyone (anon key) |
-| `cms_collections` | entry of a collection, with or without its own page; no media notes | everyone |
-| `cms_links` | link or embed in the text of a row of `cms_entries` | everyone |
-| `cms_media` | attachment used by public content, or the site's icon or cover | everyone |
-| `cms_menus` | menu item, per language | everyone |
+| `cms_entries` | page, content note, or entry of a collection whose entries get their own pages | everyone; the rows depend on the reader |
+| `cms_paths` | address the reader may open: a note's page or a listing | everyone; the rows depend on the reader |
+| `cms_collections` | entry of a collection, with or without its own page; no media notes | everyone; the rows depend on the reader |
+| `cms_links` | link or embed in the text of a row of `cms_entries` | everyone; the rows depend on the reader |
+| `cms_media` | attachment used by content the reader may read, or the site's icon or cover | everyone; the rows depend on the reader |
+| `cms_menus` | menu item, per language | everyone; the rows depend on the reader |
 | `cms_site` | language of the website | everyone |
-| `cms_redirects` | former address | everyone |
-| `cms_tags` | tag and language | everyone |
-| `cms_issues` | problem | the signed-in owner only |
+| `cms_redirects` | former address | everyone; only redirects to notes the reader may read |
+| `cms_tags` | tag and language | everyone; the counts depend on the reader |
+| `cms_issues` | problem | editors only |
 
-- All views are `security_invoker`: row level security on the tables in the private schema `cms` decides which rows a reader sees.
-- With the anon key a reader sees public rows only. When a note is public: [[What is public and when]]. Scheduled and expired notes appear and disappear when the views are read, without another sync.
-- The owner of a site is the Supabase user whose account SupaBase Jump syncs the vault with. Signed in, the owner also sees drafts, scheduled and expired notes, notes without an address, and every attachment of the site. With the anon key, `cms_issues` returns a permission error.
+- All views are `security_invoker`: row level security on the tables in the private schema `cms` decides which rows a reader sees. When a note is published: [[What is public and when]]. Scheduled and expired notes appear and disappear when the views are read, without another sync.
+- To read as a member or editor, the website sends the signed-in user's session with each request; see [[Read your content from a website]]. With the anon key alone, `cms_issues` returns a permission error.
 - The views change in the same transaction that writes each synced file.
 
 Conventions in every view:
 
 - `site` is the site key: the key given to `cms.register_site`, slugified, or else the slugified vault ID. Filter on it.
-- Paths are addresses such as `/posts/feed-your-starter`. Rows refer to each other by path.
+- Paths are addresses such as `/en/posts/feed-your-starter`. They start with the language, except in the main language when **Language prefix** is **All but the main language** ([[Folders and settings]]). Rows refer to each other by path.
 - Media columns hold storage keys, the object names in the bucket `vault-attachments`. A URL written in a property is returned as it is.
 - A link to a note the reader cannot see comes out empty, or is left out of a list.
 
@@ -47,7 +55,7 @@ Pages, content notes, and entries of collections whose entries get their own pag
 | `base` | text | The content base or collection name; `pages` for pages. |
 | `lang` | text | `lang`, else the main language. |
 | `slug` | text | Last part of the address. |
-| `path` | text | Address. In rows only the owner sees, it can be empty (`up-cycle`, `missing-start-page`) or held by another note (`path-taken`). |
+| `path` | text | Address. In rows only an editor sees, it can be empty (`up-cycle`, `missing-start-page`) or held by another note (`path-taken`). |
 | `title` | text | `title`, else the file name. |
 | `meta_title` | text | `metaTitle`. |
 | `description` | text | `description`. |
@@ -59,6 +67,8 @@ Pages, content notes, and entries of collections whose entries get their own pag
 | `featured` | boolean | `featured`. |
 | `noindex` | boolean | `noindex`. |
 | `canonical` | text | `canonical`. |
+| `access` | text | `public` or `members`, from `access`. |
+| `published` | boolean | `true` when the note is published. `false` in rows only an editor sees: a draft, a scheduled or an expired note. A website can show such a row with a preview banner. |
 | `order` | numeric | `order`. |
 | `position` | integer | Position among rows of the same area, base, parent and language, from 1: by `order` (missing is 0), then the `prev`/`next` chain, then title. Drafts count, so public rows can have gaps. |
 | `depth` | integer | Nesting depth: 0 at the top. Single posts and the start pages of multipage posts have 0, the pages of a post 1 or more. |
@@ -81,6 +91,22 @@ Pages, content notes, and entries of collections whose entries get their own pag
 | `data` | jsonb | The typed properties of a collection entry, e.g. `{"links": ["https://crumb.example/about"]}`. Empty for pages and content notes. |
 | `word_count` | integer | Words outside code. |
 | `reading_time` | integer | Minutes at 200 words a minute, rounded up. |
+
+## cms_paths
+
+Every address the reader may open: one row per note with its own page, and per language one row for the listing of each content base and of each collection whose entries get their own pages. Use it for a static build (for example Next.js's `generateStaticParams`) and for sitemaps.
+
+| Column | Type | Content |
+|---|---|---|
+| `site` | text | Site key. |
+| `lang` | text | Language. |
+| `path` | text | Address, such as `/en/posts/feed-your-starter`, or `/en/posts` for a listing. |
+| `kind` | text | `entry` for a note, `listing` for the list of a content base or collection. |
+| `area` | text | `page`, `content` or `collection`. |
+| `base` | text | The content base or collection name; `pages` for pages. |
+| `access` | text | `public` or `members`. Listings are always `public`. |
+
+Read with the anon key, `cms_paths` lists only what anyone may read, so a static build never contains drafts or members-only notes.
 
 ## cms_collections
 
@@ -123,7 +149,7 @@ The backlinks of an entry are the rows whose `path` is that entry's path.
 
 ## cms_media
 
-One row per attachment that public content uses, or that the settings make the site's icon or cover. The owner sees every attachment of the site.
+One row per attachment that content the reader may read uses, or that the settings make the site's icon or cover. Members also see the files of members-only notes; editors see every attachment of the site.
 
 | Column | Type | Content |
 |---|---|---|
@@ -164,7 +190,7 @@ The menus of **Pages → Menus**, made for each language of **Website → Langua
 | `depth` | integer | 0 for top-level pages and extra items, 1 and 2 for sub-pages. |
 | `parent` | integer | `position` of the item it sits below, or empty. |
 | `label` | text | A page: its title. An extra item: its **Label**, else the content base or collection name, else the label in its target link, else the note's title, else the URL. |
-| `path` | text | A page, a note, or a listing such as `/posts` (in another language `/de/posts`). |
+| `path` | text | A page, a note, or a listing such as `/en/posts` (in German `/de/posts`). |
 | `url` | text | External URL of an extra item. |
 
 Pages and extra items whose note the reader can't see are left out. A page that is left out takes its sub-pages with it.
@@ -201,8 +227,8 @@ One row per former address.
 
 Former addresses come from two sources:
 
-- Every address a public note had before: after a rename, a new `slug`, a new parent (another `up`, or a move to another folder) or a new address prefix. They are kept across updates of the setup SQL.
-- Each `aliases` value. A value that starts with `/` is used as it is. Any other value is slugified and replaces the last part of the current path: `Starter feeding` on `/posts/feed-your-starter` gives `/posts/starter-feeding`.
+- Every address a published note had before: after a rename, a new `slug`, a new parent (another `up`, or a move to another folder), a new address prefix, a new `lang`, another main language or another **Language prefix**. They are kept across updates of the setup SQL.
+- Each `aliases` value. A value that starts with `/` is used as it is. Any other value is slugified and replaces the last part of the current path: `Starter feeding` on `/en/posts/feed-your-starter` gives `/en/posts/starter-feeding`.
 
 An address that a note holds now is never a redirect. A reader sees only redirects to notes they can see.
 
@@ -217,7 +243,7 @@ An address that a note holds now is never a redirect. A reader sees only redirec
 
 ## cms_issues
 
-Owner only. The codes are listed in [[Problem codes]].
+Editors only. The codes are listed in [[Problem codes]].
 
 | Column | Type | Content |
 |---|---|---|
@@ -229,14 +255,30 @@ Owner only. The codes are listed in [[Problem codes]].
 
 ## Files
 
-Attachments stay in SupaBase Jump's private bucket `vault-attachments`. The setup SQL adds one read policy to it, `CMS: media of published content`: anyone can read an object while public content links to it or embeds it, or while it is the site's icon or cover. A media note's `file` link does not count. Nothing else in the bucket is readable.
+Attachments stay in SupaBase Jump's private bucket `vault-attachments`. The setup SQL adds one read policy to it, `CMS: media of published content`: a reader can read an object while a note that reader may read links to it or embeds it, or while it is the site's icon or cover. So the files of members-only notes are for members, and editors read every file of the site. A media note's `file` link does not count. Nothing else in the bucket is readable.
 
 | Use | Request |
 |---|---|
 | Download | `GET <project URL>/<download>` |
 | Resized image | `GET <project URL>/<render>?width=800` |
 
-Send the anon key in the headers `apikey` and `Authorization: Bearer <anon key>`. SupaBase Jump uploads every file as `text/plain`, so take the file type from `mime`. Resizing needs Supabase's image transformation in the project.
+Send the anon key in the header `apikey`, and `Authorization: Bearer <token>` with the signed-in user's access token, or the anon key for anyone. SupaBase Jump uploads every file as `text/plain`, so take the file type from `mime`. Resizing needs Supabase's image transformation in the project.
+
+## cms_resolve
+
+`cms_resolve(p_site text, p_path text)` returns what is at one address, as the reader may see it, in one call. Call it with `supabase.rpc('cms_resolve', { p_site, p_path })`. Anyone may call it.
+
+The address is normalised first: lower case, a leading `/`, no trailing `/`. The function then looks for a note, a listing, a redirect and a members-only note, in that order, and returns a JSON object whose `kind` says what it found:
+
+| `kind` | Other fields | Meaning |
+|---|---|---|
+| `entry` | `lang`, `entry` (the row of `cms_entries`), `links` (its rows of `cms_links`) | A note the reader may read. |
+| `listing` | `lang`, `area` (`content` or `collection`), `base` | The list of a content base or collection. |
+| `redirect` | `to_path`, `status` (`301`) | A former address or an alias. |
+| `login-required` | none | A published members-only note, and the reader is not a member. A former address or alias of a members-only note answers `login-required` for a reader who is not a member, like its current address. |
+| `not-found` | none | Nothing the reader may see. Also the answer to an empty or invalid input: the function never raises an error. |
+
+`login-required` says only that a members-only note has this address; it reveals nothing else about the note. A draft is `not-found` for anyone but an editor. To call it as a member or editor, send the reader's session; see [[Read your content from a website]].
 
 ## Functions
 
@@ -277,7 +319,7 @@ Every page of one multipage post (the start page first; for reading order, build
 ```sql
 select path, title, depth, position
 from cms_entries
-where site = 'crumb-co' and post = '/posts/sourdough-basics'
+where site = 'crumb-co' and post = '/en/posts/sourdough-basics'
 order by depth, position;
 ```
 

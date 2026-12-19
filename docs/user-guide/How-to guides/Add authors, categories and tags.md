@@ -3,8 +3,8 @@ title: Add authors, categories and tags
 description: Give posts an author page, sort them into nested categories and label them with tags, so visitors can browse your site.
 draft: false
 audience: "[[intermediate]]"
-order: 5
-prev: "[[Schedule a post]]"
+order: 6
+prev: "[[Keep a note for signed-in readers]]"
 next: "[[Create your own collection]]"
 date: 2026-12-19
 ---
@@ -35,7 +35,7 @@ I started baking during a long winter and never stopped.
 
 Entries have no **draft** box: they are online as soon as they sync. To hide one, add the property `draft` and tick it.
 
-Mia's page is at `/authors/mia-baker`.
+Mia's page is at `/en/authors/mia-baker`.
 
 ## Add categories
 
@@ -54,7 +54,7 @@ up: "[[Recipes]]"
 ---
 ```
 
-The address follows **up**: `Bread` is at `/categories/recipes/bread`. You can nest as deep as you need.
+The address follows **up**: `Bread` is at `/en/categories/recipes/bread`. You can nest as deep as you need.
 
 ## Link a post to them
 

@@ -86,6 +86,12 @@ describe('normalizeSettings', () => {
 	it('falls back to English when there is no language', () => {
 		expect(normalizeSettings({ site: { mainLanguage: ' ', languages: [] } }).site.languages).toEqual([{ code: 'en', name: 'English', title: '', description: '' }]);
 	});
+	it('prefixes every language by default and keeps only the two known prefix choices', () => {
+		expect(DEFAULT_SETTINGS.site.languagePrefix).toBe('all');
+		expect(normalizeSettings({ version: 3, site: { languages: [{ code: 'en' }] } }).site.languagePrefix).toBe('all');
+		expect(normalizeSettings({ site: { languagePrefix: 'others' } }).site.languagePrefix).toBe('others');
+		expect(normalizeSettings({ site: { languagePrefix: 'none' } }).site.languagePrefix).toBe('all');
+	});
 	it('names a new language in its own words', () => {
 		expect(newLanguage('de')).toEqual({ code: 'de', name: 'Deutsch', title: '', description: '' });
 		expect(languageName('fr')).toBe('Français');

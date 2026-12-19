@@ -3,7 +3,7 @@ title: Write a multipage book
 description: Build a handbook as one post with a start page, sections and pages in reading order, with nested addresses and previous and next links.
 draft: false
 audience: "[[intermediate]]"
-order: 9
+order: 10
 prev: "[[Write a series of posts]]"
 next: "[[Describe images with media notes]]"
 date: 2026-12-19
@@ -14,14 +14,14 @@ The folders give the book its structure and its addresses:
 
 ```text
 content/posts/Bread handbook/
-├── Bread handbook.md          start page   /posts/bread-handbook
+├── Bread handbook.md          start page   /en/posts/bread-handbook
 ├── Starter/
-│   ├── Starter.md             section      /posts/bread-handbook/starter
-│   ├── Make a starter.md      page         /posts/bread-handbook/starter/make-a-starter
-│   └── Keep it alive.md       page         /posts/bread-handbook/starter/keep-it-alive
+│   ├── Starter.md             section      /en/posts/bread-handbook/starter
+│   ├── Make a starter.md      page         /en/posts/bread-handbook/starter/make-a-starter
+│   └── Keep it alive.md       page         /en/posts/bread-handbook/starter/keep-it-alive
 └── Baking/
-    ├── Baking.md              section      /posts/bread-handbook/baking
-    └── Shape the dough.md     page         /posts/bread-handbook/baking/shape-the-dough
+    ├── Baking.md              section      /en/posts/bread-handbook/baking
+    └── Shape the dough.md     page         /en/posts/bread-handbook/baking/shape-the-dough
 ```
 
 - The **start page** is the note named exactly like the book's folder.

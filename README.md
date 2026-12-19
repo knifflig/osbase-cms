@@ -10,7 +10,8 @@ Obsidian vault ──SupaBase Jump──▶ public.vault_files ──trigger─�
 **Status: version 1, in development.** What works:
 
 - **Content model from the settings**: `pages/` (nested with `up` or folder notes, with a home page), content bases in `content/` (default `posts`; a folder with a start page of the same name is one multipage post, such as a book or a series), collections in `collections/` (default `authors` and `categories` with their own pages, and `media` notes). Add bases and collections, link properties from content to a collection, typed properties on collections; the defaults can't be deleted. The website (address, languages with title and description, links, icon, cover) and the menus are settings too; menus are generated from the pages plus extra items.
-- **Publishing**: drafts, scheduled and expiring notes, addresses per language with translations, redirects from old addresses and aliases, SEO fields, tags, reading time, excerpts.
+- **Publishing**: drafts, scheduled and expiring notes, addresses per language (`/en/…`) with translations, redirects from old addresses and aliases, SEO fields, tags, reading time, excerpts.
+- **Readers**: members-only notes (`access: members`) and a draft preview for the owner, for a website that signs readers in; one SQL function (`cms_resolve`) says what is at an address.
 - **Media**: attachments stay in SupaBase Jump's private bucket; the files used by public notes can be downloaded (and resized, where image transformations run) with the public key. Alternative text, captions and credits from media notes.
 - **Links**: wikilinks, embeds and markdown links resolved as Obsidian does, backlinks, prev/next and parent navigation, menus.
 - **Problems** in one view (`cms_issues`) and in the plugin (**Check all content**). Only registered folders and properties are published; the rest stays private.

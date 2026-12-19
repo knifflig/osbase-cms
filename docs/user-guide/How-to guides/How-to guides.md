@@ -17,6 +17,7 @@ Each guide gets one job done. They assume you have published a post already; if 
 ## Organise your content
 
 - [[Schedule a post]]
+- [[Keep a note for signed-in readers]]
 - [[Add authors, categories and tags]]
 - [[Create your own collection]]
 - [[Add a content base]]

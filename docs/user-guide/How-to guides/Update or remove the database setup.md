@@ -3,7 +3,7 @@ title: Update or remove the database setup
 description: Run the setup SQL again after a plugin update, give the site a readable key, rebuild a site, or remove the CMS from your database.
 draft: false
 audience: "[[expert]]"
-order: 15
+order: 16
 prev: "[[Read your content from a website]]"
 date: 2026-12-19
 ---

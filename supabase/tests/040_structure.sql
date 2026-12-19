@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(42);
+select plan(62);
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test');
 
@@ -25,6 +25,7 @@ insert into public.vault_files (id, vault_id, path, content, mtime, ctime, size,
 select 'v1::settings', 'v1', '.obsidian/plugins/supabase-cms/data.json', (f || jsonb_build_object(
   'site', '{"url": "https://example.com",
             "languages": [{"code": "en", "name": "English", "title": "Example", "description": "An example site"}, {"code": "de", "name": "Deutsch", "title": "Beispiel", "description": ""}],
+            "languagePrefix": "others",
             "links": ["https://social.example/me"], "icon": "🚀", "cover": "[[cover.png]]", "coverAlt": ""}'::jsonb,
   'pages', '{"folder": "pages", "attachments": "_attachments", "properties": [{"name": "audience", "collection": "audience", "multiple": false}]}'::jsonb,
   'menus', '[{"key": "main", "pages": true, "items": [
@@ -219,6 +220,56 @@ select results_eq($$select position, parent, label, path from public.cms_menus w
   $$values (1, null::integer, 'Secret', '/secret'), (2, null, 'About us', '/about')$$,
   'a published note brings its menu item back');
 select ok((select bool_or(label = 'Secret') from public.cms_menus where menu = 'main' and lang = 'en'), 'and its page into the menu with pages');
+reset role;
+
+-- a members-only page: in the menus for members only
+select pg_temp.put('pages/Club.md', '{"title": "Club", "draft": false, "access": "members"}');
+set local role anon;
+select ok(not exists (select 1 from public.cms_menus where label = 'Club'), 'a members-only page is not in the menus of anon');
+reset role;
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000000000b2', 'role', 'authenticated')::text, true),
+       set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b2', true);
+set local role authenticated;
+select ok(exists (select 1 from public.cms_menus where label = 'Club' and path = '/club' and lang = 'en'), 'but in those of a member');
+select ok(exists (select 1 from public.cms_paths where path = '/club'), 'and among a member''s addresses');
+reset role;
+select set_config('request.jwt.claims', '', true), set_config('request.jwt.claim.sub', '', true);
+
+-- languagePrefix all (the default): every address starts with its language; the old ones redirect
+update public.vault_files set content = jsonb_set(content::jsonb, '{site,languagePrefix}', '"all"')::text where id = 'v1::settings';
+set local role anon;
+select is((select path from public.cms_entries where lang = 'en' and slug = 'index'), '/en', 'all: the home page is /en');
+select is((select path from public.cms_entries where lang = 'en' and slug = 'about'), '/en/about', 'all: the main language has its prefix');
+select is((select path from public.cms_entries where lang = 'de' and slug = 'hallo'), '/de/posts/hallo', 'all: the others keep theirs');
+select results_eq($$select label, path from public.cms_menus where menu = 'main' and lang = 'en' and position = 1$$,
+  $$values ('Welcome', '/en')$$, 'all: the menu''s home page is /en');
+select ok(exists (select 1 from public.cms_menus where menu = 'main' and lang = 'en' and label = 'Blog' and path = '/en/posts'),
+  'all: listings in menus have the prefix');
+select is((select to_path from public.cms_redirects where from_path = '/about'), '/en/about', 'switching the prefix leaves redirects behind');
+select set_eq($$select path from public.cms_paths where kind = 'listing'$$,
+  array['/en/posts', '/en/authors', '/en/categories', '/de/posts', '/de/authors', '/de/categories'],
+  'cms_paths: the listing of every content base and public collection per language (not of a collection that is not public)');
+select ok(exists (select 1 from public.cms_paths where path = '/en/about' and kind = 'entry' and access = 'public')
+          and not exists (select 1 from public.cms_paths where path = '/en/club'),
+  'cms_paths: the entries anon may read, not members-only ones');
+select results_eq($$select x ->> 'kind', x ->> 'lang', x #>> '{entry,title}', x #>> '{entry,published}' from public.cms_resolve('site', ' /EN/About/ ') x$$,
+  $$values ('entry', 'en', 'About', 'true')$$, 'cms_resolve: an entry, the address normalised (case, spaces, trailing slash)');
+select results_eq($$select jsonb_array_length(x -> 'links'), x #>> '{links,0,target}' from public.cms_resolve('site', '/en/linker') x$$,
+  $$values (1, 'Secret')$$, 'cms_resolve: with the links of its text');
+reset role;
+select pg_temp.put('pages/Mixed.md', '{"title": "Mixed", "draft": false}', 'First [[Guide]], then ![[About]].');
+set local role anon;
+select is((select array_agg(l ->> 'target') from public.cms_resolve('site', '/en/mixed') x, jsonb_array_elements(x -> 'links') l),
+  array['Guide', 'About'], 'cms_resolve: links and embeds in the order of the text');
+select is(public.cms_resolve('site', '/en/posts'), '{"kind": "listing", "lang": "en", "area": "content", "base": "posts"}', 'cms_resolve: a listing');
+select is(public.cms_resolve('site', '/about'), '{"kind": "redirect", "to_path": "/en/about", "status": 301}', 'cms_resolve: an old address');
+select is(public.cms_resolve('site', '/en/club'), '{"kind": "login-required"}', 'cms_resolve: a members-only address for anon');
+reset role;
+select pg_temp.put('pages/Club.md', '{"title": "Club", "slug": "members-club", "draft": false, "access": "members"}');
+set local role anon;
+select is(public.cms_resolve('site', '/en/club'), '{"kind": "login-required"}', 'cms_resolve: an old address of a members-only note too');
+select is(public.cms_resolve('site', '/nope'), '{"kind": "not-found"}', 'cms_resolve: nothing');
+select is(public.cms_resolve(null, null), '{"kind": "not-found"}', 'cms_resolve: no input is nothing, no error');
 reset role;
 
 select * from finish();

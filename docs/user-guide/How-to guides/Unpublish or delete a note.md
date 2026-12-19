@@ -30,4 +30,4 @@ SupaBase Jump syncs the deletion, and the note leaves your website.
 
 - The note's address no longer leads anywhere, and the note is removed from lists and menus; in a menu, the items below it disappear too.
 - Links to it from other notes stay in your text. If you deleted the note, run **Check all content** to find them: they show up as `broken-link`. See [[Check your notes for problems]].
-- To send visitors of the old address to another note, add the old address to that note's **aliases**, for example `/posts/mix-the-dough`. [[Rename a note without breaking links]] shows how.
+- To send visitors of the old address to another note, add the old address to that note's **aliases**, for example `/en/posts/mix-the-dough`. [[Rename a note without breaking links]] shows how.

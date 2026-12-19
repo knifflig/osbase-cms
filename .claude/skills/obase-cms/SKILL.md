@@ -1,6 +1,6 @@
 ---
 name: obase-cms
-description: The source of truth for how to use Supabase CMS (this repo's Obsidian plugin `supabase-cms` plus supabase/cms.sql, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, _attachments), the settings (website and languages, pages, generated menus, content bases, collections, registered properties, defaults), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses, publishing (draft, date, expires), Check all content and the issue codes, and reading a site from the public cms_* views. It also says where the user guide lives and how its pages are saved as CMS notes. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with Supabase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "obase".
+description: The source of truth for how to use Supabase CMS (this repo's Obsidian plugin `supabase-cms` plus supabase/cms.sql, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, _attachments), the settings (website and languages, pages, generated menus, content bases, collections, registered properties, defaults), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses and the language prefix, publishing (draft, date, expires) and members-only notes (access), Check all content and the issue codes, and reading a site from the public cms_* views and cms_resolve (signed-in readers, draft previews). It also says where the user guide lives and how its pages are saved as CMS notes. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with Supabase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "obase".
 ---
 
 # Supabase CMS: how to use it
@@ -31,16 +31,16 @@ note is**, and the settings decide which folders count:
 
 ```
 vault/
-├── pages/                    pages: Home, About, ... address /<slug>; slug "index" = home page /
+├── pages/                    pages: Home, About, ... address /en/<slug>; slug "index" = home page /en
 │   ├── Home.md               created on first run (slug index, a draft)
 │   └── _attachments/         images of pages (not pages themselves)
 ├── content/                  the content folder: one folder per registered content base
-│   ├── posts/                content base "posts" (the default): address /posts/<slug>
+│   ├── posts/                content base "posts" (the default): address /en/posts/<slug>
 │   │   ├── Hello.md          a single post
 │   │   └── My book/          a multipage post: start page My book.md, pages, sections
 │   └── _attachments/         images of content
 ├── collections/              one folder per registered collection
-│   ├── authors/              entries; public: own pages at /authors/<slug>
+│   ├── authors/              entries; public: own pages at /en/authors/<slug>
 │   ├── categories/           entries; public and nested (subcategories with up)
 │   ├── media/                media notes: alt text, caption, credit and size of an attachment
 │   └── _attachments/         images of entries
@@ -80,7 +80,8 @@ vault/
 | Media note | while the attachment it describes is used by public content |
 
 New pages and content notes start with `draft: true`. Missing `draft` on a page or content note also
-means draft. Details, addresses and ordering: `references/cms-syntax.md`.
+means draft. `access: members` keeps a published note for signed-in readers. Details, addresses and
+ordering: `references/cms-syntax.md`.
 
 ## References: read the one you need
 

@@ -38,6 +38,7 @@ The database never rejects a note. A problem leaves something out (a value, a li
 | `bad-slug` | both | `slug` has characters other than `a-z`, `0-9` and single hyphens. | The database turns it into a valid slug and uses that. | Write the slug in lower case with hyphens, e.g. `feed-your-starter`. |
 | `bad-slug` | database | No `slug`, and no slug can be made from the file name (it has no letters or digits). | The note is left out. | Set `slug`, or rename the file. |
 | `bad-value` | both | A typed property of a collection has a value of the wrong type. | The value is left out of the entry's `data`. | Use the property's type; see [[Properties]]. |
+| `bad-value` | both | `access` is neither `public` nor `members`. The message is `access must be public or members; the note is treated as members only.` | Only members can read the note: readers signed in with an account of their own. | Write `access: public` or `access: members`, or remove the property. |
 | `error` | database | The database could not process the note. The message is the database error. | The note may be missing or out of date. | Sync the note again. If the problem stays, report the message as a bug on [GitHub](https://github.com/knifflig/obsidian-supabase-cms/issues). |
 
 ## Problems across notes

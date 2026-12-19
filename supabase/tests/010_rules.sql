@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(100);
+select plan(106);
 
 select is(cms.slugify('Hello World'), 'hello-world', 'slugify: spaces');
 select is(cms.slugify('  Über Größe & Maß  '), 'ueber-groesse-mass', 'slugify: umlauts');
@@ -77,8 +77,16 @@ select is(cms.normalize_config('{"site": {"mainLanguage": "  ", "languages": []}
 select is(cms.normalize_config('{"site": {"languages": [{"code": "FR", "name": "Français"}, {"code": "de", "name": 3}]}}') #> '{site,languages}',
   '[{"code": "fr", "name": "Français", "title": "", "description": ""}, {"code": "de", "name": "", "title": "", "description": ""}]',
   'languages: the first is the main one, no default added in front; a name of the wrong type is empty');
-select is((cms.normalize_config('{"site": {"url": 3, "links": ["a", 1, "b"]}}') -> 'site') - array['description', 'languages', 'icon', 'cover', 'coverAlt'],
+select is((cms.normalize_config('{"site": {"url": 3, "links": ["a", 1, "b"]}}') -> 'site') - array['description', 'languages', 'languagePrefix', 'icon', 'cover', 'coverAlt'],
   '{"url": "", "links": ["a", "b"]}', 'values of the wrong type are left out or replaced');
+select is(cms.normalize_config('{}') #>> '{site,languagePrefix}', 'all', 'languagePrefix: every language by default');
+select is(cms.normalize_config('{"site": {"languagePrefix": "others"}}') #>> '{site,languagePrefix}', 'others', 'languagePrefix: others kept');
+select is(cms.normalize_config('{"site": {"languagePrefix": "none"}}') #>> '{site,languagePrefix}', 'all', 'languagePrefix: an unknown value is all');
+select is(cms.lang_prefix(cms.default_config(), 'en'), '/en', 'lang_prefix: all prefixes the main language too');
+select is(cms.lang_prefix(cms.normalize_config('{"site": {"languagePrefix": "others", "languages": [{"code": "de"}, {"code": "en"}]}}'), 'de'), '',
+  'lang_prefix: others leaves the main language without prefix');
+select is(cms.lang_prefix(cms.normalize_config('{"site": {"languagePrefix": "others", "languages": [{"code": "de"}, {"code": "en"}]}}'), 'en'), '/en',
+  'lang_prefix: and prefixes the others');
 select is(cms.normalize_config('{"pages": {"folder": "\\web//pages/"}}') #>> '{pages,folder}', 'web/pages', 'folders are cleaned');
 select is(cms.normalize_config('{"content": {"bases": [{"name": " books "}, {"folder": "x"}]}}') #> '{content,bases}',
   '[{"name": "posts", "folder": "posts", "route": "posts", "properties": [{"name": "authors", "collection": "authors", "multiple": true},

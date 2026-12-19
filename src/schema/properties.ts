@@ -22,6 +22,9 @@ export type PropertyType = 'text' | 'multitext' | 'number' | 'checkbox' | 'date'
  */
 export type NoteKind = 'page' | 'content' | 'entry' | 'media';
 
+/** The values of `access` (same list in cms.process_file); empty means public. */
+export const ACCESS_VALUES = ['public', 'members'] as const;
+
 /** Recommended limits, as in common SEO checks. */
 export const TITLE_MAX = 60;
 export const DESCRIPTION_MIN = 50;
@@ -60,6 +63,7 @@ export const PROPERTIES: readonly PropertyDef[] = [
 	{ name: 'date', type: 'datetime', for: PUBLISHED, description: 'Publish date. In the future, the note is scheduled; content notes need it.' },
 	{ name: 'updated', type: 'datetime', for: ARTICLES, description: 'Date of the last substantial change.' },
 	{ name: 'expires', type: 'datetime', for: PUBLISHED, description: 'The note is hidden again after this date.' },
+	{ name: 'access', type: 'text', for: PUBLISHED, description: 'Who reads the published note: public (default) or members (signed-in readers only).' },
 	{ name: 'featured', type: 'checkbox', for: ARTICLES, description: 'Highlight in lists.' },
 	// images
 	{ name: 'cover', type: 'text', link: 'media', for: PUBLISHED, description: 'Card and social image (Pretty Properties cover).' },

@@ -4,7 +4,7 @@ description: Make a list of your own, such as reader levels, and link posts to i
 date: 2026-12-19
 draft: false
 audience: "[[intermediate]]"
-order: 6
+order: 7
 prev: "[[Add authors, categories and tags]]"
 next: "[[Add a content base]]"
 ---
@@ -20,7 +20,7 @@ Authors and categories are two collections the plugin sets up for you. You can a
 
 A new collection starts with these settings:
 
-- **Entries get their own pages** is off. The website still gets each entry's title and slug wherever a post links to it, and the whole entry from `cms_collections`. Switch it on if every entry should have a page, like an author page; **Address prefix** then sets the start of its address, for example `/audience/beginner`.
+- **Entries get their own pages** is off. The website still gets each entry's title and slug wherever a post links to it, and the whole entry from `cms_collections`. Switch it on if every entry should have a page, like an author page; **Address prefix** then sets the start of its address, for example `/en/audience/beginner`.
 - **Entries can nest** is off. Switch it on if entries should sit below each other with `up`, like categories.
 
 ## Give the entries their own fields

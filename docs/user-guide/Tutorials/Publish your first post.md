@@ -41,9 +41,9 @@ Feed your starter once a day with equal parts flour and water. When it has doubl
 ## Find it in Supabase
 
 4. Run the command **SupaBase Jump: Sync now**. SupaBase Jump copies the note into your Supabase project, and the database turns it into website content.
-5. In your Supabase project, open the **Table Editor** and select `cms_entries`. You see a row with the title `Feed your starter`, the path `/posts/feed-your-starter` and draft `false`.
+5. In your Supabase project, open the **Table Editor** and select `cms_entries`. You see a row with the title `Feed your starter`, the path `/en/posts/feed-your-starter` and draft `false`.
 
-The path is the post's address, made from the note's name. The Table Editor shows your drafts too: a row with draft `false` is published.
+The path is the post's address. It starts with the language, `en` for English, and ends with the note's name in lower case, with hyphens instead of spaces. The Table Editor shows your drafts too: a row with draft `false` is published.
 
 If there is no row, check that the note is in the folder `content/posts` and run **SupaBase Jump: Sync now** again. If the row says draft `true`, untick **draft** in the note and sync again.
 

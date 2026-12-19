@@ -39,7 +39,7 @@ Links resolve as in Obsidian. [[Addresses, links and redirects]] explains the ru
 | Property | Type | Kinds | Meaning | When empty |
 |---|---|---|---|---|
 | `title` | Text | P, C, E, M | Title shown on the site. On pages and content notes at most 60 characters, or set `metaTitle`. | The file name; `missing-title`, except on media notes. |
-| `slug` | Text | P, C, E | Last part of the address. Only `a-z`, `0-9` and single hyphens. `index` on a top-level page makes it the home page `/`. | The file name, slugified: lower case, `ä ö ü ß` as `ae oe ue ss`, every other run of characters outside `a-z0-9` as one hyphen. |
+| `slug` | Text | P, C, E | Last part of the address. Only `a-z`, `0-9` and single hyphens. `index` on a top-level page makes it the home page of its language, such as `/en`. | The file name, slugified: lower case, `ä ö ü ß` as `ae oe ue ss`, every other run of characters outside `a-z0-9` as one hyphen. |
 | `description` | Text | P, C, E | Summary for lists, search results and social cards. On pages and content notes 50 to 160 characters. | Nothing; `missing-description` on pages and content notes. |
 | `excerpt` | Text | P, C | Teaser for lists. | The first paragraph as plain text, at most 300 characters. |
 | `lang` | Text | P, C, E | Language code, e.g. `en` or `de`. | The main language: the first under **Website → Languages**. |
@@ -54,9 +54,10 @@ Links resolve as in Obsidian. [[Addresses, links and redirects]] explains the ru
 | `date` | Date & time | P, C, E | Publish date. A future date schedules the note. | Content notes are never public without it (`missing-date`). Pages and entries are public without one. |
 | `updated` | Date & time | P, C | Date of the last substantial change. | Nothing. |
 | `expires` | Date & time | P, C, E | The note is hidden again from this moment. | Never expires. |
+| `access` | Text | P, C, E | Who may read the published note: `public` (anyone) or `members` (signed-in readers only). Any other value is reported as `bad-value`, and the note counts as `members`. | `public`. |
 | `featured` | Checkbox | P, C | Highlight in lists. | `false`. |
 
-What else a note needs to be public is in [[What is public and when]].
+What else a note needs to be public is in [[What is public and when]]. How to use `access`: [[Keep a note for signed-in readers]].
 
 ### Images
 
@@ -97,7 +98,7 @@ Notes with the same parent are ordered by `order`, then along the `prev`/`next` 
 
 ### Media note
 
-These are the properties of notes in the media collection. They have no `draft`: a media note is public while public content uses the file it describes.
+These are the properties of notes in the media collection. They have no `draft`: a media note is readable while a note the reader may read uses the file it describes.
 
 | Property | Type | Meaning | When empty |
 |---|---|---|---|
@@ -152,7 +153,7 @@ Every collection has one that can't be deleted: `links`, of type **List**, for U
 
 ## Example
 
-A post of Crumb & Co, saved as `content/posts/Feed your starter.md`, with address `/posts/feed-your-starter`:
+A post of Crumb & Co, saved as `content/posts/Feed your starter.md`, with address `/en/posts/feed-your-starter`:
 
 ```markdown
 ---
@@ -173,7 +174,7 @@ Feed your starter once a day with equal weights of flour and water.
 ![[starter-bubbles.png|Close-up of bubbles in an active starter]]
 ```
 
-The author it links to, saved as `collections/authors/Mia Baker.md`, with address `/authors/mia-baker`:
+The author it links to, saved as `collections/authors/Mia Baker.md`, with address `/en/authors/mia-baker`:
 
 ```markdown
 ---
