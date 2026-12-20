@@ -13,8 +13,8 @@ export function homeRow(tab: SupabaseCmsSettingTab, i: number): SettingDefinitio
 	return {
 		name: 'Home page',
 		desc: i === 0
-			? 'The home page of the main language: a link to a page, e.g. [[home]].'
-			: "The home page in this language: a link to a page in this language. Empty: the main language's home page.",
+			? 'The page visitors see first: a link to a page, e.g. [[home]].'
+			: "The page visitors of this language see first: a link to a page in this language. Leave empty to use the main language's home page.",
 		control: {
 			type: 'text',
 			key: `site.languages.${i}.home`,
@@ -28,38 +28,38 @@ export function sitePage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
 	const plugin = tab.plugin;
 	const s = plugin.settings.site;
 	const isMain = (i: number) => i === 0;
-	const deleted = 'Its notes keep their lang and addresses; the website no longer gets its title, description and menus.';
+	const deleted = 'Its notes and their addresses stay, but the website no longer gets a title, description or menus in this language.';
 	return {
 		type: 'page',
 		name: 'Website',
-		desc: 'Address, languages, icon and links of the website.',
+		desc: 'The basics of your website that apply to every page.',
 		displayValue: () => plugin.settings.site.languages[0]?.title ?? '',
 		items: [
-			{ name: 'Address', desc: 'The URL of the website.', control: { type: 'text', key: 'site.url', placeholder: 'https://example.com' } },
+			{ name: 'Address', desc: 'The web address of your website.', control: { type: 'text', key: 'site.url', placeholder: 'https://example.com' } },
 			homeRow(tab, 0),
-			{ name: 'Icon', desc: 'An emoji, a Lucide icon name or an image.', control: { type: 'text', key: 'site.icon' } },
-			{ name: 'Cover', desc: 'Social image of the website: a link to an attachment.', control: { type: 'text', key: 'site.cover', placeholder: '[[cover.png]]' } },
+			{ name: 'Icon', desc: 'The small symbol shown for your website: an emoji, a Lucide icon name or an image.', control: { type: 'text', key: 'site.icon' } },
+			{ name: 'Cover', desc: 'The picture shown when someone shares your website: a link to an image.', control: { type: 'text', key: 'site.cover', placeholder: '[[cover.png]]' } },
 			{ name: 'Cover alternative text', control: { type: 'text', key: 'site.coverAlt' } },
-			{ name: 'Links', desc: 'Profiles and other sites, one URL per line.', control: { type: 'textarea', key: 'site.links' } },
+			{ name: 'Links', desc: 'Your profiles and other websites, one web address per line.', control: { type: 'textarea', key: 'site.links' } },
 			{
 				name: 'Language prefix',
-				desc: 'Which addresses start with their language. Changing it moves addresses; the old ones redirect to the new ones.',
+				desc: 'Whether addresses show their language, like /en/about. Changing it moves addresses; the old ones lead to the new ones.',
 				control: { type: 'dropdown', key: 'site.languagePrefix', options: { all: 'Every language (/en/…)', others: 'All but the main language' } },
 			},
 			{
 				type: 'list',
 				heading: 'Languages',
-				desc: 'The first language is the main one: notes without lang are in it. Drag a language to the top, or open it and click Make main language, to change it.',
+				desc: 'The languages your website is written in. The first is the main language, used for notes without a lang property. To change it, drag another language to the top, or open it and click Make main language.',
 				emptyState: 'No languages.',
 				items: s.languages.map((l, i) => ({
 					type: 'page' as const,
 					name: l.name.trim() || l.code,
 					displayValue: () => (isMain(i) ? `${l.code}, main language` : l.code),
 					items: [
-						{ name: 'Name', desc: 'The language in its own words, as a language switcher shows it.', control: { type: 'text' as const, key: `site.languages.${i}.name`, placeholder: 'English' } },
+						{ name: 'Name', desc: 'The name of the language in that language, as visitors see it when they switch language.', control: { type: 'text' as const, key: `site.languages.${i}.name`, placeholder: 'English' } },
 						{
 							name: 'Code',
-							desc: 'As in lang, e.g. de.',
+							desc: "The short code you write in a note's lang property, e.g. de.",
 							control: {
 								type: 'text' as const,
 								key: `site.languages.${i}.code`,
@@ -67,15 +67,15 @@ export function sitePage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
 								validate: (v: string) => codeProblem(v, plugin.settings.site.languages.filter((_, k) => k !== i).map((x) => x.code)) ?? undefined,
 							},
 						},
-						{ name: 'Title', desc: 'The website title in this language.', control: { type: 'text' as const, key: `site.languages.${i}.title`, placeholder: 'My site' } },
-						{ name: 'Description', desc: 'For search results and social cards.', control: { type: 'textarea' as const, key: `site.languages.${i}.description` } },
+						{ name: 'Title', desc: 'The name of your website in this language.', control: { type: 'text' as const, key: `site.languages.${i}.title`, placeholder: 'My site' } },
+						{ name: 'Description', desc: 'A short summary of your website for search results and shared links.', control: { type: 'textarea' as const, key: `site.languages.${i}.description` } },
 						homeRow(tab, i),
 						namesList(tab, l.code),
 						isMain(i)
-							? { name: 'Main language', desc: "Notes without lang are in this language. It can't be deleted, and its code can't change: make another language the main one first." }
+							? { name: 'Main language', desc: 'Notes without a lang property are in this language. To delete it or change its code, first make another language the main one.' }
 							: {
 									name: 'Make main language',
-									desc: 'Moves this language to the top. Notes without lang are then in it.',
+									desc: 'Use this language for notes without a lang property.',
 									action: () => {
 										tab.move(plugin.settings.site.languages, i, 0);
 										tab.leavePage();
@@ -94,7 +94,7 @@ export function sitePage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
 				addItem: {
 					name: 'Add language',
 					action: () =>
-						new NameModal(tab.app, 'New language', 'Its code, as in lang (e.g. de).', s.languages.map((l) => l.code), (code) => {
+						new NameModal(tab.app, 'New language', "Its short code, as you write it in a note's lang property, e.g. de.", s.languages.map((l) => l.code), (code) => {
 							const lang = newLanguage(code.trim().toLowerCase());
 							plugin.settings.site.languages.push(lang);
 							void runAction('settings', 'Add language', async () => {

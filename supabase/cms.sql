@@ -1,4 +1,4 @@
--- Supabase CMS: database setup (schema version 3).
+-- SupaBase CMS: database setup (schema version 3).
 --
 -- Turns the files SupaBase Jump syncs into public.vault_files into a content model:
 --   public.vault_files --triggers--> cms.* --> public.cms_* views (read with the anon key)
@@ -682,6 +682,7 @@ language sql immutable set search_path = '' as $$
         {"name": "category", "collection": "categories", "multiple": false}]}]},
     "logging": {"debug": false, "levels": {"file": "debug", "view": "debug", "console": "debug"}, "areas": {},
                 "fileDays": 7, "tableDays": 90},
+    "features": {"multipage": false},
     "collections": {"folder": "collections", "attachments": "_attachments", "items": [
       {"name": "authors", "names": {}, "folder": "authors", "kind": "entries", "public": true, "route": "authors", "nested": false,
        "properties": [{"name": "links", "type": "multitext"}]},
@@ -914,7 +915,9 @@ begin
       'folder', cms.clean_folder(cms.j_str(colls -> 'folder', d #>> '{collections,folder}')),
       'attachments', cms.clean_folder(cms.j_str(colls -> 'attachments', d #>> '{collections,attachments}')),
       'items', v_items),
-    'logging', cms.normalize_logging(r -> 'logging'));
+    'logging', cms.normalize_logging(r -> 'logging'),
+    -- the optional features (src/core/features.ts): known ids only, each a boolean, default off
+    'features', jsonb_build_object('multipage', cms.j_bool(cms.j_obj(r -> 'features') -> 'multipage', false)));
 end $$;
 
 -- a site's settings, normalised; null while the site has none
@@ -956,7 +959,9 @@ begin
   area := hit.area;
   name := hit.name;
   rel := cms.below(p_path, hit.folder);
-  post := case when area = 'content' and strpos(rel, '/') > 0 then split_part(rel, '/', 1) end;
+  -- without the feature Multipage content a note in a subfolder of a base is a single post
+  post := case when area = 'content' and cms.j_bool(c #> '{features,multipage}', false) and strpos(rel, '/') > 0
+               then split_part(rel, '/', 1) end;
 end $$;
 
 -- a number as JavaScript's Number() reads a property value (decimal notation only)
@@ -1127,7 +1132,7 @@ language sql security definer set search_path = '' as $$
 $$;
 
 -- the links of a note: built-in link properties, the link properties of its area (p_links), the text
-create function cms.add_refs(s cms.sites, e cms.entries, fm jsonb, p_links jsonb) returns void
+create function cms.add_refs(s cms.sites, e cms.entries, fm jsonb, p_links jsonb, p_multipage boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   folder text := cms.folder(e.file_path);
@@ -1143,6 +1148,7 @@ begin
          cms.prop_values(fm, k.key) v
     where (k.key = 'same' or v.n = 1) and (k.key <> 'file' or e.media)
       and (k.key <> 'up' or e.area <> 'content')   -- content nests by folders (multipage posts), not by up
+      and (p_multipage or k.key not in ('next', 'prev', 'same'))   -- chapter navigation: Multipage content only
   loop
     -- an icon is an image only when it is written as a link, a URL or a file name
     continue when p.key = 'icon' and p.value !~ '^\s*!?\[' and p.value !~* '^[a-z][a-z0-9+.-]*:'
@@ -1388,6 +1394,14 @@ begin
     return;
   end if;
 
+  -- as validateNote in src/core/schema/validate.ts: chapter navigation needs the feature Multipage content
+  if not v_media and not cms.j_bool(c #> '{features,multipage}', false) then
+    perform cms.add_issue(s, f.id, f.path, 'note', 'multipage-off',
+                          format('%s needs the feature Multipage content (Settings → Features); it is ignored.', k))
+    from unnest(array['next', 'prev', 'same']) k
+    where exists (select 1 from cms.prop_values(fm, k) v where btrim(v.value) <> '');
+  end if;
+
   if cms.is_bad_date(fm ->> 'date') then
     perform cms.add_issue(s, f.id, f.path, 'note', 'bad-date', 'date is not a date (YYYY-MM-DD, optionally with a time).');
   end if;
@@ -1488,7 +1502,7 @@ begin
   returning * into e;
 
   delete from cms.refs where file_id = f.id;
-  perform cms.add_refs(s, e, fm, v_links);
+  perform cms.add_refs(s, e, fm, v_links, cms.j_bool(c #> '{features,multipage}', false));
 exception when others then
   begin
     insert into cms.issues (site, owner, file_id, path, scope, code, message)
@@ -1706,7 +1720,7 @@ begin
   where e.site = p_site and e.area = 'page'
     and not exists (select 1 from cms.refs r where r.file_id = e.file_id and r.kind = 'up');
 
-  -- Breadcrumbs' implied edges: A next B means B prev A, and the other way round
+  -- implied edges: A next B means B prev A, and the other way round
   update cms.entries e set prev_id = p.id
   from cms.entries p where e.site = p_site and e.prev_id is null and p.next_id = e.id;
   update cms.entries e set next_id = n.id

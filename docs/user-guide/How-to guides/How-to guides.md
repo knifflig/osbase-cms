@@ -29,7 +29,7 @@ Each guide gets one job done. They assume you have published a post already; if 
 
 - [[Rename a note without breaking links]]
 - [[Translate your site]]
-- [[Use the dashboard and optional plugins]]
+- [[Use the dashboard and complementary plugins]]
 
 ## For website builders
 

@@ -19,7 +19,7 @@ An Obsidian plugin (id `supabase-cms`) plus one SQL script that turn a vault syn
 - `cms.process_file` and `cms.rebuild` must never raise; problems become rows in `cms.issues`.
 - Links are resolved in SQL (`cms.rebuild`) and, in the plugin, only through Obsidian's `metadataCache`. No second resolver.
 - The read policy `"CMS: media of published content"` on `storage.objects` is ours: `cms.sql` creates it, `cms.down.sql` drops it. Never touch SupaBase Jump's own storage policy.
-- Property names shared with Pretty Properties, Front Matter Title and Breadcrumbs keep those plugins' meaning (`docs/schema.md`).
+- Property names shared with Pretty Properties and Front Matter Title keep those plugins' meaning (`docs/schema.md`). Features and their complementary plugins are listed once, in `src/core/features.ts`; a mandatory feature never requires a plugin.
 
 ## Checks before you say it works
 

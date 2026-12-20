@@ -48,7 +48,7 @@ A starting point, not a fixed list; the outline decides. Pages in each section i
 
 | Section | Pages | Audience |
 |---|---|---|
-| Tutorials | Set up Supabase CMS (plugin, SupaBase Jump with settings sync, database in a few copy-paste steps); Publish your first post; Add pages and a menu | beginner |
+| Tutorials | Set up SupaBase CMS (plugin, SupaBase Jump with settings sync, database in a few copy-paste steps); Publish your first post; Add pages and a menu | beginner |
 | How-to guides | Add an image; Unpublish or delete a note; Check your notes for problems; Schedule a post; Add authors and categories; Add your own content base or collection; Link notes to your own collection; Write a multipage book; Translate your site; Rename a note without breaking links; Read your content from a website; Update or remove the database setup | beginner → expert, in that order |
 | Reference | Folders and settings; Properties; Commands; Database views; Problem codes | intermediate–expert |
 | Explanation | How notes become a website; Addresses, links and redirects; What is public and when; Images and privacy; Why only registered folders and properties count | expert-leaning, plain |

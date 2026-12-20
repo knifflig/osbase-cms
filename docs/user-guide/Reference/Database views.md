@@ -88,11 +88,11 @@ Pages, content notes, and entries of collections whose entries get their own pag
 | `og_image` | text | Storage key or URL of `ogImage`, else of `cover`. |
 | `icon` | text | Storage key or URL of an image icon, else the emoji or icon name. |
 | `parent` | text | Path of the parent: the `up` note, else the folder note above (pages, and the pages of a multipage post). |
-| `prev` | text | Path of the previous note, from `prev` or from another note's `next`. |
-| `next` | text | Path of the next note, from `next` or from another note's `prev`. |
+| `prev` | text | Path of the previous note, from `prev` or from another note's `next`. Empty while Multipage content is off. |
+| `next` | text | Path of the next note, from `next` or from another note's `prev`. Empty while Multipage content is off. |
 | `post` | text | Content notes: the path of the post the note belongs to, that is the start page of its multipage post, or the note itself for a single post or a start page. Empty for pages and entries, and when the reader can't see the start page. |
 | `post_title` | text | Content notes: the title of that post, as `post`. |
-| `same` | text[] | Paths of the `same` notes. |
+| `same` | text[] | Paths of the `same` notes. Empty while Multipage content is off. |
 | `relations` | jsonb | The link properties: `{"<property>": [{"path": ..., "slug": ..., "title": ...}]}`. Only entries of the property's collection. `path` is empty if the collection has no pages. |
 | `translations` | jsonb | The other languages of the note: `{"de": "/de/posts/sauerteig-fuettern"}`. |
 | `body` | text | The note's markdown without frontmatter, as written in Obsidian. |

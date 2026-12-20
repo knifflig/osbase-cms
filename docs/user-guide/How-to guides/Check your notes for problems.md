@@ -13,7 +13,7 @@ Find and fix what keeps a note from publishing as you expect.
 ## Check in Obsidian
 
 1. Open the command palette (Ctrl+P, or Cmd+P on a Mac).
-2. Run **Supabase CMS: Check this note** for the note you have open, or **Supabase CMS: Check all content** for every note of your site.
+2. Run **SupaBase CMS: Check this note** for the note you have open, or **SupaBase CMS: Check all content** for every note of your site.
 3. Click a file name in the list to open that note, and fix it.
 
 ![[check-all-content-crumb.png|The Check: all content window listing two notes, each with a problem and its code in brackets]]

@@ -1,4 +1,4 @@
-/* Supabase CMS: the Log tab (src/ui/views/log.ts) and its status bar counter. */
+/* SupaBase CMS: the Log tab (src/ui/views/log.ts) and its status bar counter. */
 .supabase-cms-log {
 	display: flex;
 	flex-direction: column;
@@ -68,4 +68,29 @@
 
 .supabase-cms-log-counter {
 	color: var(--text-warning);
+}
+
+/* Features page: the state of a feature's complementary plugins (src/ui/settings/features.ts) */
+.supabase-cms-lamp {
+	display: inline-flex;
+	vertical-align: text-bottom;
+	margin-inline-end: var(--size-4-2);
+	color: var(--text-faint);
+}
+
+.supabase-cms-lamp svg {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+.supabase-cms-lamp.mod-badge-check {
+	color: var(--color-green);
+}
+
+.supabase-cms-lamp.mod-badge {
+	color: var(--color-orange);
+}
+
+.supabase-cms-lamp.mod-badge-minus {
+	color: var(--color-yellow);
 }

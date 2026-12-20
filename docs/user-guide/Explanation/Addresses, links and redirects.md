@@ -1,6 +1,6 @@
 ---
 title: Addresses, links and redirects
-description: How Supabase CMS turns notes into web addresses, resolves links the way Obsidian does, and redirects old addresses after a rename.
+description: How SupaBase CMS turns notes into web addresses, resolves links the way Obsidian does, and redirects old addresses after a rename.
 draft: false
 audience: "[[expert]]"
 order: 3
@@ -30,7 +30,7 @@ German may not have a home page of its own yet: the setting is empty, or `home.d
 
 A nested note's address is its parent's address plus its own slug. Which note is the parent depends on the area.
 
-Content nests by folder. A folder in a content base is a multipage post, and the note named like the folder is its start page. This documentation is one: its start page `obsidian-supabase-cms.md` lives at `/en/posts/obsidian-supabase-cms`, the section note `Explanation/Explanation.md` at `/en/posts/obsidian-supabase-cms/explanation`, and this page at `/en/posts/obsidian-supabase-cms/explanation/addresses-links-and-redirects`. The folder names themselves never appear; only the slugs of the start page and the section notes do. A folder and its folder note belong together: rename one without the other, and the note stops being the folder's start page or section. Without a start page, every page of the post reports `missing-start-page` and loses its address. [[Write a multipage book]] shows how to build one.
+Content nests by folder, once you turn on the feature **Multipage content**. Then a folder in a content base is a multipage post, and the note named like the folder is its start page. This documentation is one: its start page `obsidian-supabase-cms.md` lives at `/en/posts/obsidian-supabase-cms`, the section note `Explanation/Explanation.md` at `/en/posts/obsidian-supabase-cms/explanation`, and this page at `/en/posts/obsidian-supabase-cms/explanation/addresses-links-and-redirects`. The folder names themselves never appear; only the slugs of the start page and the section notes do. A folder and its folder note belong together: rename one without the other, and the note stops being the folder's start page or section. Without a start page, every page of the post reports `missing-start-page` and loses its address. [[Write a multipage book]] shows how to build one. With the feature off, every note in a content base is a single post at `/en/posts/<slug>`, whatever folder it is in.
 
 Pages and entries nest with `up`. A page also sits below the folder note of the nearest folder above it, unless its own `up` says otherwise: `pages/main/Guide/Install.md` lives at `/en/guide/install`. A menu's folder and a subfolder without a folder note change nothing in the address, so you can sort pages into folders and menus without breaking a URL. Entries nest only when their collection has **Entries can nest** on, as `categories` has by default. So "Bread" with `up: "[[Recipes]]"` lives at `/en/categories/recipes/bread`.
 

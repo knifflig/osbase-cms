@@ -9,7 +9,7 @@ import { attachmentsFolder, homeFolder } from '../../core/location/folders';
 import { linkPropertiesOf, locate } from '../../core/location/locate';
 import { ICON_IMAGE_RE, linkpath, parseLink, propertyValues, unresolvedCode } from '../../core/rules/links';
 import { PROPERTIES } from '../../core/schema/properties';
-import { type Issue, kindOf, validateNote } from '../../core/schema/validate';
+import { type Issue, kindOf, MULTIPAGE_PROPERTIES, validateNote } from '../../core/schema/validate';
 import type { CmsSettings } from '../../core/settings/types';
 import { logger } from '../../log/logger';
 
@@ -71,7 +71,8 @@ export function checkNote(app: App, file: TFile, settings: CmsSettings, alts = m
 	}
 	// built-in link properties
 	const kind = kindOf(loc, settings);
-	for (const prop of PROPERTIES.filter((p) => p.link !== undefined && (!p.for || p.for.includes(kind)))) {
+	const ignored: readonly string[] = settings.features.multipage ? [] : MULTIPAGE_PROPERTIES;
+	for (const prop of PROPERTIES.filter((p) => p.link !== undefined && (!p.for || p.for.includes(kind)) && !ignored.includes(p.name))) {
 		for (const raw of values(fm[prop.name])) {
 			const link = parseLink(raw);
 			if (link === null || !('target' in link)) continue;

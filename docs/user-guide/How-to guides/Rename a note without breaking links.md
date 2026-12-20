@@ -32,12 +32,14 @@ Change or add **slug**. The note stays the same file, so the old address redirec
 Other changes move the address too, and the old one redirects in the same way:
 
 - a new **up** on a page or on an entry of a nested collection, which puts it below another parent;
-- moving a post into a multipage post, or a page of a multipage post into another section ([[Write a multipage book]]);
+- with **Multipage content** on, moving a post into a multipage post, or a page into another section ([[Write a multipage book]]);
 - a new **Address prefix** for the content base or collection ([[Add a content base]]);
 - moving the file into another content base, such as from `content/posts` to `content/recipes`;
 - a new **lang**, another main language, or another **Language prefix** in the settings ([[Translate your site]]).
 
-Moving a note into a folder that has a folder note ([[Write a multipage book]]) puts it below that note and changes its address. This works in the pages folder and in content bases. Moving a page from one menu's folder to another, such as from `pages/main` to `pages/footer`, only changes its menu: the menu folder is not part of the address. Renaming a menu's **Key** in the settings moves its folder and changes no address either. Moving a file into a folder of a content base that has no start page takes its address away (`missing-start-page`). Moving it out of every folder set up in the settings unpublishes it.
+Moving a note into a folder that has a folder note ([[Write a multipage book]]) puts it below that note and changes its address. This works in the pages folder and, with **Multipage content** on, in content bases.
+
+Moving a page from one menu's folder to another, such as from `pages/main` to `pages/footer`, only changes its menu: the menu folder is not part of the address. Renaming a menu's **Key** in the settings moves its folder and changes no address either. With **Multipage content** on, moving a file into a folder of a content base that has no start page takes its address away (`missing-start-page`).
 
 ## Add addresses that never existed in the CMS
 

@@ -61,6 +61,8 @@ export function cmsNote(plugin: SupabaseCmsPlugin, file: TFile | null): { file: 
 /** Where a page below `parent` goes and whether it links up to it; null if notes there don't nest. */
 export function childPlacement(plugin: SupabaseCmsPlugin, parent: ReturnType<typeof cmsNote>): { folder: string; up: boolean } | null {
 	if (parent === null) return null;
+	// without Multipage content a content note is a single post: nothing nests below it
+	if (parent.kind === 'content' && !plugin.settings.features.multipage) return null;
 	const isFolder = isFolderNote(parent.file.path);
 	// content nests by folder: a page goes below a start page or a section note, into its folder;
 	// below a page that is a folder note, the new page goes into that folder too

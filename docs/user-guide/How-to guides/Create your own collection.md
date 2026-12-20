@@ -12,7 +12,7 @@ Authors and categories are two collections the plugin sets up for you. You can a
 
 ## Add the collection
 
-1. Open **Settings → Supabase CMS → Collections** and click **+** next to **Collections** (its tooltip says **Add collection**).
+1. Open **Settings → SupaBase CMS → Collections** and click **+** next to **Collections** (its tooltip says **Add collection**).
 2. Type `audience` and click **Create**. The plugin creates the folder `collections/audience`.
 3. Click the new collection to open its settings.
 
@@ -34,7 +34,7 @@ The types are the ones Obsidian uses: Text, List, Number, Checkbox, Date and Dat
 
 ## Write the entries
 
-6. Run **Supabase CMS: New note in…**, choose **Collection: audience** and type `beginner`. Repeat for `intermediate` and `expert`.
+6. Run **SupaBase CMS: New note in…**, choose **Collection: audience** and type `beginner`. Repeat for `intermediate` and `expert`.
 
 `collections/audience/beginner.md`:
 
@@ -51,13 +51,13 @@ Entries are online as soon as they sync. Note names must be unique in the vault,
 
 ## Link posts to the entries
 
-7. Open **Settings → Supabase CMS → Content bases** and click **posts**.
+7. Open **Settings → SupaBase CMS → Content bases** and click **posts**.
 8. Click **+** next to **Properties**, type `audience` and click **Create**.
 9. Open `audience` and check that **Collection** says `audience`. Leave **Several entries** off, so a post has one audience. Switch it on for a list.
 
 ![[posts-property-audience.png|The property audience of the posts base, linked to the collection audience, with Several entries switched off]]
 
-10. Run **Supabase CMS: Set property types**, so Obsidian shows the right editor for each property: `audience` as one value, or as a list if you switched **Several entries** on, and `skills` as a list ([[Use the dashboard and optional plugins]]).
+10. Run **SupaBase CMS: Set property types**, so Obsidian shows the right editor for each property: `audience` as one value, or as a list if you switched **Several entries** on, and `skills` as a list ([[Use the dashboard and complementary plugins]]).
 
 Now a post can name its audience:
 

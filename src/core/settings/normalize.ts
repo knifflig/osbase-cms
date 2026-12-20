@@ -2,6 +2,7 @@
  * Normalising what loadData() returns: every field present and of the right type, defaults present.
  * Total: never throws, whatever the input (cms.normalize_config is the SQL mirror).
  */
+import { DEFAULT_FEATURES, OPTIONAL_FEATURES } from '../features';
 import { cleanFolder } from '../location/paths';
 import { DEFAULT_BASE_PROPERTIES, DEFAULT_COLLECTION_PROPERTIES, DEFAULT_LOGGING, DEFAULT_SETTINGS, defaultHome } from './defaults';
 import {
@@ -239,5 +240,12 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 			items: unique(withDefaults(items, d.collections.items, (c) => c), (c) => c.name),
 		},
 		logging: normalizeLogging(r['logging']),
+		features: normalizeFeatures(r['features']),
 	};
+}
+
+/** The optional features: known ids only, each a boolean (default off). */
+export function normalizeFeatures(raw: unknown): CmsSettings['features'] {
+	const r = obj(raw);
+	return Object.fromEntries(OPTIONAL_FEATURES.map((id) => [id, bool(r[id], DEFAULT_FEATURES[id])])) as CmsSettings['features'];
 }

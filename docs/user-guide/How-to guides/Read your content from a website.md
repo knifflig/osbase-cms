@@ -4,7 +4,7 @@ description: "Build the Crumb & Co website with supabase-js: site, menu, post li
 draft: false
 audience: "[[expert]]"
 order: 15
-prev: "[[Use the dashboard and optional plugins]]"
+prev: "[[Use the dashboard and complementary plugins]]"
 next: "[[Update or remove the database setup]]"
 date: 2026-12-19
 ---
@@ -14,7 +14,7 @@ The `cms_*` views run with the reader's rights. With the anon key they return on
 
 You need:
 
-- A Supabase project with the setup and registration SQL run ([[Set up Supabase CMS]]).
+- A Supabase project with the setup and registration SQL run ([[Set up SupaBase CMS]]).
 - The project URL and the anon (publishable) key, from the API settings of your Supabase project.
 - The site key. It is the `site` column of every view: by default your vault ID in slug form. [[Update or remove the database setup]] shows how to set a readable key such as `crumb-co`.
 
@@ -41,7 +41,7 @@ The views and functions are a versioned API. `cms_api_version` returns `MAJOR.MI
 
 ```js
 const { data: version } = await supabase.rpc('cms_api_version');
-if (!version?.startsWith('1.')) throw new Error(`Supabase CMS API ${version}, expected 1.x`);
+if (!version?.startsWith('1.')) throw new Error(`SupaBase CMS API ${version}, expected 1.x`);
 ```
 
 For TypeScript, the plugin's repository has the types of every view and function in [`supabase/types.ts`](https://github.com/knifflig/obsidian-supabase-cms/blob/main/supabase/types.ts). Copy the file into your project and create the client with `createClient<Database>(...)`; `Row<'cms_entries'>` is the type of one row.
@@ -242,7 +242,7 @@ async function loadNavigation(entry) {
 }
 ```
 
-This gives a series or a book its "previous" and "next" links. For the table of contents of a whole multipage post, load every note with the same `post` and build the tree from `parent` and `position`:
+This gives a series or a book its "previous" and "next" links (`prev` and `next` are filled only while Multipage content is on). For the table of contents of a whole multipage post, load every note with the same `post` and build the tree from `parent` and `position`:
 
 ```js
 const { data: pages } = await supabase

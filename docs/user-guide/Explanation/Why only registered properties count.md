@@ -1,19 +1,19 @@
 ---
 title: Why only registered properties count
-description: Why Supabase CMS publishes only registered folders, properties and collection entries, and why its settings live in the plugin instead of in notes.
+description: Why SupaBase CMS publishes only registered folders, properties and collection entries, and why its settings live in the plugin instead of in notes.
 draft: false
 audience: "[[expert]]"
 order: 5
 prev: "[[Images and privacy]]"
 date: 2026-12-19
 ---
-Supabase CMS publishes only what its settings name: the folders of the pages, content bases and collections, the built-in properties, and the properties you register. This page explains why it doesn't guess the rest, why a link property only accepts entries of its collection, and why all of this is configured in the plugin's settings and not in notes.
+SupaBase CMS publishes only what its settings name: the folders of the pages, content bases and collections, the built-in properties, and the properties you register. This page explains why it doesn't guess the rest, why a link property only accepts entries of its collection, and why all of this is configured in the plugin's settings and not in notes.
 
 ## Nothing is published by guessing
 
 A vault is rarely only a website. Mia's vault holds the Crumb & Co blog, but also her shopping lists, a diary and notes on recipes she hasn't tried yet. A CMS that published every note it could read, or every property it found in a note, would have to guess what she meant for the public. A wrong guess publishes something private, and she might only notice when someone else does.
 
-So the database guesses nothing. A note is processed only when it sits in the pages folder or in the folder of a registered content base or collection. Everything else stays in `vault_files` and never appears in a view. Inside a note, the database reads the built-in properties for that kind of note and the properties the settings register for its area, and keeps nothing else of the frontmatter. A property such as `costPerLoaf: 1.20` in a post never reaches the website. The built-in set differs by kind of note: `up` counts on pages and entries, but not on posts, because content nests by folder ([[How notes become a website]]).
+So the database guesses nothing. A note is processed only when it sits in the pages folder or in the folder of a registered content base or collection. Everything else stays in `vault_files` and never appears in a view. Inside a note, the database reads the built-in properties for that kind of note and the properties the settings register for its area, and keeps nothing else of the frontmatter. A property such as `costPerLoaf: 1.20` in a post never reaches the website. The built-in set differs by kind of note: `up` counts on pages and entries, but not on posts, because content nests only by folder, and only with the feature Multipage content on ([[How notes become a website]]).
 
 The price is that the database ignores a property you forgot to register and reports nothing. Only the plugin can warn you. **Check this note** reports `not-processed` for a note outside the registered folders. **Check all content** does the same for notes in the content and collections folders that no base or collection claims. Both report `not-registered` for a property the CMS doesn't know. The database itself never reports these two, because it can't tell a forgotten registration from a private note. [[Check your notes for problems]] shows where to look.
 
@@ -51,9 +51,9 @@ The same reason explains the quotes around links. In YAML, `up: [[Recipes]]` is 
 
 ## Names borrowed from other plugins
 
-Many built-in names come from three Obsidian plugins: [Pretty Properties](https://github.com/anareaty/pretty-properties) shows `cover`, `banner` and `icon` at the top of a note, [Front Matter Title](https://github.com/snezhig/obsidian-front-matter-title) shows `title` instead of the file name, and [Breadcrumbs](https://github.com/michaelpporter/breadcrumbs) draws the tree from `up`, `next`, `prev` and `same`. With them installed, your vault shows the same covers, titles and chapter order that your website will. None of them is required. [[Use the dashboard and optional plugins]] shows how to add them.
+Some built-in names come from two Obsidian plugins: [Pretty Properties](https://github.com/anareaty/pretty-properties) shows `cover`, `banner` and `icon` at the top of a note, and [Front Matter Title](https://github.com/snezhig/obsidian-front-matter-title) shows `title` instead of the file name. With them installed, your vault shows the same covers and titles that your website will. Neither is required. The settings list them as complementary plugins of the feature Properties, and [[Use the dashboard and complementary plugins]] shows how to add them.
 
-The CMS also uses these names the way those plugins do. Breadcrumbs treats `next` and `prev` as two sides of one link, so the CMS does too. A property you register can't reuse a built-in name either, so `cover` always means the same thing, in every content base and every vault. [[Properties]] lists the built-in set.
+The CMS also uses these names the way those plugins do. A property you register can't reuse a built-in name either, so `cover` always means the same thing, in every content base and every vault. The names for structure, `up`, `next`, `prev` and `same`, are the CMS's own. [[Properties]] lists the built-in set.
 
 ## Why the settings live in the plugin
 

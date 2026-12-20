@@ -1,9 +1,9 @@
 {
 	"id": "supabase-cms",
-	"name": "Supabase CMS",
+	"name": "SupaBase CMS",
 	"version": "0.1.0",
 	"minAppVersion": "1.13.2",
-	"description": "Use your vault as a CMS: a fixed property schema and a database model for static sites, on top of SupaBase Jump.",
+	"description": "Publish your notes as website content: pages, posts and menus stored in your own Supabase project, synced by SupaBase Jump.",
 	"author": "Henry Zehe",
 	"authorUrl": "https://github.com/knifflig",
 	"isDesktopOnly": false

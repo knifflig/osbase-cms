@@ -1,6 +1,6 @@
 # The user guide: where it lives and how its pages are saved
 
-The user documentation of Supabase CMS is content of the CMS itself: a multipage book of **posts** in
+The user documentation of SupaBase CMS is content of the CMS itself: a multipage book of **posts** in
 the development vault, published like any other content. Every page is a CMS note and follows
 `cms-syntax.md`; this file adds what is special about the book. How to *write* the pages (Diátaxis,
 audience, review) is the `write-docs` skill's job.
@@ -33,7 +33,9 @@ Never tell readers they need it.
 
 ## 2. Structure and addresses
 
-The book is one **multipage post** of content base `posts`: the folder is the post, folder notes make
+The book is one **multipage post** of content base `posts`, so the development vault has the feature
+**Multipage content** on (Settings → Features; with it off, every page becomes a single post and each
+`next`, `prev` or `same` reports `multipage-off`): the folder is the post, folder notes make
 the start page and the sections, and the folders make the addresses (no `up`):
 
 | Note | Path below the book folder | Address |
@@ -68,7 +70,7 @@ the start page and the sections, and the folders make the addresses (no `up`):
 | `prev`, `next` | Quoted wikilinks within the section, where they exist. |
 | `tags` | Optional simple list. |
 
-Do not set `slug` unless the file name gives a bad address. No `up` (content nests by folder; it is
+Do not set `slug` unless the file name gives a bad address. No `up` (content nests by folder, with Multipage content on; it is
 `not-registered`), no `type`, no nested values. Other
 properties only if they are built in for content notes or registered for posts (see `cms-syntax.md`).
 
@@ -115,12 +117,12 @@ file is just its content.
 ~~~~markdown
 ---
 title: Documentation
-description: Publish your Obsidian notes as a website with Supabase CMS. Start with the tutorials, then find tasks, details and background.
+description: Publish your Obsidian notes as a website with SupaBase CMS. Start with the tutorials, then find tasks, details and background.
 date: 2026-12-19
 draft: false
 audience: "[[beginner]]"
 ---
-Supabase CMS turns the notes in your Obsidian vault into the content of a website.
+SupaBase CMS turns the notes in your Obsidian vault into the content of a website.
 
 - New here? Follow the [[Tutorials]] in order.
 - Want to get one thing done? Pick a task in the [[How-to guides]].
@@ -139,7 +141,7 @@ draft: false
 audience: "[[beginner]]"
 order: 1
 ---
-Follow these lessons in order. Start with [[Set up Supabase CMS]].
+Follow these lessons in order. Start with [[Set up SupaBase CMS]].
 ~~~~
 
 `Tutorials/Publish your first post.md` → `/en/posts/obsidian-supabase-cms/tutorials/publish-your-first-post`
@@ -152,18 +154,18 @@ date: 2026-12-19
 draft: false
 audience: "[[beginner]]"
 order: 2
-prev: "[[Set up Supabase CMS]]"
+prev: "[[Set up SupaBase CMS]]"
 next: "[[Add pages and a menu]]"
 ---
 In this tutorial you write the first post of Crumb & Co and publish it.
 
 ## Write the post
 
-1. Open the command palette and run **Supabase CMS: New note in…**. Choose **Content: posts**, type
+1. Open the command palette and run **SupaBase CMS: New note in…**. Choose **Content: posts**, type
    the title `Feed your starter` and press Enter.
 2. Fill in **description** with one or two sentences.
 
-![[post-new-note-command.png|The command palette with Supabase CMS: New note in… selected]]
+![[post-new-note-command.png|The command palette with SupaBase CMS: New note in… selected]]
 
 Your note now reads like this:
 

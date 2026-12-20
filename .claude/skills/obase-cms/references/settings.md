@@ -63,6 +63,7 @@ main language's Home page setting is still `[[home]]` and that link leads nowher
 | `authors` | public, route `authors` | |
 | `categories` | public, route `categories`, nested | |
 | `media` | kind `media`, never public | The built-in collection of media notes. |
+| `features` | `{"multipage": false}` | The optional features that are on. Today one: `multipage` (Multipage content; needs the Folder notes plugin enabled to turn on). Unknown ids are dropped; a value that is no boolean is off. |
 | `logging.debug` | off | Debug mode. Off: warnings and errors go to the log file and the Log tab, nothing to the developer console. On: the levels below apply. |
 | `logging.levels` | file `debug`, view `debug`, console `debug` | The lowest level each target gets in debug mode: `trace`, `debug`, `info`, `warning`, `error`, `fatal`, or `off`. Targets: the log file, `view` = the **Log tab** in the right sidebar, the developer console. An older `notice` key is dropped. |
 | `logging.areas` | none | Per area (`settings`, `notes`, `structure`, `check`, `dashboard`, `setup`, `vault`, `jump`, `log`) its own lowest level for every target that is on, in debug mode. |
@@ -100,7 +101,7 @@ collection's name, the description else none (`cms_paths`, `cms_resolve`).
 
 ## 3. The settings tab, as the reader sees it
 
-Settings → **Supabase CMS**. Lists are edited on their own sub-pages; the settings search finds every
+Settings → **SupaBase CMS**. Lists are edited on their own sub-pages; the settings search finds every
 control. Changes are saved at once. Every entry that is not a default has a **Delete** button on its
 sub-page (with a confirmation); a default shows **Default** instead and its name can't be changed.
 
@@ -113,19 +114,38 @@ sub-page (with a confirmation); a default shows **Default** instead and its name
   sub-page per content base and collection, not media: Title, Description of its listing in this
   language), then for the main language a **Main language** line (its Code can't be changed, it can't
   be deleted), for every other one **Make main language** (moves it to the top) and **Delete**).
-- **Pages** (sub-page): Folder, Attachments folder; list **Properties** (**Add property**; each: Name,
+- **Pages** (sub-page): Folder, Attachments folder, **Create missing folders**; list **Properties** (**Add property**; each: Name,
   Collection, Several entries); list **Menus** (**Add menu**; each menu: Key,
   list **Extra items** with **Add item**; each item: Target (suggests content bases, public collections
   and notes as you type), Label, Order, Language (*Every language* or one)). Menus and items can be
   reordered.
-- **Content bases** (sub-page): Folder, Attachments folder; list **Content bases** (**Add content
+- **Content bases** (sub-page): Folder, Attachments folder, **Create missing folders**; list **Content bases** (**Add content
   base**; each: Name, Folder, Address prefix, Title and Description of its listing in the main
   language, list **Properties** as for pages).
-- **Collections** (sub-page): Folder, Attachments folder; list **Collections** (**Add collection**;
+- **Collections** (sub-page): Folder, Attachments folder, **Create missing folders**; list **Collections** (**Add collection**;
   each: Name, Folder, **Entries get their own pages**, Address prefix (only when public), **Entries can
   nest**, Title and Description of its listing in the main language, list **Properties**: Name, Type *Text, List, Number, Checkbox, Date, Date and time*). The media
   collection shows Name, Folder and Properties.
-- Group **Vault**: **Create dashboard**, **Set property types**, **Create missing folders**.
+- **Features** (sub-page; shows "7 of 8 on"): what the CMS does, one sub-page per feature, in two
+  groups. **Always on** (mandatory, a lean solution of their own, never need a plugin): Publishing,
+  Properties (**Set property types**), Templates, Media, Dashboard (**Create dashboard**), Checks,
+  Commands (lists the plugin's commands). **Optional** (off by default): Multipage content. A feature's
+  entry shows "Always on", "On" or "Off". A mandatory feature's sub-page starts with a row **Always on** repeating its
+  description; Commands adds a row **In the command palette** listing the commands' names. An optional
+  feature's sub-page starts with the toggle **Use multipage content**; turning it on while its required plugin (Folder notes) is not installed or not
+  enabled shows an alert ("Multipage content needs the plugin Folder notes. Install and turn it on in
+  Community plugins, then try again." or "… Turn it on in Community plugins, then try again.") and it
+  stays off. With Multipage content on, a row **Folder notes settings** reads "Folder notes is not running." while that plugin is off, and warns unless Folder notes'
+  **Folder note name template** is `{{folder_name}}` and its **Storage location** is **Inside the
+  folder**. Each sub-page ends with **Complementary plugins**: one row per plugin with an icon (a badge
+  with a plus: not installed; a plain badge: installed, not enabled; a badge with a check: enabled),
+  what it adds, and a button **Install**, **Enable** or **Open** that opens the plugin's page in
+  Obsidian. "Required." marks a plugin the feature needs. A feature's entry shows the common icon of
+  its non-required plugins, or a badge with a minus when their states differ. The plugins: Properties:
+  Front Matter Title (title instead of file name), Pretty Properties (cover, banner, icon in the note);
+  Dashboard: Bases CMS (cards with bulk publish); Multipage content: Folder notes, required (opens a
+  multipage post's start page when you click its folder). An optional feature that is on while its
+  required plugin is not enabled shows a warning on the page and logs a warning at start.
 - **Logging** (sub-page; shows "Debug mode on" or "Debug mode off"): **Debug mode** (toggle); when on,
   **Log file**, **Log tab**, **Developer console** (each a level or *Off*) and a heading **Areas** with
   a dropdown per area (*Default* or a level: Settings, New notes, Folders, bases and collections,
@@ -133,12 +153,6 @@ sub-page (with a confirmation); a default shows **Default** instead and its name
   files** (days), **Keep database log rows** (days), **Open log** and **Copy debug report** (its
   description names the log folder). If another plugin set up the logging library first, a line
   **Logging is shared** says these settings take effect after Obsidian restarts.
-- Group **Optional plugins**: Pretty Properties (cover, banner, icon in the note), Front Matter Title
-  (title instead of file name), Breadcrumbs (up/next/prev as trail and chapter navigation), Bases CMS
-  (dashboard as cards with bulk publish), Folder notes (opens a multipage post's start page when you
-  click its folder). Each shows Enabled / Installed, not enabled / Not installed. Folder notes, when
-  enabled, shows a warning unless its **Folder note name template** is `{{folder_name}}` and its **Storage location**
-  is **Inside the folder**. None is required.
 - Group **Database**: **Copy setup SQL** (step 1), **Copy registration SQL** (step 2; needs SupaBase
   Jump's vault ID), **Copy removal SQL**.
 
@@ -179,14 +193,14 @@ date, list) for every CMS property.
 
 ## 5. Commands
 
-Command palette names (prefix **Supabase CMS:**):
+Command palette names (prefix **SupaBase CMS:**):
 
 | Command | Does | Available |
 |---|---|---|
 | **New note in…** | Asks where (Content: <base>, Pages (in no menu), Menu: <key> (`pages/<key>`), Collection: <name>), then the title; creates the note with the starting properties of that place (below) and opens it. | always |
-| **New multipage post in…** | Asks for the content base and the title; creates the folder `<base>/<title>/` with the start page `<title>.md` inside it (`title` as typed) and opens it. | always |
-| **New page below this one** | Page: a child page with `up` linking to the open page, in a folder named after it, next to it; below a page that is a folder note, a page in that folder without `up`. Content: a new page of the post in the open note's folder. Entry of a nested collection: as for a page. | open note is a page, the start page or a section note (folder note) of a multipage post, or an entry of a nested collection |
-| **New chapter after this one** | A sibling after the open note in the same folder: `prev` = open note (pages also keep the same `up`); the open note's `next` and the following chapter's `prev` are updated. | open note is a page or content note |
+| **New multipage post in…** | Asks for the content base and the title; creates the folder `<base>/<title>/` with the start page `<title>.md` inside it (`title` as typed) and opens it. | Multipage content on |
+| **New page below this one** | Page: a child page with `up` linking to the open page, in a folder named after it, next to it; below a page that is a folder note, a page in that folder without `up`. Content: a new page of the post in the open note's folder. Entry of a nested collection: as for a page. | open note is a page, the start page or a section note (folder note) of a multipage post (Multipage content on), or an entry of a nested collection |
+| **New chapter after this one** | A sibling after the open note in the same folder: `prev` = open note (pages also keep the same `up`); the open note's `next` and the following chapter's `prev` are updated. | open note is a page or content note, and Multipage content is on |
 | **Describe this attachment (media note)** | Creates a media note for the open attachment in the media collection with `file`, `width`, `height` filled in. Also in an attachment's file menu as **Describe in a media note**. | open file is an attachment |
 | **Check this note** | Lists the open note's problems. | open file is a note |
 | **Check all content** | Lists the problems of every note in the pages, content and collections folders. | always |

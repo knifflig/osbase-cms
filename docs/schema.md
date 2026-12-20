@@ -14,7 +14,7 @@ Three folders at the vault root. Each has an attachments folder (default `_attac
 
 Default collections: `authors` (public, route `authors`), `categories` (public, nested, route `categories`), `media` (the built-in media notes: alternative text, caption, credit and size of one attachment). Every collection has the typed property `links: multitext`. On first run (and with **Create missing folders**) the plugin creates the folders, one per menu (`pages/main/`, `pages/footer/`), and each language's home page while its setting is still the default link and that link leads nowhere: `pages/home.md` for the main language, `pages/home.<code>.md` (`lang: <code>`, `translationOf: "[[home]]"`) for the others, as drafts; adding a language creates its home page the same way. A newly made `pages/footer/` gets the drafts `Contact`, `Imprint` and `Privacy policy`.
 
-A **folder note** is a note named exactly like the folder it is in (`pages/Guide/Guide.md`; `isFolderNote` / `cms.is_folder_note`), the layout of the optional Folder notes plugin. In a content base, a folder with a folder note directly inside it (`content/posts/Book/Book.md`) is **one multipage post**: that note is its start page (`/en/posts/book`), a subfolder with its own folder note is a section (`/en/posts/book/part-1`), and every other note of the folder is a page below the folder note of the nearest folder above it (`/en/posts/book/part-1/chapter-1`). `up` is not used for content (the plugin hints `not-registered`). Notes in a post folder without a start page get no address (`missing-start-page`). In the pages folder, a page without `up` sits below the folder note of the nearest folder above it; a written `up` wins, and one that leads nowhere leaves the page at the top level; `pages/pages.md` and a menu's own folder note (`pages/main/main.md`, a page of the menu) are never parents.
+A **folder note** is a note named exactly like the folder it is in (`pages/Guide/Guide.md`; `isFolderNote` / `cms.is_folder_note`), the layout of the optional Folder notes plugin. With the feature **Multipage content** on (`features.multipage`, off by default), a folder in a content base with a folder note directly inside it (`content/posts/Book/Book.md`) is **one multipage post**: that note is its start page (`/en/posts/book`), a subfolder with its own folder note is a section (`/en/posts/book/part-1`), and every other note of the folder is a page below the folder note of the nearest folder above it (`/en/posts/book/part-1/chapter-1`). `up` is not used for content (the plugin hints `not-registered`). Notes in a post folder without a start page get no address (`missing-start-page`). With the feature off, every note in a content base is a single post at `/<route>/<slug>`, wherever its folder. In the pages folder, a page without `up` sits below the folder note of the nearest folder above it; a written `up` wins, and one that leads nowhere leaves the page at the top level; `pages/pages.md` and a menu's own folder note (`pages/main/main.md`, a page of the menu) are never parents.
 
 Every address starts with its language: `/en/posts/hello`, `/de/posts/hallo-welt`; the home page is `/en`. With `site.languagePrefix: others` the main language's addresses have no prefix (`/posts/hello`, home `/`). A language without a home page of its own (none set, or not readable) uses the main language's: `cms_site.home_path` gives it and `cms_resolve` answers the language's address with a 302 redirect to it. Changing the main language or the prefix setting moves addresses; the old ones redirect. Folder names never appear in addresses; slugs of parents (by `up`, folder notes, post folders) do. Two notes that want the same address: a published note wins over a draft, then the older file; the other gets no address and a `path-taken` issue.
 
@@ -45,6 +45,7 @@ The plugin's `data.json` (`version: 3`), edited in the settings tab. SupaBase Ju
 | `collections.items[]` | `{name, names, folder, kind, public, route, nested, properties[]}`: `names` as for content bases; `kind` is `media` for the collection named `media`, else `entries`; `public` gives entries their own pages at `/<route>/<slug>` (never for media); `nested` lets entries sit below each other with `up`; `properties` are typed properties. |
 | `logging.debug` | Debug mode, default off. Off: warnings and errors go to the log file and the Log tab, nothing to the developer console. |
 | `logging.levels` | `{file, view, console}`: the lowest level (`trace`, `debug`, `info`, `warning`, `error`, `fatal`, or `off`) each target gets while debug mode is on (default `debug` each); `view` is the Log tab in the right sidebar. An older `notice` key is dropped. |
+| `features` | The optional features that are on, by id (`src/core/features.ts`): `{"multipage": false}` by default. Unknown ids are dropped. |
 | `logging.areas` | `{<area>: <level>}`: an area's own lowest level for every target that is on, while debug mode is on. Areas: `settings`, `notes`, `structure`, `check`, `dashboard`, `setup`, `vault`, `jump`, `log`. |
 | `logging.fileDays`, `logging.tableDays` | How many days log files are kept on the device (default 7, at least 1) and the database keeps their rows in `cms.logs` (default 90; 0 keeps them). The database reads only `tableDays`. |
 
@@ -88,11 +89,11 @@ Every property is flat: text, number, checkbox, date or a simple list. SupaBase 
 | `ogImage` | text → media | page, content, entry | Social image if it should differ from cover. |
 | `tags` | tags | page, content, entry | Tags; `cms_tags` counts pages and content notes. |
 | `order` | number | page, content, entry | Position among siblings (lowest first). |
-| `up` | text → note | page, entry | Parent: nests pages and entries of nested collections (Breadcrumbs up). Content notes nest by folder: a folder with a note of its own name is one multipage post. |
+| `up` | text → note | page, entry | Parent: nests pages and entries of nested collections. Content notes nest by folder: a folder with a note of its own name is one multipage post. |
 | `menu` | checkbox | page | `false` keeps the page and its sub-pages out of the generated menus. Default: true. |
-| `next` | text → note | page, content, entry | Next note, e.g. the next chapter (Breadcrumbs next). |
-| `prev` | text → note | page, content, entry | Previous note (Breadcrumbs prev). |
-| `same` | multitext → note | page, content, entry | Related notes (Breadcrumbs same). |
+| `next` | text → note | page, content, entry | Next note, e.g. the next chapter. Multipage content only. |
+| `prev` | text → note | page, content, entry | Previous note. Multipage content only. |
+| `same` | multitext → note | page, content, entry | Related notes. Multipage content only. |
 | `file` | text → media | media | The attachment this note describes. |
 | `alt` | text | media | Alternative text, used wherever the file appears without its own. |
 | `caption` | text | media | Caption. |
@@ -124,21 +125,20 @@ Alternative text comes from the note (`coverAlt`, `bannerAlt`, `![[image.png|tex
 
 ### Navigation
 
-`up`, `next`, `prev` and `same` are [Breadcrumbs](https://github.com/michaelpporter/breadcrumbs)' field names, so Breadcrumbs shows the same tree in Obsidian. `up` nests only pages below pages and entries of a nested collection below entries of that collection; content nests by folder (multipage posts, above). Children's order: `order` (missing = 0), then the `next`/`prev` chain, then the title. `next` and `prev` imply each other.
+`up` nests only pages below pages and entries of a nested collection below entries of that collection; content nests by folder (multipage posts, above). Children's order: `order` (missing = 0), then the `next`/`prev` chain, then the title. `next` and `prev` imply each other. `next`, `prev` and `same` count only with the feature Multipage content (`features.multipage`); while it is off they are ignored and each gives the issue `multipage-off`.
 
 Every menu has a folder, `pages/<menu key>/` (defaults `main` and `footer`); the folder never appears in addresses. `cms_menus` makes every menu for every language of `site.languages`: the published pages of that language in the menu's folder as a tree, up to three levels (`depth` 0–2), siblings by `order`, then title; a page with `menu: false` is left out with its subtree. Pages directly in `pages/`, like the home pages, are in no menu. The extra items for every language or that one join the top-level pages, placed by their `order` (after pages of the same order). A listing item links to `/<lang>/<route>` (with `languagePrefix: others`, `/<route>` in the main language); a note item leads to the note's translation in the menu's language where the reader may read one, else to the note (`target_lang` says the language), and is left out while the reader may read neither.
 
-### Optional Obsidian plugins
+### Complementary Obsidian plugins
 
-None is required; installed, they read the same properties. The settings tab shows whether each is enabled.
+The features of the settings (`src/core/features.ts`) name them; the Features page shows each one's state. Only Folder notes is required, by the optional feature Multipage content.
 
 | Plugin | Version checked | Reads |
 |---|---|---|
 | [Pretty Properties](https://github.com/anareaty/pretty-properties) | 2.3.8 | `cover`, `banner`, `icon` (its own `cover_shape`, `cover_position`, `banner_position` are not processed and not reported) |
 | [Front Matter Title](https://github.com/snezhig/obsidian-front-matter-title) | 4.5.0 | `title` |
-| [Breadcrumbs](https://github.com/michaelpporter/breadcrumbs) | 4.23.0 | `up`, `next`, `prev`, `same` |
 | [Bases CMS](https://github.com/davidvkimball/obsidian-bases-cms) | 0.5.15 | **Create dashboard** writes `CMS.base` with its card view when it is enabled, else tables. |
-| [Folder notes](https://github.com/LostPaul/obsidian-folder-notes) | 1.8.29 | Opens a folder's note (a multipage post's start page or a section) when the folder is clicked. Needs folder note name `{{folder_name}}` and storage location inside the folder; the settings tab warns otherwise (`folderNoteMismatch`). |
+| [Folder notes](https://github.com/LostPaul/obsidian-folder-notes) | 1.8.29 | Opens a folder's note (a multipage post's start page or a section) when the folder is clicked. Required by Multipage content. Needs folder note name `{{folder_name}}` and storage location inside the folder; the feature's page warns otherwise (`folderNotesMismatch`). |
 
 ## Example
 
@@ -225,7 +225,8 @@ Files: `download` is the storage path `storage/v1/object/authenticated/vault-att
 | `missing-alt` | site | `cover` or `banner` without alternative text, or an image embed without one (neither in the note nor in a media note). |
 | `path-taken` | site | Another note has the address. No address until one changes. |
 | `up-cycle` | site | `up` goes round in a circle. No address. |
-| `missing-start-page` | site (plugin too) | A note in a folder of a content base that has no start page (`<folder>/<folder>.md`). No address. |
+| `missing-start-page` | site (plugin too) | A note in a folder of a content base that has no start page (`<folder>/<folder>.md`), with Multipage content on. No address. |
+| `multipage-off` | note (plugin too) | `next`, `prev` or `same` is set while Multipage content is off; it is ignored. |
 | `bad-log` | note | Lines of a plugin log file that are not log records; they are left out. `path` is the log file. |
 | `error` | note or site | Unexpected error while processing. |
 

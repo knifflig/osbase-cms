@@ -8,7 +8,9 @@ import { codeProblem, nameProblem } from '../../../src/core/rules/names';
 import { valueFits } from '../../../src/core/rules/values';
 import { DEFAULT_SETTINGS, isDefault, newBase, newCollection, newLanguage, newMenu } from '../../../src/core/settings/defaults';
 import { languageName, listTitle, mainLanguage } from '../../../src/core/settings/names';
-import { normalizeLogging, normalizeSettings } from '../../../src/core/settings/normalize';
+import { normalizeFeatures, normalizeLogging, normalizeSettings } from '../../../src/core/settings/normalize';
+import { FEATURES, featureById, isOptionalFeature, OPTIONAL_FEATURES } from '../../../src/core/features';
+import { validateNote } from '../../../src/core/schema/validate';
 
 // The locate examples are mirrored in supabase/tests/010_rules.sql (cms.locate).
 
@@ -139,12 +141,20 @@ describe('locate', () => {
 		['pages/about.md', { area: 'page', name: 'pages', rel: 'about.md', post: null }],
 		['pages/guide/install.md', { area: 'page', name: 'pages', rel: 'guide/install.md', post: null }],
 		['content/posts/hello.md', { area: 'content', name: 'posts', rel: 'hello.md', post: null }],
-		['content/posts/book/book.md', { area: 'content', name: 'posts', rel: 'book/book.md', post: 'book' }],
-		['content/posts/book/Part 1/install.md', { area: 'content', name: 'posts', rel: 'book/Part 1/install.md', post: 'book' }],
+		['content/posts/book/book.md', { area: 'content', name: 'posts', rel: 'book/book.md', post: null }],
+		['content/posts/book/Part 1/install.md', { area: 'content', name: 'posts', rel: 'book/Part 1/install.md', post: null }],
 		['collections/authors/ada.md', { area: 'collection', name: 'authors', rel: 'ada.md', post: null }],
 		['collections/media/cat.md', { area: 'collection', name: 'media', rel: 'cat.md', post: null }],
 	])('%s', (path, expected) => {
 		expect(locate(path, s)).toEqual(expected);
+	});
+	it.each([
+		['content/posts/book/book.md', 'book'],
+		['content/posts/book/Part 1/install.md', 'book'],
+		['content/posts/hello.md', null],
+		['pages/guide/install.md', null],
+	])('with Multipage content, %s belongs to the post %s', (path, post) => {
+		expect(locate(path, { ...s, features: { multipage: true } })?.post).toBe(post);
 	});
 	it.each([
 		['content/posts/book/book.md', true],
@@ -248,5 +258,32 @@ describe('helpers', () => {
 		['number', null, true], ['date', '', true],
 	] as const)('%s accepts %j: %s', (type, value, fits) => {
 		expect(valueFits(type, value)).toBe(fits);
+	});
+});
+
+describe('features', () => {
+	it('have unique ids; a mandatory feature never requires a plugin; every optional one has a settings key', () => {
+		expect(new Set(FEATURES.map((f) => f.id)).size).toBe(FEATURES.length);
+		for (const f of FEATURES) if (f.mandatory) expect(f.complements.every((p) => !p.required)).toBe(true);
+		expect(FEATURES.filter((f) => !f.mandatory).map((f) => f.id)).toEqual([...OPTIONAL_FEATURES]);
+		expect(featureById('multipage')?.complements.map((p) => [p.id, p.required])).toEqual([['folder-notes', true]]);
+		expect(featureById('nope')).toBeUndefined();
+		expect([isOptionalFeature('multipage'), isOptionalFeature('dashboard')]).toEqual([true, false]);
+	});
+	it.each([
+		[undefined, { multipage: false }],
+		[{ multipage: true, unknown: true }, { multipage: true }],
+		[{ multipage: 'yes' }, { multipage: false }],
+		[[true], { multipage: false }],
+	])('normalise %o', (raw, out) => {
+		expect(normalizeFeatures(raw)).toEqual(out);
+		expect(normalizeSettings({ features: raw }).features).toEqual(out);
+	});
+	it('next, prev and same give multipage-off while the feature is off, nothing while it is on', () => {
+		const loc = locate('content/posts/a.md', DEFAULT_SETTINGS);
+		const fm = { title: 'A', next: '[[B]]', prev: '', same: ['[[C]]'] };
+		const codes = (s: typeof DEFAULT_SETTINGS) => validateNote(fm, loc, s).filter((i) => i.code === 'multipage-off').map((i) => i.message);
+		expect(codes(DEFAULT_SETTINGS)).toEqual(['next needs the feature Multipage content (Settings → Features); it is ignored.', 'same needs the feature Multipage content (Settings → Features); it is ignored.']);
+		expect(codes({ ...DEFAULT_SETTINGS, features: { multipage: true } })).toEqual([]);
 	});
 });

@@ -4,17 +4,17 @@ description: Write one post in Obsidian, untick draft, sync it, and find it in y
 draft: false
 audience: "[[beginner]]"
 order: 2
-prev: "[[Set up Supabase CMS]]"
+prev: "[[Set up SupaBase CMS]]"
 next: "[[Add pages and a menu]]"
 date: 2026-12-19
 ---
-In this tutorial you write the first post of Crumb & Co, publish it, and find it in your Supabase project. You need the setup from [[Set up Supabase CMS]].
+In this tutorial you write the first post of Crumb & Co, publish it, and find it in your Supabase project. You need the setup from [[Set up SupaBase CMS]].
 
 ## Write the post
 
-1. Open the command palette (Ctrl+P, or Cmd+P on a Mac) and run **Supabase CMS: New note in…**. A list asks where the new note should go. Choose **Content: posts**, type the title `Feed your starter` and click **Create**.
+1. Open the command palette (Ctrl+P, or Cmd+P on a Mac) and run **SupaBase CMS: New note in…**. A list asks where the new note should go. Choose **Content: posts**, type the title `Feed your starter` and click **Create**.
 
-![[post-new-note-command.png|The list of Supabase CMS: New note in… with Content: posts selected]]
+![[post-new-note-command.png|The list of SupaBase CMS: New note in… with Content: posts selected]]
 
 The plugin creates the note in the folder `content/posts` and opens it. The note already has the properties a post starts with. You fill in only a few of them now and leave the others empty. **date** holds the moment you created the post, and **draft** is ticked. A draft stays private until you untick it.
 

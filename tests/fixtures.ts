@@ -10,7 +10,7 @@ import type { FileRecord } from '../src/log/record';
 import SupabaseCmsPlugin from '../src/main';
 import { type Command, MockApp, Modal } from './mocks/obsidian';
 
-export const MANIFEST = { id: 'supabase-cms', name: 'Supabase CMS', version: '0.1.0', dir: '.obsidian/plugins/supabase-cms' };
+export const MANIFEST = { id: 'supabase-cms', name: 'SupaBase CMS', version: '0.1.0', dir: '.obsidian/plugins/supabase-cms' };
 
 export interface Fixtures {
 	app: MockApp;

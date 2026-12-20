@@ -1,10 +1,12 @@
 /** Helpers and rows several settings pages use. */
-import type { SettingDefinitionItem, SettingDefinitionList } from 'obsidian';
+import { Notice, type SettingDefinition, type SettingDefinitionItem, type SettingDefinitionList } from 'obsidian';
 import { isDefault } from '../../core/settings/defaults';
 import { listTitle, mainLanguage } from '../../core/settings/names';
 import { nameProblem } from '../../core/rules/names';
 import { PROPERTIES } from '../../core/schema/properties';
 import type { LinkProperty } from '../../core/settings/types';
+import { createMissingFolders } from '../../features/structure/manage';
+import { action } from '../action';
 import { NameModal } from '../modals/name';
 import type { SupabaseCmsSettingTab } from './tab';
 
@@ -23,8 +25,8 @@ export function count(n: number, one: string, many: string): string {
 export function nameRows(tab: SupabaseCmsSettingTab, key: string): SettingDefinitionItem[] {
 	const main = mainLanguage(tab.plugin.settings);
 	return [
-		{ name: 'Title', desc: 'The title of its listing in the main language. Other languages: Website → Languages → Names.', control: { type: 'text', key: `${key}.names.${main}.title` } },
-		{ name: 'Description', desc: 'The description of its listing in the main language.', control: { type: 'textarea', key: `${key}.names.${main}.description` } },
+		{ name: 'Title', desc: 'The heading of its overview page in the main language. For other languages: Website → Languages → Names.', control: { type: 'text', key: `${key}.names.${main}.title` } },
+		{ name: 'Description', desc: 'A short description for its overview page, in the main language.', control: { type: 'textarea', key: `${key}.names.${main}.description` } },
 	];
 }
 
@@ -59,16 +61,16 @@ export function linkPropertyList(tab: SupabaseCmsSettingTab, key: string, props:
 	return {
 		type: 'list',
 		heading: 'Properties',
-		emptyState: 'Only the built-in properties. Add one to link notes to the entries of a collection.',
+		emptyState: 'Only the built-in properties. Add one to link notes to a collection, such as their authors.',
 		items: props.map((p, j) => ({
 			type: 'page' as const,
 			name: p.name,
 			displayValue: () => (props[j]?.multiple ? `Entries of ${props[j]?.collection ?? ''}` : `Entry of ${props[j]?.collection ?? ''}`),
 			status: () => (tab.plugin.settings.collections.items.some((c) => c.name === props[j]?.collection) ? null : 'warning'),
 			items: [
-				{ name: 'Name', desc: 'The property in the notes.', control: { type: 'text' as const, key: `${key}.${j}.name`, disabled: def(p.name), validate: (v: string) => nameProblem(v, props.filter((_, k) => k !== j).map((x) => x.name), BUILTIN) ?? undefined } },
-				{ name: 'Collection', desc: 'Values must link to entries of this collection; other values are not published.', control: { type: 'dropdown' as const, key: `${key}.${j}.collection`, options, disabled: def(p.name) } },
-				{ name: 'Several entries', desc: 'A list of links instead of one.', control: { type: 'toggle' as const, key: `${key}.${j}.multiple`, disabled: def(p.name) } },
+				{ name: 'Name', desc: 'The name of the property, as you write it in notes.', control: { type: 'text' as const, key: `${key}.${j}.name`, disabled: def(p.name), validate: (v: string) => nameProblem(v, props.filter((_, k) => k !== j).map((x) => x.name), BUILTIN) ?? undefined } },
+				{ name: 'Collection', desc: 'The collection its links point to. Links to anything else are not published.', control: { type: 'dropdown' as const, key: `${key}.${j}.collection`, options, disabled: def(p.name) } },
+				{ name: 'Several entries', desc: 'Allow several links, such as more than one author.', control: { type: 'toggle' as const, key: `${key}.${j}.multiple`, disabled: def(p.name) } },
 				tab.deleteRow(`the property ${p.name}`, def(p.name), message, () => tab.removeAt(props, j)),
 			],
 		})),
@@ -88,5 +90,14 @@ export function linkPropertyList(tab: SupabaseCmsSettingTab, key: string, props:
 					tab.changed();
 				}, BUILTIN).open(),
 		},
+	};
+}
+
+/** On Pages, Content bases and Collections: creates every folder the settings name that is missing. */
+export function missingFoldersRow(tab: SupabaseCmsSettingTab): SettingDefinition {
+	return {
+		name: 'Create missing folders',
+		desc: "Creates the folders these settings need that don't exist yet, and default home pages that are missing. A new footer folder also gets draft footer pages.",
+		action: action('structure', 'Create missing folders', async () => new Notice(await createMissingFolders(tab.plugin))),
 	};
 }

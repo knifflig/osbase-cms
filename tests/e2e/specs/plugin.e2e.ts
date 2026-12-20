@@ -25,7 +25,7 @@ async function logRecords(): Promise<Array<{ level: string; category: string; me
 }
 
 // before any reset: the vault as the plugin left it when it loaded for the first time
-describe('Supabase CMS, first start', function () {
+describe('SupaBase CMS, first start', function () {
 	it('first run: settings saved, folders and default pages created', async function () {
 		// the first run creates them once the layout is ready
 		await browser.waitUntil(() => browser.executeObsidian(({ app }) => app.vault.getFileByPath('pages/home.md') !== null));
@@ -39,12 +39,16 @@ describe('Supabase CMS, first start', function () {
 	});
 });
 
-describe('Supabase CMS', function () {
+describe('SupaBase CMS', function () {
 	// a fresh copy of the vault (the settings stay); the CMS folders come back with Create missing folders
 	beforeEach(async function () {
 		await obsidianPage.resetVault();
 		await browser.executeObsidian(() => document.querySelectorAll('.notice').forEach((n) => n.remove()));
 		await browser.executeObsidianCommand('supabase-cms:create-missing-folders');
+		// the command reports when it is done: wait for its notice, so it can't show up in a later test
+		await browser
+			.waitUntil(async () => (await browser.executeObsidian(() => document.querySelectorAll('.notice').length)) > 0, { timeout: 3000 })
+			.catch(() => undefined);
 		await browser.executeObsidian(() => document.querySelectorAll('.notice').forEach((n) => n.remove()));
 	});
 
@@ -122,13 +126,51 @@ describe('Supabase CMS', function () {
 		try {
 			const content = browser.$('.vertical-tab-content');
 			await content.waitForExist();
-			for (const name of ['Website', 'Pages', 'Content bases', 'Collections', 'Logging']) await expect(content).toHaveText(expect.stringContaining(name));
+			for (const name of ['Website', 'Pages', 'Content bases', 'Collections', 'Features', 'Logging']) await expect(content).toHaveText(expect.stringContaining(name));
 			await browser.$('.setting-item-name=Logging').click();
 			await expect(browser.$('.vertical-tab-content')).toHaveText(expect.stringContaining('Open log'));
 		} finally {
 			await browser.closeWindow();
 			await browser.switchToWindow(main);
 		}
+	});
+
+	it('Features: Multipage content needs Folder notes; while off its commands are not offered', async function () {
+		const offered = await browser.executeObsidian(({ app }) => {
+			const cmd = (app as unknown as { commands: { findCommand: (id: string) => { checkCallback?: (c: boolean) => boolean } | undefined } }).commands.findCommand('supabase-cms:new-multipage-post');
+			return cmd?.checkCallback?.(true) ?? true;
+		});
+		expect(offered).toBe(false);
+		await browser.executeObsidian(({ app }) => {
+			const setting = (app as unknown as { setting: { open: () => void; openTabById: (id: string) => void } }).setting;
+			setting.open();
+			setting.openTabById('supabase-cms');
+		});
+		const main = await browser.getWindowHandle();
+		const settingsWindow = await browser.waitUntil(async () => (await browser.getWindowHandles()).find((h) => h !== main) ?? false);
+		await browser.switchToWindow(settingsWindow);
+		const message = 'Multipage content needs the plugin Folder notes. Install and turn it on in Community plugins, then try again.';
+		const notices = async (): Promise<string[]> => browser.execute(() => Array.from(document.querySelectorAll('.notice'), (n) => n.textContent ?? ''));
+		try {
+			await browser.$('.vertical-tab-content').waitForExist();
+			await browser.$('.setting-item-name=Features').click();
+			await expect(browser.$('.vertical-tab-content')).toHaveText(expect.stringContaining('Properties'));
+			await browser.$('.setting-item-name=Multipage content').click();
+			await browser.$('.setting-item-name=Folder notes').waitForExist();
+			await browser.$('.checkbox-container').click();
+			await browser.waitUntil(async () => (await notices()).includes(message) || false, { timeout: 5000 }).catch(() => undefined);
+			const here = await notices();
+			await browser.switchToWindow(main);
+			const there = await notices();
+			expect([...here, ...there].filter((t) => t === message)).toHaveLength(1);
+			await browser.switchToWindow(settingsWindow);
+			await expect(browser.$('.checkbox-container')).not.toHaveElementClass('is-enabled');
+		} finally {
+			await browser.closeWindow();
+			await browser.switchToWindow(main);
+		}
+		const on = await browser.executeObsidian(({ app }) => (app as unknown as { plugins: { plugins: Record<string, { settings: { features: { multipage: boolean } } }> } }).plugins.plugins['supabase-cms']!.settings.features.multipage);
+		expect(on).toBe(false);
 	});
 
 	it('debug off writes warnings and errors only; debug on writes what its levels say', async function () {
@@ -171,6 +213,6 @@ describe('Supabase CMS', function () {
 		await browser.waitUntil(async () => (await notices()).length > 0);
 		expect(await notices()).toEqual(['Debug report copied. It has no keys or passwords; check it before you share it.']);
 		const text = await browser.executeObsidian(() => navigator.clipboard.readText());
-		expect(text).toContain('# Supabase CMS debug report');
+		expect(text).toContain('# SupaBase CMS debug report');
 	});
 });

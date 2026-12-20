@@ -30,8 +30,10 @@ function capital(s: string): string {
 export function dashboardBase(settings: CmsSettings, cards = false): string {
 	const inFolder = (f: string | null) => (f === null || f === '' ? 'false' : `file.inFolder(${q(f)})`);
 	// one row per post: notes directly in the base folder and the start pages of multipage posts
-	// (the note named like its folder, one level down); the other pages of a post stay out
-	const posts = (f: string | null) => (f === null || f === '' ? 'false' : `file.folder == ${q(f)} || file.folder == ${q(f + '/')} + file.basename`);
+	// (the note named like its folder, one level down); the other pages of a post stay out. Without
+	// Multipage content every note of the base is a post.
+	const posts = (f: string | null) =>
+		f === null || f === '' ? 'false' : settings.features.multipage ? `file.folder == ${q(f)} || file.folder == ${q(f + '/')} + file.basename` : inFolder(f);
 	const articles = [inFolder(settings.pages.folder), ...settings.content.bases.map((b) => inFolder(homeFolder(settings, 'content', b.name)))].join(' || ');
 	const views: View[] = [
 		...settings.content.bases.map((b): View => ({
@@ -56,7 +58,7 @@ export function dashboardBase(settings: CmsSettings, cards = false): string {
 	];
 
 	const lines = [
-		'# Created by Supabase CMS ("Create dashboard"). Edit freely; the command does not overwrite it.',
+		'# Created by SupaBase CMS ("Create dashboard"). Edit freely; the command does not overwrite it.',
 		'filters:',
 		'  and:',
 		`    - file.ext == "md"`,

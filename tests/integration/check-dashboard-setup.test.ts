@@ -35,7 +35,8 @@ describe('Check', () => {
 		expect(app.workspace.opened).toEqual(['content/posts/A.md']);
 	});
 
-	test('all content: notes in the CMS folders only, attachments left out; links and start pages checked', async ({ app, run, lastModal }) => {
+	test('all content: notes in the CMS folders only, attachments left out; links and start pages checked', async ({ app, plugin, run, lastModal }) => {
+		plugin.settings.features.multipage = true;
 		await app.note('pages/About.md', { title: 'About', description: 'x'.repeat(60), draft: false, cover: '[[missing.png]]' });
 		await app.note('content/posts/Guide/Part.md', { title: 'Part', date: '2026-01-01', description: 'x'.repeat(60) });
 		await app.note('content/unregistered/X.md', { title: 'X' });
@@ -50,6 +51,17 @@ describe('Check', () => {
 		expect(text).toContain('content/unregistered/X.md — The note is not in the pages folder');
 		expect(text).not.toContain('elsewhere/Y.md');
 		expect(text).not.toContain('_attachments');
+	});
+
+	test('without Multipage content a post folder is no post, and next, prev and same are ignored', async ({ app, run, lastModal }) => {
+		await app.note('content/posts/Guide/Part.md', { title: 'Part', date: '2026-01-01', description: 'x'.repeat(60), next: '[[Nowhere]]', same: ['[[Other]]'] });
+		await run('check-all');
+		const text = rows(mocked(lastModal(FindingsModal)).contentEl).join('\n');
+		expect(text).not.toContain('start page');
+		expect(text).toContain('next needs the feature Multipage content (Settings → Features); it is ignored. (multipage-off)');
+		expect(text).toContain('same needs the feature Multipage content');
+		expect(text).not.toContain('prev needs');
+		expect(text).not.toContain('"Nowhere" does not exist');
 	});
 
 	test('no problems', async ({ app, run, lastModal }) => {
@@ -129,7 +141,7 @@ describe('Copy debug report', () => {
 		const { getLogger } = await import('@logtape/logtape');
 		getLogger(['supabase-cms', 'notes']).warning('Something with {apiKey}', { apiKey: 'sk-123', path: 'a.md' });
 		await run('copy-debug-report');
-		expect(clipboard.text).toContain('# Supabase CMS debug report');
+		expect(clipboard.text).toContain('# SupaBase CMS debug report');
 		expect(clipboard.text).toContain('plugin: 0.1.0');
 		expect(clipboard.text).toContain('jump: 1.2.5, enabled true, vault id set, sync settings true');
 		expect(clipboard.text).toContain('WARNING supabase-cms.notes');

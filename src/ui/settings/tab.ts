@@ -11,7 +11,9 @@
  */
 import { type App, debounce, PluginSettingTab, type SettingDefinitionItem } from 'obsidian';
 import { moveFolder } from '../../adapters/vault';
-import { DefaultLockedError } from '../../core/errors';
+import { DefaultLockedError, FeaturePluginError } from '../../core/errors';
+import { FEATURES, featureById, type OptionalFeatureId } from '../../core/features';
+import { folderNotesMismatch, pluginState } from '../../adapters/internals';
 import { cleanFolder } from '../../core/location/paths';
 import type { ListName } from '../../core/settings/types';
 import { logger } from '../../log/logger';
@@ -20,14 +22,18 @@ import { runAction } from '../action';
 import { confirmAction } from '../modals/confirm';
 import { collectionsPage } from './collections';
 import { contentPage } from './content';
+import { featuresPage, missingRequired } from './features';
 import { folderOf, getAt, isFolderKey, parentOf, renameCollection, renameLanguage, setAt } from './keys';
 import { loggingPage } from './logging';
 import { pagesPage } from './pages';
 import { capital } from './shared';
 import { sitePage } from './site';
-import { databaseGroup, optionalGroup, syncRow, vaultGroup } from './vault';
+import { databaseGroup, syncRow } from './vault';
 
 const log = logger('settings');
+
+/** How often the tab looks whether a complementary plugin was installed, turned on or off. */
+export const PLUGIN_POLL_MS = 1000;
 
 export class SupabaseCmsSettingTab extends PluginSettingTab {
 	plugin: SupabaseCmsPlugin;
@@ -39,6 +45,25 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 		super(app, plugin);
 		this.plugin = plugin;
 		this.icon = 'database';
+	}
+
+	/** The plugin states the definitions were made with (see refreshPlugins). */
+	private pluginsSeen = this.pluginSignature();
+
+	private pluginSignature(): string {
+		const ids = [...new Set(FEATURES.flatMap((f) => f.complements.map((c) => c.id)))];
+		return JSON.stringify([ids.map((id) => pluginState(this.app, id)), folderNotesMismatch(this.app)]);
+	}
+
+	/**
+	 * Obsidian keeps the definitions from the last update(), so the Features page would show the plugin
+	 * states of then: redraw once they change.
+	 */
+	refreshPlugins(): void {
+		const now = this.pluginSignature();
+		if (now === this.pluginsSeen) return;
+		this.pluginsSeen = now;
+		this.update();
 	}
 
 	// --- key paths --------------------------------------------------------------------------
@@ -56,6 +81,15 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 		await runAction('settings', 'Change setting', () => this.set(key, value));
 	}
 
+	/** Turns an optional feature on or off; false if refused (a required plugin is missing: one alert). */
+	async setFeature(id: OptionalFeatureId, on: boolean): Promise<boolean> {
+		const done = await runAction('settings', 'Change setting', async () => {
+			await this.set(`features.${id}`, on);
+			return true;
+		});
+		return done === true;
+	}
+
 	private async set(key: string, value: unknown): Promise<void> {
 		const s = this.plugin.settings;
 		const named = /^(.*\.names)\.([^.]+)\.(title|description)$/.exec(key);
@@ -67,6 +101,12 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 		if (p === null) return;
 		const { target, last } = p;
 
+		if (/^features\./.test(key) && value === true) {
+			// an optional feature goes on only while every plugin it requires is enabled
+			const feature = featureById(String(last));
+			const missing = feature === undefined ? [] : missingRequired(this, feature);
+			if (feature !== undefined && missing[0] !== undefined) throw new FeaturePluginError(feature.name, missing[0].plugin.name, missing[0].installed);
+		}
 		if (key === 'site.links') {
 			s.site.links = String(value).split('\n').map((l) => l.trim()).filter((l) => l !== '');
 		} else if (isFolderKey(key)) {
@@ -97,7 +137,7 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 		await this.plugin.saveSettings();
 		log.debug('Changed the setting {key}.', { key });
 		// list labels and visible rows follow these
-		if (/^site\.languages\.\d+\.name$|^logging\.debug$/.test(key)) this.update();
+		if (/^site\.languages\.\d+\.name$|^logging\.debug$|^features\./.test(key)) this.update();
 	}
 
 	private async applyMoves(): Promise<void> {
@@ -190,6 +230,6 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 	// --- definitions ------------------------------------------------------------------------
 
 	getSettingDefinitions(): SettingDefinitionItem[] {
-		return [syncRow(this), sitePage(this), pagesPage(this), contentPage(this), collectionsPage(this), vaultGroup(this), loggingPage(this), optionalGroup(this), databaseGroup(this)];
+		return [syncRow(this), sitePage(this), pagesPage(this), contentPage(this), collectionsPage(this), featuresPage(this), loggingPage(this), databaseGroup(this)];
 	}
 }

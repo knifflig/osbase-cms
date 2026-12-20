@@ -1,12 +1,12 @@
 ---
 title: Reference
-description: "Exact names and rules of Supabase CMS: folders, settings, properties, commands, database views and problem codes."
+description: "Exact names and rules of SupaBase CMS: folders, settings, properties, commands, database views and problem codes."
 draft: false
 audience: "[[intermediate]]"
 order: 3
 date: 2026-12-19
 ---
-Look things up here while you work. Each page lists one part of Supabase CMS completely, with the names exactly as Obsidian and the database show them.
+Look things up here while you work. Each page lists one part of SupaBase CMS completely, with the names exactly as Obsidian and the database show them.
 
 - [[Folders and settings]]: the pages, content and collections folders, which notes count, and every setting with its default.
 - [[Properties]]: the built-in properties of pages, content notes, entries and media notes, and the properties you register.

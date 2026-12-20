@@ -15,6 +15,9 @@ import { valueFits } from '../rules/values';
 import type { CmsSettings, TypedProperty } from '../settings/types';
 import { ACCESS_VALUES, DESCRIPTION_MAX, DESCRIPTION_MIN, FOREIGN_PROPERTIES, type NoteKind, propertiesFor, TITLE_MAX } from './properties';
 
+/** The navigation properties of multipage content: ignored while the feature is off. */
+export const MULTIPAGE_PROPERTIES = ['next', 'prev', 'same'] as const;
+
 export type IssueCode =
 	| 'not-processed'
 	| 'not-registered'
@@ -27,7 +30,8 @@ export type IssueCode =
 	| 'missing-description'
 	| 'description-length'
 	| 'missing-alt'
-	| 'missing-start-page';
+	| 'missing-start-page'
+	| 'multipage-off';
 
 export interface Issue {
 	code: IssueCode;
@@ -106,6 +110,14 @@ export function validateNote(
 	const access = frontmatter['access'];
 	if (known.has('access') && access !== undefined && access !== null && access !== '' && !(typeof access === 'string' && (ACCESS_VALUES as readonly string[]).includes(access.trim() || 'public'))) {
 		issues.push({ code: 'bad-value', message: `access must be ${ACCESS_VALUES.join(' or ')}; the note is treated as members only.` });
+	}
+	// as in cms.process_file: chapter navigation needs the feature Multipage content
+	if (!settings.features.multipage) {
+		for (const name of MULTIPAGE_PROPERTIES) {
+			if (known.has(name) && text(Array.isArray(frontmatter[name]) ? (frontmatter[name] as unknown[]).join(' ') : frontmatter[name]) !== null) {
+				issues.push({ code: 'multipage-off', message: `${name} needs the feature Multipage content (Settings → Features); it is ignored.` });
+			}
+		}
 	}
 	const slug = frontmatter['slug'];
 	if (slug !== undefined && slug !== null && slug !== '' && (typeof slug !== 'string' || slugify(slug) !== slug)) {

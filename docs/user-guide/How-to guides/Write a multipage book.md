@@ -8,7 +8,7 @@ prev: "[[Write a series of posts]]"
 next: "[[Describe images with media notes]]"
 date: 2026-12-19
 ---
-A multipage post is one post made of several pages: a start page, optional sections, and pages in a fixed reading order. It lives in a folder of its own. This guide builds the Crumb & Co `Bread handbook`. The documentation you are reading is built the same way.
+A multipage post is one post made of several pages: a start page, optional sections, and pages in a fixed reading order. It lives in a folder of its own. This guide builds the Crumb & Co `Bread handbook`. The documentation you are reading is built the same way. Multipage posts are a feature that is off by default; until you turn it on, subfolders of a content base change nothing and the commands below are missing.
 
 The folders give the book its structure and its addresses:
 
@@ -30,10 +30,22 @@ content/posts/Bread handbook/
 
 Folder names never appear in addresses. The addresses come from the slugs of the start page, the section pages and the pages.
 
+## Turn on Multipage content
+
+Multipage content needs the community plugin Folder notes. With it, clicking a folder in the file list opens its start page or section page.
+
+1. Open Settings → SupaBase CMS → **Features** → **Multipage content**. Under **Complementary plugins**, click **Install** next to Folder notes, or **Enable** if it is already installed.
+2. On the plugin's page that opens, install Folder notes if needed and enable it.
+3. Back on **Multipage content**, switch on **Use multipage content**. If Folder notes is not enabled, an alert says so and the switch stays off.
+
+![[multipage-content-settings.png|The Multipage content page of the SupaBase CMS settings: Use multipage content switched on, the Folder notes settings line, and Folder notes under Complementary plugins, marked Required, with an Open button]]
+
+4. If the line **Folder notes settings** asks for changes, set Folder notes' **Folder note name template** to `{{folder_name}}` and **Storage location** to **Inside the folder**.
+
 ## Create the book
 
-1. Run **Supabase CMS: New multipage post in…**, choose **Content: posts** and type `Bread handbook`. The plugin creates the folder `content/posts/Bread handbook` with the start page `Bread handbook.md` inside it and opens it.
-2. Fill in the start page like any post: a **description** and a short introduction.
+5. Run **SupaBase CMS: New multipage post in…**, choose **Content: posts** and type `Bread handbook`. The plugin creates the folder `content/posts/Bread handbook` with the start page `Bread handbook.md` inside it and opens it.
+6. Fill in the start page like any post: a **description** and a short introduction.
 
 `content/posts/Bread handbook/Bread handbook.md`, with the empty properties left out:
 
@@ -51,15 +63,15 @@ This handbook takes you from flour and water to a baked loaf, one step at a time
 
 There is no command for a new section. Make the folder and its note yourself:
 
-3. In Obsidian's file list, right-click the folder `Bread handbook`, choose **New folder** and name it `Starter`.
-4. Open the start page, run **Supabase CMS: New page below this one** and type `Starter`. The new note gets the starting properties of a post. Drag it from the book's folder into the folder `Starter`. It is now `Starter/Starter.md`, the section's page.
+7. In Obsidian's file list, right-click the folder `Bread handbook`, choose **New folder** and name it `Starter`.
+8. Open the start page, run **SupaBase CMS: New page below this one** and type `Starter`. The new note gets the starting properties of a post. Drag it from the book's folder into the folder `Starter`. It is now `Starter/Starter.md`, the section's page.
 
 Do the same for `Baking`.
 
 ## Add the pages
 
-5. Open the section page `Starter` and run **New page below this one** for its first page, `Make a starter`. The page goes into the section's folder.
-6. With `Make a starter` open, run **New chapter after this one** and type `Keep it alive`. The new page goes into the same folder.
+9. Open the section page `Starter` and run **New page below this one** for its first page, `Make a starter`. The page goes into the section's folder.
+10. With `Make a starter` open, run **New chapter after this one** and type `Keep it alive`. The new page goes into the same folder.
 
 ![[new-chapter-command.png|The command palette with New chapter after this one selected]]
 
@@ -91,17 +103,13 @@ prev: "[[Make a starter]]"
 A starter that lives in the fridge needs feeding once a week.
 ```
 
-## Open the start page by clicking its folder
-
-The optional plugin Folder notes opens the start page or a section page when you click its folder in the file list; [[Use the dashboard and optional plugins]] shows how to set it up.
-
 ## Put the book in the menu
 
 A book is content, so it is not in the page tree of your menus. Add an extra item as in [[Add pages and a menu]], with the start page as its **Target**, here `[[Bread handbook]]`.
 
 ## Check the book
 
-Run **Check all content**. A note in a subfolder of `content/posts` whose folder has no start page is reported as `missing-start-page` and gets no address. Add the start page, named exactly like the folder, or move the note out.
+Run **Check all content**. With Multipage content on, a note in a subfolder of `content/posts` whose folder has no start page is reported as `missing-start-page` and gets no address. Add the start page, named exactly like the folder, or move the note out.
 
 After a sync, `cms_entries` lists each page with its `parent`, its `position` among its siblings, and its `prev` and `next` as addresses. The column `post` holds the start page's address on every page of the book, so a website can list the book once and build its table of contents ([[Read your content from a website]]).
 

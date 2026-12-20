@@ -1,48 +1,108 @@
-# Supabase CMS for Obsidian
+# SupaBase CMS
 
-Use an Obsidian vault as a CMS. You decide in the plugin settings what your site has (the website and its languages, pages, content bases such as posts, collections such as authors and categories, menus) and write notes in the matching folders; [SupaBase Jump](https://github.com/brianstm/obsidian-supabase-jump) syncs the vault into your own Supabase project; one SQL script turns the synced notes into a content model that a (static) website reads with the public key.
+**Write your website's pages and posts as notes in Obsidian, and your website shows them once you publish.**
 
-```
-Obsidian vault ──SupaBase Jump──▶ public.vault_files ──trigger──▶ cms.* ──▶ public.cms_* views ──▶ your site
- notes + plugin settings      └──▶ storage (attachments) ──────────── only what public notes use ──▶ your site
-```
+Unofficial: not made by or affiliated with Supabase or Obsidian.
 
-**Status: version 1, in development.** What works:
+[User guide](docs/user-guide/obsidian-supabase-cms.md) · [Quick start](#quick-start) · [Report a bug](https://github.com/knifflig/obsidian-supabase-cms/issues)
 
-- **Content model from the settings**: `pages/` (nested with `up` or folder notes, a home page per language set in the settings, a folder per menu), content bases in `content/` (default `posts`; a folder with a start page of the same name is one multipage post, such as a book or a series), collections in `collections/` (default `authors` and `categories` with their own pages, and `media` notes). Add bases and collections, link properties from content to a collection, typed properties on collections; the defaults can't be deleted. The website (address, languages with title, description and home page, links, icon, cover), the titles of the listings per language and the menus are settings too; each menu (default `main` and `footer`) is generated from the pages in its folder `pages/<key>/` plus extra items.
-- **Publishing**: drafts, scheduled and expiring notes, addresses per language (`/en/…`) with translations, redirects from old addresses and aliases, SEO fields, tags, reading time, excerpts.
-- **Readers**: members-only notes (`access: members`) and a draft preview for the owner, for a website that signs readers in; one SQL function (`cms_resolve`) says what is at an address. The website API is versioned (`cms_api_version()`), pinned by a contract test, with generated TypeScript types in `supabase/types.ts`.
-- **Media**: attachments stay in SupaBase Jump's private bucket; the files used by public notes can be downloaded (and resized, where image transformations run) with the public key. Alternative text, captions and credits from media notes.
-- **Links**: wikilinks, embeds and markdown links resolved as Obsidian does, backlinks, prev/next and parent navigation, menus.
-- **Problems** in one view (`cms_issues`) and in the plugin (**Check all content**). Only registered folders and properties are published; the rest stays private.
-- **Troubleshooting**: a failed action shows one alert that says what to do; everything else goes to a Log tab in the right sidebar, with a status bar counter of new warnings; a debug mode (off by default) with log levels per target and area; log files per device in the plugin folder, synced and read into `cms_logs`; **Copy debug report** for bug reports.
-- **Obsidian side**: a searchable settings tab, **New note in…**, **New multipage post in…** and chapter commands, property types, a Bases dashboard (`CMS.base`); the property names work with Pretty Properties, Front Matter Title, Breadcrumbs and Bases CMS, and multipage posts with Folder notes (all optional).
+![The posts of a baking blog in an Obsidian dashboard, with title, date, draft checkbox, tags, author, category and audience for each post](https://raw.githubusercontent.com/knifflig/obsidian-supabase-cms/main/docs/user-guide/_attachments/dashboard-posts-view.png)
 
-Not yet: a website starter, building blocks, roles. See [docs/architecture.md](docs/architecture.md).
+## What you can do
 
-## Requirements
+- Write posts, pages and menus in Obsidian instead of logging in to a website editor.
+- Keep a note as a draft until it's ready, or schedule it to go online on a set date.
+- Give posts authors, categories, tags and your own groups, such as "beginner" and "expert".
+- Add images with alternative text, captions and credits.
+- Publish your site in more than one language.
+- Rename a note without breaking links: old addresses lead to the new one.
+- Write a book, course or series as one post with several pages.
+- Find out in one click what keeps a note from going online.
 
-- Obsidian 1.13.2 or newer.
-- SupaBase Jump installed and set up (its database setup has been run and the vault syncs), with **Sync settings, themes and plugins** on: the database reads this plugin's settings from the synced `data.json`.
+## How it works
 
-## Use
+You write in Obsidian. [SupaBase Jump](https://github.com/brianstm/obsidian-supabase-jump), another plugin, copies your vault to your own Supabase project, an online database. Your website reads the published content from there.
 
-1. Install and enable this plugin (not yet in the community list; build it from this repository). On first start it creates `pages/`, `content/posts/`, `collections/authors/`, `collections/categories/`, `collections/media/`, the `_attachments` folders, the menu folders `pages/main/` and `pages/footer/` (with the draft pages Contact, Imprint and Privacy policy) and the home page `pages/home.md` (a draft).
-2. Settings → Supabase CMS: fill in the website (address, home page, title per language), add content bases, collections, menus and menu items as you need them.
-3. **Copy setup SQL**, paste it into the SQL editor of your Supabase project and run it. It is safe to run again after an update.
-4. **Copy registration SQL** (`select cms.register_site('<vault id>');`) and run it too. It makes the vault a site; from then on a synced change of the settings reprocesses it.
-5. Write notes with **New note in…** (or by hand, with the properties in [docs/schema.md](docs/schema.md)). A page or content note is public once it has `draft: false` and, for content, a `date` that has passed. **Create dashboard** adds a Bases overview.
-6. Read the `public.cms_*` views from your site with the anon (publishable) key, and download media from storage with the same key.
+SupaBase CMS doesn't build or host a website for you. You bring a website, or build one, that reads the content. There is no ready-made website template yet.
 
-**Copy removal SQL** gives you the script that deletes the content model again. Your synced notes are not touched by either script.
+## Before you start
 
-## Documentation
+- **A Supabase account and project.** The free plan is enough to start. A larger site may need a paid plan.
+- **SupaBase Jump**, set up and syncing your vault, with its option **Sync settings, themes and plugins** turned on. SupaBase CMS keeps its settings in your vault, and your database reads them from the synced copy.
+- **Obsidian 1.13.2 or newer**, on desktop or mobile.
+- **A website that reads the content.** Whoever builds it starts with [Read your content from a website](docs/user-guide/How-to%20guides/Read%20your%20content%20from%20a%20website.md).
 
-- [docs/architecture.md](docs/architecture.md): how it is built and why.
-- [docs/schema.md](docs/schema.md): areas, settings, properties, issue codes and the database surface.
-- [docs/user-guide](docs/user-guide): the user guide (a copy of the book in the development vault).
-- [docs/development.md](docs/development.md): development environment, tests, rules.
+![SupaBase Jump's settings with the option Sync settings, themes and plugins turned on](https://raw.githubusercontent.com/knifflig/obsidian-supabase-cms/main/docs/user-guide/_attachments/setup-jump-sync-settings.png)
 
-## License
+## Quick start
 
-MIT. `supabase/fixtures/jump-setup.sql` is SupaBase Jump's setup SQL (MIT, © Brians Tjipto), used as a test fixture.
+SupaBase CMS is not in Obsidian's list of community plugins yet. Until it is, you install it with BRAT, a plugin that installs other plugins from GitHub. The tutorial [Set up SupaBase CMS](docs/user-guide/Tutorials/Set%20up%20SupaBase%20CMS.md) has every step in detail.
+
+1. Install SupaBase Jump, run its database setup and turn on **Sync settings, themes and plugins**.
+2. In Obsidian, open **Settings → Community plugins → Browse**, then install and enable BRAT.
+3. In BRAT's settings, click **Add beta plugin**, paste `https://github.com/knifflig/obsidian-supabase-cms` and confirm. Then turn on SupaBase CMS under **Community plugins**.
+4. Open **Settings → SupaBase CMS**. Under **Database**, click **Copy setup SQL**. In your Supabase project, open the **SQL Editor**, paste and click **Run**.
+5. Run **SupaBase Jump: Sync now** from the command palette. Then click **Copy registration SQL** and run it in the SQL Editor too.
+6. Under **Website**, give your site a title, and sync again.
+
+It worked when the first line of the plugin's settings says `Connected vault:` with an ID, and the registration SQL returns a number. Next, follow [Publish your first post](docs/user-guide/Tutorials/Publish%20your%20first%20post.md).
+
+![The SupaBase CMS settings: the line Sync plugin shows the connected vault, followed by Website, Pages, Content bases, Collections, Features and Logging](https://raw.githubusercontent.com/knifflig/obsidian-supabase-cms/main/docs/user-guide/_attachments/setup-settings-tab.png)
+
+<details>
+<summary>Install by hand instead of with BRAT</summary>
+
+1. Download `main.js`, `manifest.json` and `styles.css` from the latest release on GitHub, or build them from this repository with `npm install && npm run build`.
+2. Put them in your vault, in the folder `.obsidian/plugins/supabase-cms/`.
+3. Restart Obsidian and turn on SupaBase CMS under **Settings → Community plugins**.
+
+</details>
+
+## Learn more
+
+The [user guide](docs/user-guide/obsidian-supabase-cms.md) follows one example site, a small baking blog, from setup to a finished site.
+
+- [Tutorials](docs/user-guide/Tutorials/Tutorials.md): three short lessons that set everything up.
+- [How-to guides](docs/user-guide/How-to%20guides/How-to%20guides.md): one task each, such as scheduling a post or translating your site.
+- [Reference](docs/user-guide/Reference/Reference.md): every command, setting, property and problem message.
+- [Explanation](docs/user-guide/Explanation/Explanation.md): how your notes become a website, and what is public when.
+
+## Works well with
+
+These plugins are optional. **Settings → SupaBase CMS → Features** shows which ones you have.
+
+- [Pretty Properties](https://github.com/anareaty/pretty-properties) shows a note's cover, banner and icon at the top of the note.
+- [Front Matter Title](https://github.com/snezhig/obsidian-front-matter-title) shows each note's title instead of its file name.
+- [Bases CMS](https://github.com/davidvkimball/obsidian-bases-cms) shows the dashboard as cards and lets you publish many notes at once.
+- [Folder notes](https://github.com/LostPaul/obsidian-folder-notes) is needed for the optional feature Multipage content.
+
+## Good to know
+
+**Is my whole vault public?** No. Your whole vault is copied to your own Supabase project, but your website can only read published notes and the images they use. Drafts, scheduled and expired notes, folders and properties you haven't set up in the plugin stay private. Notes marked for members stay hidden from readers who aren't signed in.
+
+**What does it send, and where?** SupaBase CMS itself makes no network requests. SupaBase Jump uploads your notes, attachments and this plugin's settings to your Supabase project. Your website reads the published content with your project's public key. There is no telemetry: logs stay in your vault and your own Supabase project, and nothing goes to the author.
+
+**What does it change in my vault?** On first start it creates starter folders, a home page and three draft pages for the footer. Its buttons copy SQL and debug reports to your clipboard, and its commands create the notes you ask for.
+
+**Does it cost anything?** The plugin is free. Supabase's free plan is enough to start.
+
+**Does it work on my phone?** Yes. It runs on desktop and mobile.
+
+**How do I remove it?** Click **Copy removal SQL** in the plugin's settings and run it in the SQL Editor. It removes the CMS from your database and leaves your notes and attachments alone. Then uninstall the plugin in Obsidian as usual. [Update or remove the database setup](docs/user-guide/How-to%20guides/Update%20or%20remove%20the%20database%20setup.md) has the details.
+
+**Is it stable?** It is version 0.1, in development. Expect changes before 1.0.
+
+## Support and feedback
+
+Found a bug or have an idea? [Open an issue](https://github.com/knifflig/obsidian-supabase-cms/issues). For a bug, run **Copy debug report** and paste the result into the issue. It contains no secrets.
+
+## For website builders and developers
+
+- [docs/schema.md](docs/schema.md): the settings, properties, problem codes and what the database offers a website.
+- [docs/architecture.md](docs/architecture.md): how the plugin and the database are built, and why.
+- [docs/development.md](docs/development.md): the development environment, tests and logging.
+- [Read your content from a website](docs/user-guide/How-to%20guides/Read%20your%20content%20from%20a%20website.md): the views and queries a website uses, with typed results in [supabase/types.ts](supabase/types.ts).
+
+## License and credits
+
+MIT. SupaBase CMS builds on [SupaBase Jump](https://github.com/brianstm/obsidian-supabase-jump) by Brians Tjipto (MIT), whose setup SQL is included as a test fixture in `supabase/fixtures/jump-setup.sql`.

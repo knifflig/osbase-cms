@@ -12,7 +12,7 @@ A content base is a kind of content with its own folder and its own addresses. E
 
 ## Add the base
 
-1. Open **Settings → Supabase CMS → Content bases** and click **+** next to **Content bases** (its tooltip says **Add content base**).
+1. Open **Settings → SupaBase CMS → Content bases** and click **+** next to **Content bases** (its tooltip says **Add content base**).
 2. Type `recipes` and click **Create**. The plugin creates the folder `content/recipes`.
 3. Click **recipes** to open its settings.
 
@@ -33,7 +33,7 @@ Add the others the base needs. Crumb & Co's posts have **audience** ([[Create yo
 
 ## Write the first recipe
 
-6. Run **Supabase CMS: New note in…** and choose **Content: recipes**. The new note has the same starting properties as a post, including **authors**, **category** and **audience**.
+6. Run **SupaBase CMS: New note in…** and choose **Content: recipes**. The new note has the same starting properties as a post, including **authors**, **category** and **audience**.
 
 `content/recipes/Overnight white loaf.md`:
 
@@ -51,9 +51,9 @@ audience: "[[beginner]]"
 Mix 500 g flour, 350 g water, 10 g salt and 2 g dry yeast.
 ```
 
-Recipes follow the same rules as posts: they need a **date** and stay private while **draft** is ticked. The address is `/en/recipes/overnight-white-loaf`. A folder in `content/recipes` with a note of its own name is a recipe of several pages, as for posts ([[Write a multipage book]]).
+Recipes follow the same rules as posts: they need a **date** and stay private while **draft** is ticked. With **Multipage content** on, a folder in `content/recipes` with a note of its own name is a recipe of several pages, as for posts ([[Write a multipage book]]).
 
-If you have already created the dashboard ([[Use the dashboard and optional plugins]]), it has no Recipes view yet. Delete `CMS.base` and run **Create dashboard** again. Your website also has to ask for the new base, with `base` = `recipes` ([[Read your content from a website]]). To link the list of recipes from your menu, add an extra item with the target `recipes` ([[Add pages and a menu]]).
+If you have already created the dashboard ([[Use the dashboard and complementary plugins]]), it has no Recipes view yet. Delete `CMS.base` and run **Create dashboard** again. Your website also has to ask for the new base, with `base` = `recipes` ([[Read your content from a website]]). To link the list of recipes from your menu, add an extra item with the target `recipes` ([[Add pages and a menu]]).
 
 ## Remove a base
 

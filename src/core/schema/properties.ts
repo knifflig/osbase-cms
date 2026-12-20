@@ -6,10 +6,10 @@
  * nothing else intact (no nested maps, no multi-line scalars). Link values are wikilinks written
  * as Obsidian writes them (`"[[Note]]"`), markdown links, vault paths or URLs.
  *
- * Names follow three optional plugins so that their features work on the same properties:
+ * Names follow two complementary plugins so that their features work on the same properties:
  * Pretty Properties 2.3.8 (`cover`, `banner`, `icon`, `cover_shape`, `cover_position`,
- * `banner_position`), Front Matter Title 4.5.0 (`title`) and Breadcrumbs 4.23.0 (`up`, `next`,
- * `prev`, `same`).
+ * `banner_position`) and Front Matter Title 4.5.0 (`title`). `up`, `next`, `prev` and `same` are the
+ * CMS's own; `next`, `prev` and `same` belong to the feature Multipage content.
  */
 
 /** Obsidian property widget types, as stored in `.obsidian/types.json`. */
@@ -76,14 +76,14 @@ export const PROPERTIES: readonly PropertyDef[] = [
 	{ name: 'canonical', type: 'text', for: PUBLISHED, description: 'Canonical URL if the content first appeared elsewhere.' },
 	{ name: 'noindex', type: 'checkbox', for: PUBLISHED, description: 'Ask search engines not to index the page.' },
 	{ name: 'ogImage', type: 'text', link: 'media', for: PUBLISHED, description: 'Social image if it should differ from cover.' },
-	// order and navigation (Breadcrumbs)
+	// order and navigation
 	{ name: 'tags', type: 'tags', for: PUBLISHED, description: 'Tags. The tag lists (cms_tags) count pages and content notes.' },
 	{ name: 'order', type: 'number', for: PUBLISHED, description: 'Position among siblings (lowest first).' },
-	{ name: 'up', type: 'text', link: 'note', for: ['page', 'entry'], description: 'Parent note: nests pages and entries of nested collections (Breadcrumbs up). Content notes nest by folder instead.' },
+	{ name: 'up', type: 'text', link: 'note', for: ['page', 'entry'], description: 'Parent note: nests pages and entries of nested collections Content notes nest by folder instead.' },
 	{ name: 'menu', type: 'checkbox', for: ['page'], description: 'false keeps the page and its sub-pages out of the generated menus. Default: true.' },
-	{ name: 'next', type: 'text', link: 'note', for: PUBLISHED, description: 'Next note, e.g. the next chapter (Breadcrumbs next).' },
-	{ name: 'prev', type: 'text', link: 'note', for: PUBLISHED, description: 'Previous note (Breadcrumbs prev).' },
-	{ name: 'same', type: 'multitext', link: 'note', for: PUBLISHED, description: 'Related notes (Breadcrumbs same).' },
+	{ name: 'next', type: 'text', link: 'note', for: PUBLISHED, description: 'Next note, e.g. the next chapter (Multipage content).' },
+	{ name: 'prev', type: 'text', link: 'note', for: PUBLISHED, description: 'Previous note (Multipage content).' },
+	{ name: 'same', type: 'multitext', link: 'note', for: PUBLISHED, description: 'Related notes (Multipage content).' },
 	// media note
 	{ name: 'file', type: 'text', link: 'media', for: ['media'], description: 'The attachment this note describes.' },
 	{ name: 'alt', type: 'text', for: ['media'], description: 'Alternative text, used wherever the file appears without its own.' },

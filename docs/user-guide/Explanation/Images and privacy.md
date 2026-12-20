@@ -8,15 +8,15 @@ prev: "[[Addresses, links and redirects]]"
 next: "[[Why only registered properties count]]"
 date: 2026-12-19
 ---
-SupaBase Jump uploads every attachment in your vault, not only the ones on your website: holiday photos, scanned letters, the PDF of a draft. This page explains how Supabase CMS lets your website show the images of your public notes while everything else stays private.
+SupaBase Jump uploads every attachment in your vault, not only the ones on your website: holiday photos, scanned letters, the PDF of a draft. This page explains how SupaBase CMS lets your website show the images of your public notes while everything else stays private.
 
 ## The files stay where SupaBase Jump puts them
 
-SupaBase Jump stores attachments in a private storage bucket called `vault-attachments`. Supabase CMS doesn't copy them anywhere. Its setup SQL adds one read rule to the bucket, the storage policy `"CMS: media of published content"`: a reader may download a file while a note that reader may read uses it. With the project's public key, that means public notes. "Uses" means that the note names the file in `cover`, `banner`, `ogImage` or `icon`, or embeds or links it in its text. Notes here are pages, content notes and live collection entries. The settings count too: the file you choose as the site's icon or cover is always readable. No other file in the bucket can be read, except by you, signed in as the owner of the vault.
+SupaBase Jump stores attachments in a private storage bucket called `vault-attachments`. SupaBase CMS doesn't copy them anywhere. Its setup SQL adds one read rule to the bucket, the storage policy `"CMS: media of published content"`: a reader may download a file while a note that reader may read uses it. With the project's public key, that means public notes. "Uses" means that the note names the file in `cover`, `banner`, `ogImage` or `icon`, or embeds or links it in its text. Notes here are pages, content notes and live collection entries. The settings count too: the file you choose as the site's icon or cover is always readable. No other file in the bucket can be read, except by you, signed in as the owner of the vault.
 
 There are two other ways to do it, and both cost more. A public bucket would expose every file in your vault, and the images of your drafts with them. Uploading the website's images a second time, to a separate public place, would need network code and a key in the plugin, plus a second copy that can fall out of step with the first. With the policy, the file you dropped into Obsidian is the file your website shows.
 
-The policy belongs to Supabase CMS. The removal SQL drops it again, and SupaBase Jump's own rules for the bucket stay as they are.
+The policy belongs to SupaBase CMS. The removal SQL drops it again, and SupaBase Jump's own rules for the bucket stay as they are.
 
 ## Checked at download time
 
@@ -44,7 +44,7 @@ Links to images resolve by name like links to notes ([[Addresses, links and redi
 
 ## Why downloads say text/plain
 
-SupaBase Jump uploads every file with the content type `text/plain`, whatever it contains. Supabase CMS can't change that without touching SupaBase Jump's files, which it never does. Instead it works out the real type from the file extension and puts it in the `mime` column of `cms_media`: `image/webp` for a `.webp`, `application/pdf` for a `.pdf`. A website that serves the files itself has to set the content type from that column, not from the download.
+SupaBase Jump uploads every file with the content type `text/plain`, whatever it contains. SupaBase CMS can't change that without touching SupaBase Jump's files, which it never does. Instead it works out the real type from the file extension and puts it in the `mime` column of `cms_media`: `image/webp` for a `.webp`, `application/pdf` for a `.pdf`. A website that serves the files itself has to set the content type from that column, not from the download.
 
 ## Resizing
 
@@ -52,4 +52,4 @@ If your project has Supabase's image transformations, `cms_media` gives every im
 
 ## Alternative text
 
-An image on a website needs a short description for people who can't see it. Supabase CMS takes it from the note first: `coverAlt`, `bannerAlt`, or the text after the `|` in an embed such as `![[crumb.webp|A sourdough loaf on a board]]`. If the note gives none, it uses the `alt` of the file's media note. That is why media notes exist: when Mia uses the same photo of her oven in a dozen posts, one note in `collections/media` describes it once, together with its caption, credit and size. An image without either gets a `missing-alt` problem. [[Describe images with media notes]] shows how to write one.
+An image on a website needs a short description for people who can't see it. SupaBase CMS takes it from the note first: `coverAlt`, `bannerAlt`, or the text after the `|` in an embed such as `![[crumb.webp|A sourdough loaf on a board]]`. If the note gives none, it uses the `alt` of the file's media note. That is why media notes exist: when Mia uses the same photo of her oven in a dozen posts, one note in `collections/media` describes it once, together with its caption, credit and size. An image without either gets a `missing-alt` problem. [[Describe images with media notes]] shows how to write one.

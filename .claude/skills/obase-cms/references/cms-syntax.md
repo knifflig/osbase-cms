@@ -31,7 +31,7 @@ publishing. Source: `src/core/schema/properties.ts`, `src/core/schema/validate.t
 
 - Only `.md` files count. Files in an area's `_attachments` folder are never notes of the CMS.
 - The most specific folder wins (a base folder inside another area belongs to the base).
-- **In a content base, a folder is a multipage post**: `content/posts/<P>/` with a note named exactly
+- **In a content base, a folder is a multipage post** when the feature Multipage content is on (off: every note of the base is a single post): `content/posts/<P>/` with a note named exactly
   `<P>.md` inside it is one post, that note its start page (section 8). A note in a base subfolder
   without such a start page gets no address (`missing-start-page`). Single posts sit directly in the
   base folder.
@@ -70,10 +70,10 @@ publishing. Source: `src/core/schema/properties.ts`, `src/core/schema/validate.t
 | `ogImage` | link | ✓ | ✓ | ✓ | | Social image if not the cover. |
 | `tags` | tags | ✓ | ✓ | ✓ | | Obsidian tags; `cms_tags` counts pages and content. |
 | `order` | number | ✓ | ✓ | ✓ | | Position among siblings, lowest first. |
-| `up` | link | ✓ | | ✓ | | Parent (Breadcrumbs `up`): nests pages and entries of nested collections. Content nests by folder (`not-registered` there). |
+| `up` | link | ✓ | | ✓ | | Parent: nests pages and entries of nested collections. Content nests by folder (`not-registered` there). |
 | `menu` | checkbox | ✓ | | | | `false` keeps the page and its sub-pages out of the generated menus. Default: true. |
-| `next`, `prev` | link | ✓ | ✓ | ✓ | | Next / previous note, e.g. chapters (Breadcrumbs). |
-| `same` | list of links | ✓ | ✓ | ✓ | | Related notes (Breadcrumbs). |
+| `next`, `prev` | link | ✓ | ✓ | ✓ | | Next / previous note, e.g. chapters. Multipage content only; off, ignored with `multipage-off`. |
+| `same` | list of links | ✓ | ✓ | ✓ | | Related notes. Multipage content only; off, ignored with `multipage-off`. |
 | `file` | link | | | | ✓ | The attachment the media note describes. |
 | `alt`, `caption`, `credit` | text | | | | ✓ | Alt text (used wherever the file appears without its own), caption, author/source. |
 | `width`, `height` | number | | | | ✓ | Pixels, filled by the plugin. |
@@ -162,7 +162,7 @@ collection is public). Entries of a collection are listed in `cms_collections`.
   always wins; an `up` that leads nowhere leaves the page at the top level. `pages/pages.md` and a
   menu's folder note (`pages/main/main.md`) are never parents.
 - **Entries of a nested collection** nest with `up` (to an entry of the same collection).
-- **Content nests by folder, never with `up`.** A multipage post (a book, a series):
+- **Content nests by folder, never with `up`**, and only with the feature **Multipage content** on (Settings → Features, off by default, needs the Folder notes plugin enabled). Off, every note in a content base, subfolders included, is a single post (`/<route>/<slug>`), and no note reports `missing-start-page`. On, a multipage post (a book, a series):
 
   ```
   content/posts/Postgres basics/
@@ -177,18 +177,22 @@ collection is public). Entries of a collection are listed in `cms_collections`.
   is a section. Every other note hangs below the folder note of the nearest folder above it. A
   subfolder without a folder note adds no level. Without a start page, every note of the folder reports
   `missing-start-page` and gets no address. Website lists show one row per post: `cms_entries.post` is
-  the start page's address of every note of the post. With the optional Folder notes plugin (folder
-  note name `{{folder_name}}`, inside the folder), clicking the folder opens the start page.
+  the start page's address of every note of the post. Clicking the folder opens the start page through
+  Folder notes, set to folder note name `{{folder_name}}` and storage location inside the folder.
+  `CMS.base` keeps the filter it was created with: after turning the feature on or off, delete it and
+  run **Create dashboard** again.
 - `up` only nests within the same area and base. A loop in `up` → `up-cycle`, and those notes get no
   address.
 - Order among siblings: `order` (missing = 0), then the `next`/`prev` chain, then the title. Set `order`
   and the chain so they agree.
-- `next` implies the target's `prev` and the other way round (as Breadcrumbs), but write both so
-  Breadcrumbs shows the same in Obsidian. Chains stay within one parent; the first chapter has no
+- `next`, `prev` and `same` need Multipage content; off, each one used is ignored and reported as
+  `multipage-off`. `next` implies the target's `prev` and the other way round, but write both so
+  the notes read the same in Obsidian. Chains stay within one parent; the first chapter has no
   `prev`, the last no `next`.
 - **New multipage post in…** creates the folder and its start page; **New page below this one** (on a
   page, a start page or a section note) and **New chapter after this one** create the pages (new notes
-  are drafts).
+  are drafts). **New multipage post in…** and **New chapter after this one** exist only with
+  Multipage content on.
 - `same` lists related notes; the website gets their addresses in `cms_entries.same`.
 
 ## 9. Addresses

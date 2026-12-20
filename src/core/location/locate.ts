@@ -14,8 +14,9 @@ export interface Location {
 	rel: string;
 	/**
 	 * Content only: the folder (below the base folder) of the multipage post the note belongs to,
-	 * or null for a single post directly in the base folder. The post's start page is the note named
-	 * like that folder, inside it (the Folder notes plugin's layout).
+	 * or null for a single post (directly in the base folder, or anywhere in it while the feature
+	 * Multipage content is off). The post's start page is the note named like that folder, inside it
+	 * (the Folder notes plugin's layout).
 	 */
 	post: string | null;
 }
@@ -45,7 +46,8 @@ export function locate(path: string, s: CmsSettings): Location | null {
 	const hit = candidates[0];
 	if (hit === undefined) return null;
 	if (hit.attachments !== '' && below(path, hit.attachments) !== null) return null;
-	const post = hit.area === 'content' && hit.rel.includes('/') ? (hit.rel.split('/')[0] ?? null) : null;
+	// without Multipage content a note in a subfolder of a base is a single post
+	const post = hit.area === 'content' && s.features.multipage && hit.rel.includes('/') ? (hit.rel.split('/')[0] ?? null) : null;
 	return { area: hit.area, name: hit.name, rel: hit.rel, post };
 }
 

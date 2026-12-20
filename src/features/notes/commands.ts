@@ -30,12 +30,18 @@ export function registerNoteCommands(plugin: SupabaseCmsPlugin): void {
 	plugin.addCommand({
 		id: 'new-multipage-post',
 		name: 'New multipage post in…',
-		callback: () =>
-			new TargetModal(app, noteTargets(plugin.settings).filter((t) => t.area === 'content'), (t) => {
-				const base = homeFolder(plugin.settings, 'content', t.name);
-				if (base === null) return;
-				new TitleModal(app, `New multipage post in ${t.label.toLowerCase()}`, (title) => andOpen('New multipage post', () => createMultipagePost(plugin, base, title))).open();
-			}).open(),
+		// only with the feature Multipage content
+		checkCallback: (checking) => {
+			if (!plugin.settings.features.multipage) return false;
+			if (!checking) {
+				new TargetModal(app, noteTargets(plugin.settings).filter((t) => t.area === 'content'), (t) => {
+					const base = homeFolder(plugin.settings, 'content', t.name);
+					if (base === null) return;
+					new TitleModal(app, `New multipage post in ${t.label.toLowerCase()}`, (title) => andOpen('New multipage post', () => createMultipagePost(plugin, base, title))).open();
+				}).open();
+			}
+			return true;
+		},
 	});
 	plugin.addCommand({
 		id: 'new-child-page',
@@ -52,7 +58,7 @@ export function registerNoteCommands(plugin: SupabaseCmsPlugin): void {
 		name: 'New chapter after this one',
 		checkCallback: (checking) => {
 			const current = cmsNote(plugin, app.workspace.getActiveFile());
-			if (current === null || (current.kind !== 'page' && current.kind !== 'content')) return false;
+			if (!plugin.settings.features.multipage || current === null || (current.kind !== 'page' && current.kind !== 'content')) return false;
 			if (!checking) new TitleModal(app, 'New chapter after this one', (title) => andOpen('New chapter after this one', () => createNextChapter(plugin, current, title))).open();
 			return true;
 		},

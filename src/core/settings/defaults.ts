@@ -2,6 +2,7 @@
  * The defaults: a fresh install has exactly these, and they can't be deleted or renamed (mirrored in
  * cms.normalize_config / cms.default_config and supabase/fixtures/settings.json).
  */
+import { DEFAULT_FEATURES } from '../features';
 import { DEFAULT_LANGUAGE, languageName, mainLanguage } from './names';
 import type { CmsSettings, Collection, ContentBase, LinkProperty, LoggingSettings, Menu, SiteLanguage, TypedProperty } from './types';
 
@@ -78,6 +79,7 @@ export const DEFAULT_SETTINGS: CmsSettings = {
 		],
 	},
 	logging: DEFAULT_LOGGING,
+	features: { ...DEFAULT_FEATURES },
 };
 
 export type DefaultKind = 'language' | 'menu' | 'base' | 'baseProperty' | 'collection' | 'collectionProperty';

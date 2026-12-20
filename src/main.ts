@@ -5,9 +5,11 @@
  * the logger in src/log.
  */
 import { Notice, Plugin } from 'obsidian';
+import { pluginState } from './adapters/internals';
 import { getJumpStatus } from './adapters/jump';
 import { deviceId, vaultLogIO } from './adapters/logfiles';
 import { SettingsError } from './core/errors';
+import { FEATURES } from './core/features';
 import { DEFAULT_SETTINGS } from './core/settings/defaults';
 import { normalizeSettings } from './core/settings/normalize';
 import type { CmsSettings } from './core/settings/types';
@@ -23,7 +25,7 @@ import { errorData } from './log/record';
 import { LogRuntime } from './log/runtime';
 import { FileSink, FLUSH_MS } from './log/sinks/file';
 import { runAction } from './ui/action';
-import { SupabaseCmsSettingTab } from './ui/settings/tab';
+import { PLUGIN_POLL_MS, SupabaseCmsSettingTab } from './ui/settings/tab';
 
 const log = logger('settings');
 const PRUNE_MS = 6 * 60 * 60 * 1000;
@@ -47,6 +49,7 @@ export default class SupabaseCmsPlugin extends Plugin {
 			this.app.workspace.onLayoutReady(() => {
 				void this.prune();
 				this.checkJump();
+				this.checkFeatures();
 			});
 
 			registerLog(this);
@@ -57,9 +60,12 @@ export default class SupabaseCmsPlugin extends Plugin {
 			registerDashboardCommands(this);
 			this.tab = new SupabaseCmsSettingTab(this.app, this);
 			this.addSettingTab(this.tab);
+			// the Features page shows other plugins' state; Obsidian has no event when a plugin is turned on or off
+			const tab = this.tab;
+			this.registerInterval(window.setInterval(() => tab.refreshPlugins(), PLUGIN_POLL_MS));
 			log.debug('Loaded {version} (session {session}).', { version: this.manifest.version, session });
 		} catch (e) {
-			log.fatal('Supabase CMS could not start: {reason}', { reason: e instanceof Error ? e.message : String(e), error: errorData(e), notified: true });
+			log.fatal('SupaBase CMS could not start: {reason}', { reason: e instanceof Error ? e.message : String(e), error: errorData(e), notified: true });
 			new Notice(`${this.manifest.name} could not start. Details are in the log; try reloading the plugin.`);
 		}
 	}
@@ -116,6 +122,16 @@ export default class SupabaseCmsPlugin extends Plugin {
 		await this.logs.file.flush();
 		const removed = await this.logs.file.prune(this.settings.logging.fileDays);
 		if (removed.length > 0) logger('log').info('Deleted {count} log files older than {days} days.', { count: removed.length, days: this.settings.logging.fileDays });
+	}
+
+	/** Warns once per start for each optional feature that is on while a plugin it requires is not enabled. */
+	private checkFeatures(): void {
+		for (const f of FEATURES) {
+			if (f.mandatory || !this.settings.features[f.id]) continue;
+			for (const p of f.complements.filter((c) => c.required && !pluginState(this.app, c.id).enabled)) {
+				logger('settings').warning('{feature} is on, but the plugin it needs, {plugin}, is not enabled.', { feature: f.name, plugin: p.name });
+			}
+		}
 	}
 
 	/** Warns once per start if SupaBase Jump is missing or does not sync the settings. */

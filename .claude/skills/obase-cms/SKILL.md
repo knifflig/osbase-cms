@@ -1,11 +1,11 @@
 ---
 name: obase-cms
-description: The source of truth for how to use Supabase CMS (this repo's Obsidian plugin `supabase-cms` plus supabase/cms.sql, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, _attachments), the settings (website and languages, pages, generated menus, content bases, collections, registered properties, defaults), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses and the language prefix, publishing (draft, date, expires) and members-only notes (access), Check all content and the issue codes, debug mode and the plugin's logs (cms_logs), and reading a site from the public cms_* views and cms_resolve (signed-in readers, draft previews). It also says where the user guide lives and how its pages are saved as CMS notes. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with Supabase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "obase".
+description: The source of truth for how to use SupaBase CMS (this repo's Obsidian plugin `supabase-cms` plus supabase/cms.sql, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, _attachments), the settings (website and languages, pages, generated menus, content bases, collections, registered properties, defaults), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses and the language prefix, publishing (draft, date, expires) and members-only notes (access), Check all content and the issue codes, debug mode and the plugin's logs (cms_logs), and reading a site from the public cms_* views and cms_resolve (signed-in readers, draft previews). It also says where the user guide lives and how its pages are saved as CMS notes. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with SupaBase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "obase".
 ---
 
-# Supabase CMS: how to use it
+# SupaBase CMS: how to use it
 
-Supabase CMS turns an Obsidian vault into the content of a website. The writer works in Obsidian;
+SupaBase CMS turns an Obsidian vault into the content of a website. The writer works in Obsidian;
 SupaBase Jump syncs every file to `public.vault_files` in Supabase; triggers from `supabase/cms.sql`
 turn the files into entries; a website reads them from the public `cms_*` views with the anon key.
 The plugin `supabase-cms` holds the settings, writes new notes and checks them.
@@ -58,7 +58,7 @@ vault/
   entries of the built-in `media` collection.
 - **Only registered folders are processed.** A note outside `pages/`, outside a registered content base
   or collection, or inside an `_attachments` folder is not part of the site (the plugin reports
-  `not-processed`). In a content base a subfolder is a **multipage post** and needs a start page named
+  `not-processed`). With the feature Multipage content on (Settings → Features; needs Folder notes), in a content base a subfolder is a **multipage post** and needs a start page named
   like the folder (`posts/My book/My book.md`), or its notes get no address (`missing-start-page`).
 - **Only registered properties are processed.** The built-in properties of the note's kind, plus the
   properties the settings register; anything else is ignored (`not-registered`).
@@ -93,7 +93,7 @@ ordering: `references/cms-syntax.md`.
 ## References: read the one you need
 
 - `references/settings.md`: every setting with its default, how menus are generated, the settings tab
-  (Website, Pages with Menus, Content bases, Collections; Vault, Logging, Optional plugins, Database), registering bases, collections and
+  (Website, Pages with Menus, Content bases, Collections, Features with their complementary plugins, Logging, Database), registering bases, collections and
   properties, the commands, the database setup. Read when a task touches configuration or a command.
 - `references/cms-syntax.md`: how to write any CMS note: properties per kind, frontmatter rules, links
   and their resolution, link properties, images and media notes, multipage posts, nesting, chapters and order,

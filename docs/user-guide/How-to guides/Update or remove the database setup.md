@@ -16,7 +16,7 @@ All SQL here runs in the SQL Editor of your Supabase project, as the database ow
 
 When a new plugin version changes the database part, run the setup SQL again:
 
-1. Run **Supabase CMS: Copy database setup SQL**, or click **Copy setup SQL** under Database in Settings → Supabase CMS.
+1. Run **SupaBase CMS: Copy database setup SQL**, or click **Copy setup SQL** under Database in Settings → SupaBase CMS.
 2. Paste it into the SQL Editor and run it. If Supabase warns about destructive operations, confirm: the script only drops and rebuilds its own parts.
 
 You don't run the registration SQL again. The script keeps two tables: `cms.sites` (which vaults are sites, with their synced settings) and `cms.route_history` (every address a public note has had, for redirects). It drops and rebuilds everything else, then rebuilds every registered site from the synced files.
@@ -35,7 +35,7 @@ Settings changes need no SQL: the database reads the synced settings file. If `c
 
 ## Give the site a readable key
 
-The site key is the `site` column that websites filter on. The first registration uses the vault ID in slug form. To set your own, register the vault again with the key as the second value. The vault ID is shown in Settings → Supabase CMS under Sync plugin.
+The site key is the `site` column that websites filter on. The first registration uses the vault ID in slug form. To set your own, register the vault again with the key as the second value. The vault ID is shown in Settings → SupaBase CMS under Sync plugin.
 
 ```sql
 select cms.register_site('<vault id>', 'crumb-co');
@@ -67,4 +67,4 @@ What stays:
 - SupaBase Jump's tables, its own storage policy, and all your synced notes, attachments and settings.
 - Your vault in Obsidian. Remove the plugin there as usual if you no longer want it.
 
-Afterwards, websites that read the views stop working, and every attachment in the bucket is private again. To install the CMS again, follow [[Set up Supabase CMS]]: setup SQL, then registration SQL. Redirects from before the removal are gone, because the address history was deleted.
+Afterwards, websites that read the views stop working, and every attachment in the bucket is private again. To install the CMS again, follow [[Set up SupaBase CMS]]: setup SQL, then registration SQL. Redirects from before the removal are gone, because the address history was deleted.

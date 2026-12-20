@@ -117,5 +117,8 @@
     "areas": {},
     "fileDays": 7,
     "tableDays": 90
+  },
+  "features": {
+    "multipage": false
   }
 }

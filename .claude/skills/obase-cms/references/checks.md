@@ -40,7 +40,8 @@ A problem never stops other notes from publishing. Most leave something out (a l
 | `ambiguous-link` | database | Several files have the linked name and none is the exact path or in the note's folder. | Rename one, or write the path. |
 | `path-taken` | database | Another note has the same address; this one gets none. | Change `slug` or the file name. |
 | `up-cycle` | database | `up` leads in a circle; those notes get no address. | Fix `up`. |
-| `missing-start-page` | both | A note in a subfolder of a content base whose folder has no start page (`<folder>/<folder>.md`); it gets no address. | Add the start page named exactly like the folder (**New multipage post in…** creates both), or move the note into the base folder. |
+| `multipage-off` | both | `next`, `prev` or `same` is set while the feature Multipage content is off; it is ignored. | Turn on Multipage content (Settings → Features; needs Folder notes enabled), or remove the property. |
+| `missing-start-page` | both | With Multipage content on, a note in a subfolder of a content base whose folder has no start page (`<folder>/<folder>.md`); it gets no address. | Add the start page named exactly like the folder (**New multipage post in…** creates both), or move the note into the base folder. |
 | `bad-log` | database | Lines of a plugin log file (`.obsidian/plugins/supabase-cms/logs/…`) that are not log records; they are left out of `cms_logs`. The `path` is the log file. | None needed; it goes away when the file is deleted after **Keep log files** days. Report it if it repeats. |
 | `error` | database | An unexpected error while processing; message is the database error. | Report it as a bug. |
 

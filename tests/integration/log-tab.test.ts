@@ -28,7 +28,7 @@ describe('Open log', () => {
 		await run('open-log');
 		expect(leaves(app.workspace)).toHaveLength(1);
 		const v = view(app.workspace);
-		expect([v.getViewType(), v.getDisplayText(), v.getIcon()]).toEqual([LOG_VIEW, 'Supabase CMS log', 'scroll-text']);
+		expect([v.getViewType(), v.getDisplayText(), v.getIcon()]).toEqual([LOG_VIEW, 'SupaBase CMS log', 'scroll-text']);
 		expect(messages(v)).toEqual(['Second pages/a.md', 'SupaBase Jump is not enabled; the database gets no notes or settings.']);
 		expect([plugin.logs.book.unseen, counter(plugin).shown]).toEqual([0, false]);
 	});

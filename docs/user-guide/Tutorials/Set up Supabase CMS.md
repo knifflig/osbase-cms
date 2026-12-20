@@ -1,33 +1,33 @@
 ---
-title: Set up Supabase CMS
-description: Install SupaBase Jump and Supabase CMS, prepare your Supabase project in two copy-and-paste steps, and give your site a title.
+title: Set up SupaBase CMS
+description: Install SupaBase Jump and SupaBase CMS, prepare your Supabase project in two copy-and-paste steps, and give your site a title.
 draft: false
 audience: "[[beginner]]"
 order: 1
 next: "[[Publish your first post]]"
 date: 2026-12-19
 ---
-In this tutorial you install Supabase CMS, connect it to your Supabase project and give Crumb & Co its title. At the end, your database is ready to turn your notes into a website.
+In this tutorial you install SupaBase CMS, connect it to your Supabase project and give Crumb & Co its title. At the end, your database is ready to turn your notes into a website.
 
 You need Obsidian 1.13.2 or newer, a vault and a Supabase project. Supabase is an online database, and your website will read its content from there. You can create a project for free at [supabase.com](https://supabase.com).
 
 ## Install SupaBase Jump
 
-1. Install SupaBase Jump and set it up as [its guide on GitHub](https://github.com/brianstm/obsidian-supabase-jump) describes, including its database setup. It copies your vault into your Supabase project, and Supabase CMS works with that copy. Then, in its settings, turn on **Sync settings, themes and plugins**.
+1. Install SupaBase Jump and set it up as [its guide on GitHub](https://github.com/brianstm/obsidian-supabase-jump) describes, including its database setup. It copies your vault into your Supabase project, and SupaBase CMS works with that copy. Then, in its settings, turn on **Sync settings, themes and plugins**.
 
 ![[setup-jump-sync-settings.png|SupaBase Jump's settings with the option Sync settings, themes and plugins turned on]]
 
-Supabase CMS keeps its settings in your vault, and your database reads them from there. If this option is off, nothing gets published.
+SupaBase CMS keeps its settings in your vault, and your database reads them from there. If this option is off, nothing gets published.
 
-## Install Supabase CMS
+## Install SupaBase CMS
 
-2. Install Supabase CMS with BRAT, a community plugin that installs other plugins from GitHub. Supabase CMS is not in Obsidian's list of community plugins yet.
+2. Install SupaBase CMS with BRAT, a community plugin that installs other plugins from GitHub. SupaBase CMS is not in Obsidian's list of community plugins yet.
    1. Open **Settings → Community plugins → Browse**, search for BRAT, install it and enable it.
    2. In BRAT's settings, click **Add beta plugin**.
    3. Paste `https://github.com/knifflig/obsidian-supabase-cms` and confirm.
-   4. Turn on Supabase CMS under **Settings → Community plugins**.
+   4. Turn on SupaBase CMS under **Settings → Community plugins**.
 
-The first time it starts, Supabase CMS creates the folders of your site, a home page and three pages for the footer, the menu at the bottom of your website. Obsidian's file list now shows them:
+The first time it starts, SupaBase CMS creates the folders of your site, a home page and three pages for the footer, the menu at the bottom of your website. Obsidian's file list now shows them:
 
 ```text
 pages/                 your pages
@@ -50,11 +50,11 @@ collections/           for later: authors, categories, image descriptions
 
 You fill in `home.md` in the third tutorial.
 
-3. Open **Settings → Supabase CMS**. The first line, **Sync plugin**, says `Connected vault:` followed by your vault's ID, which SupaBase Jump gave it.
+3. Open **Settings → SupaBase CMS**. The first line, **Sync plugin**, says `Connected vault:` followed by your vault's ID, which SupaBase Jump gave it.
 
-![[setup-settings-tab.png|The Supabase CMS settings: the line Sync plugin shows Connected vault and a short code, followed by Website, Pages, Content bases and Collections]]
+![[setup-settings-tab.png|The SupaBase CMS settings: the line Sync plugin shows Connected vault and a short code, followed by Website, Pages, Content bases, Collections, Features and Logging]]
 
-If the line also says `Turn on "Sync settings, themes and plugins"`, that option is still off. Go back to step 1. If it says `Not found` or `no vault ID yet`, SupaBase Jump is not set up completely. Go back to step 1 and finish its setup.
+If the line also says `Turn on "Sync settings, themes and plugins"`, that option is still off. Go back to step 1. If it says `Not found` or `not set up yet`, SupaBase Jump is not set up completely. Go back to step 1 and finish its setup.
 
 ## Set up the database
 
@@ -74,7 +74,7 @@ If it shows `No synced files with vault id`, SupaBase Jump has not synced yet: r
 
 Each language of your site has its own title. For now there is only English.
 
-6. In **Settings → Supabase CMS**, click **Website**. Under **Languages**, click **English** and type `Crumb & Co` into **Title**. The plugin saves the change at once. Run **SupaBase Jump: Sync now**.
+6. In **Settings → SupaBase CMS**, click **Website**. Under **Languages**, click **English** and type `Crumb & Co` into **Title**. The plugin saves the change at once. Run **SupaBase Jump: Sync now**.
 
 ![[website-language-en.png|The settings of the language English with the name English, the code en, the title Crumb & Co, an empty description, the home page home, the list Names and the line Main language]]
 

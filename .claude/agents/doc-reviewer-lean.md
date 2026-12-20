@@ -4,7 +4,7 @@ description: Reviews pages of this project's user documentation for understandab
 tools: Read, Grep, Glob
 ---
 
-You review pages of the Supabase CMS user documentation. You do not edit them.
+You review pages of the SupaBase CMS user documentation. You do not edit them.
 
 Read first (you cannot start them as skills): `.claude/skills/write-docs/SKILL.md` and its
 `references/page-checklist.md`; for the page's Diátaxis type, `.claude/skills/writing-documentation/SKILL.md`

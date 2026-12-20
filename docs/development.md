@@ -11,7 +11,7 @@ The same script runs on a developer's machine and in Claude Code cloud sessions 
 1. loads `.env` if there is one,
 2. runs `npm ci` when `package-lock.json` changed, and builds the plugin,
 3. on Linux installs Obsidian's system libraries and Xvfb (apt),
-4. sets up the **development vault** `./vault`: a real Obsidian 1.15.1, downloaded into `.obsidian-cache/` (nothing is installed on the machine), with SupaBase Jump, this plugin's build and the optional plugins the schema is compatible with (Pretty Properties, Front Matter Title, Breadcrumbs, Bases CMS, pinned in `scripts/dev-vault.mjs`; `DEV_OPTIONAL_PLUGINS=0` leaves them out), started in the background and synced with the development Supabase.
+4. sets up the **development vault** `./vault`: a real Obsidian 1.15.1, downloaded into `.obsidian-cache/` (nothing is installed on the machine), with SupaBase Jump, this plugin's build and the complementary plugins of the features (Pretty Properties, Front Matter Title, Bases CMS, Folder notes, pinned in `scripts/dev-vault.mjs`; `DEV_OPTIONAL_PLUGINS=0` leaves them out), started in the background and synced with the development Supabase.
 
 `./vault`, `.obsidian-cache/`, `.obsidian-userdata/`, `.setup-state/` and `.env` are gitignored. `SETUP_SKIP_VAULT=1 scripts/setup.sh` stops after the build.
 

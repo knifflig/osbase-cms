@@ -77,7 +77,8 @@ describe('New note in…', () => {
 });
 
 describe('New multipage post in…', () => {
-	test('a folder with a start page of the same name; a taken name gets a number', async ({ app, run, lastModal }) => {
+	test('a folder with a start page of the same name; a taken name gets a number', async ({ app, plugin, run, lastModal }) => {
+		plugin.settings.features.multipage = true;
 		await app.folder('content/posts/Guide');
 		await run('new-multipage-post');
 		expect((lastModal(TargetModal) as unknown as { getItems: () => Array<{ label: string }> }).getItems().map((t) => t.label)).toEqual(['Content: posts']);
@@ -99,7 +100,8 @@ describe('New page below this one', () => {
 		expect(app.frontmatter('pages/main/About/Team.md')).toMatchObject({ title: 'Team', up: '[[About]]' });
 	});
 
-	test('below a content start page: in its folder, without up', async ({ app, run, lastModal }) => {
+	test('below a content start page: in its folder, without up', async ({ app, plugin, run, lastModal }) => {
+		plugin.settings.features.multipage = true;
 		await active(app, 'content/posts/Guide/Guide.md');
 		await run('new-child-page');
 		lastModal(TitleModal).submit('Part two');
@@ -117,6 +119,14 @@ describe('New page below this one', () => {
 		expect(cmd.checkCallback(true)).toBe(false);
 	});
 
+	test('without Multipage content, not offered on a content note named like its folder (a single post then)', async ({ app, plugin }) => {
+		const cmd = (plugin as unknown as { commands: Map<string, { checkCallback: (c: boolean) => boolean }> }).commands.get('new-child-page')!;
+		await active(app, 'content/posts/Guide/Guide.md');
+		expect(cmd.checkCallback(true)).toBe(false);
+		plugin.settings.features.multipage = true;
+		expect(cmd.checkCallback(true)).toBe(true);
+	});
+
 	test('below a nested collection entry: with up', async ({ app, plugin }) => {
 		await active(app, 'collections/categories/Tech.md');
 		const parent = cmsNote(plugin, app.workspace.activeFile as never);
@@ -125,7 +135,8 @@ describe('New page below this one', () => {
 });
 
 describe('New chapter after this one', () => {
-	test('goes between this chapter and the next; all three are linked', async ({ app, run, lastModal }) => {
+	test('goes between this chapter and the next; all three are linked', async ({ app, plugin, run, lastModal }) => {
+		plugin.settings.features.multipage = true;
 		await app.note('pages/main/Book/Two.md', { title: 'Two', prev: '[[One]]' });
 		app.workspace.activeFile = await app.note('pages/main/Book/One.md', { title: 'One', up: '[[Book]]', next: '[[Two]]' });
 		await run('new-next-chapter');
@@ -136,13 +147,24 @@ describe('New chapter after this one', () => {
 		expect(app.frontmatter('pages/main/Book/Two.md')?.['prev']).toBe('[[One and a half]]');
 	});
 
-	test('in content: no up, and without a following chapter only two notes change', async ({ app, run, lastModal }) => {
+	test('in content: no up, and without a following chapter only two notes change', async ({ app, plugin, run, lastModal }) => {
+		plugin.settings.features.multipage = true;
 		app.workspace.activeFile = await app.note('content/posts/Guide/Guide.md', { title: 'Guide' });
 		await run('new-next-chapter');
 		lastModal(TitleModal).submit('Next');
 		await settle();
 		expect(app.frontmatter('content/posts/Guide/Next.md')).toMatchObject({ prev: '[[Guide]]', next: null });
 		expect(app.frontmatter('content/posts/Guide/Next.md')?.['up']).toBeUndefined();
+	});
+
+	test('without Multipage content neither chapter nor multipage post is offered', async ({ app, plugin }) => {
+		app.workspace.activeFile = await app.note('content/posts/Guide/Guide.md', { title: 'Guide' });
+		const commands = (plugin as unknown as { commands: Map<string, { checkCallback: (c: boolean) => boolean }> }).commands;
+		expect(commands.get('new-next-chapter')!.checkCallback(true)).toBe(false);
+		expect(commands.get('new-multipage-post')!.checkCallback(true)).toBe(false);
+		plugin.settings.features.multipage = true;
+		expect(commands.get('new-next-chapter')!.checkCallback(true)).toBe(true);
+		expect(commands.get('new-multipage-post')!.checkCallback(true)).toBe(true);
 	});
 
 	test('not offered on a collection entry', async ({ app, plugin }) => {

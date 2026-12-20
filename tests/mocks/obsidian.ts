@@ -395,6 +395,9 @@ export class El {
 	appendText(t: string): void {
 		this.text += t;
 	}
+	prepend(e: El): void {
+		this.children = [e, ...this.children.filter((c) => c !== e)];
+	}
 	empty(): void {
 		this.children = [];
 	}
@@ -523,9 +526,22 @@ export class TextComponent {
 	}
 }
 
+/** Obsidian's setIcon: records the icon name on the element. */
+export function setIcon(el: El, icon: string): void {
+	el.attrs['data-icon'] = icon;
+}
+
+/** Obsidian's global createFragment, as an element tree. */
+export function createFragment(cb?: (f: El) => void): El {
+	const f = new El('fragment');
+	cb?.(f);
+	return f;
+}
+
 export class Setting {
 	name = '';
 	desc = '';
+	nameEl = new El('div');
 	buttons: ButtonComponent[] = [];
 	texts: TextComponent[] = [];
 	constructor(public containerEl: El) {
@@ -553,6 +569,34 @@ export class Setting {
 		cb(b);
 		this.buttons.push(b);
 		return this;
+	}
+	toggles: ToggleComponent[] = [];
+	addToggle(cb: (t: ToggleComponent) => void): this {
+		const t = new ToggleComponent();
+		cb(t);
+		this.toggles.push(t);
+		return this;
+	}
+}
+
+export class ToggleComponent {
+	value = false;
+	private cb: ((v: boolean) => unknown) | null = null;
+	setValue(v: boolean): this {
+		this.value = v;
+		return this;
+	}
+	getValue(): boolean {
+		return this.value;
+	}
+	onChange(cb: (v: boolean) => unknown): this {
+		this.cb = cb;
+		return this;
+	}
+	/** The user clicks it. */
+	click(): void {
+		this.value = !this.value;
+		this.cb?.(this.value);
 	}
 }
 

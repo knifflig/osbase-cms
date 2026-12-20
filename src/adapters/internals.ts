@@ -1,17 +1,22 @@
 /**
  * Obsidian internals without a public API, each guarded like ./jump.ts: a changed Obsidian
  * version degrades to "not available" instead of throwing. Checked against Obsidian 1.15.1.
- *  - `app.plugins.manifests` / `app.plugins.enabledPlugins`: which community plugins exist and run.
+ *  - `app.plugins.manifests` / `app.plugins.enabledPlugins` / `app.plugins.plugins`: which community
+ *    plugins are installed, turned on and running.
  *  - `app.metadataTypeManager.setType(name, type)`: the property type shown in the properties
  *    editor (stored in `.obsidian/types.json`); there is no public API to set it.
  *  - `app.plugins.plugins['folder-notes'].settings`: Folder notes (1.8.29) has no API; its
  *    `folderNoteName` and `storageLocation` say whether its folder notes are our start pages.
+ *  - `app.commands.commands`: the registered commands, to list a plugin's own.
+ *  - `obsidian://show-plugin?id=<id>`: Obsidian's own page of a community plugin (the link
+ *    community.obsidian.md uses for "Open in Obsidian"); there is no API call that opens it.
  */
 import type { App } from 'obsidian';
 
 interface PluginsRegistry {
 	manifests?: Record<string, { version?: string }>;
 	enabledPlugins?: Set<string>;
+	plugins?: Record<string, unknown>;
 }
 
 export interface PluginState {
@@ -23,7 +28,8 @@ export interface PluginState {
 export function pluginState(app: App, id: string): PluginState {
 	const registry = (app as unknown as { plugins?: PluginsRegistry }).plugins;
 	const manifest = registry?.manifests?.[id];
-	const enabled = registry?.enabledPlugins instanceof Set ? registry.enabledPlugins.has(id) : false;
+	// enabled: turned on and running (disablePlugin unloads a plugin but leaves it in enabledPlugins)
+	const enabled = registry?.enabledPlugins instanceof Set && registry.enabledPlugins.has(id) && registry.plugins?.[id] !== undefined;
 	return { installed: manifest !== undefined, enabled, version: typeof manifest?.version === 'string' ? manifest.version : null };
 }
 
@@ -47,4 +53,25 @@ export function setPropertyTypes(app: App, types: ReadonlyArray<readonly [string
 	if (typeof manager?.setType !== 'function') return null;
 	for (const [name, type] of types) manager.setType.call(manager, name, type);
 	return types.length;
+}
+
+/** Opens Obsidian's page of a community plugin, where the user installs or enables it. */
+export function openPluginPage(id: string): void {
+	window.open(`obsidian://show-plugin?id=${encodeURIComponent(id)}`);
+}
+
+export type PluginLamp = 'badge-plus' | 'badge' | 'badge-check';
+
+/** The icon of a plugin's state: not installed, installed but not enabled, enabled. */
+export function lampOf(state: PluginState): PluginLamp {
+	return state.enabled ? 'badge-check' : state.installed ? 'badge' : 'badge-plus';
+}
+
+/** The names of a plugin's commands, sorted; empty if the registry is not there. */
+export function pluginCommands(app: App, pluginId: string): string[] {
+	const commands = (app as unknown as { commands?: { commands?: Record<string, { id?: string; name?: string }> } }).commands?.commands ?? {};
+	return Object.values(commands)
+		.filter((c) => typeof c.id === 'string' && c.id.startsWith(`${pluginId}:`) && typeof c.name === 'string')
+		.map((c) => (c.name ?? '').replace(/^[^:]*:\s*/, ''))
+		.sort((a, b) => a.localeCompare(b));
 }

@@ -17,7 +17,7 @@ In this tutorial you finish the home page of Crumb & Co, add an About page, and 
 
 ![[pages-home-properties.png|The properties of the home page: title Home, a description and draft unticked]]
 
-This note is the home page because the settings say so: **Settings → Supabase CMS → Website → Home page** links to `[[home]]`. So it gets the address of your whole site in English, `/en`.
+This note is the home page because the settings say so: **Settings → SupaBase CMS → Website → Home page** links to `[[home]]`. So it gets the address of your whole site in English, `/en`.
 
 3. Now add a photo. Use any photo and name it `loaf.jpg`, so the line below works. Drag it from your computer onto the folder `pages/_attachments` in Obsidian's file list. Files in this folder are images for your pages, not pages. Then type this line into the home note, below the welcome line:
 
@@ -42,7 +42,7 @@ Welcome to Crumb & Co. Start with [[Feed your starter]].
 
 ## Add the About page
 
-4. Run **Supabase CMS: New note in…**, choose **Menu: main** and type the title `About`. The note goes into `pages/main`, the folder of the main menu. Fill in **description**, for example `Who bakes at Crumb & Co, and why this blog shares simple bread recipes.` Write a few lines about the blog and untick **draft**.
+4. Run **SupaBase CMS: New note in…**, choose **Menu: main** and type the title `About`. The note goes into `pages/main`, the folder of the main menu. Fill in **description**, for example `Who bakes at Crumb & Co, and why this blog shares simple bread recipes.` Write a few lines about the blog and untick **draft**.
 
 Notes in the folder `pages` are the fixed pages of your site, separate from your posts. Each menu has a folder of its own in `pages`, and every published page in that folder is in the menu. So About, now in `pages/main`, is in the main menu. The folder name is not part of the address: About is at `/en/about`.
 
@@ -52,9 +52,9 @@ The home page sits directly in `pages`, outside the menu folders, so it is in no
 
 The menu can also have extra items that are not pages, such as a link to all your posts.
 
-5. Open **Settings → Supabase CMS → Pages**. Under **Menus**, click **main**.
+5. Open **Settings → SupaBase CMS → Pages**. Under **Menus**, click **main**.
 
-![[pages-settings.png|The Pages settings with the folder pages, an empty Properties list and the menus main and footer under Menus]]
+![[pages-settings.png|The Pages settings with the folder pages, the button Create missing folders, an empty Properties list and the menus footer and main under Menus]]
 
 6. Next to **Extra items**, click **+**, then click the new item, **New item**. Fill it in:
    - **Target**: type `posts` and pick it from the list. `posts` is where your posts live, so the item leads to the list of all posts.

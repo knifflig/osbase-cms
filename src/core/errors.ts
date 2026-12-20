@@ -29,6 +29,7 @@ export type ErrorCode =
 	| 'jump-missing'
 	| 'internal-api'
 	| 'log-write'
+	| 'feature-plugin'
 	| 'unexpected';
 
 export type ErrorContext = Readonly<Record<string, string | number | boolean | null>>;
@@ -58,8 +59,8 @@ export class SettingsError extends CmsError {
 		super(
 			`Could not ${op} the settings (data.json).`,
 			op === 'load'
-				? 'Could not read the Supabase CMS settings; the defaults are used until you change a setting. Details are in the log.'
-				: 'Could not save the Supabase CMS settings. Check that the vault folder is writable, then change the setting again.',
+				? 'Could not read the SupaBase CMS settings; the defaults are used until you change a setting. Details are in the log.'
+				: 'Could not save the SupaBase CMS settings. Check that the vault folder is writable, then change the setting again.',
 			{},
 			cause,
 		);
@@ -169,6 +170,21 @@ export class JumpUnavailableError extends CmsError {
 
 	constructor(reason: string) {
 		super(`SupaBase Jump is not available: ${reason}.`, 'SupaBase Jump is not set up. Install it and finish its setup first.', { reason });
+	}
+}
+
+/** An optional feature was turned on while a plugin it requires is not installed or not enabled. */
+export class FeaturePluginError extends CmsError {
+	readonly code = 'feature-plugin';
+
+	constructor(feature: string, plugin: string, installed: boolean) {
+		super(
+			`${feature} needs the plugin ${plugin}, which is ${installed ? 'not enabled' : 'not installed'}.`,
+			installed
+				? `${feature} needs the plugin ${plugin}. Turn it on in Community plugins, then try again.`
+				: `${feature} needs the plugin ${plugin}. Install and turn it on in Community plugins, then try again.`,
+			{ feature, plugin, installed },
+		);
 	}
 }
 

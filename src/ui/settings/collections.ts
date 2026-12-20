@@ -9,7 +9,7 @@ import { COLLECTION_HINT } from '../../features/structure/commands';
 import { addCollection } from '../../features/structure/manage';
 import { runAction } from '../action';
 import { NameModal } from '../modals/name';
-import { BUILTIN, count, nameRows } from './shared';
+import { BUILTIN, count, missingFoldersRow, nameRows } from './shared';
 import type { SupabaseCmsSettingTab } from './tab';
 
 const TYPE_NAMES: Record<ValueType, string> = {
@@ -36,11 +36,11 @@ function collectionPage(tab: SupabaseCmsSettingTab, c: Collection, i: number, me
 		displayValue: () => (live()?.public === true ? `/${live()?.route ?? ''}` : 'No pages'),
 		status: () => (tab.app.vault.getFolderByPath(homeFolder(s(), 'collection', c.name) ?? '') === null ? 'warning' : null),
 		items: [
-			{ name: 'Name', desc: isMedia ? 'Media notes give attachments alternative text, a caption and a credit.' : undefined, control: { type: 'text', key: `collections.items.${i}.name`, disabled: def, validate: (v) => nameProblem(v, taken()) ?? undefined } },
-			{ name: 'Folder', desc: 'Inside the collections folder. Changing it moves the folder.', control: { type: 'text', key: `collections.items.${i}.folder` } },
-			{ name: 'Entries get their own pages', desc: 'Like author pages that list the posts of an author.', visible: !isMedia, control: { type: 'toggle', key: `collections.items.${i}.public` } },
-			{ name: 'Address prefix', desc: 'Entry pages get addresses like /prefix/slug.', visible: () => !isMedia && live()?.public === true, control: { type: 'text', key: `collections.items.${i}.route` } },
-			{ name: 'Entries can nest', desc: 'An entry can sit below another with up, like subcategories.', visible: !isMedia, control: { type: 'toggle', key: `collections.items.${i}.nested` } },
+			{ name: 'Name', desc: isMedia ? 'Media notes describe your images and other files with alternative text, a caption and a credit.' : undefined, control: { type: 'text', key: `collections.items.${i}.name`, disabled: def, validate: (v) => nameProblem(v, taken()) ?? undefined } },
+			{ name: 'Folder', desc: "Where this collection's entries live, inside the collections folder. Changing it moves the folder.", control: { type: 'text', key: `collections.items.${i}.folder` } },
+			{ name: 'Entries get their own pages', desc: 'For example, a page per author that lists their posts.', visible: !isMedia, control: { type: 'toggle', key: `collections.items.${i}.public` } },
+			{ name: 'Address prefix', desc: "The start of each entry page's address, e.g. authors in /authors/jane.", visible: () => !isMedia && live()?.public === true, control: { type: 'text', key: `collections.items.${i}.route` } },
+			{ name: 'Entries can nest', desc: 'Entries can sit below other entries with the up property, like subcategories.', visible: !isMedia, control: { type: 'toggle', key: `collections.items.${i}.nested` } },
 			...(isMedia ? [] : nameRows(tab, `collections.items.${i}`)),
 			{
 				type: 'list',
@@ -52,7 +52,7 @@ function collectionPage(tab: SupabaseCmsSettingTab, c: Collection, i: number, me
 					displayValue: () => TYPE_NAMES[live()?.properties[j]?.type ?? 'text'],
 					items: [
 						{ name: 'Name', control: { type: 'text' as const, key: `collections.items.${i}.properties.${j}.name`, disabled: propDef(p.name), validate: (v: string) => nameProblem(v, c.properties.filter((_, k) => k !== j).map((x) => x.name), BUILTIN) ?? undefined } },
-						{ name: 'Type', desc: "As in Obsidian's properties. Values of another type are not published.", control: { type: 'dropdown' as const, key: `collections.items.${i}.properties.${j}.type`, options: TYPE_NAMES, disabled: propDef(p.name) } },
+						{ name: 'Type', desc: "The kind of value, as in Obsidian's properties. Values of another kind are not published.", control: { type: 'dropdown' as const, key: `collections.items.${i}.properties.${j}.type`, options: TYPE_NAMES, disabled: propDef(p.name) } },
 						tab.deleteRow(`the property ${p.name}`, propDef(p.name), propMessage, () => tab.removeAt(c.properties, j)),
 					],
 				})),
@@ -84,11 +84,12 @@ export function collectionsPage(tab: SupabaseCmsSettingTab): SettingDefinitionIt
 	return {
 		type: 'page',
 		name: 'Collections',
-		desc: 'Lists of entries that content links to, such as authors and categories.',
+		desc: 'Lists such as authors and categories that your pages and posts can refer to.',
 		displayValue: () => count(plugin.settings.collections.items.length, 'collection', 'collections'),
 		items: [
-			{ name: 'Folder', desc: 'Holds a folder per collection. Changing it moves the folder.', control: { type: 'folder', key: 'collections.folder', placeholder: 'collections', validate: (v) => (cleanFolder(v) === '' ? 'Choose a folder.' : undefined) } },
-			{ name: 'Attachments folder', desc: 'Inside the collections folder. Its files are not entries.', control: { type: 'text', key: 'collections.attachments', placeholder: '_attachments' } },
+			{ name: 'Folder', desc: 'Where your collections keep their entries, one folder each. Changing it moves the folder.', control: { type: 'folder', key: 'collections.folder', placeholder: 'collections', validate: (v) => (cleanFolder(v) === '' ? 'Choose a folder.' : undefined) } },
+			{ name: 'Attachments folder', desc: "For images and other files of your collections, inside the collections folder. Notes here don't become entries.", control: { type: 'text', key: 'collections.attachments', placeholder: '_attachments' } },
+			missingFoldersRow(tab),
 			{
 				type: 'list',
 				heading: 'Collections',

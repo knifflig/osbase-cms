@@ -55,6 +55,6 @@ A new note does not have **expires**. Add it with **Add property** below the pro
 
 ## Check your dates
 
-Write dates as `YYYY-MM-DD`, optionally with a time such as `T07:00`, and without a time zone. A value that is not a date is reported as `bad-date`. Run **Supabase CMS: Set property types** once, so Obsidian shows the right editor for each property: a date picker for **date** and **expires** that writes this form for you ([[Use the dashboard and optional plugins]]).
+Write dates as `YYYY-MM-DD`, optionally with a time such as `T07:00`, and without a time zone. A value that is not a date is reported as `bad-date`. Run **SupaBase CMS: Set property types** once, so Obsidian shows the right editor for each property: a date picker for **date** and **expires** that writes this form for you ([[Use the dashboard and complementary plugins]]).
 
-To see what is waiting to go online, open the **Scheduled** view of the [[Use the dashboard and optional plugins|dashboard]]. All date properties, **updated** included, are listed in [[Properties]].
+To see what is waiting to go online, open the **Scheduled** view of the [[Use the dashboard and complementary plugins|dashboard]]. All date properties, **updated** included, are listed in [[Properties]].

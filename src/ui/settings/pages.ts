@@ -9,7 +9,7 @@ import type { Menu } from '../../core/settings/types';
 import type SupabaseCmsPlugin from '../../main';
 import { runAction } from '../action';
 import { NameModal } from '../modals/name';
-import { count, linkPropertyList } from './shared';
+import { count, linkPropertyList, missingFoldersRow } from './shared';
 import type { SupabaseCmsSettingTab } from './tab';
 
 /** A menu target: a note, or a content base or collection by name. */
@@ -88,7 +88,7 @@ function menuPage(tab: SupabaseCmsSettingTab, m: Menu, i: number): SettingDefini
 		items: [
 			{
 				name: 'Key',
-				desc: 'Websites ask for a menu by key. Its pages are in the folder of this name in the pages folder, as a tree; a page with menu: false is left out with its sub-pages. Changing it moves the folder.',
+				desc: 'The name your website uses to show this menu. The menu lists the pages in the folder of this name, except pages with menu: false and their sub-pages. Changing it moves the folder.',
 				control: { type: 'text', key: `menus.${i}.key`, disabled: def, validate: (v) => nameProblem(v, plugin.settings.menus.filter((_, k) => k !== i).map((x) => x.key)) ?? undefined },
 			},
 			{
@@ -105,7 +105,7 @@ function menuPage(tab: SupabaseCmsSettingTab, m: Menu, i: number): SettingDefini
 					items: [
 						{
 							name: 'Target',
-							desc: 'A note, a content base or collection (its name), or a URL. Start typing to choose.',
+							desc: 'Where the item leads: a note, a content base, a collection or a web address. Start typing to choose.',
 							render: (setting) => {
 								setting.addText((text) => {
 									text.setValue(live()?.items[j]?.target ?? '');
@@ -119,8 +119,8 @@ function menuPage(tab: SupabaseCmsSettingTab, m: Menu, i: number): SettingDefini
 								});
 							},
 						},
-						{ name: 'Label', desc: 'Empty: the title of the target.', control: { type: 'text' as const, key: `menus.${i}.items.${j}.label` } },
-						{ name: 'Order', desc: 'Its place among the top-level pages, compared with their order property.', control: { type: 'text' as const, key: `menus.${i}.items.${j}.order`, validate: (v: string) => (Number.isFinite(Number(v)) && v.trim() !== '' ? undefined : 'Enter a number.') } },
+						{ name: 'Label', desc: 'The text in the menu. Leave empty to use the title of what it leads to.', control: { type: 'text' as const, key: `menus.${i}.items.${j}.label` } },
+						{ name: 'Order', desc: "Where the item sits among the menu's top pages, compared with their order property.", control: { type: 'text' as const, key: `menus.${i}.items.${j}.order`, validate: (v: string) => (Number.isFinite(Number(v)) && v.trim() !== '' ? undefined : 'Enter a number.') } },
 						{ name: 'Language', desc: 'Show the item in this language only.', control: { type: 'dropdown' as const, key: `menus.${i}.items.${j}.lang`, options: languageOptions(tab) } },
 						tab.deleteRow('this item', false, `Remove ${names[j] ?? 'the item'} from the menu ${m.key}.`, () => tab.removeAt(live()?.items ?? [], j)),
 					],
@@ -141,7 +141,7 @@ function menuPage(tab: SupabaseCmsSettingTab, m: Menu, i: number): SettingDefini
 					},
 				},
 			},
-			tab.deleteRow(`the menu ${m.key}`, def, 'Websites that ask for this menu get none.', () => tab.removeAt(plugin.settings.menus, i)),
+			tab.deleteRow(`the menu ${m.key}`, def, 'Your website can no longer show this menu.', () => tab.removeAt(plugin.settings.menus, i)),
 		],
 	};
 }
@@ -152,11 +152,12 @@ export function pagesPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
 	return {
 		type: 'page',
 		name: 'Pages',
-		desc: 'Standalone pages such as Home and About, and the menus made from them.',
+		desc: 'Single pages such as Home and About, and the menus visitors use to find them.',
 		displayValue: () => plugin.settings.pages.folder,
 		items: [
-			{ name: 'Folder', desc: 'Notes in this folder are pages. A folder per menu holds its pages; pages nest with up or in a folder with a folder note. Changing it moves the folder.', control: { type: 'folder', key: 'pages.folder', placeholder: 'pages', validate: (v) => (cleanFolder(v) === '' ? 'Choose a folder.' : undefined) } },
-			{ name: 'Attachments folder', desc: 'Inside the pages folder. Its files are not pages.', control: { type: 'text', key: 'pages.attachments', placeholder: '_attachments' } },
+			{ name: 'Folder', desc: 'Notes in this folder become pages; each menu has its own folder in it. Changing it moves the folder.', control: { type: 'folder', key: 'pages.folder', placeholder: 'pages', validate: (v) => (cleanFolder(v) === '' ? 'Choose a folder.' : undefined) } },
+			{ name: 'Attachments folder', desc: "For images and other files of your pages, inside the pages folder. Notes here don't become pages.", control: { type: 'text', key: 'pages.attachments', placeholder: '_attachments' } },
+			missingFoldersRow(tab),
 			linkPropertyList(tab, 'pages.properties', s.pages.properties, null),
 			{
 				type: 'list',
@@ -166,14 +167,14 @@ export function pagesPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
 				onDelete: tab.listDelete(
 					(i) => `the menu ${plugin.settings.menus[i]?.key ?? ''}`,
 					(i) => isDefault(plugin.settings, 'menu', plugin.settings.menus[i]?.key ?? ''),
-					() => 'Websites that ask for this menu get none.',
+					() => 'Your website can no longer show this menu.',
 					(i) => tab.removeAt(plugin.settings.menus, i),
 				),
 				onReorder: (a, b) => tab.move(plugin.settings.menus, a, b),
 				addItem: {
 					name: 'Add menu',
 					action: () =>
-						new NameModal(tab.app, 'New menu', 'Websites ask for a menu by this key, e.g. sidebar. Its pages go in a folder of that name.', s.menus.map((m) => m.key), (key) => {
+						new NameModal(tab.app, 'New menu', 'The name your website uses to show the menu, e.g. sidebar. Its pages go in a folder of that name.', s.menus.map((m) => m.key), (key) => {
 							plugin.settings.menus.push(newMenu(key));
 							void runAction('settings', 'Add menu', async () => {
 								await plugin.saveSettings();

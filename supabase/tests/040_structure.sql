@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(75);
+select plan(79);
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test');
 
@@ -23,6 +23,7 @@ $$;
 -- collection audience (entries beginner, intermediate, expert) that pages link to
 insert into public.vault_files (id, vault_id, path, content, mtime, ctime, size, user_id)
 select 'v1::settings', 'v1', '.obsidian/plugins/supabase-cms/data.json', (f || jsonb_build_object(
+  'features', '{"multipage": true}'::jsonb,
   'site', '{"url": "https://example.com",
             "languages": [{"code": "en", "name": "English", "title": "Example", "description": "An example site", "home": "[[Home]]"},
                           {"code": "de", "name": "Deutsch", "title": "Beispiel", "description": "", "home": "[[Startseite]]"}],
@@ -103,7 +104,7 @@ select is((select title from public.cms_entries where path = '/'), 'Welcome', 't
 select results_eq($$select title, position from public.cms_entries where parent = '/guide' order by position$$,
   $$values ('Install', 1), ('Configure', 2), ('Appendix', 3)$$, 'siblings: next/prev chain, then title; order 99 goes last');
 select results_eq($$select prev, next from public.cms_entries where path = '/guide/configure'$$,
-  $$values ('/guide/install', null::text)$$, 'Breadcrumbs: next on Install implies prev on Configure');
+  $$values ('/guide/install', null::text)$$, 'next on Install implies prev on Configure');
 select results_eq($$select path from public.cms_entries where area = 'content' order by path$$,
   array['/de/posts/hallo', '/posts/basics', '/posts/basics/advanced', '/posts/basics/advanced/tips', '/posts/basics/note',
         '/posts/basics/part-1', '/posts/basics/part-2', '/posts/hello', '/posts/upped'],
@@ -330,6 +331,19 @@ update public.vault_files set deleted = false where path = 'pages/Startseite.md'
 update public.vault_files set content = jsonb_set(content::jsonb, '{site,languages,1,home}', '"[[Home]]"')::text where id = 'v1::settings';
 select set_eq($$select code from cms.issues where scope = 'site' and code in ('bad-home', 'missing-home')$$,
   array['bad-home', 'missing-home'], 'a home page in another language and a main language without home page are reported');
+
+-- without the feature Multipage content: every note of a base is a single post, next, prev and same
+-- are ignored (multipage-off), and no post folder is missing a start page
+update public.vault_files set content = jsonb_set(content::jsonb, '{features,multipage}', 'false')::text where id = 'v1::settings';
+select results_eq($$select path from cms_entries where title in ('Part 1', 'Tips', 'Page') order by title$$,
+  $$values ('/en/posts/page'), ('/en/posts/part-1'), ('/en/posts/tips')$$,
+  'Multipage content off: notes in post folders are single posts');
+select is((select count(*)::int from cms.issues where code = 'missing-start-page'), 0, 'Multipage content off: no missing start page');
+select set_eq($$select path, message from cms.issues where code = 'multipage-off'$$,
+  $$values ('content/posts/Basics/Part 1.md', 'next needs the feature Multipage content (Settings → Features); it is ignored.'),
+           ('pages/main/Guide/Install.md', 'next needs the feature Multipage content (Settings → Features); it is ignored.')$$,
+  'Multipage content off: next, prev and same give multipage-off');
+select is((select prev_id from cms.entries where title = 'Configure'), null, 'Multipage content off: no implied prev');
 
 select * from finish();
 rollback;

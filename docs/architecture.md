@@ -5,7 +5,7 @@
 A fusion of two kinds of projects:
 
 - **Obsidian CMS builds** (vault-cms, vaultcms-presets, bases-cms, nextjs-obsidian-blog): notes with frontmatter are the content; the vault is the editor.
-- **Supabase CMS builds** (supabase-cms-kit, supasheet, CMSaasStarter, supawald): content lives in Postgres and is read through the Data API with row level security.
+- **SupaBase CMS builds** (supabase-cms-kit, supasheet, CMSaasStarter, supawald): content lives in Postgres and is read through the Data API with row level security.
 
 The bridge between them already exists: [SupaBase Jump](https://github.com/brianstm/obsidian-supabase-jump) syncs every file of a vault into `public.vault_files` (raw markdown in `content`, parsed frontmatter in `frontmatter jsonb`, tags in `tags text[]`) and attachments into the private bucket `vault-attachments`. With its option "Sync settings, themes and plugins" it also syncs `.obsidian`, and with it this plugin's `data.json`. This project adds the two missing parts: a settings-driven content model on the Obsidian side and the same model in SQL on the Supabase side.
 
@@ -14,7 +14,7 @@ Obsidian vault ──SupaBase Jump──▶ public.vault_files ──trigger─�
   │  pages/ content/ collections/   ▲ (incl. .obsidian/plugins/supabase-cms/data.json = the settings)
   │                     └──────▶ storage: vault-attachments ──policy: used by content the reader may read──▶ site (anon key)
   ▲
- Supabase CMS plugin: settings, note commands, property types, checks, dashboard, "Copy setup SQL"
+ SupaBase CMS plugin: settings, note commands, property types, checks, dashboard, "Copy setup SQL"
 ```
 
 ## Content model
@@ -45,7 +45,8 @@ Pages and content bases get **link properties** that point to entries of one col
 | An entry is one **file**; its address is computed for the whole site. | SupaBase Jump has no stable file id: a rename is a new row plus a tombstone of the old one. Addresses depend on other notes (`up`, folder notes, `lang`), so they are recomputed after every statement, not per row. |
 | **Media stay in SupaBase Jump's private bucket**; one read policy on `storage.objects` opens exactly the files that content the reader may read (or the site's icon and cover) uses. | No second upload, no plugin network code, no public bucket that leaks drafts. Visibility is checked at download time, so scheduling and drafts apply to images too. |
 | **Links are resolved in SQL** (and in the plugin only through Obsidian's own `metadataCache`). | Obsidian's rules (exact path, relative path, shortest path) in one place for the site; no second resolver in TypeScript. |
-| Property names follow **Pretty Properties, Front Matter Title and Breadcrumbs**. | The same notes then look right in Obsidian with those plugins, and none is required. |
+| Property names follow **Pretty Properties and Front Matter Title**. | The same notes then look right in Obsidian with those plugins, and none is required. |
+| **Features** (`src/core/features.ts`): mandatory ones always on with a lean solution of their own, optional ones off until turned on; each names its complementary plugins, required or not. | The settings say what the CMS does and which plugin adds what. A mandatory feature never requires a plugin; an optional one (Multipage content) may, and can't be turned on without it. |
 | **Redirects come from history**: every address a published entry had is kept in `cms.route_history`. | Renames, slug changes and moved parents redirect without anyone writing a rule. A rename is matched by content hash. |
 | **The website API is a versioned contract** (`cms_api_version()`, `MAJOR.MINOR`), pinned by `supabase/tests/050_contract.sql` and described by generated TypeScript types (`supabase/types.ts`, checked against the contract test by vitest). | Websites are built elsewhere (obase-cms-starter) and must know when a change breaks them: an addition raises MINOR, a rename, removal or new meaning MAJOR. A test fails on any unannounced change; the types come from Supabase's own generator, not by hand. |
 | **Listing titles and descriptions live in the settings**, per language (`names` of a content base or collection), not in notes. | A listing is not a note; the settings already hold the bases, collections and languages. Fallback: the language's, then the main language's, then the name. |
@@ -70,6 +71,7 @@ src/
   main.ts        lifecycle: settings, logging, registering the features
   core/          pure TypeScript, no `obsidian` import: the TS side of cms.sql
     errors.ts      the error types (CmsError and one subclass per source)
+    features.ts    the features (mandatory, optional) and their complementary plugins, required or not
     settings/      types, DEFAULT_SETTINGS, normalizeSettings (with the logging block), names
     location/      locate (which area, base or collection a path is in), folders, note targets, paths
     rules/         slug and conflict copies, links, typed values, names
@@ -80,7 +82,7 @@ src/
   adapters/      the only code that touches the vault and unofficial APIs, each guarded
     vault.ts       folders, files, frontmatter, moves, links: Obsidian's exceptions become CmsErrors
     jump.ts        SupaBase Jump's settings (vault id, URL, "Sync settings")
-    internals.ts   Obsidian's plugin list and property type manager, Folder notes' settings
+    internals.ts   Obsidian's plugin list (state, commands, the plugin page) and property type manager, Folder notes' settings
     clipboard.ts, image.ts, logfiles.ts (the log folder through the DataAdapter, the device id)
   log/           LogTape: logger(area), the runtime, levels per target and area, records (redacted),
                  sinks: file (buffered, rotated, pruned), view (the Log tab's book), memory (debug report)
@@ -96,7 +98,8 @@ src/
     modals/        title, name, target, confirm (Obsidian's ConfirmationModal)
     views/         the Log tab (an ItemView in the right sidebar)
     settings/      the declarative settings tab, a file per page (site, pages, content, collections,
-                   vault, logging) and the key paths
+                   features, logging, vault: the sync line and Database) and the key paths; the tab
+                   redraws when a complementary plugin's state changes (polled, Obsidian has no event)
 ```
 
 Dependencies point inwards: `features` and `ui` use `adapters`, `log` and `core`; `adapters` use `core`; `core` uses nothing else. ESLint forbids `obsidian` and the outer folders in `src/core`, and `console` everywhere (logs go through LogTape).
@@ -131,6 +134,5 @@ The views in `public` (`cms_entries`, `cms_collections`, `cms_links`, `cms_media
 - Building blocks (heroes, cards, callouts) as fenced code blocks, and a renderer for Obsidian markdown.
 - The website starter (obase-cms-starter, Next.js) reads `cms_paths` and `cms_resolve`; its content layer and sign-in are built there.
 - Members, roles and teams beyond "owner, signed-in readers and the public" (through `cms.can_edit` / `cms.is_member`); revisions (SupaBase Jump keeps its own version history).
-- Reading Breadcrumbs' body-based list notes and `down` fields.
 - A change signal for publishing (how a website learns that content changed).
 - Open: the time zone of date-only values (`date: 2026-12-19`, and times without a zone); today they are read in the database's time zone (UTC on Supabase).

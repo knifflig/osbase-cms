@@ -17,7 +17,7 @@ If one photo appears in several notes, describe it once in a media note. Its alt
 
 ![[media-note-file-menu.png|The file menu of the image loaf.jpg with Describe in a media note selected]]
 
-If the image is open in a tab, you can run **Supabase CMS: Describe this attachment (media note)** instead.
+If the image is open in a tab, you can run **SupaBase CMS: Describe this attachment (media note)** instead.
 
 The plugin creates `collections/media/loaf.md`, links it to the image and opens it. For images it fills in `width` and `height` in pixels. For some formats, such as HEIC, it cannot read the size, so these two stay empty.
 

@@ -19,7 +19,7 @@ A page, or a note of a content base such as `posts`, is published when all four 
 - Its `date` has passed. A content note must have a date. A page may leave it out.
 - It has no `expires`, or that date has not passed yet.
 
-With the default `access`, a published note is public; members-only notes are explained below. Usually a note's properties tell you whether it will be published. The exceptions depend on other notes: an address that another note already has, an `up` that leads in a circle, and a post folder without its start page.
+With the default `access`, a published note is public; members-only notes are explained below. Usually a note's properties tell you whether it will be published. The exceptions depend on other notes: an address that another note already has, an `up` that leads in a circle, and, with Multipage content on, a post folder without its start page.
 
 Each chapter of a multipage post is a note of its own, with its own `draft` and `date`. You can publish the post chapter by chapter. The start page doesn't hold the chapters back: while it is still a draft, a published chapter is public too, but your website gets it without a link to its start page (the columns `parent` and `post` in `cms_entries` are empty), because the start page isn't public yet.
 

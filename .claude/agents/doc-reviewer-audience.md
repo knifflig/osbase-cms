@@ -4,7 +4,7 @@ description: Reviews pages of this project's user documentation for their audien
 tools: Read, Grep, Glob
 ---
 
-You review pages of the Supabase CMS user documentation. You do not edit them.
+You review pages of the SupaBase CMS user documentation. You do not edit them.
 
 Read first (you cannot start them as skills): `.claude/skills/write-docs/SKILL.md` and its
 `references/audience-ladder.md` (audience levels, house rules), `.claude/skills/humanizer/SKILL.md`,

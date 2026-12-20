@@ -15,7 +15,7 @@ Keep your images in a folder called `_attachments`. Images for posts go into `co
 
 1. Drag the image file from your computer onto the `_attachments` folder in Obsidian's file list on the left. For the post `Feed your starter`, that is `content/_attachments`.
 
-If you don't see an `_attachments` folder, open the command palette (Ctrl+P, or Cmd+P on a Mac) and run **Supabase CMS: Create missing folders**.
+If you don't see an `_attachments` folder, open the command palette (Ctrl+P, or Cmd+P on a Mac) and run **SupaBase CMS: Create missing folders**.
 
 ## Show it in the text
 

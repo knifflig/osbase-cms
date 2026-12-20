@@ -5,14 +5,14 @@ draft: false
 audience: "[[intermediate]]"
 order: 13
 prev: "[[Rename a note without breaking links]]"
-next: "[[Use the dashboard and optional plugins]]"
+next: "[[Use the dashboard and complementary plugins]]"
 date: 2026-12-19
 ---
 This guide adds German to the English Crumb & Co site. Every translation is a note of its own, linked to the original with **translationOf**. Every address starts with its language code, so the English About page is at `/en/about` and the German one at `/de/ueber-uns`.
 
 ## Add the language
 
-1. Open **Settings → Supabase CMS → Website**. Under **Languages**, click **+**, type `de` into **Code** and click **Create**.
+1. Open **Settings → SupaBase CMS → Website**. Under **Languages**, click **+**, type `de` into **Code** and click **Create**.
 
    The list now shows **Deutsch** below **English**, which is marked `main language`. The plugin filled in the name from the code. It also created the German home page `pages/home.de.md`, a draft (see below).
 
@@ -28,7 +28,7 @@ To remove a language, use **Delete** on its page; [[Folders and settings]] says 
 
 ## Leave the main language without a prefix
 
-If your English addresses should have no `/en`, for example because your old site had `/about`, set **Settings → Supabase CMS → Website → Language prefix** to **All but the main language**. About is then at `/about` and the home page at `/`, German keeps `/de`, and the old addresses redirect to the new ones ([[Folders and settings#What changes do|Folders and settings]]). Tell whoever builds your website to expect English addresses without `/en` (in next-intl, `localePrefix: "as-needed"`).
+If your English addresses should have no `/en`, for example because your old site had `/about`, set **Settings → SupaBase CMS → Website → Language prefix** to **All but the main language**. About is then at `/about` and the home page at `/`, German keeps `/de`, and the old addresses redirect to the new ones ([[Folders and settings#What changes do|Folders and settings]]). Tell whoever builds your website to expect English addresses without `/en` (in next-intl, `localePrefix: "as-needed"`).
 
 ## Change the main language
 
@@ -86,7 +86,7 @@ This page gets the address `/de/ueber-uns`. A German post `Den Starter füttern.
 
 ## Name the lists in German
 
-The list of all posts, `/de/posts`, gets its title and description from the settings. Open **Settings → Supabase CMS → Website → Languages → Deutsch**, and under **Names** click **posts**. Fill in **Title**, such as `Blog`, and **Description**. Do the same for each content base and collection whose list your website shows.
+The list of all posts, `/de/posts`, gets its title and description from the settings. Open **Settings → SupaBase CMS → Website → Languages → Deutsch**, and under **Names** click **posts**. Fill in **Title**, such as `Blog`, and **Description**. Do the same for each content base and collection whose list your website shows.
 
 If you leave **Title** empty, the German list uses the English title from **Content bases → posts**, or the name `posts` if that is empty too. If you leave **Description** empty, it uses the English description.
 

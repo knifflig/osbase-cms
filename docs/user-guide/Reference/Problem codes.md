@@ -7,7 +7,7 @@ order: 5
 prev: "[[Database views]]"
 date: 2026-12-19
 ---
-Every problem Supabase CMS finds has a code. This page lists each code with its cause, its effect on the site and its fix.
+Every problem SupaBase CMS finds has a code. This page lists each code with its cause, its effect on the site and its fix.
 
 ## Where problems appear
 
@@ -28,7 +28,7 @@ The database never rejects a note. A problem leaves something out (a value, a li
 | Code | Found by | Cause | Effect | Fix |
 |---|---|---|---|---|
 | `not-processed` | Check | The note is not in the pages folder, the folder of a registered content base or the folder of a registered collection, or it is in an attachments folder. | Not part of the site. | Move the note, or register its folder in the settings. See [[Folders and settings]]. |
-| `not-registered` | Check | A property that is neither built in for this kind of note nor registered for its area or collection. This includes `up` on a content note: content nests by folder. | The property is not published. | Register it as a link property or collection property, or remove it. For `up` on a content note, move the note into the folder of the post or section instead. See [[Properties]]. |
+| `not-registered` | Check | A property that is neither built in for this kind of note nor registered for its area or collection. This includes `up` on a content note: content nests by folder. | The property is not published. | Register it as a link property or collection property, or remove it. Content nests by folder, not with `up` ([[Write a multipage book]]). See [[Properties]]. |
 | `missing-title` | both | No `title`. Not reported on media notes. | The file name is the title. | Add a `title`. |
 | `title-length` | both | On a page or content note, `metaTitle`, else `title`, else the file name, is longer than 60 characters. | None; the note is published. | Shorten the title, or set a shorter `metaTitle`. |
 | `missing-description` | both | A page or content note has no `description`. | None; the note is published. | Add a `description` of 50 to 160 characters. |
@@ -39,6 +39,7 @@ The database never rejects a note. A problem leaves something out (a value, a li
 | `bad-slug` | database | No `slug`, and no slug can be made from the file name (it has no letters or digits). | The note is left out. | Set `slug`, or rename the file. |
 | `bad-value` | both | A typed property of a collection has a value of the wrong type. | The value is left out of the entry's `data`. | Use the property's type; see [[Properties]]. |
 | `bad-value` | both | `access` is neither `public` nor `members`. The message is `access must be public or members; the note is treated as members only.` | Only members can read the note: readers signed in with an account of their own. | Write `access: public` or `access: members`, or remove the property. |
+| `multipage-off` | both | `next`, `prev` or `same` is set on a page, content note or entry while the feature **Multipage content** is off. The message names the property, e.g. `next needs the feature Multipage content (Settings → Features); it is ignored.` | The property is ignored. | Turn on Multipage content (Settings → SupaBase CMS → **Features**; it needs the plugin Folder notes enabled), or remove the property. See [[Folders and settings]]. |
 | `error` | database | The database could not process the note. The message is the database error. | The note may be missing or out of date. | Sync the note again. If the problem stays, report the message as a bug on [GitHub](https://github.com/knifflig/obsidian-supabase-cms/issues). |
 
 ## Problems across notes
@@ -52,7 +53,7 @@ The database never rejects a note. A problem leaves something out (a value, a li
 | `ambiguous-link` | database | A link names a file that exists several times, and none of them is at the exact path or in the note's own folder. | The file with the shortest path is used. | Write the path in the link, e.g. `[[categories/Bread]]`, or give the files different names. |
 | `path-taken` | database | Another note has the same address. A published note wins over a draft. If both are published, or both are drafts, the file created earlier wins. | This note has no address and is not public. | Change `slug`, the file name, or the parent. |
 | `up-cycle` | database | `up` links lead in a circle. | Every note in the circle, and every note below it, has no address and is not public. | Remove or correct one `up` link in the circle. |
-| `missing-start-page` | both | A note is in a subfolder of a content base, and that post folder has no start page: no note named exactly like the folder, such as `content/posts/Sourdough basics/Sourdough basics.md`. | The note has no address and is not public. | Add the start page, named exactly like the folder (**New multipage post in…** creates folder and start page together), or move the note into the base folder. See [[Folders and settings]]. |
+| `missing-start-page` | both | With **Multipage content** on, a note is in a subfolder of a content base, and that post folder has no start page: no note named exactly like the folder, such as `content/posts/Sourdough basics/Sourdough basics.md`. | The note has no address and is not public. | Add the start page, named exactly like the folder (**New multipage post in…** creates folder and start page together), or move the note into the base folder. See [[Folders and settings]]. |
 
 An image embed with alternative text:
 

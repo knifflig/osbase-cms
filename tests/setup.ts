@@ -4,7 +4,7 @@
  */
 import { resetSync } from '@logtape/logtape';
 import { afterEach, beforeEach } from 'vitest';
-import { Modal, Notice, Platform } from './mocks/obsidian';
+import { createFragment, Modal, Notice, Platform } from './mocks/obsidian';
 
 export const clipboard = { text: '', fail: false };
 /** Image sizes by resource path; a path missing here fails to decode. */
@@ -21,9 +21,17 @@ class FakeImage {
 	}
 }
 
+/** URLs the plugin opened with window.open (Obsidian's plugin pages). */
+export const opened: string[] = [];
+
 Object.assign(globalThis, {
 	window: globalThis,
 	Image: FakeImage,
+	createFragment,
+	open: (url: string) => {
+		opened.push(url);
+		return null;
+	},
 });
 Object.defineProperty(globalThis, 'navigator', {
 	configurable: true,
@@ -45,6 +53,7 @@ beforeEach(() => {
 	clipboard.text = '';
 	clipboard.fail = false;
 	images.clear();
+	opened.length = 0;
 });
 
 afterEach(() => {

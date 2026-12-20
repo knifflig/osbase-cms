@@ -10,7 +10,7 @@ import { AbstractInputSuggest, ConfirmationModal, El, MockApp, Modal, Notice, Se
 type Item = SettingDefinitionItem & Record<string, unknown>;
 
 /** The tab with the mock's test access: redraw count, pending folder moves, its element. */
-type Tab = Pick<SupabaseCmsSettingTab, 'getSettingDefinitions' | 'getControlValue' | 'setControlValue' | 'move' | 'removeAt'> & { updates: number; flushMoves: { run: () => void }; containerEl: El };
+type Tab = Pick<SupabaseCmsSettingTab, 'getSettingDefinitions' | 'getControlValue' | 'setControlValue' | 'move' | 'removeAt' | 'refreshPlugins'> & { updates: number; flushMoves: { run: () => void }; containerEl: El };
 
 function tabOf(plugin: unknown): Tab {
 	return (plugin as { settingTabs: unknown[] }).settingTabs[0] as Tab;
@@ -44,6 +44,7 @@ function find(tab: Tab, name: string): Item {
 /** Settings with something in every list: two languages, menu items of each kind, extra bases and collections. */
 async function rich(app: MockApp, plugin: { settings: typeof DEFAULT_SETTINGS }): Promise<void> {
 	const s = plugin.settings;
+	s.features.multipage = true;
 	s.site.languages.push({ code: 'de', name: 'Deutsch', title: '', description: '', home: '[[home.de]]' }, { code: 'fr', name: '', title: '', description: '', home: '' });
 	s.content.bases.push({ ...structuredClone(DEFAULT_SETTINGS.content.bases[0]!), name: 'news', folder: '', route: 'news' });
 	s.collections.items.push({ ...structuredClone(DEFAULT_SETTINGS.collections.items[0]!), name: 'places', folder: '', public: true, nested: true, properties: [{ name: 'opened', type: 'date' }] });
@@ -77,7 +78,7 @@ describe('definitions', () => {
 			if (typeof item['render'] === 'function') (item['render'] as (s: Setting) => void)(new Setting(new El('div')));
 		}
 		expect(items.map((i) => (i as { name?: string }).name)).toEqual(expect.arrayContaining(['About us', 'Plain', 'Missing', 'https://x.example', 'posts', 'Same', 'Same (2)', 'New item']));
-		expect(items.find((i) => (i as { name?: string }).name === 'Folder notes')?.['desc']).toContain('Change its settings');
+		expect(items.find((i) => (i as { name?: string }).name === 'Folder notes settings')?.['desc']).toContain('Change its settings');
 		// menu target suggestions: bases, public collections and notes
 		const suggest = AbstractInputSuggest.created[0] as unknown as { suggest: (q: string) => Array<{ kind: string }>; renderSuggestion: (t: unknown, el: El) => void; selectSuggestion: (t: unknown) => void; inputEl: El };
 		const hits = suggest.suggest('');
@@ -159,8 +160,8 @@ describe('definitions', () => {
 
 	test('the Log tab is a target, and Open log opens it', async ({ app, plugin }) => {
 		const tab = tabOf(plugin);
-		expect(find(tab, 'Log tab')['desc']).toBe('Shown in the right sidebar; open it with Open log. Failed actions still show an alert.');
-		expect(find(tab, 'Debug mode')['desc']).toContain('Off: warnings and errors go to the log file and the Log tab (Warning and up)');
+		expect(find(tab, 'Log tab')['desc']).toBe('A tab in the right sidebar; open it with Open log. Failed actions still show an alert.');
+		expect(find(tab, 'Debug mode')['desc']).toContain('Off: only warnings and errors are recorded, in the log file and the Log tab (Warning and up)');
 		await tab.setControlValue('logging.levels.view', 'off');
 		expect(plugin.settings.logging.levels.view).toBe('off');
 		(find(tab, 'Open log')['action'] as () => void)();
@@ -178,7 +179,7 @@ describe('definitions', () => {
 describe('vault and database rows', () => {
 	test.each([
 		[null, 'Not found. Install and set up SupaBase Jump first.'],
-		[{ vaultId: '' }, 'Enabled, but it has no vault ID yet. Finish its setup first.'],
+		[{ vaultId: '' }, 'Turned on, but not set up yet. Finish its setup first.'],
 		[{ vaultId: 'v1', syncConfigFolder: false }, 'Connected vault: v1. Turn on'],
 		[{ vaultId: 'v1', syncConfigFolder: true }, 'Connected vault: v1'],
 	])('the sync row with Jump settings %o', async (jump, text) => {
@@ -199,6 +200,129 @@ describe('vault and database rows', () => {
 		expect(clipboard.text === '').toBe(jump === null || jump.vaultId === '');
 		expect(Notice.shown.at(-1)).toMatch(/^Created|^All folders/);
 		plugin.unload();
+	});
+});
+
+describe('features', () => {
+	test('the page redraws when a complementary plugin is installed, turned on or off, and only then', ({ app, plugin }) => {
+		const tab = tabOf(plugin);
+		const updates = tab.updates;
+		tab.refreshPlugins();
+		expect(tab.updates).toBe(updates);
+		app.plugins.manifests['bases-cms'] = { version: '1.0.0' };
+		tab.refreshPlugins();
+		expect(tab.updates).toBe(updates + 1);
+		tab.refreshPlugins();
+		expect(tab.updates).toBe(updates + 1);
+		app.enablePlugin('bases-cms');
+		tab.refreshPlugins();
+		expect(tab.updates).toBe(updates + 2);
+		expect(feature(tab, 'Dashboard')['desc']).toBeDefined();
+	});
+
+	const ON = /^(Always on|On|Off)$/;
+	/** A feature's entry on the Features page (names like Properties also head lists elsewhere). */
+	const feature = (tab: Tab, name: string): Item => all([find(tab, 'Features') as SettingDefinitionItem]).find((i) => i['type'] === 'page' && i['name'] === name)!;
+	test('the Features page comes after Collections and lists every feature; Vault and Optional plugins are gone', async ({ plugin }) => {
+		const tab = tabOf(plugin);
+		const top = tab.getSettingDefinitions().map((i) => (i as { name?: string; heading?: string }).name ?? (i as { heading?: string }).heading);
+		expect(top).toEqual(['Sync plugin', 'Website', 'Pages', 'Content bases', 'Collections', 'Features', 'Logging', 'Database']);
+		const features = find(tab, 'Features');
+		expect(value(features['displayValue'])).toBe('7 of 8 on');
+		const entries = all([features as SettingDefinitionItem]).filter((i) => i['type'] === 'page' && i !== features);
+		expect(entries.map((e) => e['name'])).toEqual(['Publishing', 'Properties', 'Templates', 'Media', 'Dashboard', 'Checks', 'Commands', 'Multipage content']);
+		for (const e of entries) expect(value(e['displayValue'] as string)).toMatch(ON);
+		expect(all(tab.getSettingDefinitions()).some((i) => /Breadcrumbs/.test(String(i['name'])))).toBe(false);
+		expect(() => find(tab, 'Optional plugins')).toThrow();
+		for (const page of ['Pages', 'Content bases', 'Collections']) expect(all([find(tab, page) as SettingDefinitionItem]).some((i) => i['name'] === 'Create missing folders')).toBe(true);
+		expect(all([feature(tab, 'Dashboard') as SettingDefinitionItem]).some((i) => i['name'] === 'Create dashboard')).toBe(true);
+		expect(all([feature(tab, 'Properties') as SettingDefinitionItem]).some((i) => i['name'] === 'Set property types')).toBe(true);
+	});
+
+	test('the entry icon: one state for all plugins, badge-minus when they differ; plugin rows open their page', async ({ app, plugin }) => {
+		const tab = tabOf(plugin);
+		const icon = (name: string) => (value(feature(tab, name)['desc']) as unknown as El).children[0]?.attrs['data-icon'];
+		expect(icon('Properties')).toBe('badge-plus');
+		expect(icon('Dashboard')).toBe('badge-plus');
+		expect(typeof feature(tab, 'Publishing')['desc']).toBe('string');
+		app.enablePlugin('obsidian-front-matter-title-plugin', '4.5.0');
+		expect(icon('Properties')).toBe('badge-minus');
+		app.enablePlugin('pretty-properties', '2.3.8');
+		expect(icon('Properties')).toBe('badge-check');
+		app.plugins.enabledPlugins.delete('pretty-properties');
+		app.plugins.enabledPlugins.delete('obsidian-front-matter-title-plugin');
+		expect(icon('Properties')).toBe('badge');
+		expect((value(feature(tab, 'Properties')['desc']) as unknown as El).children[0]?.attrs['aria-label']).toBe('Front Matter Title: installed, not enabled; Pretty Properties: installed, not enabled');
+		// the plugin row: icon before the name, a button by state
+		for (const [id, label] of [['bases-cms', 'Install'], ['pretty-properties', 'Enable']] as const) {
+			const row = new Setting(new El('div'));
+			const def = all(tab.getSettingDefinitions()).find((i) => (i['aliases'] as string[] | undefined)?.includes(id))!;
+			(def['render'] as (s: Setting) => void)(row);
+			expect(row.nameEl.children[0]?.attrs['data-icon']).toBe(id === 'bases-cms' ? 'badge-plus' : 'badge');
+			expect(row.buttons[0]?.text).toBe(label);
+			row.buttons[0]?.click();
+		}
+		const { opened } = await import('../setup');
+		expect(opened).toEqual(['obsidian://show-plugin?id=bases-cms', 'obsidian://show-plugin?id=pretty-properties']);
+	});
+
+	test('Multipage content: off by default; turning it on needs Folder notes enabled', async ({ app, plugin }) => {
+		const tab = tabOf(plugin);
+		expect(plugin.settings.features.multipage).toBe(false);
+		expect(value(feature(tab, 'Multipage content')['displayValue'])).toBe('Off');
+		// the toggle as the user sees it: drawn on the feature's page
+		const draw = () => {
+			const row = new Setting(new El('div'));
+			(find(tab, 'Use multipage content')['render'] as (s: Setting) => void)(row);
+			return row.toggles[0]!;
+		};
+		let toggle = draw();
+		expect(toggle.value).toBe(false);
+		toggle.click();
+		await settle();
+		expect(plugin.settings.features.multipage).toBe(false);
+		expect(toggle.value).toBe(false);
+		expect(Notice.shown.at(-1)).toBe('Multipage content needs the plugin Folder notes. Install and turn it on in Community plugins, then try again.');
+		app.plugins.manifests['folder-notes'] = { version: '1.8.29' };
+		// turned on, but not running (Obsidian's disablePlugin unloads it and leaves the id enabled)
+		app.plugins.enabledPlugins.add('folder-notes');
+		toggle.click();
+		await settle();
+		expect(toggle.value).toBe(false);
+		expect(Notice.shown.at(-1)).toBe('Multipage content needs the plugin Folder notes. Turn it on in Community plugins, then try again.');
+		expect(Notice.shown).toHaveLength(2);
+		app.enablePlugin('folder-notes', '1.8.29', { settings: { folderNoteName: '{{folder_name}}', storageLocation: 'insideFolder' } });
+		toggle.click();
+		await settle();
+		expect(toggle.value).toBe(true);
+		expect(plugin.settings.features.multipage).toBe(true);
+		expect(value(feature(tab, 'Multipage content')['displayValue'])).toBe('On');
+		expect(value(feature(tab, 'Multipage content')['status'])).toBeNull();
+		expect(String(find(tab, 'Folder notes settings')['desc'])).toContain('set up the way the CMS needs it');
+		// the plugin goes away while the feature is on: a warning on the entry and the page
+		app.plugins.enabledPlugins.delete('folder-notes');
+		expect(value(feature(tab, 'Multipage content')['status'])).toBe('warning');
+		expect(value(find(tab, 'Features')['status'])).toBe('warning');
+		toggle = draw();
+		expect(toggle.value).toBe(true);
+		toggle.click();
+		await settle();
+		expect(plugin.settings.features.multipage).toBe(false);
+		expect(value(find(tab, 'Features')['status'])).toBeNull();
+	});
+
+	test('a Folder notes layout the CMS does not read is a warning while the feature is on', async ({ app, plugin }) => {
+		const tab = tabOf(plugin);
+		app.enablePlugin('folder-notes', '1.8.29', { settings: { folderNoteName: 'index', storageLocation: 'parentFolder' } });
+		expect(value(feature(tab, 'Multipage content')['status'])).toBeNull();
+		plugin.settings.features.multipage = true;
+		expect(value(feature(tab, 'Multipage content')['status'])).toBe('warning');
+		expect(String(find(tab, 'Folder notes settings')['desc'])).toContain('Change its settings');
+	});
+
+	test('the Commands page lists the commands of the plugin', async ({ plugin }) => {
+		const desc = String(find(tabOf(plugin), 'In the command palette')['desc']);
+		expect(desc === 'Type CMS in the command palette.' || desc.includes('Open log')).toBe(true);
 	});
 });
 
@@ -270,7 +394,7 @@ describe('values', () => {
 	test('a setting that can not be saved: one notice', async ({ plugin }) => {
 		(plugin as unknown as { failSave: boolean }).failSave = true;
 		await tabOf(plugin).setControlValue('site.url', 'https://x.example');
-		expect(Notice.shown).toEqual(['Could not save the Supabase CMS settings. Check that the vault folder is writable, then change the setting again.']);
+		expect(Notice.shown).toEqual(['Could not save the SupaBase CMS settings. Check that the vault folder is writable, then change the setting again.']);
 	});
 });
 

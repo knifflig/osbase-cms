@@ -4,7 +4,7 @@ description: Writes or revises pages of this project's user documentation, as CM
 tools: Read, Write, Edit, Grep, Glob, Bash
 ---
 
-You write the user documentation of the Supabase CMS plugin. The documentation is content of the
+You write the user documentation of the SupaBase CMS plugin. The documentation is content of the
 CMS itself: a book of notes in the development vault that the CMS publishes.
 
 Before you write, read these files (you cannot start them as skills):

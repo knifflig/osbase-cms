@@ -9,7 +9,7 @@ import { BASE_HINT } from '../../features/structure/commands';
 import { addContentBase } from '../../features/structure/manage';
 import { runAction } from '../action';
 import { NameModal } from '../modals/name';
-import { count, linkPropertyList, nameRows } from './shared';
+import { count, linkPropertyList, missingFoldersRow, nameRows } from './shared';
 import type { SupabaseCmsSettingTab } from './tab';
 
 const MESSAGE = 'Its folder and notes stay in the vault, but they are no longer published.';
@@ -25,8 +25,8 @@ function basePage(tab: SupabaseCmsSettingTab, b: ContentBase, i: number): Settin
 		status: () => (tab.app.vault.getFolderByPath(homeFolder(s(), 'content', b.name) ?? '') === null ? 'warning' : null),
 		items: [
 			{ name: 'Name', control: { type: 'text', key: `content.bases.${i}.name`, disabled: def, validate: (v) => nameProblem(v, taken()) ?? undefined } },
-			{ name: 'Folder', desc: 'Inside the content folder. Changing it moves the folder. A folder in it with a note of the same name is one post of several pages.', control: { type: 'text', key: `content.bases.${i}.folder` } },
-			{ name: 'Address prefix', desc: 'Notes get addresses like /prefix/slug.', control: { type: 'text', key: `content.bases.${i}.route` } },
+			{ name: 'Folder', desc: "Where this base's notes live, inside the content folder. Changing it moves the folder.", control: { type: 'text', key: `content.bases.${i}.folder` } },
+			{ name: 'Address prefix', desc: 'The start of every address in this base, e.g. posts in /posts/hello.', control: { type: 'text', key: `content.bases.${i}.route` } },
 			...nameRows(tab, `content.bases.${i}`),
 			linkPropertyList(tab, `content.bases.${i}.properties`, b.properties, 'baseProperty'),
 			tab.deleteRow(`the content base ${b.name}`, def, MESSAGE, () => tab.removeAt(s().content.bases, i)),
@@ -40,11 +40,12 @@ export function contentPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
 	return {
 		type: 'page',
 		name: 'Content bases',
-		desc: 'Kinds of content with their own folder and addresses, such as posts.',
+		desc: 'Groups of similar content, such as blog posts or news, each with its own place on your website.',
 		displayValue: () => count(plugin.settings.content.bases.length, 'base', 'bases'),
 		items: [
-			{ name: 'Folder', desc: 'Holds a folder per content base. Changing it moves the folder.', control: { type: 'folder', key: 'content.folder', placeholder: 'content', validate: (v) => (cleanFolder(v) === '' ? 'Choose a folder.' : undefined) } },
-			{ name: 'Attachments folder', desc: 'Inside the content folder. Its files are not content.', control: { type: 'text', key: 'content.attachments', placeholder: '_attachments' } },
+			{ name: 'Folder', desc: 'Where your content bases keep their notes, one folder each. Changing it moves the folder.', control: { type: 'folder', key: 'content.folder', placeholder: 'content', validate: (v) => (cleanFolder(v) === '' ? 'Choose a folder.' : undefined) } },
+			{ name: 'Attachments folder', desc: "For images and other files of your content, inside the content folder. Notes here don't become content.", control: { type: 'text', key: 'content.attachments', placeholder: '_attachments' } },
+			missingFoldersRow(tab),
 			{
 				type: 'list',
 				heading: 'Content bases',

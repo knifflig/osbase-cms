@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(114);
+select plan(117);
 
 select is(cms.slugify('Hello World'), 'hello-world', 'slugify: spaces');
 select is(cms.slugify('  Über Größe & Maß  '), 'ueber-groesse-mass', 'slugify: umlauts');
@@ -167,12 +167,16 @@ select ok(cms.is_folder_note('content/posts/P/P.md') and not cms.is_folder_note(
 create temp table cfg as select cms.normalize_config('{"content": {"bases": [
     {"name": "posts", "folder": "posts", "route": "posts"},
     {"name": "books", "folder": "posts/books", "route": "books"}]},
-  "collections": {"items": [{"name": "categories"}, {"name": "audience"}]}}') as c;
+  "collections": {"items": [{"name": "categories"}, {"name": "audience"}]}, "features": {"multipage": true}}') as c;
 select is((select row(area, name, rel)::text from cms.locate((select c from cfg), 'content/posts/hello/a.md')), '(content,posts,hello/a.md)', 'locate: a content note');
 select is((select row(area, name, rel)::text from cms.locate((select c from cfg), 'content/posts/books/b.md')), '(content,books,b.md)', 'locate: the longest folder wins');
 select is((select post from cms.locate((select c from cfg), 'content/posts/hello/a.md')), 'hello', 'locate: a note in a folder of a base belongs to the multipage post of that folder');
 select is((select post from cms.locate((select c from cfg), 'content/posts/hello/part/b.md')), 'hello', 'locate: also in a subfolder (a section)');
 select is((select post from cms.locate((select c from cfg), 'content/posts/single.md')), null, 'locate: a note directly in the base folder is a single post');
+select is((select post from cms.locate(jsonb_set((select c from cfg), '{features,multipage}', 'false'), 'content/posts/hello/a.md')), null,
+  'locate: without Multipage content a note in a folder of a base is a single post');
+select is(cms.normalize_config('{"features": {"multipage": true, "other": true}}') -> 'features', '{"multipage": true}', 'features: known ids only');
+select is(cms.normalize_config('{"features": {"multipage": "yes"}}') #> '{features,multipage}', 'false', 'features: a value that is no boolean is off');
 select is((select post from cms.locate((select c from cfg), 'pages/docs/a.md')), null, 'locate: pages have no post');
 select is((select row(area, name, rel)::text from cms.locate((select c from cfg), 'pages/docs/a.md')), '(page,pages,docs/a.md)', 'locate: a page');
 select is((select row(area, name, rel)::text from cms.locate((select c from cfg), 'collections/audience/expert.md')), '(collection,audience,expert.md)', 'locate: a collection entry');

@@ -1,11 +1,11 @@
 ---
 title: Documentation
-description: Publish your Obsidian notes as a website with Supabase CMS. Start with the tutorials, then find tasks, details and background.
+description: Publish your Obsidian notes as a website with SupaBase CMS. Start with the tutorials, then find tasks, details and background.
 draft: false
 audience: "[[beginner]]"
 date: 2026-12-19
 ---
-Supabase CMS turns the notes in your Obsidian vault into the content of a website. You write posts and pages in Obsidian. The sync plugin SupaBase Jump copies them to your Supabase project, an online database. Your website reads them from there.
+SupaBase CMS turns the notes in your Obsidian vault into the content of a website. You write posts and pages in Obsidian. The sync plugin SupaBase Jump copies them to your Supabase project, an online database. Your website reads them from there.
 
 ## Where to start
 

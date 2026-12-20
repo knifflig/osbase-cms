@@ -5,6 +5,7 @@
  * it into `cms.sites.config`. The same defaults and rules are in supabase/cms.sql (`cms.config_*`,
  * `cms.locate`); supabase/fixtures/settings.json is the default settings as JSON, used by both tests.
  */
+import type { OptionalFeatureId } from '../features';
 
 /** Property types a collection property can have: Obsidian's own (`.obsidian/types.json`). */
 export const VALUE_TYPES = ['text', 'multitext', 'number', 'checkbox', 'date', 'datetime'] as const;
@@ -147,4 +148,6 @@ export interface CmsSettings {
 	content: { folder: string; attachments: string; bases: ContentBase[] };
 	collections: { folder: string; attachments: string; items: Collection[] };
 	logging: LoggingSettings;
+	/** The optional features (src/core/features.ts) that are on. */
+	features: Record<OptionalFeatureId, boolean>;
 }

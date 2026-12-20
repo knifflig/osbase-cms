@@ -1,6 +1,6 @@
 ---
 title: Properties
-description: Every property Supabase CMS reads, the built-in ones by kind of note, the link properties to collections and the typed properties of collections.
+description: Every property SupaBase CMS reads, the built-in ones by kind of note, the link properties to collections and the typed properties of collections.
 draft: false
 audience: "[[intermediate]]"
 order: 2
@@ -8,7 +8,7 @@ prev: "[[Folders and settings]]"
 next: "[[Commands]]"
 date: 2026-12-19
 ---
-This page lists every property Supabase CMS reads: the built-in properties for each kind of note, and the two kinds of properties you register in the settings.
+This page lists every property SupaBase CMS reads: the built-in properties for each kind of note, and the two kinds of properties you register in the settings.
 
 ## Which properties count
 
@@ -18,7 +18,7 @@ A note's properties count when they are:
 - link properties registered for its area: on the **Pages** page for pages, or on its content base;
 - typed properties registered on its collection, for entries.
 
-These properties of Obsidian and the optional plugins are allowed and ignored: `cssclasses`, `cover_shape`, `cover_position`, `banner_position`, `publish`, `permalink`. Any other property is not published, and **Check this note** reports it as `not-registered`. The reasons are in [[Why only registered properties count]].
+These properties of Obsidian and of complementary plugins such as Pretty Properties are allowed and ignored: `cssclasses`, `cover_shape`, `cover_position`, `banner_position`, `publish`, `permalink`. Any other property is not published, and **Check this note** reports it as `not-registered`. The reasons are in [[Why only registered properties count]].
 
 ## Values
 
@@ -82,7 +82,7 @@ A link in `cover`, `banner`, `ogImage` or an image `icon` must point to an attac
 
 ### Tags, order and navigation
 
-`up`, `next`, `prev` and `same` have the names the Breadcrumbs plugin uses, so Breadcrumbs shows the same structure in Obsidian. The pages of a multipage post nest by folder: below the start page, or below the folder note of their section ([[Folders and settings]]).
+`next`, `prev` and `same` work only with the feature **Multipage content** on (Settings → SupaBase CMS → **Features**). While it is off, each one you use is ignored and reported as `multipage-off`, on pages and entries too. `up` works either way. With it on, the pages of a multipage post nest by folder: below the start page, or below the folder note of their section ([[Folders and settings]]).
 
 | Property | Type | Kinds | Meaning | When empty |
 |---|---|---|---|---|
@@ -90,11 +90,11 @@ A link in `cover`, `banner`, `ogImage` or an image `icon` must point to an attac
 | `order` | Number | P, C, E | Position among notes with the same parent, lowest first. | Sorted as `0`. |
 | `up` | Text (link) | P, E | Parent note. Nests a page below another page, and an entry below an entry of the same collection if **Entries can nest** is on. An `up` to any other note does not nest. Content notes nest by folder instead, so on them `up` is `not-registered`. | Pages: the folder note of the nearest folder above, else top level. Entries: top level. |
 | `menu` | Checkbox | P | `false` leaves the page and its sub-pages out of its menu. | `true`: a published page in a menu's folder, such as `pages/main`, appears in that menu, down to the third level. |
-| `next` | Text (link) | P, C, E | The next note, e.g. the next chapter. | Taken from another note's `prev` that points here. |
-| `prev` | Text (link) | P, C, E | The previous note. | Taken from another note's `next` that points here. |
-| `same` | List (links) | P, C, E | Related notes. | Nothing. |
+| `next` | Text (link) | P, C, E | The next note, e.g. the next chapter. Needs **Multipage content**. | Taken from another note's `prev` that points here. |
+| `prev` | Text (link) | P, C, E | The previous note. Needs **Multipage content**. | Taken from another note's `next` that points here. |
+| `same` | List (links) | P, C, E | Related notes. Needs **Multipage content**. | Nothing. |
 
-Notes with the same parent are ordered by `order`, then along the `prev`/`next` chain, then by title.
+Notes with the same parent are ordered by `order`, then along the `prev`/`next` chain (with **Multipage content** on), then by title.
 
 ### Media note
 

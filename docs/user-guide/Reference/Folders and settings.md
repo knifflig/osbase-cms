@@ -1,13 +1,13 @@
 ---
 title: Folders and settings
-description: The folders the CMS reads, which notes count, and every setting with its default, for website, pages, menus, content bases, collections and logging.
+description: The folders the CMS reads, which notes count, and every setting with its default, for website, pages, menus, content bases, collections, features and logging.
 draft: false
 audience: "[[intermediate]]"
 order: 1
 next: "[[Properties]]"
 date: 2026-12-19
 ---
-This page lists the folders Supabase CMS reads, the rules that decide which notes count, and every setting on the **Website**, **Pages**, **Content bases**, **Collections** and **Logging** pages of the settings tab, with its default.
+This page lists the folders SupaBase CMS reads, the rules that decide which notes count, and every setting on the **Website**, **Pages**, **Content bases**, **Collections**, **Features** and **Logging** pages of the settings tab, with its default.
 
 ## The three areas
 
@@ -16,12 +16,12 @@ The folder a note is in decides what it is. There is no `type` property.
 | Area | Folder setting | Default folder | Holds | Kind of note | Address |
 |---|---|---|---|---|---|
 | Pages | **Pages → Folder** | `pages` | Standalone pages: the home pages, and one folder per menu with its pages | page | `/<language>/<slug>`, e.g. `/en/about`; the language's home page (**Home page** in the settings) is `/en` |
-| Content | **Content bases → Folder** | `content` | One folder per content base | content note | `/<language>/<address prefix>/<slug>`, e.g. `/en/posts/feed-your-starter`; the pages of a multipage post sit below its start page |
+| Content | **Content bases → Folder** | `content` | One folder per content base | content note | `/<language>/<address prefix>/<slug>`, e.g. `/en/posts/feed-your-starter`; with **Multipage content** on, the pages of a multipage post sit below its start page |
 | Collections | **Collections → Folder** | `collections` | One folder per collection | entry, or media note in the media collection | `/<language>/<address prefix>/<slug>` if the collection's entries get their own pages; otherwise none |
 
 `<language>` is the note's `lang`, or the main language for notes without one. With **Language prefix** set to **All but the main language**, addresses in the main language have none: `/about`, and the home page `/` (see Website below).
 
-With the default settings, an About page and one multipage post, the vault looks like this:
+With the default settings and **Multipage content** turned on, a vault with an About page and one multipage post looks like this:
 
 ```text
 pages/                     pages
@@ -54,10 +54,10 @@ What a subfolder means depends on the area. A folder note is a note named exactl
 | Area | A subfolder | Example |
 |---|---|---|
 | Pages | A folder directly in the pages folder that is named like a menu's **Key** puts its pages in that menu; pages directly in the pages folder are in no menu. Below that, a folder with a folder note puts the folder's other pages below the folder note; without one, it changes nothing. A page's own `up` always wins. A menu's own folder note, such as `pages/main/main.md`, is a page of the menu, not a parent. | `pages/main/Guide/Install.md` is in the menu `main` and sits below `pages/main/Guide/Guide.md`: `/en/guide/install` |
-| Content | A folder directly in the base folder is a **multipage post**. The note named like the folder is its start page; every other note in it is a page of the post. A deeper folder with a folder note is a section; without one it adds no level. | `content/posts/Sourdough basics/Mix the dough.md`: `/en/posts/sourdough-basics/mix-the-dough` |
+| Content | With **Multipage content** on (see Features below), a folder directly in the base folder is a **multipage post**. The note named like the folder is its start page; every other note in it is a page of the post. A deeper folder with a folder note is a section; without one it adds no level. With it off, subfolders change nothing: every note in the base is a single post. | On: `content/posts/Sourdough basics/Mix the dough.md` is `/en/posts/sourdough-basics/mix-the-dough`. Off: `/en/posts/mix-the-dough` |
 | Collections | Changes nothing. Entries nest only with `up`, if **Entries can nest** is on. | `collections/categories/old/Rye.md` is the entry `Rye` |
 
-A note in a post folder without a start page gets no address and is reported as `missing-start-page`. Folder names never appear in addresses; only the slugs of folder notes do. How to build a multipage post: [[Write a multipage book]].
+With **Multipage content** on, a note in a post folder without a start page gets no address and is reported as `missing-start-page`. Folder names never appear in addresses; only the slugs of folder notes do. How to build a multipage post: [[Write a multipage book]].
 
 ## Attachments folders
 
@@ -85,9 +85,9 @@ Everything else is not processed: a note at the vault root, in another folder, o
 
 ## Where the settings are saved
 
-Open **Settings → Supabase CMS**. Changes are saved at once to `.obsidian/plugins/supabase-cms/data.json`. Lists (languages, properties, menus, extra items, content bases, collections) are edited on their own sub-pages, and the settings search finds every field.
+Open **Settings → SupaBase CMS**. Changes are saved at once to `.obsidian/plugins/supabase-cms/data.json`. Lists (languages, properties, menus, extra items, content bases, collections) are edited on their own sub-pages, and the settings search finds every field.
 
-![[setup-settings-tab.png|The Supabase CMS settings tab with the Sync plugin line and the pages Website, Pages, Content bases and Collections]]
+![[setup-settings-tab.png|The SupaBase CMS settings tab with the Sync plugin line, the pages Website, Pages, Content bases, Collections, Features (8 of 8 on) and Logging, and the group Database]]
 
 The database reads the same file. SupaBase Jump syncs it only with its option **Sync settings, themes and plugins** on; without it no note is processed, and the database reports `no-settings` in the view `cms_issues` (see [[Problem codes]]). When the synced settings change, the database processes the whole site again.
 
@@ -131,12 +131,13 @@ The website's icon, cover and home pages are checked by the database only. A mis
 
 ## Pages
 
-![[pages-settings.png|The Pages page with Folder, Attachments folder, an empty Properties list and the menus main and footer]]
+![[pages-settings.png|The Pages page with Folder, Attachments folder, the button Create missing folders, an empty Properties list and the menus footer and main]]
 
 | Field | JSON | Default | Meaning |
 |---|---|---|---|
 | **Folder** | `pages.folder` | `pages` | Notes in this folder are pages. Cannot be empty. |
 | **Attachments folder** | `pages.attachments` | `_attachments` | Inside the pages folder. Its files are not pages. |
+| **Create missing folders** | | | A button. It does the same as the command of that name ([[Commands]]). |
 | **Properties** | `pages.properties` | none | Link properties of pages. Each links to the entries of one collection; see [[Properties]]. |
 | **Menus** | `menus` | `main`, `footer` | The menus a website can ask for, described below. |
 
@@ -191,6 +192,7 @@ Menu targets are links in the settings, so only the database checks them. A note
 |---|---|---|---|
 | **Folder** | `content.folder` | `content` | Holds one folder per content base. Cannot be empty. |
 | **Attachments folder** | `content.attachments` | `_attachments` | Inside the content folder. Its files are not content. |
+| **Create missing folders** | | | A button, as on the **Pages** page. |
 | **Content bases** | `content.bases` | `posts` | The registered content bases. Click **+** next to **Content bases** to add one; it asks for a name. |
 
 Each content base:
@@ -198,7 +200,7 @@ Each content base:
 | Field | JSON | Default for a new base | Meaning |
 |---|---|---|---|
 | **Name** | `name` | | Shown in the settings, in **New note in…** and as the `base` column in the database. |
-| **Folder** | `folder` | the name | Inside the content folder. A folder in it with a note of the same name is one multipage post. |
+| **Folder** | `folder` | the name | Inside the content folder. With **Multipage content** on, a folder in it with a note of the same name is one multipage post. |
 | **Address prefix** | `route` | the name in lower case | Notes get addresses like `/<language>/<prefix>/<slug>`. |
 | **Title** | `names.<main language>.title` | empty | The heading of the base's listing, such as `/en/posts`, in the main language. Empty: the name. Other languages: **Website → Languages → Names**. |
 | **Description** | `names.<main language>.description` | empty | The introduction of the listing in the main language. Empty: none. |
@@ -212,6 +214,7 @@ Every content base has the link properties `authors` (collection `authors`, seve
 |---|---|---|---|
 | **Folder** | `collections.folder` | `collections` | Holds one folder per collection. Cannot be empty. |
 | **Attachments folder** | `collections.attachments` | `_attachments` | Inside the collections folder. Its files are not entries. |
+| **Create missing folders** | | | A button, as on the **Pages** page. |
 | **Collections** | `collections.items` | `authors`, `categories`, `media` | The registered collections. Click **+** next to **Collections** to add one; it asks for a name. |
 
 Each collection:
@@ -236,9 +239,28 @@ Every collection has the property `links`, of type **List**. A collection whose 
 
 `media` is the built-in collection of media notes (`kind: media` in the JSON). Its sub-page shows only **Name**, **Folder** and **Properties**. Its notes describe attachments and never get pages of their own. See [[Describe images with media notes]].
 
+## Features
+
+The **Features** page lists what the CMS does, one sub-page per feature. The features under **Always on** can't be turned off. The ones under **Optional** are off by default. The buttons and complementary plugins on these pages are described in [[Commands]].
+
+| Field | JSON | Default | Meaning |
+|---|---|---|---|
+| **Use multipage content** | `features.multipage` | off | On the sub-page **Multipage content**. Turns on multipage posts and the properties `next`, `prev` and `same`. You can switch it on only while the plugin Folder notes is installed and enabled. Otherwise an alert says what to do, and the switch stays off. |
+
+With **Multipage content** off:
+
+- Every note in a content base is a single post at `/<language>/<address prefix>/<slug>`, even in a subfolder. No note is reported as `missing-start-page`.
+- `next`, `prev` and `same` are ignored on every page, content note and entry, and each one is reported as `multipage-off` ([[Problem codes]]).
+- The commands **New multipage post in…** and **New chapter after this one** are not available, and **New page below this one** is not offered on content notes.
+- A new dashboard lists every note of a content base in its view, not just the start pages.
+
+`up` works either way: pages and the entries of a nested collection still nest.
+
+If Multipage content is on while Folder notes is not enabled, for example after you disabled the plugin, the page shows a warning, and the plugin writes a warning to the log each time it starts. In `data.json`, a feature that the plugin doesn't know is dropped, and a value that is not `true` or `false` counts as off.
+
 ## Logging
 
-**Logging** is a page of the settings tab, between the groups **Vault** and **Optional plugins**. Its status line shows `Debug mode on` or `Debug mode off`. The page decides which log records of the plugin go where and how long they are kept. How to use it when something goes wrong: [[Turn on debug logging and send a report]].
+**Logging** is a page of the settings tab, between the page **Features** and the group **Database**. Its status line shows `Debug mode on` or `Debug mode off`. The page decides which log records of the plugin go where and how long they are kept. How to use it when something goes wrong: [[Turn on debug logging and send a report]].
 
 The levels, from the most records to the fewest, are **Trace**, **Debug**, **Info**, **Warning**, **Error** and **Fatal**. The log file, the Log tab and the developer console are the three targets. A target set to a level gets the records of that level and above; **Off** gets none.
 
