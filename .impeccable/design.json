@@ -263,11 +263,11 @@
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "Home titles only, in a fixed two-line space (PageHeader size=display, --step-5, shrinking to --step-3)."
+        "purpose": "Home titles only (PageHeader size=display, --step-5), in a box of two rows of --step-3: one row at full size, shrinking to fill two."
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Post, page, book page and overview titles, in a fixed two-line space (FitTitle; --step-3, shrinking to --step-1)."
+        "purpose": "Post, page, book page and overview titles (FitTitle, --step-3), in a box of two rows of --step-1: one row at full size, shrinking to fill two; never cut."
       },
       "title": {
         "displayName": "Title",
@@ -283,7 +283,7 @@
       },
       "lede": {
         "displayName": "Lede",
-        "purpose": "Description under a title, muted, at the measure, in a fixed three-line space (FitDescription; --step-1, shrinking to --step-0)."
+        "purpose": "Description under a title, muted, at the measure, in a fixed box of three rows of --step--1 (FitDescription, fit-rows): one row at --step-1, shrinking to fill two or three rows, cut after three."
       },
       "body": {
         "displayName": "Body",

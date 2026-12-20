@@ -9,7 +9,8 @@
     "footerNav": "Fußzeile",
     "privacySettings": "Datenschutz-Einstellungen",
     "star": "Star",
-    "templateOnGitHub": "die Vorlage obase-cms-starter auf GitHub"
+    "templateOnGitHub": "die Vorlage obase-cms-starter auf GitHub",
+    "externalLink": "(andere Website, öffnet in neuem Tab)"
   },
   "Banner": {
     "info": "Diese Website ist ein Starter für Obsidian + Supabase CMS.",

@@ -11,6 +11,7 @@ import {
   NavigationMenuTrigger,
   navigationMenuTriggerStyle,
 } from "@/components/ui/navigation-menu";
+import { MenuLabel, newTab } from "@/components/site/menu-label";
 import { currentSection, type MenuItem } from "@/lib/cms/menu";
 import { cn } from "@/lib/utils";
 
@@ -25,7 +26,15 @@ const item = cn(
 // (a trigger is a button, so its page is the panel's first link) and its children (keyboard: Enter/Space
 // opens, arrows move, Escape closes; Base UI's navigation menu). The top-level item whose section the page
 // is in stays marked on every page below it (aria-current "page" on its own page, "true" below it).
-export function DesktopNav({ items, label }: { items: MenuItem[]; label: string }) {
+export function DesktopNav({
+  items,
+  label,
+  external,
+}: {
+  items: MenuItem[];
+  label: string;
+  external: string;
+}) {
   const pathname = usePathname();
   type Current = "page" | "true" | undefined;
   const here = (href: string): Current => (href === pathname ? "page" : undefined);
@@ -36,7 +45,11 @@ export function DesktopNav({ items, label }: { items: MenuItem[]; label: string 
   // Base UI renders the link through `render`: a Next.js link for site pages, a plain one for others. The
   // rendered element's aria-current wins over Base UI's, so the section's mark goes there.
   const target = (i: MenuItem, mark: Current = here(i.href)) =>
-    i.external ? <a href={i.href} /> : <NextLink href={i.href} hrefLang={i.hrefLang} aria-current={mark} />;
+    i.external ? (
+      <a href={i.href} {...newTab} />
+    ) : (
+      <NextLink href={i.href} hrefLang={i.hrefLang} aria-current={mark} />
+    );
   return (
     <NavigationMenu aria-label={label} align="start">
       <NavigationMenuList className="gap-1">
@@ -54,7 +67,7 @@ export function DesktopNav({ items, label }: { items: MenuItem[]; label: string 
                         render={target(c)}
                         className={cn("block rounded-md px-3 py-2", n === 0 && "font-medium")}
                       >
-                        {c.label}
+                        <MenuLabel item={c} external={external} />
                       </NavigationMenuLink>
                       {c.children.length > 0 && (
                         <ul className="ms-3 border-s ps-2">
@@ -64,7 +77,7 @@ export function DesktopNav({ items, label }: { items: MenuItem[]; label: string 
                                 render={target(g)}
                                 className="block rounded-md px-3 py-1.5 text-muted-foreground"
                               >
-                                {g.label}
+                                <MenuLabel item={g} external={external} />
                               </NavigationMenuLink>
                             </li>
                           ))}
@@ -78,7 +91,7 @@ export function DesktopNav({ items, label }: { items: MenuItem[]; label: string 
           ) : (
             <NavigationMenuItem key={i.href + i.label}>
               <NavigationMenuLink render={target(i, current(n, i))} className={item} data-here={marked(n)}>
-                {i.label}
+                <MenuLabel item={i} external={external} />
               </NavigationMenuLink>
             </NavigationMenuItem>
           ),

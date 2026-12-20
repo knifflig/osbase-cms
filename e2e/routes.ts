@@ -67,6 +67,7 @@ export const menus = views.cms_menus as {
   label: string;
   depth: number;
   path: string | null;
+  url: string | null;
   target_lang: string | null;
 }[];
 

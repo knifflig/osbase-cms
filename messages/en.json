@@ -9,7 +9,8 @@
     "footerNav": "Footer",
     "privacySettings": "Privacy settings",
     "star": "Star",
-    "templateOnGitHub": "the obase-cms-starter template on GitHub"
+    "templateOnGitHub": "the obase-cms-starter template on GitHub",
+    "externalLink": "(another site, opens in a new tab)"
   },
   "Banner": {
     "info": "This site is a starter for Obsidian + Supabase CMS.",

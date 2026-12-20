@@ -4,6 +4,7 @@ import NextLink from "next/link";
 import { Suspense } from "react";
 import { PrivacySettings } from "@/components/consent";
 import { GitHubIcon } from "@/components/site/github-icon";
+import { MenuLabel, newTab } from "@/components/site/menu-label";
 import { StarButton } from "@/components/site/star-button";
 import { dev, templateLink } from "@/flags";
 import { consentManaged } from "@/lib/analytics/config";
@@ -40,7 +41,7 @@ export async function SiteFooter() {
             <ul className="flex flex-wrap gap-x-6 gap-y-2">
               {items.map((i) => (
                 <li key={i.href + i.label}>
-                  <FooterLink item={i} />
+                  <FooterLink item={i} external={t("externalLink")} />
                 </li>
               ))}
             </ul>
@@ -90,11 +91,11 @@ async function Flagged({ links, statusLabel }: { links: string[]; statusLabel: s
   );
 }
 
-function FooterLink({ item }: { item: MenuItem }) {
+function FooterLink({ item, external }: { item: MenuItem; external: string }) {
   if (item.external)
     return (
-      <a href={item.href} className={quiet}>
-        {item.label}
+      <a href={item.href} {...newTab} className={quiet}>
+        <MenuLabel item={item} external={external} />
       </a>
     );
   return (

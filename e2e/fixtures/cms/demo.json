@@ -3422,6 +3422,18 @@
       },
       {
         "site": "dev",
+        "lang": "en",
+        "menu": "header",
+        "position": 10,
+        "depth": 0,
+        "parent": null,
+        "label": "GitHub",
+        "path": null,
+        "url": "https://github.com/knifflig/obsidian-supabase-cms",
+        "target_lang": null
+      },
+      {
+        "site": "dev",
         "menu": "footer",
         "depth": 0,
         "parent": null,
@@ -3431,6 +3443,18 @@
         "label": "About",
         "path": "/en/about",
         "target_lang": "en"
+      },
+      {
+        "site": "dev",
+        "menu": "footer",
+        "depth": 0,
+        "parent": null,
+        "url": "https://obsidian.md",
+        "lang": "en",
+        "position": 2,
+        "label": "Obsidian",
+        "path": null,
+        "target_lang": null
       },
       {
         "site": "dev",

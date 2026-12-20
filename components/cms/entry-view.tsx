@@ -169,12 +169,12 @@ async function Post(props: Props) {
   return (
     <article>
       {/* one grid for the header and the body, so the side column (the post's facts, then its contents)
-          runs beside both without pushing the body down; title and description keep a fixed space
-          (fit-text.tsx), so the body starts at the same height on every post and "On this page" about a
-          third down a 16:9 screen. Below lg: title, description, facts, image, body. */}
-      <div className="page-grid gap-y-6 pt-[calc(var(--space-section)*0.5)] lg:grid-rows-[auto_auto_auto_1fr]">
+          runs beside both without pushing the body down; title and description keep a box of their own
+          (components/site/fit-text.tsx), so the body starts at the same height on every post. Below lg:
+          title, description, facts, image, body. */}
+      <div className="page-grid gap-y-2 pt-(--space-title) lg:grid-rows-[auto_auto_auto_1fr]">
         <FitTitle text={entry.title} className="lg:col-start-3 lg:col-end-12" />
-        <aside className="order-3 text-sm text-muted-foreground lg:order-none lg:col-span-2 lg:row-span-4 lg:row-start-1 lg:pt-2">
+        <aside className="order-3 mt-2 text-sm text-muted-foreground lg:order-none lg:col-span-2 lg:row-span-4 lg:row-start-1 lg:mt-0 lg:pt-2">
           <div className={`space-y-8 ${sticky}`}>
             <PostMeta entry={entry} authors={authors} />
             {headings.length > 1 && (
@@ -190,7 +190,7 @@ async function Post(props: Props) {
           media={media}
           className="order-4 mt-4 aspect-[16/9] lg:order-none lg:col-start-3 lg:col-end-13 lg:row-start-3 lg:aspect-[2/1]"
         />
-        <div className="order-5 min-w-0 space-y-10 pt-4 lg:order-none lg:col-start-3 lg:col-end-10 lg:row-start-4 lg:pt-8">
+        <div className="order-5 min-w-0 space-y-10 pt-4 lg:order-none lg:col-start-3 lg:col-end-10 lg:row-start-4">
           <OnThisPageDisclosure headings={headings} className="lg:hidden" />
           <Body {...props} />
           <TagList tags={entry.tags ?? []} label={t("tags")} />
@@ -232,8 +232,8 @@ async function BookPage(props: Props & { tree: TreeNode[] }) {
   const parentTitle = parent ? (await entries({ post })).find((e) => e.path === parent)?.title : null;
   return (
     // the breadcrumbs' row (1.25rem and a 0.25rem gap) sits in the top space, so the title starts where
-    // every other page's does, at every width (--space-section is at least 3rem)
-    <div className="page-grid gap-y-8 pt-[calc(var(--space-section)*0.5-1.5rem)]">
+    // every other page's does, at every width (--space-title is 1.5rem)
+    <div className="page-grid gap-y-8 pt-[calc(var(--space-title)-1.5rem)]">
       <aside className="hidden lg:col-span-3 lg:block xl:col-span-2">
         <div className={`max-h-[calc(100dvh-var(--header-height)-4rem)] overflow-y-auto pe-2 ${sticky}`}>
           <DocsSidebar tree={tree} current={entry.path} />
@@ -265,7 +265,7 @@ async function BookPage(props: Props & { tree: TreeNode[] }) {
               </Breadcrumb>
             )}
           </div>
-          <div className="space-y-4">
+          <div className="space-y-2">
             <FitTitle text={entry.title} />
             <FitDescription text={entry.description} />
             <div className="flex flex-wrap gap-x-4 text-sm text-muted-foreground [&>*]:inline">
@@ -308,14 +308,15 @@ async function Page(props: Props) {
   return (
     <article>
       <PageHeader title={entry.title} description={entry.description} size={isHome ? "display" : "page"} />
-      <div className="page-grid">
+      {/* the image (if any) and its gap to the body; without one the body follows the title block */}
+      <div className="page-grid [&:has(*)]:pb-8">
         <LeadImage
           entry={entry}
           media={media}
           className={`aspect-[16/9] lg:col-start-3 lg:col-end-13 ${isHome ? "lg:aspect-[3/1]" : "lg:aspect-[5/2]"}`}
         />
       </div>
-      <div className="page-grid gap-y-8 pt-8">
+      <div className="page-grid gap-y-8">
         {contents.length > 0 && (
           <aside className="hidden lg:col-span-2 lg:block">
             <div className={sticky}>
