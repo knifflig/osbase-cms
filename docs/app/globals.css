@@ -2,13 +2,15 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @plugin "@tailwindcss/typography";
-@import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/lora";
 @import "@fontsource-variable/jetbrains-mono";
 
 /* Design tokens: the one place a site restyles first (PRODUCT.md, "global first"; DESIGN.md describes the
-   system). The look: a Swiss grid handbook pared down for reading: one grotesk, near-black ink on white,
-   greys between, one signal blue for the current item, focus and link hover, hairline rules instead of
-   boxes and shadows, small radii. Change the values here; components only read the names.
+   system). The look: the osBase CMS brand kit. Ink on paper, oat hairlines, rust links and current items,
+   Lora titles over DM Sans text; the orange of the mark appears only in the mark and the artwork. The dark
+   theme turns it over: paper on ink, light-orange links. Change the values here; components only read the
+   names.
 
    Every colour is a light-dark() pair:
    - without a choice, the page follows the system (color-scheme: light dark), with or without JS;
@@ -31,22 +33,29 @@
   color-scheme: light dark;
 
   /* ── Colour ─────────────────────────────────────────────────────────────── */
-  --ground: light-dark(oklch(1 0 0), oklch(0.165 0 0));
-  --ink: light-dark(oklch(0.2 0 0), oklch(0.95 0 0));
-  /* secondary text: 7:1 on the ground (WCAG AAA) */
-  --ink-muted: light-dark(oklch(0.45 0 0), oklch(0.75 0 0));
-  /* the one accent: current item, focus, link hover; never a fill behind text */
-  --signal: light-dark(oklch(0.5 0.24 265), oklch(0.74 0.15 265));
+  /* the brand kit: ink #202938, paper #FAF9F5, oat #E7DECE, orange #FA7416, rust #A63D12 */
+  --brand-ink: #202938;
+  --brand-paper: #faf9f5;
+  --brand-oat: #e7dece;
+  --brand-orange: #fa7416;
+  --brand-rust: #a63d12;
+  --brand-light-orange: #ffaa71;
+  --ground: light-dark(var(--brand-paper), var(--brand-ink));
+  --ink: light-dark(var(--brand-ink), var(--brand-paper));
+  /* secondary text: 5.8:1 on paper, 7.8:1 on ink (WCAG AA, also on the raised surface) */
+  --ink-muted: light-dark(#5b6270, #b9bdc6);
+  /* the one accent: links, the current item, focus; never a fill behind text */
+  --signal: light-dark(var(--brand-rust), var(--brand-light-orange));
   /* hairline rules and the one step of raised surface (code, cards' image well, hover) */
-  --rule: light-dark(oklch(0.9 0 0), oklch(1 0 0 / 13%));
-  --raised: light-dark(oklch(0.97 0 0), oklch(0.21 0 0));
+  --rule: light-dark(var(--brand-oat), #485466);
+  --raised: light-dark(#f3f0e8, #2a3445);
 
   /* shadcn/ui's names, mapped onto the palette above */
   --background: var(--ground);
   --foreground: var(--ink);
   --card: var(--ground);
   --card-foreground: var(--ink);
-  --popover: light-dark(oklch(1 0 0), oklch(0.2 0 0));
+  --popover: light-dark(var(--brand-paper), #262f3f);
   --popover-foreground: var(--ink);
   --primary: var(--ink);
   --primary-foreground: var(--ground);
@@ -62,10 +71,13 @@
   --ring: var(--signal);
   /* keyboard focus: a solid outline with at least 3:1 against the ground (WCAG 2.4.13 AAA) */
   --focus: var(--signal);
-  --link: var(--ink);
+  --link: var(--signal);
   /* ==highlighted text== */
-  --highlight: light-dark(oklch(0.93 0.12 95), oklch(0.45 0.1 95));
-  --link-hover: var(--signal);
+  --highlight: light-dark(
+    color-mix(in oklch, var(--brand-orange) 22%, var(--brand-paper)),
+    color-mix(in oklch, var(--brand-orange) 35%, var(--brand-ink))
+  );
+  --link-hover: var(--ink);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -74,19 +86,20 @@
 
   /* ── Type ───────────────────────────────────────────────────────────────── */
   /* faces: self-hosted from npm (@fontsource-variable/*, imported above); swap the import and the names */
-  --font-body: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-body);
+  --font-body: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Lora Variable", Georgia, ui-serif, serif;
   --font-code: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
   /* a fluid scale: each step grows with the viewport between 360 and 1440 px */
-  --step--1: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);
-  --step-0: clamp(1rem, 0.96rem + 0.19vw, 1.125rem);
-  --step-1: clamp(1.125rem, 1.05rem + 0.37vw, 1.375rem);
+  /* body text is 17 px (the brand kit); the steps around it grow with the viewport */
+  --step--1: clamp(0.875rem, 0.85rem + 0.1vw, 0.9375rem);
+  --step-0: 1.0625rem;
+  --step-1: clamp(1.1875rem, 1.12rem + 0.3vw, 1.375rem);
   --step-2: clamp(1.375rem, 1.25rem + 0.56vw, 1.75rem);
   --step-3: clamp(1.75rem, 1.52rem + 1.02vw, 2.5rem);
   --step-4: clamp(2.25rem, 1.83rem + 1.85vw, 3.5rem);
-  --step-5: clamp(2.5rem, 1.83rem + 2.96vw, 4.75rem);
-  /* the reading column: about 70 characters of body text a line */
-  --measure: 62ch;
+  --step-5: clamp(2.5rem, 1.7rem + 3.5vw, 5rem);
+  /* the reading column: at most 68 characters a line (the brand kit) */
+  --measure: 68ch;
 
   /* ── Space and layout ───────────────────────────────────────────────────── */
   /* the page: 12 columns up to --width-page, --gutter at the sides */
@@ -95,8 +108,9 @@
   --grid-gap: clamp(1rem, 0.8rem + 0.9vw, 1.5rem);
   --space-section: clamp(3rem, 2rem + 4.4vw, 6rem);
   /* above a page's title (a book page's breadcrumbs fill it) */
-  --space-title: 1.5rem;
-  --header-height: 4rem;
+  --space-title: 2.5rem;
+  /* the wordmark (39 px) with 12 px free space above and below, and a little air */
+  --header-height: 4.5rem;
 
   /* ── Shape, depth, motion ───────────────────────────────────────────────── */
   --radius: 0.375rem;
@@ -116,6 +130,11 @@
 }
 
 @theme inline {
+  /* the brand kit has two weights, 400 and 700: a semibold anywhere is the bold; Lora titles want little
+     negative tracking */
+  --font-weight-medium: 400;
+  --font-weight-semibold: 700;
+  --tracking-tight: -0.01em;
   --font-sans: var(--font-body);
   --font-heading: var(--font-display);
   --font-mono: var(--font-code);
@@ -126,8 +145,8 @@
   --text-2xl: var(--step-3);
   --text-3xl: var(--step-4);
   --text-display: var(--step-5);
-  --text-display--line-height: 1.02;
-  --text-display--letter-spacing: -0.035em;
+  --text-display--line-height: 1.08;
+  --text-display--letter-spacing: -0.02em;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -224,6 +243,7 @@
   body {
     @apply bg-background text-base text-foreground;
     line-height: 1.6;
+    font-weight: 400;
     caret-color: var(--signal);
     accent-color: var(--signal);
   }
@@ -232,6 +252,7 @@
   h3,
   h4 {
     font-family: var(--font-display);
+    font-weight: 700;
     text-wrap: balance;
   }
   /* no single word alone on the last line of a paragraph */
@@ -312,26 +333,26 @@
   --tw-prose-th-borders: var(--rule);
   --tw-prose-td-borders: var(--rule);
   font-size: var(--step-0);
-  line-height: 1.7;
+  line-height: 1.6;
   max-width: var(--measure);
   & :where(h2) {
     font-size: var(--step-2);
-    font-weight: 650;
-    letter-spacing: -0.015em;
+    font-weight: 700;
+    letter-spacing: -0.01em;
     line-height: 1.25;
     margin-top: 2.2em;
     margin-bottom: 0.7em;
   }
   & :where(h3) {
     font-size: var(--step-1);
-    font-weight: 650;
+    font-weight: 700;
     line-height: 1.3;
     margin-top: 1.8em;
     margin-bottom: 0.5em;
   }
   & :where(a) {
     font-weight: inherit;
-    text-decoration-color: color-mix(in oklch, var(--ink) 35%, transparent);
+    text-decoration-color: color-mix(in oklch, currentColor 45%, transparent);
     transition: color var(--duration-fast) var(--ease-out);
   }
   & :where(a:hover) {
@@ -340,7 +361,7 @@
   }
   & :where(code):not(:where(pre code)) {
     font-size: 0.875em;
-    font-weight: 450;
+    font-weight: 400;
     background: var(--raised);
     border-radius: var(--radius-sm);
     padding: 0.1em 0.35em;
@@ -360,7 +381,7 @@
   }
   & :where(blockquote) {
     font-style: normal;
-    font-weight: 450;
+    font-weight: 400;
   }
   & :where(blockquote p:first-of-type)::before,
   & :where(blockquote p:last-of-type)::after {
@@ -384,7 +405,7 @@
   & :where(sup a) {
     text-decoration: none;
     color: var(--signal);
-    font-weight: 600;
+    font-weight: 700;
   }
 }
 
@@ -438,7 +459,7 @@
 }
 .callout-title {
   margin: 0 0 0.4em;
-  font-weight: 650;
+  font-weight: 700;
 }
 details.callout > summary {
   cursor: pointer;
@@ -446,4 +467,33 @@ details.callout > summary {
 mark {
   background: var(--highlight);
   color: inherit;
+}
+
+/* The home page's artwork (components/site/home-hero.tsx): the two cards settle into their turn once, on
+   load; without motion they simply stand turned */
+.brand-art-back {
+  rotate: -5deg;
+}
+.brand-art-front {
+  rotate: 4deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brand-art-back {
+    animation: brand-settle-back 900ms var(--ease-out) both;
+  }
+  .brand-art-front {
+    animation: brand-settle-front 900ms 80ms var(--ease-out) both;
+  }
+}
+@keyframes brand-settle-back {
+  from {
+    rotate: 0deg;
+    opacity: 0;
+  }
+}
+@keyframes brand-settle-front {
+  from {
+    rotate: 0deg;
+    translate: 0 1.5rem;
+  }
 }

@@ -8,56 +8,56 @@ web
 
 ## Users
 
-- **Primary: writers.** People who write in Obsidian and want their vault published as a website with little setup. They start a site from this template (themselves or with a developer) and then mostly write; the site follows their notes.
-- **Then: readers.** The visitors of those sites, who read what the writer publishes: posts, pages, multipage books and docs, author and category pages.
-- Sites built from the template live in their own repositories and bring their own brand. The first one is the owner's personal blog, a separate repository whose content includes the documentation of obsidian-supabase-cms and of this template.
+- **Primary: Obsidian writers deciding on osBase CMS.** People who write in Obsidian and want their notes on a website. They arrive from the plugin directory, GitHub or a link, and want to know in seconds what the plugin does and whether it fits their setup (Obsidian, SupaBase Jump, their own Supabase).
+- **Then: users learning it.** The same people after installing: they follow the Start lessons in order, then come back for one task (How-to), an exact name or value (Reference), or the why (Explanation).
+- **Also: developers.** People who connect a website to the CMS or change the plugin; they read the Architecture section and the database reference.
 
 ## Product Purpose
 
-obase-cms-starter is the website half of an Obsidian-based CMS: SupaBase Jump syncs the vault to Supabase, obsidian-supabase-cms turns it into a content model, and this template reads that model with the publishable key and renders the site.
+The website of osBase CMS, the Obsidian plugin that turns a vault synced by SupaBase Jump into a CMS. It is the plugin's documentation and its news (Updates), written in Obsidian with the plugin itself and published from Supabase: the site is its own demonstration.
 
-Success: a writer gets a complete, accessible, multilingual-ready reading site from their vault without designing or building the foundation, and a derived site can take on its own identity mostly by changing global styles.
+Success: a writer understands the promise ("Write in Obsidian. Publish on your site.") from the first screen, starts the lessons in one click, and finds any task, setting or concept within a few seconds later on.
 
 ## Positioning
 
-The only website starter made for the obsidian-supabase-cms content model: pages, content bases (posts, books, series), collections (authors, categories, media), menus, translations and redirects come from the writer's notes and plugin settings, so the site's structure is whatever the vault says it is.
+An independent community plugin, not a hosted service: the writer's own Supabase holds the content, and any website can read it. The site shows that by being such a website.
 
 ## Operating Context
 
-- Writers work in Obsidian; publishing is syncing the vault. They do not edit the site's code to publish.
-- The site is built from Supabase content either as a static export (default, any static host) or as a Node.js server (`next start`), from one code base.
-- Developers (and coding agents) start a new site by creating a repository from this template, then restyle and extend it.
+- The content lives in the vault `vault/` of osbase-cms and in its development Supabase; this site renders it. Text changes happen in the vault, never in this code.
+- `docs/` is a copy of the obase-cms-starter template, kept as a git subtree: this site changes it freely and pulls template updates with `git subtree pull`.
+- GitHub Actions builds the static site from Supabase and publishes it on GitHub Pages.
 
 ## Capabilities and Constraints
 
-- **Complete but neutral.** The template is a finished, state-of-the-art reading site out of the box, not a skeleton: every content type is styled, and the page foundation is complete (responsive behaviour across display sizes, CSS and Tailwind configuration, a well-built header, main body and footer following established layout practice). Its look is deliberately neutral, so a derived site can take it in very different directions.
-- **Restyle through global configuration first.** Design tokens and global CSS carry the look; a derived site should get far by changing them before it alters or replaces any component.
-- **Reusable components ship with it**: a good set of preloaded, integrated components that pages and derived sites build on.
-- **Component library: shadcn/ui** on Base UI (style base-nova), with lucide icons and Tailwind CSS 4. Components consume the design tokens in `app/globals.css`.
-- **Languages.** Multi-language through next-intl: the languages, the default one and each language's home come from the CMS. UI strings live in `messages/`; English is the fallback. Right-to-left languages are supported.
-- **Content model: CMS read API 1.0.** The template reads only the public read API of obsidian-supabase-cms (`cms_*` views, `cms_resolve`) and checks its major version at build. It never writes to Supabase. Images come through the template's `cms-media` edge function.
-- **Both site modes must keep working**: static export and server.
+- Everything the template offers: pages, the docs as a multipage book with a sidebar, Updates as posts, menus and languages from the CMS, static export and server mode, privacy by default (no cookies, no third-party requests; fonts are self-hosted).
+- **Component library: shadcn/ui** on Base UI with lucide icons and Tailwind CSS 4; the tokens in `app/globals.css` carry the brand.
 
 ## Brand Commitments
 
-- **Quality bar** (the craft level, not the look): OpenAI's post pages (for example openai.com/index/human-oversight-of-ai-research/) and news overviews (openai.com/news/safety-alignment/), Stripe and Linear; for the overview's structure also next-blog-starter.vercel.app.
+The osBase CMS brand kit (the vault's post "The osBase CMS brand kit", its `brand.css` and the home sketch `concept.png`) is binding:
 
-The template carries no brand of its own beyond its name, obase CMS starter. Name, logo, voice and visual identity belong to each derived site; the owner's personal blog has its own, kept in its repository.
+- **Name:** osBase CMS (lowercase "os", capital "B", a space before "CMS"). Tagline: "Write in Obsidian. Publish on your site."
+- **Mark:** a lowercase "o" in orange #FA7416, shown on an ink background in icons. In the wordmark only the "o" is orange; the "s" has the colour of "Base". The wordmark (`wordmark.svg`, dark: `wordmark-dark.svg`) at 198 × 39 px with 12 px free space; its link is named "osBase CMS".
+- **Colours:** ink #202938 (text, dark backgrounds), paper #FAF9F5 (light backgrounds), oat #E7DECE (lines), orange #FA7416 (the mark and artwork only), rust #A63D12 (links). Dark theme: ink ground, paper text, light-orange #FFAA71 links.
+- **Type:** titles in Lora 700; text and navigation in DM Sans 400 and 700. Body 17 px, line height 1.6, at most 68 characters a line.
+- **Home:** the sketch's composition: the tagline as a large Lora heading, a one-line lede, the first steps as rust arrow links, and the orange "o" on a tilted ink card over an oat card. No label above the heading.
+- **Footer:** "Independent community plugin" and the plugin's version.
 
 ## Evidence on Hand
 
-- The example vault in obsidian-supabase-cms: an example site with posts, pages, authors, categories, menus and the CMS's user documentation as a multipage book. It is the test content.
-- The documentation of obsidian-supabase-cms and of this template, which the owner's blog will publish.
-- No testimonials, usage numbers, case studies or press exist; do not invent any.
+- The docs themselves (Start, How-to, Reference, Explanation, Architecture) and the Updates posts in the vault.
+- The example site Crumb & Co (the `mockups` vault), which every docs screenshot shows.
+- No testimonials, usage numbers or press exist; do not invent any.
 
 ## Product Principles
 
-1. **Reading is the job.** Every content type the CMS can publish renders completely and comfortably; structure and legibility come before decoration.
-2. **Complete, then neutral.** Ship a finished foundation and component set with a restrained look, so derived sites start from quality instead of from scratch.
-3. **Global first.** Prefer tokens and global styles over component edits; keep components consuming the shared configuration so a restyle propagates.
-4. **Accessible by default.** Accessibility is part of "complete", in every component and every language.
-5. **The vault decides.** Navigation, structure and languages follow the writer's notes and settings, never hard-coded assumptions.
+1. **The promise first.** The first screen says what osBase CMS does and where to start; nothing competes with it.
+2. **Reading is the job.** Docs pages are calm, legible and easy to scan: structure and wayfinding before decoration.
+3. **The brand is the kit.** Use its colours, fonts and mark as given; orange is never text or a button.
+4. **The vault decides.** Words, menus and structure come from the vault; the code only lays them out.
+5. **Accessible by default**, in both themes.
 
 ## Accessibility & Inclusion
 
-WCAG 2.2 AA is the floor; meet AAA where feasible (for example text contrast, reading comfort, focus visibility) without giving up function. Multilingual sites need correct `lang` attributes and must hold up with longer translations.
+WCAG 2.2 AA is the floor; meet AAA where feasible (text contrast, reading comfort, focus visibility). Links in rust (6.0:1 on paper) and light orange (7.8:1 on ink) pass AA as text; orange, at 2.6:1 on paper, never carries text.

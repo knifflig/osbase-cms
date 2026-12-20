@@ -15,11 +15,12 @@ import { MenuLabel, newTab } from "@/components/site/menu-label";
 import { currentSection, type MenuItem } from "@/lib/cms/menu";
 import { cn } from "@/lib/utils";
 
-// ReUI's navigation menu (@reui/c-navigation-menu-1): items in the trigger style, quiet until hovered; the
-// item of the section the page is in (data-here) underlined in the signal colour, at the bar's bottom edge
+// ReUI's navigation menu (@reui/c-navigation-menu-1): items in the trigger style, in ink at body size (the
+// brand kit's sketch); the item of the section the page is in (data-here) gets a 2px rust bar on the
+// bar's bottom edge, just above the header's hairline (the item is centred in the bar, 2.25rem high)
 const item = cn(
   navigationMenuTriggerStyle(),
-  "font-normal whitespace-nowrap text-muted-foreground hover:text-foreground data-popup-open:text-foreground data-here:text-foreground data-here:underline data-here:decoration-signal data-here:decoration-2 data-here:underline-offset-[1.15em]",
+  "relative text-base font-normal whitespace-nowrap text-foreground hover:bg-transparent hover:text-signal focus:bg-transparent data-popup-open:bg-transparent data-popup-open:text-signal data-here:after:absolute data-here:after:inset-x-2.5 data-here:after:bottom-[calc((2.25rem-var(--header-height))/2)] data-here:after:h-0.5 data-here:after:bg-signal",
 );
 
 // The main menu in the header bar (lg and up). An item with children opens a panel with the item itself
@@ -51,7 +52,7 @@ export function DesktopNav({
       <NextLink href={i.href} hrefLang={i.hrefLang} aria-current={mark} />
     );
   return (
-    <NavigationMenu aria-label={label} align="start">
+    <NavigationMenu aria-label={label} align="end">
       <NavigationMenuList className="gap-1">
         {items.map((i, n) =>
           i.children.length ? (

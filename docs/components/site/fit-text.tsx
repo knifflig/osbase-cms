@@ -13,7 +13,7 @@ const chars = (text: string) => ({ "--chars": Math.max([...text].length, 1) }) a
 const titles = {
   // homes: display size, down to the size of a page title
   display:
-    "[--fit-box:calc(2*var(--fit-leading)*var(--text-2xl))] [--fit-leading:1.05] [--fit-min:var(--text-2xl)] [--fit-size:var(--text-display)] tracking-[-0.035em]",
+    "[--fit-box:calc(2*var(--fit-leading)*var(--text-2xl))] [--fit-leading:1.1] [--fit-min:var(--text-2xl)] [--fit-size:var(--text-display)] tracking-[-0.02em]",
   // posts, pages, overviews
   page: "[--fit-box:calc(2*var(--fit-leading)*var(--text-lg))] [--fit-leading:1.15] [--fit-min:var(--text-lg)] [--fit-size:var(--text-2xl)] tracking-tight",
 };

@@ -13,9 +13,9 @@ Mode: Read. Build path: code. Chosen card: "Grid book", with the owner's steer: 
 
 **OWN-WORLD:**
 
-- **Ground and ink:** white ground with near-black ink (dark: near-black ground, off-white ink), greys between.
-- **Signal blue:** one signal blue marks the current item, focus and the hover of links. It is never a fill.
-- **Type:** one grotesk (Schibsted Grotesk) for all text; a mono only for code. Tabular figures for dates and numbers.
+- **Ground and ink:** the osBase CMS brand kit: paper ground with ink text (dark: ink ground, paper text), oat hairlines.
+- **Rust:** links, the current item and focus are rust (dark: light orange). It is never a fill; orange appears only in the mark.
+- **Type:** Lora 700 for titles, DM Sans for all other text; a mono only for code. Tabular figures for dates and numbers.
 - **Rules and shape:** hairline 1px rules where boxes and shadows would be; small radii on images and code.
 - **Content:** numbers appear only in the contents list.
 

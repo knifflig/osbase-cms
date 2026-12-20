@@ -1,6 +1,6 @@
 {
 	"name": "osbase-cms",
-	"version": "1.0.1",
+	"version": "1.0.2",
 	"description": "osBase CMS: use your vault as a CMS on top of SupaBase Jump",
 	"main": "main.js",
 	"type": "module",

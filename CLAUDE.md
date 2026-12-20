@@ -41,7 +41,7 @@ bash scripts/tests/test-setup.sh
 
 ## Project website
 
-- `docs/` is the project website, a git subtree of obase-cms-starter with its own `AGENTS.md`. Change it there, then `git subtree pull --prefix=docs https://github.com/knifflig/obase-cms-starter.git main --squash`. Edit it here only to resolve a pull's conflicts. `.github/workflows/docs.yml` builds it from Supabase and publishes it on GitHub Pages; the job `docs` in `checks.yml` runs its checks.
+- `docs/` is the project website: this site's own copy of the obase-cms-starter template, kept as a git subtree, with its own `AGENTS.md`, `PRODUCT.md` and `DESIGN.md` (the oBase CMS brand). Change it here freely; take template updates with `git subtree pull --prefix=docs https://github.com/knifflig/obase-cms-starter.git main --squash` (a three-way merge that keeps this site's changes). Keep the brand in the tokens of `docs/app/globals.css` first, so pulls conflict little. Never change the template's own repository for this site. `.github/workflows/docs.yml` builds it from Supabase and publishes it on GitHub Pages; the job `docs` in `checks.yml` runs its checks.
 
 ## Development vault and database
 

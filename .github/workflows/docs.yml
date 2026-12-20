@@ -35,6 +35,8 @@ jobs:
                 working-directory: docs
         steps:
             - uses: actions/checkout@v6
+              with:
+                  fetch-tags: true # the footer shows the latest release tag
             - uses: actions/setup-node@v6
               with:
                   node-version-file: docs/.nvmrc

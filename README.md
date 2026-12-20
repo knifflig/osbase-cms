@@ -156,9 +156,9 @@ It needs, once:
 - **Settings → Pages → Source: GitHub Actions.**
 - Three repository variables (**Settings → Secrets and variables → Actions → Variables**): `DOCS_SUPABASE_URL`, `DOCS_SUPABASE_PUBLISHABLE_KEY` (the public key) and `DOCS_CMS_SITE` (the site's name in the CMS). Until all three are set, the workflow only prints a notice.
 - A Supabase that GitHub's runners and visitors can reach, with the template's `cms-media` edge function for images ([its deploy guide](docs/docs/deploy.md)).
-- The site's address in the CMS settings: `https://knifflig.github.io/obsidian-supabase-cms` while the site is on GitHub Pages.
+- The site's address in the CMS settings: `https://knifflig.github.io/osbase-cms` while the site is on GitHub Pages.
 
-Change the template upstream and pull it in:
+`docs/` is this site's own copy: change it here (its design follows the osBase CMS brand kit). Template updates merge in with:
 
 ```bash
 git subtree pull --prefix=docs https://github.com/knifflig/obase-cms-starter.git main --squash

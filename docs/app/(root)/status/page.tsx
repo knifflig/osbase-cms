@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function StatusPage() {
   const t = await getTranslations();
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-6 py-10">
+    <main className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-6 py-10 wrap-anywhere">
       <h1 className="text-3xl font-semibold tracking-tight">{t("Status.title")}</h1>
       <p>{process.env.SITE_MODE === "server" ? t("Status.server") : t("Status.static")}</p>
       <Suspense fallback={<p>{t("Connection.checking")}</p>}>

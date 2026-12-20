@@ -71,6 +71,8 @@ export default async function config(phase: string): Promise<NextConfig> {
       globalNotFound: true,
     },
     turbopack: {
+      // this folder is the project, also inside the plugin's repository (docs/, with its own lockfile)
+      root: process.cwd(),
       // CMS reads and the template's star count: cached with "use cache" in server mode, plain in static
       // mode (lib/cms/cache.*.ts, lib/github/cached.*.ts)
       resolveAlias: {

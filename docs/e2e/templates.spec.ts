@@ -115,9 +115,14 @@ test.describe("on a wide screen, from page to page", () => {
     return box.y + box.height;
   };
 
-  test("every page's title starts at the same place, homes and overviews too", async ({ page }) => {
+  test("every page's title starts at the same place, overviews too; the home's starts under the logo", async ({
+    page,
+  }) => {
+    // the home page opens with the brand's hero (components/site/home-hero.tsx), flush with the header's logo
+    await page.goto(home());
+    const logo = (await page.getByRole("banner").getByRole("link").first().boundingBox())!;
+    expect(Math.round((await titleBox(page))!.x)).toBe(Math.round(logo.x));
     const paths = [
-      home(),
       overview?.url,
       singlePosts[0] && url(singlePosts[0].path),
       inLang.filter((e) => e.area === "page")[1] && url(inLang.filter((e) => e.area === "page")[1].path),
@@ -233,7 +238,7 @@ test("the footer is one quiet bar with the template's link", async ({ page }) =>
     await expect(others.and(footer.locator('a[href*="github.com"]'))).toHaveCount(0);
 });
 
-test("the footer links the home page and the footer menu", async ({ page }) => {
+test("the footer links the home page (its claim) and the footer menu", async ({ page }) => {
   await page.goto(home());
   const footer = page.getByRole("contentinfo");
   await expect(footer.locator(`a[href="${home()}"]`).first()).toBeVisible();

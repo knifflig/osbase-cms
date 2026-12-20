@@ -145,7 +145,7 @@ describe('Show debug report', () => {
 		await run('show-debug-report');
 		const text = lastModal(CopyModal).text;
 		expect(text).toContain('# osBase CMS debug report');
-		expect(text).toContain('plugin: 1.0.1');
+		expect(text).toContain('plugin: 1.0.2');
 		expect(text).toContain('jump: 1.2.5, enabled true, vault id set, sync settings true');
 		expect(text).toContain('WARNING osbase-cms.notes');
 		expect(text).toContain('"apiKey":"[redacted]"');

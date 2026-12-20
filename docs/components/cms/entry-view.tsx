@@ -13,6 +13,7 @@ import { CategoryTabs } from "@/components/site/category-tabs";
 import { ContentColumn } from "@/components/site/content-column";
 import { Disclosure } from "@/components/site/disclosure";
 import { FitDescription, FitTitle } from "@/components/site/fit-text";
+import { HomeHero } from "@/components/site/home-hero";
 import { DocsSidebar, postTree, type TreeNode } from "@/components/site/docs-sidebar";
 import { OnThisPage } from "@/components/site/on-this-page";
 import { PageHeader } from "@/components/site/page-header";
@@ -22,12 +23,14 @@ import { PrevNext } from "@/components/site/prev-next";
 import { TagList } from "@/components/site/tag-list";
 import { cardsFor, linkedEntries, type Person } from "@/lib/cms/cards";
 import { markdown } from "@/lib/cms/cache";
+import { HEADER_MENU, menuTree } from "@/lib/cms/menu";
 import { toUrl } from "@/lib/cms/paths";
 import {
   CATEGORY,
   entries,
   homePath,
   linkedPaths,
+  menu,
   paths,
   postsLinkingTo,
   relatedPosts,
@@ -232,7 +235,7 @@ async function BookPage(props: Props & { tree: TreeNode[] }) {
   const parentTitle = parent ? (await entries({ post })).find((e) => e.path === parent)?.title : null;
   return (
     // the breadcrumbs' row (1.25rem and a 0.25rem gap) sits in the top space, so the title starts where
-    // every other page's does, at every width (--space-title is 1.5rem)
+    // every other page's does, at every width (--space-title is 2.5rem: 1rem stays above the crumbs)
     <div className="page-grid gap-y-8 pt-[calc(var(--space-title)-1.5rem)]">
       <aside className="hidden lg:col-span-3 lg:block xl:col-span-2">
         <div className={`max-h-[calc(100dvh-var(--header-height)-4rem)] overflow-y-auto pe-2 ${sticky}`}>
@@ -303,19 +306,31 @@ async function Page(props: Props) {
   ]);
   const children = await entries({ area: "page", parent: entry.path, lang: entry.lang });
   const isHome = entry.path === home;
+  // the home page opens with the brand's hero: its first steps are the header menu's first item's children
+  const steps = isHome
+    ? (
+        menuTree(await menu(entry.lang, HEADER_MENU), toUrl).find((i) => i.children.length)?.children ?? []
+      ).filter((i) => !i.external)
+    : [];
   // a long page gets its contents beside it (not the home page, which runs full width)
   const contents = !isHome && headings.filter((h) => h.depth === 2).length >= 3 ? headings : [];
   return (
     <article>
-      <PageHeader title={entry.title} description={entry.description} size={isHome ? "display" : "page"} />
-      {/* the image (if any) and its gap to the body; without one the body follows the title block */}
-      <div className="page-grid [&:has(*)]:pb-8">
-        <LeadImage
-          entry={entry}
-          media={media}
-          className={`aspect-[16/9] lg:col-start-3 lg:col-end-13 ${isHome ? "lg:aspect-[3/1]" : "lg:aspect-[5/2]"}`}
-        />
-      </div>
+      {isHome ? (
+        <HomeHero title={entry.title} description={entry.description} steps={steps} />
+      ) : (
+        <>
+          <PageHeader title={entry.title} description={entry.description} />
+          {/* the image (if any) and its gap to the body; without one the body follows the title block */}
+          <div className="page-grid [&:has(*)]:pb-8">
+            <LeadImage
+              entry={entry}
+              media={media}
+              className="aspect-[16/9] lg:col-start-3 lg:col-end-13 lg:aspect-[5/2]"
+            />
+          </div>
+        </>
+      )}
       <div className="page-grid gap-y-8">
         {contents.length > 0 && (
           <aside className="hidden lg:col-span-2 lg:block">

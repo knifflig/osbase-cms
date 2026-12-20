@@ -74,7 +74,9 @@ Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `CMS_
 - The site is written for version 2 of the CMS's read API (`CMS_API_MAJOR` in `lib/cms/types.ts`). Every build asks the CMS for its version (`cms_api_version()`) and fails on another major version; a fixture build checks the file's `api_version` the same way.
 - Static mode shows new content after the next build. Server mode shows it after a few minutes without a build (`cacheLife("minutes")` in `lib/cms/cache.server.ts`).
 - The CMS has two menus (`cms_menus`), `header` and `footer` (`HEADER_MENU`, `FOOTER_MENU` in `lib/cms/menu.ts`); the CMS allows one level of sub-items. The header shows `header` with its sub-items. The footer shows `footer` in one row, each sub-item after its item, then the site's profile links (`cms_site.links`) as icon links; a GitHub link is left out while the template's star button (flag `template-link`) shows the GitHub mark. In the CMS, add the imprint (legal notice) and the privacy policy to the `footer` menu. A menu item that leads to a page in another language (`cms_menus.target_lang`) gets `hreflang`.
-- The header shows the site's logo (`cms_site.logo`, a `cms_media` key; see [Images](#images)) before the site title; both link to the language's home. If `cms_site.logo_wordmark` is true and the logo is an image, the image already shows the site name, so the title is left out. The image's alt text then names the link: `logo_alt`, else `logo_name` (the name the logo shows), else the title.
+- The header shows the site's logo (`cms_site.logo`, a `cms_media` key; see [Images](#images)) before the site title; both link to the language's home. If `cms_site.logo_wordmark` is true and the logo is an image, the image already shows the site name, so the title is left out. The image's alt text then names the link: `logo_alt`, else `logo_name` (the name the logo shows), else the title. When that logo is the osBase CMS brand kit's `wordmark.svg`, the dark theme shows the kit's dark wordmark instead (`components/site/brand/wordmark-dark.svg`), because the CMS has one logo for both themes.
+- The home page opens with `HomeHero` (`components/site/home-hero.tsx`): the page's title and description, then arrow links to the children of the first `header` menu item that has children (on this site, the Start lessons), and the brand's artwork. Without such an item it shows no links.
+- The footer starts with the site's claim (`Shell.claim` in `messages/`), which links the home page, and shows the plugin's latest release, the highest `x.y.z` git tag of the repository it is built in (`lib/site/release-version.ts`; nothing without git or tags).
 - The favicon comes from `cms_site.favicon` (`lib/site/favicon.ts`), checked in this order:
   1. A value that starts with `http:`, `https:` or `data:` is used as it is.
   2. A value containing `/` is a path in the CMS's media (a `cms_media` key), loaded from the media function.
@@ -232,7 +234,7 @@ In components, use the tokens (through Tailwind utilities or `var(--…)`); neve
 | `--destructive`                                                                                      | Errors.                                                                                                                                               |
 | `--focus`, `--link`, `--link-hover`                                                                  | Site roles: the keyboard focus outline (on every keyboard-focusable element, `components/ui` included), links in markdown bodies, their hover colour. |
 | `--background`, `--primary`, `--muted`, `--border`, `--ring`, `--popover` and the other shadcn names | Mapped onto the colours above; set one directly to give that role its own colour (for example `--primary` for buttons).                               |
-| `--font-body`, `--font-display`, `--font-code`                                                       | Typefaces for text, headings (defaults to `--font-body`) and code.                                                                                    |
+| `--font-body`, `--font-display`, `--font-code`                                                       | Typefaces for text (DM Sans), headings (Lora) and code.                                                                                               |
 | `--step--1` to `--step-5`, `--measure`                                                               | Fluid text sizes (they grow between 360 and 1440 px viewport width); the width of the reading column.                                                 |
 | `--width-page`, `--gutter`, `--grid-gap`, `--space-section`, `--header-height`                       | Maximum page width, side margins, gap between grid columns, space between sections, header height.                                                    |
 | `--radius`, `--hairline`, `--shadow-float`, `--ease-out`, `--duration-fast`, `--duration-base`       | Corner radius (`rounded-sm` to `rounded-4xl` are multiples of it), rule thickness, the shadow of menus, sheets and dialogs, transition timing.        |
@@ -252,7 +254,7 @@ The typefaces are self-hosted `@fontsource-variable` packages, imported at the t
    npm install --save-exact @fontsource-variable/<face>
    ```
 
-2. In `globals.css`, replace the `@import` line of the typeface you swap (`schibsted-grotesk` for text, `jetbrains-mono` for code).
+2. In `globals.css`, replace the `@import` line of the typeface you swap (`dm-sans` for text, `lora` for headings, `jetbrains-mono` for code).
 3. Copy the `font-family` value from `node_modules/@fontsource-variable/<face>/index.css` into `--font-body`, `--font-display` or `--font-code`, keeping the fallbacks after it.
 4. Run `npm uninstall @fontsource-variable/<old-face>`.
 
@@ -263,7 +265,7 @@ Do not load typefaces from a font CDN: `e2e/privacy.spec.ts` allows requests onl
 `page-grid` and `page-width` are utilities in `globals.css`. `page-grid` is a 12-column grid inside `--width-page`, with `--gutter` at the sides; each child spans all 12 columns until it sets `col-span-*` or `col-start-*`. `page-width` gives the same width without the grid. The spans are set in the components, mostly with `lg:` (also `xl:` in `entry-view.tsx`). These files set the spans and widths:
 
 - `components/cms/entry-view.tsx`: the templates for a post, a page, a book page (one page of a multipage post) and a collection entry. See [Content from the CMS](#content-from-the-cms).
-- `components/site/page-header.tsx`: the title block. The title starts at column 3, or at column 1 when `PageHeader` gets the `wide` prop.
+- `components/site/page-header.tsx`: the title block, from column 3. `components/site/home-hero.tsx`: the home page's opening, from column 1.
 - `components/site-header.tsx` and `components/site/desktop-nav.tsx`: the header bar on `page-width`, with the menu.
 - `components/site-footer.tsx`: the footer, a single row on `page-width` that wraps on small screens.
 - `components/cms/listing-view.tsx` and `components/cms/language-home.tsx`: overviews and language homes on `page-width`, with the card grid of `components/site/post-grid.tsx` (1 to 3 columns).

@@ -18,6 +18,8 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 # obase-cms-starter: instructions for coding agents
 
+**This copy is the osBase CMS website**: `docs/` of osbase-cms, a git subtree of the template that this site changes freely (template updates arrive with `git subtree pull`). `PRODUCT.md` and `DESIGN.md` describe its brand; the parent repository's `CLAUDE.md` applies too.
+
 A Next.js template that renders the content of an Obsidian vault from Supabase. The content side (plugin and every migration) is the sister repository obsidian-supabase-cms. Read `docs/architecture.md` first; `docs/development.md` has the environment, the dev stack and the tests.
 
 ## Rules

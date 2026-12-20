@@ -12,14 +12,16 @@ import { FOOTER_MENU, menuTree, type MenuItem } from "@/lib/cms/menu";
 import { toUrl } from "@/lib/cms/paths";
 import { homePath, menu, siteFor } from "@/lib/cms/queries";
 import { getFlag } from "@/lib/flags/get";
+import { releaseVersion } from "@/lib/site/release-version";
 
 const quiet = "text-muted-foreground transition-colors duration-(--duration-fast) hover:text-foreground";
 const iconLink = `${quiet} inline-flex size-8 items-center justify-center rounded-md`;
 
-// One quiet bar: the site's title; the CMS's menu "footer" in the page's language (contact, imprint,
-// privacy policy; sub-items follow their item); then the site's links elsewhere as icons (GitHub ones
-// only without the template's star button), the developer aids (flag `dev`), the template's link (flag
-// `template-link`) and, when analytics needs consent, the privacy settings. It wraps on small screens.
+// One quiet bar on an oat hairline (the brand kit's sketch): the site's claim, which links the home page;
+// the CMS's menu "footer" in the page's language (contact, imprint, privacy policy; sub-items follow their
+// item); then the plugin's version, the site's links elsewhere as icons (GitHub ones only without the
+// template's star button), the developer aids (flag `dev`), the template's link (flag `template-link`)
+// and, when analytics needs consent, the privacy settings. It wraps on small screens.
 export async function SiteFooter() {
   const locale = await getLocale();
   const [t, site, rows, home] = await Promise.all([
@@ -30,11 +32,15 @@ export async function SiteFooter() {
   ]);
   const items = menuTree(rows, toUrl).flatMap((i) => [i, ...i.children]);
   const links = site.links ?? [];
+  const version = releaseVersion();
   return (
     <footer className="mt-(--space-section) border-t text-sm">
       <div className="page-width flex flex-wrap items-center gap-x-8 gap-y-4 py-6">
-        <NextLink href={toUrl(home)} className="font-semibold tracking-tight">
-          {site.title}
+        <NextLink
+          href={toUrl(home)}
+          className="transition-colors duration-(--duration-fast) hover:text-signal"
+        >
+          {t("claim")}
         </NextLink>
         {items.length > 0 && (
           <nav aria-label={t("footerNav")}>
@@ -48,6 +54,7 @@ export async function SiteFooter() {
           </nav>
         )}
         <div className="ms-auto flex flex-wrap items-center gap-2">
+          {version && <span className="pe-2 text-muted-foreground tabular-nums">{version}</span>}
           {/* flags read the request in server mode: they render inside Suspense */}
           <Suspense>
             <Flagged links={links} statusLabel={t("status")} />

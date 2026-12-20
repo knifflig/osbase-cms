@@ -10,7 +10,7 @@ import type { FileRecord } from '../src/log/record';
 import OsbaseCmsPlugin from '../src/main';
 import { type Command, MockApp, Modal } from './mocks/obsidian';
 
-export const MANIFEST = { id: 'osbase-cms', name: 'osBase CMS', version: '1.0.1', dir: '.obsidian/plugins/osbase-cms' };
+export const MANIFEST = { id: 'osbase-cms', name: 'osBase CMS', version: '1.0.2', dir: '.obsidian/plugins/osbase-cms' };
 
 export interface Fixtures {
 	app: MockApp;
