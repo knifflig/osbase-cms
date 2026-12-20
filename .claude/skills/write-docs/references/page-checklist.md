@@ -6,12 +6,12 @@ holds. The storage rules (frontmatter, folder, images) are defined in `obase-cms
 
 ## The page as a CMS note
 
-- [ ] Saved where `obase-cms` → `references/user-guide.md` says (`vault/pages/home.md` or its
-      section's folder `vault/pages/<Section>/`, never `docs/user-guide`), under a unique,
-      specific note name.
+- [ ] Saved where `obase-cms` → `references/user-guide.md` says (`vault/pages/home.md`,
+      `vault/pages/Start/` for a tutorial, or its part's folder `vault/pages/Docs/<Part>/`), under
+      a unique, specific note name.
 - [ ] Frontmatter is `title` (at most 60 characters), `description` (50–160 characters, counted),
-      `draft: false`, and `order` on a section note (1–5) or a section's page (its place in the
-      section; the landing page has none). No `date`, `audience`, `prev`, `next`,
+      `draft: false`, and `order` on a section note (`Start` 1, `Docs` 2), a part note under Docs
+      (1–4) or a page (its place in its section or part; the landing page has none). No `date`, `audience`, `prev`, `next`,
       `same`, `up` or `type`; `slug` only if the file name gives a bad address. Flat values.
 - [ ] Images are in `vault/pages/_attachments/` and every embed has alt text; needed screenshots are
       listed for the orchestrator, not invented.

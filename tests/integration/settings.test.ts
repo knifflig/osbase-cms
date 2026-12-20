@@ -470,7 +470,7 @@ describe('values', () => {
 	test('a setting that can not be saved: one notice', async ({ plugin }) => {
 		(plugin as unknown as { failSave: boolean }).failSave = true;
 		await tabOf(plugin).setControlValue('site.url', 'https://x.example');
-		expect(Notice.shown).toEqual(['Could not save the SupaBase CMS settings. Check that the vault folder is writable, then change the setting again.']);
+		expect(Notice.shown).toEqual(['Could not save the oBase CMS settings. Check that the vault folder is writable, then change the setting again.']);
 	});
 });
 

@@ -28,7 +28,7 @@ describe('Open log', () => {
 		await run('open-log');
 		expect(leaves(app.workspace)).toHaveLength(1);
 		const v = view(app.workspace);
-		expect([v.getViewType(), v.getDisplayText(), v.getIcon()]).toEqual([LOG_VIEW, 'SupaBase CMS log', 'scroll-text']);
+		expect([v.getViewType(), v.getDisplayText(), v.getIcon()]).toEqual([LOG_VIEW, 'oBase CMS log', 'scroll-text']);
 		// that SupaBase Jump is missing is an info: not in the tab while debug logging is off
 		expect(messages(v)).toEqual(['Second pages/a.md']);
 		expect([plugin.logs.book.unseen, counter(plugin).shown]).toEqual([0, false]);

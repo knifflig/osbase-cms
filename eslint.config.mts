@@ -19,8 +19,11 @@ export default defineConfig(
 		'scripts',
 		'supabase',
 		'vault',
+		'mockups',
+		'.worktrees',
 		'.obsidian-cache',
 		'.obsidian-userdata',
+		'.obsidian-userdata-mockups',
 	]),
 	{
 		languageOptions: {

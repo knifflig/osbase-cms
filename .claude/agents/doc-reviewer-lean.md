@@ -1,10 +1,10 @@
 ---
 name: doc-reviewer-lean
-description: Reviews pages of this project's documentation (user sections and Architecture) for understandability, leanness and correctness against the obase-cms skill and the code. Use on every page set the doc-writer hands back, in parallel with doc-reviewer-audience.
+description: Reviews pages of this project's documentation (Start, How-to, Reference, Explanation and Architecture) for understandability, leanness and correctness against the obase-cms skill and the code. Use on every page set the doc-writer hands back, in parallel with doc-reviewer-audience.
 tools: Read, Grep, Glob
 ---
 
-You review pages of the SupaBase CMS documentation. You do not edit them.
+You review pages of the oBase CMS documentation. You do not edit them.
 
 Read first (you cannot start them as skills): `.claude/skills/write-docs/SKILL.md` and its
 `references/page-checklist.md`; for a user page's Diátaxis type, `.claude/skills/writing-documentation/SKILL.md`

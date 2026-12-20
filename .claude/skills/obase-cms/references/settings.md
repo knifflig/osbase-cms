@@ -139,7 +139,7 @@ collection's name, the description else none (`cms_paths`, `cms_resolve`).
 
 ## 3. The settings tab, as the reader sees it
 
-Settings → **SupaBase CMS**. The top level: **Sync plugin**, **Website**, **Pages**, **Content
+Settings → **oBase CMS**. The top level: **Sync plugin**, **Website**, **Pages**, **Content
 bases**, **Collections**, **Features**, **Logging**. Lists are edited on their own sub-pages; the
 settings search finds every control. Changes are saved at once. Every entry that is not a default has
 a **Delete** button on its sub-page (with a confirmation); a default shows **Default** instead and its
@@ -276,7 +276,7 @@ date, list) for every CMS property.
 
 ## 5. Commands
 
-Command palette names (prefix **SupaBase CMS:**):
+Command palette names (prefix **oBase CMS:**):
 
 | Command | Does | Available |
 |---|---|---|

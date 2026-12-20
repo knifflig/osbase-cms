@@ -1,17 +1,17 @@
 ---
 name: write-docs
-description: How this project (the obsidian-supabase-cms plugin) writes and updates its documentation - the pages of its own website in the vault, in five sections (Tutorials, How-to guides, Reference, Explanation in Diátaxis, and Architecture as an arc42 spec for developers, contributors and coding agents), written by a doc-writer agent and checked by two reviewer agents, using an audience ladder, the humanizer pass and a gate that checks the vault, the database, and syncs the pages to docs/user-guide. Use this skill whenever someone asks to write, extend, restructure, review or update the docs, the user guide or the architecture docs, add a tutorial, how-to, reference, explanation or architecture page, "document this feature", fix the docs after a change to the plugin, the SQL, the data model, the tests, the environment or the project's rules, or touch anything under vault/pages or docs/user-guide, even if they do not say "skill", "Diátaxis" or "arc42". Load obase-cms with it for every CMS fact and for where and how pages are saved. Not for README.md or the blog's posts.
+description: How this project (the obsidian-supabase-cms plugin) writes and updates its documentation - the pages of its own website in vault/pages, in the section Start (Diátaxis tutorials) and the section Docs with its parts How-to (how-to guides), Reference, Explanation (Diátaxis) and Architecture (an arc42 spec for developers, contributors and coding agents), written by a doc-writer agent and checked by two reviewer agents, using an audience ladder, the humanizer pass and a gate that checks the vault and the database. Use this skill whenever someone asks to write, extend, restructure, review or update the docs, the user guide or the architecture docs, add a tutorial, how-to, reference, explanation or architecture page, "document this feature", fix the docs after a change to the plugin, the SQL, the data model, the tests, the environment or the project's rules, or touch anything under vault/pages, even if they do not say "skill", "Diátaxis" or "arc42". Load obase-cms with it for every CMS fact and for where and how pages are saved. Not for README.md or the posts of Updates (content/posts).
 ---
 
 # Write the documentation
 
-This skill is about **how** the docs are written: the readers, the five sections, the agents and their
+This skill is about **how** the docs are written: the readers, the sections and parts, the agents and their
 loop, the language pass and the gate. It says nothing about what the CMS does or how a page is stored.
 For that, load the **`obase-cms`** skill:
 
 - **Where pages go and how they are saved**: `obase-cms` → `references/user-guide.md` (the docs' folders
   in the vault, structure and addresses, frontmatter, images, the menu, a complete example, the
-  check-sync-copy steps).
+  check-and-sync steps).
 - **Every fact about the CMS** (folders, settings, properties, commands, publishing, issue codes, the
   database views): `obase-cms` and its references, which are checked against the code. Where the code
   disagrees with them, the code wins and the writer reports the mismatch, so `obase-cms` gets fixed.
@@ -27,35 +27,45 @@ Read this file completely, then the references when a step says so:
 
 ## What the docs are
 
-The docs are the **pages** of SupaBase CMS's own website. The development vault `./vault` is that
-site's CMS: English only, Multipage content off. `vault/pages/home.md` is the docs' landing page
-(`/en`); each section is a folder note in `vault/pages/<Section>/`, its pages beside it. The header
-menu (Settings → Pages → Menus → header) lists the five sections, their pages as sub-items (filled
-with Autodiscover), then Blog: a new page appears there only after Autodiscover on its section's item
-(or adding it as a sub-item by hand). The blog (`vault/content/posts/`) and the footer pages are part of the site,
-not of the docs.
+The docs are the **pages** of oBase CMS's own website, not files in this repository. The development
+vault `./vault` (gitignored, synced from the development Supabase, where the docs live; published at
+https://knifflig.github.io/obsidian-supabase-cms/ once the site is live) is that site's CMS: English only, Multipage content off. `vault/pages/home.md` is the docs' landing page
+(`/en`). There are two sections, each a folder note with its pages beside it: **Start**
+(`vault/pages/Start/Start.md`, the tutorials) and **Docs** (`vault/pages/Docs/Docs.md`), which nests
+four parts, each a folder note in `vault/pages/Docs/<Part>/` with its pages beside it. A new tutorial
+goes in `vault/pages/Start/`, a new docs page in the folder of its part (e.g.
+`vault/pages/Docs/How-to/`).
 
-| Section | `order` | Type | Reader |
-|---|---|---|---|
-| Tutorials | 1 | Diátaxis tutorial | beginner |
-| How-to guides | 2 | Diátaxis how-to | beginner → expert |
-| Reference | 3 | Diátaxis reference | intermediate–expert |
-| Explanation | 4 | Diátaxis explanation | expert-leaning, plain |
-| Architecture | 5 | arc42, one page per chapter | developer (contributors, coding agents) |
+The header menu (Settings → Pages → Menus → header) lists Start with the tutorials as sub-items
+(filled with Autodiscover), Docs with the four parts as sub-items, then Updates and GitHub. A menu has
+only one level of sub-items, so the pages inside the parts are not in the menu: their part's note
+lists them, and a new page there needs no menu change. A new tutorial appears in the menu only after
+Autodiscover on Start's item (or adding it as a sub-item by hand). Updates (the posts in
+`vault/content/posts/`) and the footer pages are part of the site, not of the docs.
+
+| Section / part | Folder | `order` | Type | Reader |
+|---|---|---|---|---|
+| Start | `pages/Start/` | 1 (top level) | Diátaxis tutorial | beginner |
+| How-to | `pages/Docs/How-to/` | 1 (under Docs) | Diátaxis how-to guide | beginner → expert |
+| Reference | `pages/Docs/Reference/` | 2 | Diátaxis reference | intermediate–expert |
+| Explanation | `pages/Docs/Explanation/` | 3 | Diátaxis explanation | expert-leaning, plain |
+| Architecture | `pages/Docs/Architecture/` | 4 | arc42, one page per chapter | developer (contributors, coding agents) |
+
+`pages/Docs/Docs.md` (`order` 2 at the top level) only introduces and links the four parts.
 
 The vault has no example content. All example usage (Crumb & Co, a baking blog by Mia Baker) exists
 only inside the pages, as code blocks and screenshots.
 
 ## Principles
 
-**One reader per page, revealed step by step.** The user sections serve non-technical users,
+**One reader per page, revealed step by step.** Start, How-to, Reference and Explanation serve non-technical users,
 intermediate learners and experts; Architecture serves developers. Each page has one intended reader,
 recorded in the outline (pages have no `audience` property). Beginners get the least text, the fewest
 steps and no code; each later page reveals more features through a larger, more complete example, up to
 a full site read from a website. Later pages link back instead of repeating. Details:
 `references/audience-ladder.md`.
 
-**Diátaxis, one type per page** in the four user sections. Use the vendored skill
+**Diátaxis, one type per page** in Start, How-to, Reference and Explanation. Use the vendored skill
 `.claude/skills/writing-documentation/` and its reference file for the type: tutorials, how-to guides,
 reference, explanation. Never mix types on a page; move the other material to its own page and link it.
 
@@ -126,34 +136,33 @@ anything is written.
 
 ### 2. Scaffold
 
-Create the landing page, the section notes and a stub for every page with complete frontmatter as
+Create the landing page, the section and part notes and a stub for every page with complete frontmatter as
 `obase-cms` → `references/user-guide.md` describes, and a one-line body. Then every link resolves from
 the start and the writer runs only fill bodies.
 
-### 3. Write and review, one section at a time
+### 3. Write and review, one section or part at a time
 
-For each section (Tutorials, How-to guides, Reference, Explanation, Architecture):
+For each of Start, How-to, Reference, Explanation and Architecture:
 
-1. One `doc-writer` run writes the section's pages and applies the humanizer.
+1. One `doc-writer` run writes its pages and applies the humanizer.
 2. Both reviewers run **in parallel** on those pages.
 3. The writer applies the findings.
 4. Repeat steps 2–3 at most once more (two review rounds). Done when both reviewers reply "clear". If they
    still disagree after two rounds, the orchestrator decides and records why.
 
-Sections can run in parallel when their pages do not link forward into unfinished pages' content.
+They can run in parallel when their pages do not link forward into unfinished pages' content.
 
 ### 4. Screenshots
 
 Writers do not invent images. They list each screenshot they need: file name, what it shows, alt text,
-and the page that embeds it. The orchestrator captures them from the development Obsidian (`node
-scripts/dev-vault.mjs status` to check it runs; screenshots through the DevTools port 9333) into
-`vault/pages/_attachments/`. A beginner step that means a click gets a screenshot. If a screenshot needs
-example notes, create them for the capture only and delete them before the gate: the vault keeps no
-example content.
+and the page that embeds it. The orchestrator captures them in the example vault Crumb & Co (`DEV_VAULT=mockups node
+scripts/dev-vault.mjs status` to check it runs; screenshots through the DevTools port 9334), never in
+`./vault`, and saves them into `vault/pages/_attachments/`. A beginner step that means a click gets a screenshot. If a screenshot needs
+example notes the example lacks, create them for the capture only and trash them afterwards.
 
 ### 5. Final pass
 
-One writer run over all docs: links, `order` within each section, consistent terms, the humanizer
+One writer run over all docs: links, `order` within each section and part, consistent terms, the humanizer
 again. Then one review round by both reviewers over all docs, findings applied.
 
 ### 6. Gate
@@ -163,10 +172,9 @@ The work is done only when all of these hold, run as `obase-cms` → `references
 
 1. **Check all content** in the development vault lists no problem anywhere in the vault.
 2. After a sync, in the development database: `cms_issues` has no rows at all; `cms_entries` lists every
-   page with the expected `path`, `parent` and `position`; `cms_menus` for `header` lists the five
-   sections (depth 0) with their pages (depth 1), then Blog.
-3. `node scripts/sync-docs.mjs` has copied `vault/pages` to `docs/user-guide`, and `node
-   scripts/sync-docs.mjs --check` reports that the copies match.
+   page with the expected `path`, `parent` and `position`; `cms_menus` for `header` lists Start, Docs,
+   Updates, GitHub (depth 0), with the tutorials below Start and How-to, Reference, Explanation,
+   Architecture below Docs (depth 1).
 
 Report the gate's results, not just "done". If a step cannot run (Obsidian or the database not
 reachable), say which and why; never report the gate as passed without it.
@@ -181,6 +189,7 @@ When a feature or the code changes:
    codes), then the how-tos and tutorials that use the feature, then explanation, then Architecture (the
    table above). `obase-cms` → `references/docs/` shows the current pages.
 3. Add a how-to only if the change creates a real new task; otherwise extend existing pages. Place any
-   new page on the audience ladder and fix `order` in its section around it.
+   new page on the audience ladder, save it in its part's folder (or `pages/Start/` for a tutorial), and
+   fix `order` in that folder around it.
 4. Run the same loop on just those pages: writer, both reviewers in parallel, at most two rounds.
-5. Run the gate, including `node scripts/sync-docs.mjs`.
+5. Run the gate.

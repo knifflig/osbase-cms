@@ -1,11 +1,11 @@
 ---
 name: obase-cms
-description: The source of truth for how to use SupaBase CMS (this repo's Obsidian plugin `supabase-cms` plus supabase/cms.sql, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, their attachments folders), the settings (Sync plugin and database setup, website with favicon, logo and languages, pages, the header and footer menus with sub-items and Autodiscover, content bases, collections, registered properties, defaults, Autosetup), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses and the language prefix, publishing (draft, date, expires) and members-only notes (access), Check all content and the issue codes, the dashboard CMS.base and the complementary plugins' Autosetup, debug mode and the plugin's logs (cms_logs), and reading a site from the public cms_* views and cms_resolve (signed-in readers, draft previews). It also says where the docs live (the pages of the plugin's own website in the development vault) and how they are saved as CMS pages. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with SupaBase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "obase".
+description: The source of truth for how to use oBase CMS (this repo's Obsidian plugin `supabase-cms` plus supabase/cms.sql, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, their attachments folders), the settings (Sync plugin and database setup, website with favicon, logo and languages, pages, the header and footer menus with sub-items and Autodiscover, content bases, collections, registered properties, defaults, Autosetup), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses and the language prefix, publishing (draft, date, expires) and members-only notes (access), Check all content and the issue codes, the dashboard CMS.base and the complementary plugins' Autosetup, debug mode and the plugin's logs (cms_logs), and reading a site from the public cms_* views and cms_resolve (signed-in readers, draft previews). It also says where the docs live (the pages of the plugin's own website in the development vault) and how they are saved as CMS pages. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with oBase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "obase".
 ---
 
-# SupaBase CMS: how to use it
+# oBase CMS: how to use it
 
-SupaBase CMS turns an Obsidian vault into the content of a website. The writer works in Obsidian;
+oBase CMS turns an Obsidian vault into the content of a website. The writer works in Obsidian;
 SupaBase Jump syncs every file to `public.vault_files` in Supabase; triggers from `supabase/cms.sql`
 turn the files into entries; a website reads them from the public `cms_*` views with the anon key.
 The plugin `supabase-cms` holds the settings, writes new notes and checks them.
@@ -118,19 +118,19 @@ ordering: `references/cms-syntax.md`.
   cause and fix. Read when something does not publish or a check reports a problem.
 - `references/website.md`: the `cms_*` views, their columns, the API version, visibility, images
   through Storage, and queries a website runs. Read for anything about reading the content from a website.
-- `references/user-guide.md`: where the docs live (`vault/pages`: the landing page and the five
-  section folders such as `pages/Tutorials/`), how their pages are saved as CMS pages, structure,
-  addresses and the header menu, a complete example, and the copy into `docs/user-guide`. Read before you write, move or check
-  any docs page.
-- `references/docs/`: a link to `docs/user-guide`, the repository copy of the docs. Use it to see
-  what the docs currently tell readers. The vault copy is the one to edit (see `user-guide.md`). Parts
+- `references/user-guide.md`: where the docs live (`vault/pages`: the landing page, `pages/Start/`
+  for the tutorials and `pages/Docs/<Part>/` for How-to, Reference, Explanation and Architecture), how
+  their pages are saved as CMS pages, structure, addresses and the header menu, a complete example,
+  and the checks afterwards. Read before you write, move or check any docs page.
+- `references/docs/`: a link to `vault/pages`, the docs themselves. Use it to see what the docs
+  currently tell readers; edit them there (see `user-guide.md`). Parts
   of it may still describe older models (note types, site and menu notes, menu folders such as
   `pages/main/`, the `menu` property, `up` in content); this skill and the code win over it.
 
 ## Rules that catch most mistakes
 
 1. Put the note in the right folder; there is no other way to say what it is. To show a page in a
-   menu, list it in the menu's settings (an item or a sub-item; Autodiscover on its section's item).
+   menu, list it in the menu's settings (an item or a sub-item; Autodiscover on its parent item).
 2. Frontmatter is flat: text, number, checkbox, date, or a simple list. No nested objects.
 3. Wikilinks in frontmatter are quoted: `next: "[[Queries]]"`. Unquoted `[[x]]` is a YAML list.
 4. Note names are unique in the vault, or links become `ambiguous-link`.
@@ -146,18 +146,20 @@ ordering: `references/cms-syntax.md`.
 
 ## Working in this repository's development vault
 
-`./vault` is the development vault (gitignored, synced to the development Supabase, the `obsidian`
-Coder workspace; data there is disposable). Control it with `node scripts/dev-vault.mjs
+`./vault` is the development vault (gitignored: a local copy that SupaBase Jump fills and syncs from the development Supabase, the `obsidian`
+Coder workspace; data there is disposable). `DEV_VAULT=mockups` selects `./mockups`, the Crumb & Co example, synced the same way. Control it with `node scripts/dev-vault.mjs
 status|sync|eval '<js>'`. Run a command: `node scripts/dev-vault.mjs eval
 "app.commands.executeCommandById('supabase-cms:check-all')"`, then read the modal with `node
 scripts/dev-vault.mjs eval "document.querySelector('.modal')?.innerText"`. Before you query the
 database, check `supabase_get_project_url`: it must be the `obsidian` workspace.
 
-The vault is the CMS of SupaBase CMS's own website, English only, with Multipage content off: the
-docs as pages (`pages/home.md` and the section folders `pages/Tutorials/` … `pages/Architecture/`,
-see `references/user-guide.md`), the blog in `content/posts/`, the entries `Henry Zehe` (authors) and
-`Releases` (categories), no media notes, and the draft footer pages `pages/Contact.md`,
-`pages/Imprint.md`, `pages/Privacy policy.md`. Its favicon and logo are
-`pages/_attachments/globe-check.svg`. Its settings are `vault/.obsidian/plugins/supabase-cms/data.json`.
+The vault is the CMS of oBase CMS's own website, English only, with Multipage content off: the
+docs as pages (`pages/home.md`, `pages/Start/` and `pages/Docs/` with the parts `How-to/`,
+`Reference/`, `Explanation/`, `Architecture/`, see `references/user-guide.md`), the project's news
+**Updates** (content base `posts` in `content/posts/`, address prefix `updates`), the entries `Henry
+Zehe` (authors) and `Releases` (categories), no media notes, and the draft footer pages
+`pages/Contact.md`, `pages/Imprint.md`, `pages/Privacy policy.md`. Its favicon is
+`pages/_attachments/favicon.svg`, its logo `pages/_attachments/wordmark.svg` (wordmark on); the CSS
+snippet `vault/.obsidian/snippets/obase-brand.css` styles the editor. Its settings are `vault/.obsidian/plugins/supabase-cms/data.json`.
 It holds no example content and no deliberate problems: examples live only in the docs' code blocks,
 and **Check all content** should report nothing.

@@ -1,6 +1,6 @@
 # The docs: where they live and how their pages are saved
 
-The documentation of SupaBase CMS is content of the CMS itself: the **pages** of the plugin's own
+The documentation of oBase CMS is content of the CMS itself: the **pages** of the plugin's own
 website. The development vault `./vault` is that website's CMS, and its settings are in
 `vault/.obsidian/plugins/supabase-cms/data.json`. Every docs page is a CMS page and follows
 `cms-syntax.md`; this file adds what is special about the docs. How to *write* the pages (Diátaxis,
@@ -8,57 +8,64 @@ arc42, readers, review) is the `write-docs` skill's job.
 
 ## Contents
 
-1. Where the docs live (two copies)
+1. Where the docs live
 2. Structure and addresses
 3. Frontmatter of a page
 4. Body, links and images
 5. Example notes shown inside a page
 6. The menu
 7. Complete example: landing page, section, page
-8. After writing: check, sync, copy
+8. After writing: check and sync
 
-## 1. Where the docs live (two copies)
+## 1. Where the docs live
 
-| Copy | Path | Who changes it |
-|---|---|---|
-| Source (edit this one) | `vault/pages/` (notes), `vault/pages/_attachments/` (images) | the doc writer |
-| Repository copy | `docs/user-guide/` (landing page `docs/user-guide/home.md`, sections `docs/user-guide/<Section>/`, images `docs/user-guide/_attachments/`) | only `node scripts/sync-docs.mjs` |
-
-`node scripts/sync-docs.mjs` replaces the repository copy with `vault/pages` (files gone from the vault
-go too); `node scripts/sync-docs.mjs --check` only reports differences and exits 1 if there are any.
-Never edit `docs/user-guide` by hand. This skill's `references/docs` is a link to `docs/user-guide`.
+The docs exist once: as notes in `vault/pages/`, with their images in `vault/pages/_attachments/`.
+The vault is not in git: it is a local copy that SupaBase Jump syncs from the development Supabase,
+where the docs live. Edit them there and nowhere else; once the website is live, read them at
+https://knifflig.github.io/obsidian-supabase-cms/. This skill's `references/docs` is a link to
+`vault/pages`, so it resolves only where the vault is synced.
 
 The vault (`./vault`, synced to the development Supabase) is the site's CMS, English only, with the
-feature **Multipage content** off. Besides the docs it holds the blog (`content/posts/`, e.g.
-`Introducing SupaBase CMS.md`), the collections `authors` (`Henry Zehe`) and `categories`
-(`Releases`), an empty `media` collection, the draft footer pages, and the favicon and logo
-`pages/_attachments/globe-check.svg` (Lucide 1.94.0, ISC). There is no hero or banner image: no page
+feature **Multipage content** off. Besides the docs it holds the project's news, **Updates** (the
+content base `posts`: folder `content/posts/`, address prefix `updates`, listing title "Updates", e.g.
+`Introducing oBase CMS.md` at `/en/updates/introducing-obase-cms`), the collections `authors`
+(`Henry Zehe`) and `categories` (`Releases`), an empty `media` collection, and the draft footer pages.
+The site uses the oBase CMS brand: title `oBase CMS`, favicon `pages/_attachments/favicon.svg`, logo
+`pages/_attachments/wordmark.svg` with **wordmark** on; the Obsidian CSS snippet
+`vault/.obsidian/snippets/obase-brand.css` styles the editor. There is no hero or banner image: no page
 shows or mentions one. It holds no example content: examples exist only inside the
 pages (section 5). Plugin users never have these notes or settings; never tell readers they need them.
 
 ## 2. Structure and addresses
 
-The docs are pages, so section folders with a folder note nest them. The **header menu** lists the
-sections because the settings list them (section 6), not because of their folder.
+The docs are pages, so folders with a folder note nest them. There are two top-level sections:
+**Start** (the tutorials) and **Docs**, which has four parts: **How-to** (how-to guides),
+**Reference**, **Explanation** (all Diátaxis) and **Architecture** (arc42). The **header menu** lists
+them because the settings list them (section 6), not because of their folder.
 
 | Note | Path below `vault/pages/` | Address |
 |---|---|---|
 | Landing page (the language's home page, setting Website → Home page `pages/home.md`) | `home.md` | `/en` |
-| Section note | `Tutorials/Tutorials.md`, `How-to guides/How-to guides.md`, `Reference/Reference.md`, `Explanation/Explanation.md`, `Architecture/Architecture.md`, `order` 1–5 in that order | `/en/tutorials`, `/en/how-to-guides`, `/en/reference`, `/en/explanation`, `/en/architecture` |
-| Page in a section | `<Section>/<Page title>.md`, e.g. `Tutorials/Publish your first post.md` | `/en/tutorials/publish-your-first-post` |
+| Section note | `Start/Start.md` (`order` 1), `Docs/Docs.md` (`order` 2) | `/en/start`, `/en/docs` |
+| Tutorial | `Start/<Page title>.md`, e.g. `Start/Publish your first post.md` | `/en/start/publish-your-first-post` |
+| Part note under Docs | `Docs/How-to/How-to.md`, `Docs/Reference/Reference.md`, `Docs/Explanation/Explanation.md`, `Docs/Architecture/Architecture.md`, `order` 1–4 in that order | `/en/docs/how-to`, `/en/docs/reference`, `/en/docs/explanation`, `/en/docs/architecture` |
+| Page in a part | `Docs/<Part>/<Page title>.md`, e.g. `Docs/How-to/Add your own collection.md` | `/en/docs/how-to/add-your-own-collection` |
 | Footer page (drafts) | `Contact.md`, `Imprint.md`, `Privacy policy.md` | `/en/contact`, … once published |
 
-- A section's note is named exactly like its folder (a folder note), so it is the parent of the
-  folder's other pages. Without it the pages have top-level addresses (`/en/<slug>`).
-- Pages of a section are ordered by `order` 1, 2, 3 … (then title): their `position` in
-  `cms_entries`, and the order Autodiscover gives the section's sub-items in the header menu. There
-  is no `prev`/`next` chain (that needs Multipage content); section notes and the landing page link
-  onward in their bodies.
+- A section's or part's note is named exactly like its folder (a folder note), so it is the parent of
+  the folder's other pages (and `Docs.md` the parent of the four part notes). Without it the pages lose
+  that level of their address.
+- A new tutorial goes in `vault/pages/Start/`; a new docs page goes in the folder of its part, e.g.
+  `vault/pages/Docs/How-to/`.
+- Pages of a section or part are ordered by `order` 1, 2, 3 … (then title): their `position` in
+  `cms_entries`, and (for Start) the order Autodiscover gives its sub-items in the header menu. There
+  is no `prev`/`next` chain (that needs Multipage content); section and part notes and the landing
+  page link onward in their bodies.
 - Architecture has one page per arc42 chapter, `order` 1–12 in arc42's order (Introduction and goals …
   Glossary).
-- **Note names are unique across the whole vault**, docs, blog, entries and footer pages together. Use
+- **Note names are unique across the whole vault**, docs, Updates posts, entries and footer pages together. Use
   specific names: `Install the plugin`, not `Install`. Same for image file names.
-- In Obsidian, **New page below this one** on a section note creates a draft page in the section's
+- In Obsidian, **New page below this one** on a section or part note creates a draft page in its
   folder, without `up`.
 
 ## 3. Frontmatter of a page
@@ -68,7 +75,7 @@ sections because the settings list them (section 6), not because of their folder
 | `title` | At most 60 characters. The site shows it; the body does not repeat it. |
 | `description` | Plain summary, 50–160 characters (count them). Quote it if it contains `: `. |
 | `draft` | `false` when the page is ready. |
-| `order` | Number: on a section note its place among the sections (1–5), on a page its place in the section. The landing page has none. |
+| `order` | Number: on `Start.md`/`Docs.md` their place in the top level (1, 2), on a part note its place under Docs (1–4), on a page its place in its section or part. The landing page has none. |
 | `cover`, `coverAlt` | Optional; the docs use none (no hero or banner image). |
 | `tags` | Optional simple list. |
 
@@ -103,21 +110,29 @@ feature this vault has off (e.g. Multipage content), as something the reader tur
 
 ## 6. The menu
 
-The menus are settings (Settings → Pages → Menus), and they show exactly their items. The **header**
-menu's items are the five section notes in order (target `pages/Tutorials/Tutorials.md`,
-`pages/How-to guides/How-to guides.md`, `pages/Reference/Reference.md`,
-`pages/Explanation/Explanation.md`, `pages/Architecture/Architecture.md`), each with its section's
-pages as **sub-items** (vault paths, empty labels, filled by **Autodiscover**), then **Blog** (target
-`posts`, the posts listing `/en/posts`). The **footer** menu lists `pages/Contact.md`,
-`pages/Imprint.md`, `pages/Privacy policy.md`; they appear on the website once published.
+The menus are settings (Settings → Pages → Menus), and they show exactly their items. A menu has
+items and one level of sub-items. The **header** menu's items, in order:
 
-A new docs page, or one renamed or moved outside Obsidian, appears in the menu only once its section's item lists it: open
-Settings → Pages → Menus → header → the section's item and click **Autodiscover** (it adds new pages,
-and asks before it removes ones that are gone), or add a sub-item with the page's vault path in
+1. **Start** (target `pages/Start/Start.md`), with the tutorials as **sub-items** (vault paths, empty
+   labels, filled by **Autodiscover**);
+2. **Docs** (target `pages/Docs/Docs.md`), with the four part notes as sub-items
+   (`pages/Docs/How-to/How-to.md`, `pages/Docs/Reference/Reference.md`,
+   `pages/Docs/Explanation/Explanation.md`, `pages/Docs/Architecture/Architecture.md`). The pages
+   below the parts are not in the menu: each part's own note lists them;
+3. **Updates** (target `posts`, the content base's listing `/en/updates`);
+4. **GitHub** (URL `https://github.com/knifflig/obsidian-supabase-cms`).
+
+The **footer** menu lists `pages/Contact.md`, `pages/Imprint.md`, `pages/Privacy policy.md`; they
+appear on the website once published.
+
+A new docs page in a part under Docs needs no menu change; link it from its part's note instead. A new
+tutorial, or one renamed or moved outside Obsidian, appears in the menu only once Start's item lists
+it: open Settings → Pages → Menus → header → Start and click **Autodiscover** (it adds new pages, and
+asks before it removes ones that are gone), or add a sub-item with the page's vault path in
 `vault/.obsidian/plugins/supabase-cms/data.json` (the plugin reloads it when the file changes on disk),
 in the place its `order` gives it. Autodiscover appends new pages after the existing sub-items; to
-re-sort a section by `order`, empty its sub-items and run Autodiscover again. A page renamed or moved
-in Obsidian keeps its sub-item: the plugin updates the path in the settings.
+re-sort by `order`, empty the sub-items and run Autodiscover again. A page renamed or moved in
+Obsidian keeps its sub-item: the plugin updates the path in the settings.
 
 ## 7. Complete example: landing page, section, page
 
@@ -128,32 +143,32 @@ file is just its content.
 
 ~~~~markdown
 ---
-title: SupaBase CMS
-description: Publish your Obsidian notes as a website with SupaBase CMS. Start with the tutorials, then find tasks, details and background.
+title: oBase CMS
+description: Publish your Obsidian notes as a website with oBase CMS. Start with the tutorials, then find tasks, details and background.
 draft: false
 ---
-SupaBase CMS turns the notes in your Obsidian vault into the content of a website.
+oBase CMS turns the notes in your Obsidian vault into the content of a website.
 
-- New here? Follow the [[Tutorials]] in order.
-- Want to get one thing done? Pick a task in the [[How-to guides]].
+- New here? Follow the [[Start]] in order.
+- Want to get one thing done? Pick a task in the [[How-to]].
 - Need an exact name or value? Look it up in the [[Reference]].
 - Want to know how it works? Read the [[Explanation]].
 - Changing the plugin or the SQL? Start with the [[Architecture]].
 ~~~~
 
-`vault/pages/Tutorials/Tutorials.md` → `/en/tutorials`
+`vault/pages/Start/Start.md` → `/en/start`
 
 ~~~~markdown
 ---
-title: Tutorials
+title: Start
 description: Three short lessons that take you from an empty setup to a small site with a post, pages and a menu.
 draft: false
 order: 1
 ---
-Follow these lessons in order. Start with [[Set up SupaBase CMS]].
+Follow these lessons in order. Start with [[Set up oBase CMS]].
 ~~~~
 
-`vault/pages/Tutorials/Publish your first post.md` → `/en/tutorials/publish-your-first-post`
+`vault/pages/Start/Publish your first post.md` → `/en/start/publish-your-first-post`
 
 ~~~~markdown
 ---
@@ -166,11 +181,11 @@ In this tutorial you write the first post of Crumb & Co and publish it.
 
 ## Write the post
 
-1. Open the command palette and run **SupaBase CMS: New note in…**. Choose **Content: posts**, type
+1. Open the command palette and run **oBase CMS: New note in…**. Choose **Content: posts**, type
    the title `Feed your starter` and press Enter.
 2. Fill in **description** with one or two sentences.
 
-![[post-new-note-command.png|The command palette with SupaBase CMS: New note in… selected]]
+![[post-new-note-command.png|The command palette with oBase CMS: New note in… selected]]
 
 Your note in `content/posts/Feed your starter.md` now reads like this:
 
@@ -191,7 +206,7 @@ Feed your starter the evening before you bake.
 Next: [[Add pages and a menu]].
 ~~~~
 
-## 8. After writing: check, sync, copy
+## 8. After writing: check and sync
 
 1. **Check all content** in the dev vault: no problem anywhere in the vault (`node scripts/dev-vault.mjs
    eval "app.commands.executeCommandById('supabase-cms:check-all')"`, then read
@@ -200,11 +215,11 @@ Next: [[Add pages and a menu]].
    `obsidian` workspace):
    - `cms_issues` has no rows at all;
    - `cms_entries` lists every docs page with the expected `path`, `parent` and `position`: `home.md` at
-     `/en` with no parent, each section at `/en/<section>` with no parent and `position` 1–5, each page
-     at `/en/<section>/<slug>` with `parent` its section;
-   - `cms_menus` for `header` and `en` lists at depth 0 Tutorials, How-to guides, Reference,
-     Explanation, Architecture, Blog in that order, with each section's pages at depth 1 below it
-     (`parent` = the section's `position`), in their `order`; a page missing there needs Autodiscover
-     on its section's item (section 6).
-3. `node scripts/sync-docs.mjs`, then `node scripts/sync-docs.mjs --check` prints that
-   `docs/user-guide` matches `vault/pages`.
+     `/en` with no parent; Start at `/en/start` and Docs at `/en/docs`, both with no parent and
+     `position` 1 and 2; each tutorial at `/en/start/<slug>` with `parent` Start; each part at
+     `/en/docs/<part>` with `parent` Docs and `position` 1–4; each page in a part at
+     `/en/docs/<part>/<slug>` with `parent` its part;
+   - `cms_menus` for `header` and `en` lists at depth 0 Start, Docs, Updates, GitHub in that order,
+     with the tutorials at depth 1 below Start in their `order` and How-to, Reference, Explanation,
+     Architecture at depth 1 below Docs (`parent` = the item's `position`); a tutorial missing there
+     needs Autodiscover on Start's item (section 6).

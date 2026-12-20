@@ -78,7 +78,7 @@ export default class SupabaseCmsPlugin extends Plugin {
 			this.registerInterval(window.setInterval(() => tab.refreshPlugins(), PLUGIN_POLL_MS));
 			log.debug('Loaded {version} (session {session}).', { version: this.manifest.version, session });
 		} catch (e) {
-			log.fatal('SupaBase CMS could not start: {reason}', { reason: e instanceof Error ? e.message : String(e), error: errorData(e), notified: true });
+			log.fatal('oBase CMS could not start: {reason}', { reason: e instanceof Error ? e.message : String(e), error: errorData(e), notified: true });
 			new Notice(`${this.manifest.name} could not start. Details are in the log; try reloading the plugin.`);
 		}
 	}

@@ -61,8 +61,8 @@ export class SettingsError extends CmsError {
 		super(
 			`Could not ${op} the settings (data.json).`,
 			op === 'load'
-				? 'Could not read the SupaBase CMS settings; the defaults are used until you change a setting. Details are in the log.'
-				: 'Could not save the SupaBase CMS settings. Check that the vault folder is writable, then change the setting again.',
+				? 'Could not read the oBase CMS settings; the defaults are used until you change a setting. Details are in the log.'
+				: 'Could not save the oBase CMS settings. Check that the vault folder is writable, then change the setting again.',
 			{},
 			cause,
 		);

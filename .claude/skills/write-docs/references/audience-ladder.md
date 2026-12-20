@@ -51,12 +51,13 @@ exists only in code blocks and screenshots, never as notes in the vault.
 
 ## Typical page plan
 
-A starting point, not a fixed list; the outline decides. Pages in each section in reading order.
+A starting point, not a fixed list; the outline decides. Pages in each section or part in reading
+order. Start is `pages/Start/`; the other four are parts of Docs, in `pages/Docs/<Part>/`.
 
-| Section | Pages | Reader |
+| Section / part | Pages | Reader |
 |---|---|---|
-| Tutorials | Set up SupaBase CMS (plugin, SupaBase Jump with settings sync, database in a few copy-paste steps); Publish your first post; Add pages and a menu | beginner |
-| How-to guides | Add an image; Unpublish or delete a note; Check your notes for problems; Schedule a post; Add authors and categories; Add your own content base or collection; Link notes to your own collection; Write a multipage book; Translate your site; Rename a note without breaking links; Read your content from a website; Update or remove the database setup | beginner → expert, in that order |
+| Start (tutorials) | Set up oBase CMS (plugin, SupaBase Jump with settings sync, database in a few copy-paste steps); Publish your first post; Add pages and a menu | beginner |
+| How-to (how-to guides) | Add an image; Unpublish or delete a note; Check your notes for problems; Schedule a post; Add authors and categories; Add your own content base or collection; Link notes to your own collection; Write a multipage book; Translate your site; Rename a note without breaking links; Read your content from a website; Update or remove the database setup | beginner → expert, in that order |
 | Reference | Folders and settings; Properties; Commands; Database views; Problem codes | intermediate–expert |
 | Explanation | How notes become a website; Addresses, links and redirects; What is public and when; Images and privacy; Why only registered folders and properties count | expert-leaning, plain |
 | Architecture | Introduction and goals; Constraints; Context and scope; Solution strategy; Building block view; Runtime view; Deployment view; Crosscutting concepts; Architecture decisions; Quality requirements; Risks and technical debt; Glossary | developer |
@@ -67,8 +68,8 @@ The outline is a table the orchestrator approves before writing starts:
 
 | Path | Title | Type | Reader | Order | Covers | Reveals |
 |---|---|---|---|---|---|---|
-| `pages/Tutorials/Publish your first post.md` | Publish your first post | tutorial | beginner | 2 | Create a post, publish it, see it in Supabase | **New note in…**, `title`, `description`, `date`, `draft`, sync |
-| `pages/Architecture/Runtime view.md` | Runtime view | arc42 6 | developer | 6 | A note from save to `cms_entries` | `cms.process_file`, `cms.rebuild` |
+| `pages/Start/Publish your first post.md` | Publish your first post | tutorial | beginner | 2 | Create a post, publish it, see it in Supabase | **New note in…**, `title`, `description`, `date`, `draft`, sync |
+| `pages/Docs/Architecture/Runtime view.md` | Runtime view | arc42 6 | developer | 6 | A note from save to `cms_entries` | `cms.process_file`, `cms.rebuild` |
 
 Check before approving: every rung is covered; no beginner page depends on a later page; each feature is
 revealed once and linked afterwards; every feature exists in `obase-cms`; every arc42 chapter has its

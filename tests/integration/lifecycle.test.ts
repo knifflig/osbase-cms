@@ -66,7 +66,7 @@ describe('onload', () => {
 		});
 		expect(plugin.settings).toEqual(DEFAULT_SETTINGS);
 		expect((plugin as unknown as { data: { site: { url: string } } }).data.site.url).toBe('https://kept.example');
-		expect(Notice.shown).toContain('Could not read the SupaBase CMS settings; the defaults are used until you change a setting. Details are in the log.');
+		expect(Notice.shown).toContain('Could not read the oBase CMS settings; the defaults are used until you change a setting. Details are in the log.');
 		expect(plugin.logs.recent().some((r) => r.level === 'error' && r.props['code'] === 'settings-load')).toBe(true);
 		plugin.unload();
 	});
@@ -75,7 +75,7 @@ describe('onload', () => {
 		const plugin = await load(app, { contentRoot: 'content' }, (p) => {
 			(p as unknown as { failSave: boolean }).failSave = true;
 		});
-		expect(Notice.shown).toEqual(['Could not save the SupaBase CMS settings. Check that the vault folder is writable, then change the setting again.']);
+		expect(Notice.shown).toEqual(['Could not save the oBase CMS settings. Check that the vault folder is writable, then change the setting again.']);
 		plugin.unload();
 	});
 
@@ -85,8 +85,8 @@ describe('onload', () => {
 				throw new Error('boom');
 			};
 		});
-		expect(Notice.shown).toEqual(['SupaBase CMS could not start. Details are in the log; try reloading the plugin.']);
-		expect(plugin.logs.recent().find((r) => r.level === 'fatal')?.message).toBe('SupaBase CMS could not start: boom');
+		expect(Notice.shown).toEqual(['oBase CMS could not start. Details are in the log; try reloading the plugin.']);
+		expect(plugin.logs.recent().find((r) => r.level === 'fatal')?.message).toBe('oBase CMS could not start: boom');
 		plugin.unload();
 	});
 });

@@ -1,6 +1,6 @@
 # obsidian-supabase-cms: instructions for coding agents
 
-An Obsidian plugin (id `supabase-cms`) plus one SQL script that turn a vault synced by SupaBase Jump into a CMS. Read the Architecture docs first (an arc42 spec, `docs/user-guide/Architecture/Architecture.md`; source in `vault/pages/Architecture/`, written with the write-docs skill): `Deployment view.md` has the environment, `Quality requirements.md` the tests, `Crosscutting concepts.md` the logging levels.
+An Obsidian plugin (id `supabase-cms`) plus one SQL script that turn a vault synced by SupaBase Jump into a CMS. Read the Architecture docs first (an arc42 spec written with the write-docs skill; the docs are not in this repository: they will be published at https://knifflig.github.io/obsidian-supabase-cms/, until then read them in the local synced vault, `vault/pages/Docs/Architecture/Architecture.md`): `Deployment view.md` has the environment, `Quality requirements.md` the tests, `Crosscutting concepts.md` the logging levels.
 
 ## Rules
 
@@ -36,11 +36,12 @@ npm run test:db
 ```
 
 ```bash
-bash scripts/tests/test-setup.sh && bash scripts/tests/test-sync-docs.sh
+bash scripts/tests/test-setup.sh
 ```
 
 ## Development vault and database
 
-- `./vault` is the CMS of SupaBase CMS's own website: the docs are its pages (`pages/home.md`, `pages/<Section>/`), the blog its posts. `node scripts/sync-docs.mjs` copies `vault/pages` to `docs/user-guide`.
-- `scripts/setup.sh` sets up `./vault` (real Obsidian with SupaBase Jump and this plugin, synced with the development Supabase). Control it with `node scripts/dev-vault.mjs status|sync|eval` and `scripts/obsidian`.
+- `./vault` is the CMS of oBase CMS's own website: the docs are its pages (`pages/home.md`, `pages/Start/`, `pages/Docs/<Section>/`), the updates its posts (`content/posts`, at `/updates`). It is gitignored: a local copy that SupaBase Jump syncs from the development Supabase, where the docs live. Never commit it.
+- `./mockups` is a second vault, also gitignored and synced: Crumb & Co, a complete example bakery site that shows every feature, for the user tour, the README and every docs screenshot (take screenshots there, never in `./vault`). No CSS snippets in it: it shows what users get. Its photos are free-licensed, with photographer and licence in each media note. It syncs as Jump vault `crumb-and-co`, registered as site `crumb`. Its seed is the orphan branch `mockups` (used only to create that Jump vault from scratch); scripts and helpers on this branch never read it, they work on the synced copy.
+- `scripts/setup.sh` sets up `./vault` (real Obsidian with SupaBase Jump and this plugin, filled and synced from the development Supabase). Control it with `node scripts/dev-vault.mjs status|sync|eval` and `scripts/obsidian`; prefix `DEV_VAULT=mockups` for `./mockups` (its own Obsidian instance, DevTools port 9334).
 - The development Supabase is the `obsidian` Coder workspace of the owner's cluster, reached through the ZeheGBR MCP connector (`supabase_*` tools; check `supabase_get_project_url` first: it must be the `obsidian` workspace). It is for development only: data there may be created and deleted freely.

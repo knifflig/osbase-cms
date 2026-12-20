@@ -45,7 +45,7 @@ export function debugReport(plugin: SupabaseCmsPlugin, records: readonly FileRec
 	const s = plugin.settings;
 	const jump = getJumpStatus(plugin.app);
 	const lines = [
-		'# SupaBase CMS debug report',
+		'# oBase CMS debug report',
 		`plugin: ${plugin.manifest.version}`,
 		`obsidian: ${obsidianVersion}`,
 		`jump: ${pluginState(plugin.app, JUMP_ID).version ?? 'not installed'}, enabled ${jump.enabled}, vault id ${jump.vaultId === null ? 'none' : 'set'}, sync settings ${String(jump.syncConfig)}`,

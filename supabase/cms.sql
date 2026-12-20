@@ -1,4 +1,4 @@
--- SupaBase CMS: database setup (schema version 4).
+-- oBase CMS: database setup (schema version 4).
 --
 -- Turns the files SupaBase Jump syncs into public.vault_files into a content model:
 --   public.vault_files --triggers--> cms.* --> public.cms_* views (read with the anon key)

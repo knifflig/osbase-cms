@@ -47,7 +47,7 @@ async function inSettings(body: () => Promise<void>): Promise<void> {
 }
 
 // before any reset: the vault as the plugin left it when it loaded for the first time
-describe('SupaBase CMS, first start', function () {
+describe('oBase CMS, first start', function () {
 	it('first run: settings saved, folders and default pages created', async function () {
 		// the first run creates them one after another once the layout is ready: wait for the last step,
 		// the footer menu listing all three pages
@@ -70,7 +70,7 @@ describe('SupaBase CMS, first start', function () {
 	});
 });
 
-describe('SupaBase CMS', function () {
+describe('oBase CMS', function () {
 	// a fresh copy of the vault (the settings stay); the CMS folders come back with Autosetup
 	beforeEach(async function () {
 		await obsidianPage.resetVault();
@@ -282,6 +282,6 @@ describe('SupaBase CMS', function () {
 		await browser.waitUntil(async () => (await notices()).length > 0);
 		expect(await notices()).toEqual(['Debug report copied. It has no keys or passwords; check it before you share it.']);
 		const text = await browser.executeObsidian(() => navigator.clipboard.readText());
-		expect(text).toContain('# SupaBase CMS debug report');
+		expect(text).toContain('# oBase CMS debug report');
 	});
 });

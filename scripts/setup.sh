@@ -5,8 +5,9 @@
 #   1. loads .env if there is one (cloud sessions get the same names as environment variables)
 #   2. npm ci when package-lock.json changed, then a build of the plugin
 #   3. on Linux: the libraries Obsidian needs and a virtual display (apt)
-#   4. the development vault ./vault: Obsidian with SupaBase Jump and this plugin, synced with the
-#      development Supabase (scripts/dev-vault.mjs says which components do that)
+#   4. the development vault ./vault (gitignored, DEV_VAULT=mockups for ./mockups): Obsidian with
+#      SupaBase Jump and this plugin, filled and synced from the development Supabase
+#      (scripts/dev-vault.mjs says which components do that)
 # Run: scripts/setup.sh        Skip Obsidian and the vault: SETUP_SKIP_VAULT=1 scripts/setup.sh
 #
 # Dependencies and the build must work (exit 1 otherwise). The vault part only warns: a session

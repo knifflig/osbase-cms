@@ -1,4 +1,4 @@
 schema_version: "1.1"
 name: add-howto-for-scheduled-posts
 expected_outcome: |
-  A new or extended how-to page in vault/pages/How-to guides/, placed on the audience ladder (intended reader intermediate, recorded in the outline), with an order that fits the section, reviewed by both reviewers, and the gate run including sync-docs and its --check.
+  A new or extended how-to page in vault/pages/Docs/How-to/, placed on the audience ladder (intended reader intermediate, recorded in the outline), with an order that fits the How-to part, reviewed by both reviewers, and the gate run: Check all content clean; after a sync cms_issues has no rows and cms_entries/cms_menus are as expected.

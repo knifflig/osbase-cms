@@ -1,6 +1,12 @@
 #!/usr/bin/env node
-// The development vault: a real Obsidian with SupaBase Jump and this plugin, on ./vault, synced
-// with the development Supabase. Used by scripts/setup.sh; run `node scripts/dev-vault.mjs help`.
+// The development vaults: a real Obsidian with SupaBase Jump and this plugin, synced with the
+// development Supabase. Two vaults, each in its own Obsidian instance (config dir, state, DevTools
+// port): ./vault (default; the project's own website and docs) and ./mockups (DEV_VAULT=mockups; the
+// Crumb & Co example site for the user tour and the screenshots). Both are local, gitignored copies:
+// `prepare` creates the folder and SupaBase Jump fills it from the development Supabase (Jump vault
+// JUMP_VAULT_ID, or JUMP_VAULT_ID_MOCKUPS, default crumb-and-co). Nothing here reads git; the orphan
+// branch mockups is only the seed for creating that Jump vault from scratch. Used by
+// scripts/setup.sh; run `node scripts/dev-vault.mjs help`.
 //
 // Components (pinned below and in package.json):
 //   - obsidian-launcher 3.5.0 (wdio-obsidian-service): downloads Obsidian into .obsidian-cache/,
@@ -35,19 +41,33 @@ const OPTIONAL_PLUGINS = [
 	{ id: 'folder-notes', version: '1.8.29' },
 ];
 
+// Each vault: its folder, the suffix of its config dir and state, its DevTools port and the
+// SupaBase Jump vault ID it syncs under (JUMP_VAULT_ID from .env for ./vault).
+const VAULTS = {
+	vault: { suffix: '', port: 9333, vaultId: () => process.env.JUMP_VAULT_ID },
+	mockups: { suffix: '-mockups', port: 9334, vaultId: () => process.env.JUMP_VAULT_ID_MOCKUPS ?? 'crumb-and-co' },
+};
+const vaultName = process.env.DEV_VAULT ?? 'vault';
+const chosen = VAULTS[vaultName];
+if (!chosen) {
+	console.error(`unknown DEV_VAULT: ${vaultName} (use ${Object.keys(VAULTS).join(' or ')})`);
+	process.exit(2);
+}
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cacheDir = path.join(root, '.obsidian-cache');
-const userData = path.join(root, '.obsidian-userdata');
-const vault = path.join(root, 'vault');
-const state = path.join(root, '.setup-state');
+const userData = path.join(root, `.obsidian-userdata${chosen.suffix}`);
+const vault = path.join(root, vaultName);
+const state = path.join(root, `.setup-state${chosen.suffix}`);
 const pidFile = path.join(state, 'obsidian.pid');
 const logFile = path.join(state, 'obsidian.log');
 const seededFile = path.join(state, 'jump-seeded');
-const port = Number(process.env.OBSIDIAN_DEBUG_PORT ?? 9333);
+const port = Number(process.env.OBSIDIAN_DEBUG_PORT ?? chosen.port);
 const jumpData = path.join(vault, '.obsidian', 'plugins', JUMP_ID, 'data.json');
 
-const JUMP_ENV = ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'JUMP_EMAIL', 'JUMP_PASSWORD', 'JUMP_VAULT_ID'];
-const missingEnv = () => JUMP_ENV.filter((name) => !process.env[name]);
+const JUMP_ENV = ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'JUMP_EMAIL', 'JUMP_PASSWORD', 'JUMP_VAULT_ID', 'JUMP_VAULT_ID_MOCKUPS'];
+const NEEDED_ENV = ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'JUMP_EMAIL', 'JUMP_PASSWORD'];
+const missingEnv = () => [...NEEDED_ENV.filter((name) => !process.env[name]), ...(chosen.vaultId() ? [] : ['JUMP_VAULT_ID'])];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const readJson = (file, fallback) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : fallback);
@@ -105,7 +125,7 @@ async function prepare() {
 			supabaseAnonKey: process.env.SUPABASE_ANON_KEY,
 			email: process.env.JUMP_EMAIL,
 			password: process.env.JUMP_PASSWORD,
-			vaultId: process.env.JUMP_VAULT_ID,
+			vaultId: chosen.vaultId(),
 			deviceName: process.env.JUMP_DEVICE_NAME ?? `dev-${os.hostname().split('.')[0]}`,
 			syncOnStartup: true,
 			syncConfigFolder: true, // "Sync settings, themes and plugins": .obsidian syncs too (Jump never uploads its own data.json)
@@ -253,19 +273,22 @@ const commands = {
 	},
 	eval: async (code) => console.log(JSON.stringify(await evaluate(code), null, 2)),
 	'cli-path': async () => console.log(await cliPath()),
+	// where this vault lives (for scripts and tests; no secrets)
+	paths: async () => console.log(JSON.stringify({ vault: vaultName, folder: vault, userData, state, port })),
 	configured: async () => {
 		process.exitCode = missingEnv().length === 0 ? 0 : 1;
 	},
 	help: async () =>
-		console.log(`usage: node scripts/dev-vault.mjs <command>
-  prepare       download Obsidian ${OBSIDIAN_VERSION}, set up ./vault with SupaBase Jump ${JUMP_VERSION} and this plugin
+		console.log(`usage: [DEV_VAULT=vault|mockups] node scripts/dev-vault.mjs <command>
+  prepare       download Obsidian ${OBSIDIAN_VERSION}, set up ./${vaultName} with SupaBase Jump ${JUMP_VERSION} and this plugin
   start | stop | restart
   status        JSON: running, vault, enabled plugins, SupaBase Jump's state
   wait-online   wait until SupaBase Jump is online and has synced
   sync          run "Sync now" and wait for it
   reload-plugin load this plugin's new build (after prepare)
   eval <js>     evaluate JavaScript in the vault window, print the result as JSON
-  cli-path      path of the Obsidian CLI bundled with the downloaded app`),
+  cli-path      path of the Obsidian CLI bundled with the downloaded app
+  paths         JSON: this vault's folder, config dir, state dir and DevTools port`),
 };
 
 const [name = 'help', ...rest] = process.argv.slice(2);

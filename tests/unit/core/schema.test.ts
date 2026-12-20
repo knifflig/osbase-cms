@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { locate } from '../../../src/core/location/locate';
 import { ICON_IMAGE_RE, parseLink, propertyValues, unresolvedCode } from '../../../src/core/rules/links';
@@ -142,8 +142,10 @@ describe('schema', () => {
 		expect(new Set(names).size).toBe(names.length);
 		expect(names.every((n) => /^[A-Za-z]+$/.test(n))).toBe(true);
 	});
-	it('documents every property on the Architecture page Building block view', () => {
-		const doc = readFileSync(new URL('../../../docs/user-guide/Architecture/Building block view.md', import.meta.url), 'utf8');
+	// The docs live in the local synced vault (gitignored), so this runs only where it exists.
+	const buildingBlocks = new URL('../../../vault/pages/Docs/Architecture/Building block view.md', import.meta.url);
+	it.skipIf(!existsSync(buildingBlocks))('documents every property on the Architecture page Building block view', () => {
+		const doc = readFileSync(buildingBlocks, 'utf8');
 		expect(PROPERTIES.filter((p) => !doc.includes(`| \`${p.name}\` |`)).map((p) => p.name)).toEqual([]);
 	});
 	it('treats an icon file name as an image with the same extensions as cms.add_refs', () => {
