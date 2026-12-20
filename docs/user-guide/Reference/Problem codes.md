@@ -75,4 +75,12 @@ The database also checks the settings file. These problems have `scope` `site` a
 | `ambiguous-link` | A menu target, home page, icon or cover names a file that exists several times, and none is at the exact path or at the vault root. Links in the settings are read from the vault root. | The file with the shortest path is used. | Write the full path, e.g. `[[pages/main/About]]`. |
 | `error` | Processing the whole site failed. The path is empty. | The site may be out of date. | Sync again. If the problem stays, report the message as a bug on [GitHub](https://github.com/knifflig/obsidian-supabase-cms/issues). |
 
+## Problems in log files
+
+The database also reads the plugin's log files, `.obsidian/plugins/supabase-cms/logs/<day>-<device>.jsonl` ([[Folders and settings]]). This problem has `scope` `note` and the log file as its path.
+
+| Code | Cause | Effect | Fix |
+|---|---|---|---|
+| `bad-log` | Lines of the log file are not log records. The message gives their number, e.g. `2 lines of this log file are not log records and were left out.` | Those lines are not in `cms_logs`; the other lines of the file are. | None needed. The problem goes away when the plugin deletes the file after **Keep log files** days. If it keeps coming back, report it as a bug on [GitHub](https://github.com/knifflig/obsidian-supabase-cms/issues). |
+
 For a walk-through of fixing problems, see [[Check your notes for problems]].

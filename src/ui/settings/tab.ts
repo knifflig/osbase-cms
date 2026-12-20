@@ -1,0 +1,195 @@
+/**
+ * The settings tab, built with Obsidian 1.13's declarative settings (`getSettingDefinitions`): every
+ * value is a control, so the settings search finds it, and every list entry (content base,
+ * collection, property, menu, menu item, language) is edited on its own sub-page, as Pretty
+ * Properties does. Checked and not used: a hand-built `display()` (no search, no mobile pages) and
+ * modals per entry (not found by search).
+ *
+ * Control keys are paths into the settings (./keys.ts). Changes are saved at once. A changed folder is
+ * moved when typing stops, so notes go along and Obsidian updates the links to them. Each page is
+ * built in its own file; this class holds the state and the helpers they share.
+ */
+import { type App, debounce, PluginSettingTab, type SettingDefinitionItem } from 'obsidian';
+import { moveFolder } from '../../adapters/vault';
+import { DefaultLockedError } from '../../core/errors';
+import { cleanFolder } from '../../core/location/paths';
+import type { ListName } from '../../core/settings/types';
+import { logger } from '../../log/logger';
+import type SupabaseCmsPlugin from '../../main';
+import { runAction } from '../action';
+import { confirmAction } from '../modals/confirm';
+import { collectionsPage } from './collections';
+import { contentPage } from './content';
+import { folderOf, getAt, isFolderKey, parentOf, renameCollection, renameLanguage, setAt } from './keys';
+import { loggingPage } from './logging';
+import { pagesPage } from './pages';
+import { capital } from './shared';
+import { sitePage } from './site';
+import { databaseGroup, optionalGroup, syncRow, vaultGroup } from './vault';
+
+const log = logger('settings');
+
+export class SupabaseCmsSettingTab extends PluginSettingTab {
+	plugin: SupabaseCmsPlugin;
+	/** Folder moves waiting for typing to stop: control key → the folder's path and the setting's value before the edit. */
+	private moves = new Map<string, { from: string; value: unknown }>();
+	private flushMoves = debounce(() => void this.applyMoves(), 1200, true);
+
+	constructor(app: App, plugin: SupabaseCmsPlugin) {
+		super(app, plugin);
+		this.plugin = plugin;
+		this.icon = 'database';
+	}
+
+	// --- key paths --------------------------------------------------------------------------
+
+	getControlValue(key: string): unknown {
+		if (key === 'site.links') return this.plugin.settings.site.links.join('\n');
+		const node = getAt(this.plugin.settings, key);
+		// dropdowns and text fields hold strings
+		if (/\.order$|^logging\.(fileDays|tableDays)$/.test(key)) return String(typeof node === 'number' ? node : 0);
+		if (/^logging\.areas\./.test(key)) return node ?? '';
+		return node;
+	}
+
+	async setControlValue(key: string, value: unknown): Promise<void> {
+		await runAction('settings', 'Change setting', () => this.set(key, value));
+	}
+
+	private async set(key: string, value: unknown): Promise<void> {
+		const s = this.plugin.settings;
+		const named = /^(.*\.names)\.([^.]+)\.(title|description)$/.exec(key);
+		if (named !== null) {
+			const names = getAt(s, named[1]!) as Record<string, ListName> | undefined;
+			if (names !== undefined && names[named[2]!] === undefined) names[named[2]!] = { title: '', description: '' };
+		}
+		const p = parentOf(s, key);
+		if (p === null) return;
+		const { target, last } = p;
+
+		if (key === 'site.links') {
+			s.site.links = String(value).split('\n').map((l) => l.trim()).filter((l) => l !== '');
+		} else if (isFolderKey(key)) {
+			// remember where the folder was before this edit; move it once typing stops
+			if (!this.moves.has(key)) this.moves.set(key, { from: folderOf(s, key), value: target[last] });
+			target[last] = cleanFolder(String(value));
+			this.flushMoves();
+		} else if (/^collections\.items\.\d+\.name$/.test(key)) {
+			const old = String(target[last]);
+			target[last] = String(value).trim();
+			renameCollection(s, old, String(value).trim());
+		} else if (/^site\.languages\.\d+\.code$/.test(key)) {
+			// stored in lower case, as normalizeSettings and the database compare codes; listing names follow
+			const old = String(target[last]);
+			target[last] = String(value).trim().toLowerCase();
+			renameLanguage(s, old, String(target[last]));
+		} else if (/\.order$/.test(key)) {
+			if (Number.isFinite(Number(value)) && String(value).trim() !== '') target[last] = Number(value);
+		} else if (/^logging\.(fileDays|tableDays)$/.test(key)) {
+			const n = Number(value);
+			if (Number.isInteger(n) && n >= (last === 'fileDays' ? 1 : 0)) target[last] = n;
+		} else if (/^logging\.areas\./.test(key)) {
+			if (value === '') delete target[last];
+			else target[last] = value;
+		} else {
+			target[last] = typeof value === 'string' && !['label', 'title', 'description', 'coverAlt'].includes(String(last)) ? value.trim() : value;
+		}
+		await this.plugin.saveSettings();
+		log.debug('Changed the setting {key}.', { key });
+		// list labels and visible rows follow these
+		if (/^site\.languages\.\d+\.name$|^logging\.debug$/.test(key)) this.update();
+	}
+
+	private async applyMoves(): Promise<void> {
+		const moves = [...this.moves];
+		this.moves.clear();
+		for (const [key, { from, value }] of moves) {
+			const to = folderOf(this.plugin.settings, key);
+			if (from === '' || to === '' || from === to) continue;
+			const moved = await runAction('settings', 'Move folder', async () => {
+				await moveFolder(this.app, from, to);
+				return true;
+			});
+			// the move failed: keep the folder and the setting where they were, so its notes stay processed
+			if (moved !== true) {
+				setAt(this.plugin.settings, key, value);
+				await runAction('settings', 'Save settings', () => this.plugin.saveSettings());
+			}
+		}
+		this.update();
+	}
+
+	// --- shared by the pages ----------------------------------------------------------------
+
+	/** Saves and redraws, after a list changed. */
+	changed(): void {
+		void runAction('settings', 'Save settings', async () => {
+			await this.plugin.saveSettings();
+			this.update();
+		});
+	}
+
+	move<T>(list: T[], from: number, to: number): void {
+		const [item] = list.splice(from, 1);
+		if (item === undefined) return;
+		list.splice(to, 0, item);
+		this.changed();
+	}
+
+	removeAt<T>(list: T[], i: number): void {
+		list.splice(i, 1);
+		this.changed();
+	}
+
+	/**
+	 * Back to the list after deleting the entry whose sub-page is open. The settings API has no call for
+	 * this (checked 1.13–1.15 typings), so it clicks the settings modal's own back button.
+	 */
+	leavePage(): void {
+		this.containerEl.ownerDocument.querySelector<HTMLElement>('.mod-settings .modal-setting-back-button')?.click();
+	}
+
+	/**
+	 * The last row of an entry's sub-page: a Delete button, or for a default a note that it stays.
+	 * Obsidian's list draws no visible delete control for page items, so every entry gets one here.
+	 */
+	deleteRow(what: string, isDefault: boolean, message: string, remove: () => void): SettingDefinitionItem {
+		if (isDefault) return { name: 'Default', desc: `${capital(what)} is a default: it can't be deleted or renamed.` };
+		return {
+			name: `Delete ${what}`,
+			desc: message,
+			render: (setting) => {
+				setting.addButton((b) =>
+					b
+						.setButtonText('Delete')
+						.setDestructive()
+						.onClick(() =>
+							confirmAction(this.app, `Delete ${what}`, message, 'Delete', () => {
+								remove();
+								this.leavePage();
+							}),
+						),
+				);
+			},
+		};
+	}
+
+	/** onDelete of a list: refuses defaults, asks before anything else. */
+	listDelete(what: (i: number) => string, isDefault: (i: number) => boolean, message: (i: number) => string, remove: (i: number) => void): (i: number) => void {
+		return (i) => {
+			if (isDefault(i)) {
+				void runAction('settings', 'Delete', () => {
+					throw new DefaultLockedError(what(i));
+				});
+				return;
+			}
+			confirmAction(this.app, `Delete ${what(i)}`, message(i), 'Delete', () => remove(i));
+		};
+	}
+
+	// --- definitions ------------------------------------------------------------------------
+
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		return [syncRow(this), sitePage(this), pagesPage(this), contentPage(this), collectionsPage(this), vaultGroup(this), loggingPage(this), optionalGroup(this), databaseGroup(this)];
+	}
+}

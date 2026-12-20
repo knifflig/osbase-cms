@@ -48,22 +48,52 @@ The user documentation is a book of CMS notes in the development vault, `vault/c
 
 | Command | What it checks |
 |---|---|
-| `npm run lint`, `npm run build` | ESLint with the Obsidian rules, types, bundle. |
-| `npm test` | vitest: `tests/config.test.ts` (settings defaults and normalising, `locate`, `isFolderNote`, `valueFits`, names), `tests/schema.test.ts` (slug, link and note rules, media types, every built-in property documented in `docs/schema.md`), `tests/templates.test.ts` (new notes, chapters, the dashboard). |
-| `npm run test:db` | `cms.sql` and `cms.down.sql` in a throwaway Supabase Postgres (Docker): after SupaBase Jump's real setup SQL and a stand-in for the storage schema, twice in a row, pgTAP tests in `supabase/tests` (`010_rules`: rules and settings, `020_entries`: entries, link and typed properties, issues, `030_media`: media and storage access, `040_structure`: addresses, nesting, multipage posts, home pages, menus, site, redirects, `050_contract`: the website API's views, columns, functions and version, which `supabase/types.ts` must match (`tests/api-types.test.ts`); settings from `supabase/fixtures/settings.json`), the per-site lock, then the removal, which must leave nothing. |
+| `npm run lint` | ESLint with the Obsidian rules and the layer rules (no `obsidian` in `src/core`, no `console`, no floating promises), then the types of the tests (`tests/tsconfig.json`, `tests/e2e/tsconfig.json`). |
+| `npm run build` | Types and the bundle. |
+| `npm test` | vitest with coverage; fails below 95 % of lines, functions and statements or 90 % of branches (`vitest.config.ts`). |
+| `npm run test:e2e` | The plugin in real Obsidian (see below). Not part of `npm test`: it downloads Obsidian. |
+| `npm run test:db` | `cms.sql` and `cms.down.sql` in a throwaway Supabase Postgres (see below). |
 | `scripts/tests/test-setup.sh` | `setup.sh` offline, with stand-ins for npm and node. |
 | `scripts/tests/test-sync-docs.sh` | `sync-docs.mjs` in a throwaway copy of the layout. |
 | `scripts/tests/test-linux.sh` | `setup.sh` as root in a fresh Ubuntu 24.04 container without a display: Obsidian starts, both plugins load, the secret storage and the CLI work. |
 
 CI (`.github/workflows/checks.yml`) runs all of them.
 
+**vitest** has two projects, as pytest has test levels:
+
+- `tests/unit/**` mirrors `src/core`, `src/log` and the pure parts of `src/ui`: settings and normalising (`unit/core/config.test.ts`, with the logging cases shared with SQL in `supabase/fixtures/logging-cases.json`), rules and schema, templates, the log sinks and records, the settings key paths, the API types against the contract test.
+- `tests/integration/**` runs features, adapters, the settings tab and the plugin's lifecycle against `tests/mocks/obsidian.ts`, an in-memory stand-in for the Obsidian API (vault, metadata cache, file manager, workspace, modals, notices, `Setting`, `DataAdapter`), which vitest puts in place of `obsidian`. `tests/setup.ts` provides the window globals (clipboard, image decoder) and resets them per test.
+
+Fixtures, the counterpart of pytest's, are in `tests/fixtures.ts` (`test.extend`): `app` (a fresh vault), `stored` (the `data.json` before load), `plugin` (loaded as Obsidian does and unloaded after the test), `run(id)` (a command as the palette runs it), `fileLog()` (the log file's records), `lastModal(cls)`. Write `test('…', async ({ plugin, run }) => …)`.
+
+**e2e** (`tests/e2e`, `wdio.conf.mts`): wdio-obsidian-service runs the specs in a sandboxed Obsidian with this plugin's build and a copy of `tests/e2e/vault`: first run, a command through its modals, an error alert, the Log tab and its status bar counter, the settings window, debug mode and the log file, retention, the debug report. Versions: 1.13.4 (the oldest public release at or above `minAppVersion`; 1.13.2 was a beta) and the latest; `E2E_VERSIONS=latest npm run test:e2e` runs one. Obsidian is cached in `.obsidian-cache/`.
+
+**Database**: after SupaBase Jump's real setup SQL and a stand-in for the storage schema, `cms.sql` twice in a row, then the pgTAP tests in `supabase/tests` (`010_rules`: rules and settings, `020_entries`: entries, link and typed properties, issues, `030_media`: media and storage access, `040_structure`: addresses, nesting, multipage posts, home pages, menus, site, redirects, `050_contract`: the website API's views, columns, functions and version, which `supabase/types.ts` must match (`tests/unit/api-types.test.ts`), `060_logs`: log files into `cms.logs` and `cms_logs`; settings from `supabase/fixtures/settings.json`), the per-site lock, then the removal, which must leave nothing.
+
+Every fix gets a test that fails without it, at the lowest level that can show the bug.
+
+## Logging
+
+Use `logger(area)` from `src/log/logger.ts` (areas in `LOG_AREAS`), never `console`. Messages are templates with named properties: `log.info('Created {path}.', { path })`. Levels:
+
+| Level | For |
+|---|---|
+| `trace` | Per-file loops (check all, folder scans). |
+| `debug` | Decisions and inputs: where a note goes, a setting changed, a folder created. |
+| `info` | A user action completed (note created, base added, folders created). |
+| `warning` | Degraded but working: SupaBase Jump missing or not syncing the settings, an image without size, a log file that can't be written. |
+| `error` | An action failed: `runAction` logs it. Don't log and rethrow. |
+| `fatal` | The plugin could not start. |
+
+Properties whose name has a secret word (`key`, `token`, `secret`, `password`, `passwd`, `email`, `auth`, `authorization`, `cookie`; the name split at camelCase, `_`, `-` and `.`, so `apiKey` is redacted and `authors` is not) are redacted in every record, also inside the message. To see everything while developing, turn on debug mode in the settings (Logging) and run **Open log**, or set the console to Trace and open the developer tools; `node scripts/dev-vault.mjs eval` can read `app.plugins.plugins['supabase-cms'].logs.recent()`.
+
 ## The SQL
 
 - **One setup script (`supabase/cms.sql`) and one removal script (`supabase/cms.down.sql`). Never add a second migration that changes the first.** To change the model, edit `cms.sql`. On a database that has an older version: run the removal, then the corrected setup (during development), or just the setup again (it rebuilds everything derived).
 - `cms.sql` never changes SupaBase Jump's objects, apart from adding the triggers `cms_vault_files_sync` and `cms_vault_files_rebuild` to `public.vault_files` and one read policy of its own on `storage.objects`.
 - Nothing in `cms.process_file` or `cms.rebuild` may raise: they run inside the sync of a note. Problems go to `cms.issues`.
-- The rules in `src/schema/validate.ts` / `src/config.ts` and in `cms.sql` are the same rules: `slugify` / `cms.slugify`, `isConflictCopy` / `cms.is_conflict_copy`, `parseLink` / `cms.parse_link`, `normalizeSettings` / `cms.normalize_config` (and `DEFAULT_SETTINGS` / `cms.default_config`, `supabase/fixtures/settings.json`), `locate` / `cms.locate`, `isFolderNote` / `cms.is_folder_note`, `valueFits` / `cms.value_fits`, `MEDIA_TYPES` / `cms.media_types`, the note issues in `validateNote` / `cms.process_file`. Change both, and the examples in both test files.
-- `cms.sites` (with the settings read last) and `cms.route_history` survive a rerun of the setup (the history feeds redirects); everything else is rebuilt from the synced files and settings.
+- The rules in `src/core` and in `cms.sql` are the same rules: `slugify` / `cms.slugify`, `isConflictCopy` / `cms.is_conflict_copy`, `parseLink` / `cms.parse_link`, `normalizeSettings` / `cms.normalize_config` (and `DEFAULT_SETTINGS` / `cms.default_config`, `supabase/fixtures/settings.json`; `normalizeLogging` / `cms.normalize_logging`, `supabase/fixtures/logging-cases.json`), `locate` / `cms.locate`, `isFolderNote` / `cms.is_folder_note`, `valueFits` / `cms.value_fits`, `MEDIA_TYPES` / `cms.media_types`, the note issues in `validateNote` / `cms.process_file`. Change both, and the examples in both test files.
+- `cms.sites` (with the settings read last), `cms.route_history` and `cms.logs` survive a rerun of the setup (the history feeds redirects); everything else is rebuilt from the synced files and settings.
 - `supabase/fixtures/jump-setup.sql` is SupaBase Jump's setup SQL, verbatim. Refresh it when SupaBase Jump changes its schema; do not edit it.
 
 ## Release

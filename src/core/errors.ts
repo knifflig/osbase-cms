@@ -1,0 +1,217 @@
+/**
+ * The plugin's error types, one per known source of failure. Each carries
+ *  - `code`: stable, for logs and tests;
+ *  - `message`: what happened, for the log (paths and names, never secrets);
+ *  - `userMessage`: what the user sees in a notice: what failed and what to do;
+ *  - `context`: the values that explain it, logged as structured properties;
+ *  - `cause`: the error it wraps (from Obsidian, the clipboard, the image decoder…).
+ *
+ * Adapters (src/adapters) turn the exceptions of Obsidian's API into these; the UI boundary
+ * (src/ui/action.ts) logs them and shows `userMessage`. Pure rules never throw: problems in notes are
+ * findings, as the database's are rows in cms.issues.
+ */
+
+export type ErrorCode =
+	| 'settings-load'
+	| 'settings-save'
+	| 'note-exists'
+	| 'note-create'
+	| 'note-not-found'
+	| 'folder-create'
+	| 'folder-exists'
+	| 'folder-move'
+	| 'frontmatter-write'
+	| 'file-open'
+	| 'no-media-collection'
+	| 'default-locked'
+	| 'clipboard'
+	| 'image-decode'
+	| 'jump-missing'
+	| 'internal-api'
+	| 'log-write'
+	| 'unexpected';
+
+export type ErrorContext = Readonly<Record<string, string | number | boolean | null>>;
+
+export abstract class CmsError extends Error {
+	abstract readonly code: ErrorCode;
+	/** The error this one wraps. (Error's own `cause` needs ES2022 typings.) */
+	readonly cause: unknown;
+
+	constructor(
+		message: string,
+		readonly userMessage: string,
+		readonly context: ErrorContext = {},
+		cause?: unknown,
+	) {
+		super(message);
+		this.name = new.target.name;
+		this.cause = cause;
+	}
+}
+
+/** The settings file could not be read or written. */
+export class SettingsError extends CmsError {
+	readonly code: 'settings-load' | 'settings-save';
+
+	constructor(op: 'load' | 'save', cause?: unknown) {
+		super(
+			`Could not ${op} the settings (data.json).`,
+			op === 'load'
+				? 'Could not read the Supabase CMS settings; the defaults are used until you change a setting. Details are in the log.'
+				: 'Could not save the Supabase CMS settings. Check that the vault folder is writable, then change the setting again.',
+			{},
+			cause,
+		);
+		this.code = op === 'load' ? 'settings-load' : 'settings-save';
+	}
+}
+
+/** A note was to be created where one already exists. */
+export class NoteExistsError extends CmsError {
+	readonly code = 'note-exists';
+
+	constructor(path: string) {
+		super(`${path} already exists.`, `${path} already exists. Choose another title.`, { path });
+	}
+}
+
+/** The vault refused to create a note. */
+export class NoteCreateError extends CmsError {
+	readonly code = 'note-create';
+
+	constructor(path: string, cause?: unknown) {
+		super(`Could not create ${path}.`, `Could not create ${path}. Check the title for characters your system does not allow in file names.`, { path }, cause);
+	}
+}
+
+/** A note the action needs does not exist (any more). */
+export class NotFoundError extends CmsError {
+	readonly code = 'note-not-found';
+
+	constructor(path: string) {
+		super(`${path} does not exist.`, `${path} does not exist any more.`, { path });
+	}
+}
+
+/** A folder could not be created or moved. */
+export class FolderError extends CmsError {
+	readonly code: 'folder-create' | 'folder-exists' | 'folder-move';
+
+	constructor(op: 'create' | 'exists' | 'move', path: string, to: string | null = null, cause?: unknown) {
+		const messages = {
+			create: [`Could not create the folder ${path}.`, `Could not create the folder ${path}. A file of that name may be in the way.`],
+			exists: [`${to ?? ''} already exists.`, `${to ?? ''} already exists; the folder ${path} and its setting stay as they were.`],
+			move: [`Could not move ${path} to ${to ?? ''}.`, `Could not move the folder ${path} to ${to ?? ''}; the setting stays as it was.`],
+		} as const;
+		super(messages[op][0], messages[op][1], { path, to }, cause);
+		this.code = `folder-${op}`;
+	}
+}
+
+/** Obsidian could not write a note's properties, usually because its YAML is invalid. */
+export class FrontmatterError extends CmsError {
+	readonly code = 'frontmatter-write';
+
+	constructor(path: string, cause?: unknown) {
+		super(`Could not write the properties of ${path}.`, `Could not write the properties of ${path}. Fix its properties (they may not be valid YAML) and try again.`, { path }, cause);
+	}
+}
+
+/** A note or file could not be opened in the workspace. */
+export class FileOpenError extends CmsError {
+	readonly code = 'file-open';
+
+	constructor(path: string, cause?: unknown) {
+		super(`Could not open ${path}.`, `${path} was created but could not be opened.`, { path }, cause);
+	}
+}
+
+/** The settings have no media collection, so a media note has nowhere to go. */
+export class NoMediaCollectionError extends CmsError {
+	readonly code = 'no-media-collection';
+
+	constructor() {
+		super('There is no media collection in the settings.', 'There is no media collection in the settings.');
+	}
+}
+
+/** A default entry of the settings was to be deleted or renamed. */
+export class DefaultLockedError extends CmsError {
+	readonly code = 'default-locked';
+
+	constructor(what: string) {
+		super(`${what} is a default.`, `${what.charAt(0).toUpperCase()}${what.slice(1)} is a default and can't be deleted.`, { what });
+	}
+}
+
+/** The clipboard refused the text. */
+export class ClipboardError extends CmsError {
+	readonly code = 'clipboard';
+
+	constructor(what: string, cause?: unknown) {
+		super(`Could not copy the ${what}.`, `Could not copy the ${what}. Allow Obsidian to use the clipboard, then try again.`, { what }, cause);
+	}
+}
+
+/** An image could not be decoded to read its size (e.g. HEIC on desktop). Not fatal: the size stays empty. */
+export class ImageDecodeError extends CmsError {
+	readonly code = 'image-decode';
+
+	constructor(path: string, cause?: unknown) {
+		super(`Could not read the size of ${path}.`, `Could not read the size of ${path}; fill in width and height yourself.`, { path }, cause);
+	}
+}
+
+/** SupaBase Jump is missing or not set up. Adapters degrade instead of throwing; this is logged. */
+export class JumpUnavailableError extends CmsError {
+	readonly code = 'jump-missing';
+
+	constructor(reason: string) {
+		super(`SupaBase Jump is not available: ${reason}.`, 'SupaBase Jump is not set up. Install it and finish its setup first.', { reason });
+	}
+}
+
+/** An Obsidian internal the plugin relies on is missing in this Obsidian version. */
+export class InternalApiError extends CmsError {
+	readonly code = 'internal-api';
+
+	constructor(api: string, userMessage: string) {
+		super(`Obsidian has no ${api} in this version.`, userMessage, { api });
+	}
+}
+
+/** A log file could not be written or removed. Logged to the console only (the file is the broken sink). */
+export class LogWriteError extends CmsError {
+	readonly code = 'log-write';
+
+	constructor(path: string, cause?: unknown) {
+		super(`Could not write the log file ${path}.`, `Could not write the log file ${path}.`, { path }, cause);
+	}
+}
+
+/** Anything else: a bug or an error of a kind not foreseen. The log keeps the original. */
+export class UnexpectedError extends CmsError {
+	readonly code = 'unexpected';
+
+	constructor(action: string, cause: unknown) {
+		super(`${action} failed: ${describe(cause)}`, `Something went wrong: ${action}. Details are in the log.`, { action }, cause);
+	}
+}
+
+/** A short description of any thrown value. */
+export function describe(e: unknown): string {
+	if (e instanceof Error) return `${e.name}: ${e.message}`;
+	if (typeof e === 'string') return e;
+	try {
+		return JSON.stringify(e) ?? String(e);
+	} catch {
+		// a cyclic or exotic value: its type is all there is to say
+		return typeof e;
+	}
+}
+
+/** `e` as a CmsError: itself, or wrapped as unexpected. */
+export function asCmsError(e: unknown, action: string): CmsError {
+	return e instanceof CmsError ? e : new UnexpectedError(action, e);
+}

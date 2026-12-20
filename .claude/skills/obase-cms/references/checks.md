@@ -1,6 +1,6 @@
 # Checks and issue codes
 
-Source: `src/schema/validate.ts` (`validateNote`, rules of one note), `src/check.ts` (links with
+Source: `src/core/schema/validate.ts` (`validateNote`, rules of one note), `src/features/check/check.ts` (links with
 Obsidian's resolver), `supabase/cms.sql` (`cms.process_file`: issues of one note, scope `note`;
 `cms.rebuild`: issues across notes and settings, scope `site`).
 
@@ -41,6 +41,7 @@ A problem never stops other notes from publishing. Most leave something out (a l
 | `path-taken` | database | Another note has the same address; this one gets none. | Change `slug` or the file name. |
 | `up-cycle` | database | `up` leads in a circle; those notes get no address. | Fix `up`. |
 | `missing-start-page` | both | A note in a subfolder of a content base whose folder has no start page (`<folder>/<folder>.md`); it gets no address. | Add the start page named exactly like the folder (**New multipage post in…** creates both), or move the note into the base folder. |
+| `bad-log` | database | Lines of a plugin log file (`.obsidian/plugins/supabase-cms/logs/…`) that are not log records; they are left out of `cms_logs`. The `path` is the log file. | None needed; it goes away when the file is deleted after **Keep log files** days. Report it if it repeats. |
 | `error` | database | An unexpected error while processing; message is the database error. | Report it as a bug. |
 
 The plugin checks notes only; links in the settings (menu items, the home pages, the site's icon and

@@ -1,16 +1,19 @@
 # obsidian-supabase-cms: instructions for coding agents
 
-An Obsidian plugin (id `supabase-cms`) plus one SQL script that turn a vault synced by SupaBase Jump into a CMS. Read `docs/architecture.md` first; `docs/development.md` has the environment and the tests.
+An Obsidian plugin (id `supabase-cms`) plus one SQL script that turn a vault synced by SupaBase Jump into a CMS. Read `docs/architecture.md` first; `docs/development.md` has the environment, the tests and the logging levels.
 
 ## Rules
 
 - **Never commit or push without the owner's explicit OK.** Work on a feature branch, never on `main`.
 - **One setup SQL, one removal SQL.** `supabase/cms.sql` and `supabase/cms.down.sql`. Never stack a second migration on top: change `cms.sql`, roll the old version back with the removal SQL, apply the corrected one.
 - **Use what exists before writing code**: the upstream component first (the official sample plugin, `obsidian-launcher`, Obsidian's own APIs and Bases, Supabase's image and pgTAP), pinned to a version; own code only for what none covers, with a header comment saying what was checked.
-- **Every fix gets a test that fails without it** (vitest, pgTAP in `supabase/tests`, or a script test in `scripts/tests`).
+- **Every fix gets a test that fails without it** (vitest unit or integration with the fixtures in `tests/fixtures.ts`, e2e in `tests/e2e`, pgTAP in `supabase/tests`, or a script test in `scripts/tests`). Coverage below the thresholds in `vitest.config.ts` fails `npm test`.
 - **No secrets in the repository or in output.** Credentials come from `.env` (gitignored) or the environment; scripts never print them.
-- SupaBase Jump has no public API: touch it only in `src/jump.ts` (plugin) and through `public.vault_files` (SQL). Never alter its tables.
-- The slug, conflict-copy, link and value rules exist twice, in `src/schema/validate.ts` / `src/config.ts` and in `supabase/cms.sql`; so do `locate` (which folder makes a note a page, content or collection entry) and the settings defaults (`normalizeSettings`, `supabase/fixtures/settings.json`). Change both together.
+- **Layers** (`docs/architecture.md`): `src/core` is pure (no `obsidian`, nothing from the other folders); Obsidian's vault calls and unofficial APIs only in `src/adapters`; use cases in `src/features`; UI in `src/ui`. ESLint enforces the core rule.
+- **Errors**: a known source gets a type in `src/core/errors.ts` (code, context, cause, a user message that says what to do); adapters throw them; commands, modals and settings buttons run through `runAction` (`src/ui/action.ts`), the only place that reports errors. No bare `catch {}`, no floating promises.
+- **Logging**: `logger(area)` from `src/log/logger.ts` with the levels in `docs/development.md`; never `console`, never a secret in a message or property.
+- SupaBase Jump has no public API: touch it only in `src/adapters/jump.ts` (plugin) and through `public.vault_files` (SQL). Never alter its tables.
+- The slug, conflict-copy, link and value rules exist twice, in `src/core/rules` / `src/core/schema/validate.ts` and in `supabase/cms.sql`; so do `locate` (`src/core/location/locate.ts`: which folder makes a note a page, content or collection entry) and the settings defaults and normalising (`src/core/settings`, `supabase/fixtures/settings.json`, `supabase/fixtures/logging-cases.json`). Change both together.
 - The CMS settings are the plugin's `data.json`. The database reads them from `public.vault_files` (SupaBase Jump's "Sync settings, themes and plugins"); no settings live in notes.
 - Only registered folders, properties and collection entries are processed: anything else is ignored (the plugin hints `not-processed` / `not-registered`, the database reports `unknown-entry` and `bad-value`).
 - `cms.process_file` and `cms.rebuild` must never raise; problems become rows in `cms.issues`.
@@ -22,6 +25,10 @@ An Obsidian plugin (id `supabase-cms`) plus one SQL script that turn a vault syn
 
 ```bash
 npm run lint && npm run build && npm test
+```
+
+```bash
+npm run test:e2e
 ```
 
 ```bash

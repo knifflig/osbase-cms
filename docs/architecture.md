@@ -33,9 +33,9 @@ Pages and content bases get **link properties** that point to entries of one col
 |---|---|
 | The content model is derived **in SQL**, by a trigger on `public.vault_files`. The plugin makes no network calls. | Notes edited on any device are processed, also where this plugin is not installed. No second sync, no credentials in this plugin. |
 | The **plugin settings are the CMS configuration**. The database reads the synced `data.json` from `public.vault_files`; no settings live in notes. | One place to edit them (the settings tab, with search); the same JSON drives the plugin and the database. A changed settings file reprocesses the site. Without it nothing is processed (`no-settings`). |
-| `normalizeSettings` / `locate` / `valueFits` exist twice, in `src/config.ts` and as `cms.normalize_config` / `cms.locate` / `cms.value_fits`. | The plugin checks notes offline; the database must not depend on the plugin. `supabase/fixtures/settings.json` and shared examples keep both sides equal. |
+| `normalizeSettings` / `locate` / `valueFits` exist twice, in `src/core` and as `cms.normalize_config` / `cms.locate` / `cms.value_fits`. | The plugin checks notes offline; the database must not depend on the plugin. `supabase/fixtures/settings.json` and shared examples keep both sides equal. |
 | **Only what is registered is processed**: folders of registered bases and collections, built-in and registered properties. | No heuristics about what a note or property means; anything else stays private. The plugin hints `not-processed` / `not-registered`; the database reports values it leaves out (`unknown-entry`, `bad-value`). |
-| **One setup script, one removal script**, never a chain of migrations. | It is pasted by hand, as SupaBase Jump's is. Everything derived from notes is dropped and rebuilt on every run, so an update is "run it again". Only `cms.sites` (with the read settings) and the address history `cms.route_history` are kept. |
+| **One setup script, one removal script**, never a chain of migrations. | It is pasted by hand, as SupaBase Jump's is. Everything derived from notes is dropped and rebuilt on every run, so an update is "run it again". Only `cms.sites` (with the read settings), the address history `cms.route_history` and the log records `cms.logs` are kept. |
 | Tables in a private schema **`cms`**, read access through **`public.cms_*` views**. | No dashboard step ("exposed schemas") for the user; the prefix keeps the views apart from the user's own objects. |
 | Views are `security_invoker`; row level security on the tables decides. | The Supabase advisors flag owner-rights views; the rule "published or yours" lives in one place. |
 | **The website API is views plus SQL functions** (`cms_paths` for every address, `cms_resolve` for what is at one, `cms_api_version` for its version), read with supabase-js; no Edge Functions. | Everything installs and rolls back with the one setup SQL. PostgREST serves views and functions with the caller's rights, so a static build (anon) and a signed-in reader get the same API. An Edge Function would be a second deploy step, and a static build gains nothing from it. |
@@ -53,24 +53,61 @@ Pages and content bases get **link properties** that point to entries of one col
 | **Media resizing and caching are the website's job**: a build step for a static site, the server for a dynamic Next.js site (Edge Functions maybe later). The CMS gives `cms_media.version` and the entry's `media` in `cms_resolve`. | Image transformations are not on every Supabase stack; the website knows the sizes it needs. `version` changes with the file, so caches can key on it. |
 | **No change signal for publishing yet**. | How a website learns of changes (rebuild hooks, revalidation) is settled with publishing later. |
 | Processing **never fails**. Every problem is a row in `cms.issues`. | The trigger runs inside the write of the note. An error would reject the sync of that note. |
-| SupaBase Jump is used through **one adapter** (`src/jump.ts`) that reads three settings fields with guards. | It has no public API; this keeps the unsupported surface small and in one file. |
+| SupaBase Jump is used through **one adapter** (`src/adapters/jump.ts`) that reads three settings fields with guards. | It has no public API; this keeps the unsupported surface small and in one file. |
 | Dashboards are `.base` files, not an own view. | Obsidian Bases and the Bases CMS plugin already provide the views. |
 | The settings tab uses Obsidian's **declarative settings** (`getSettingDefinitions`), one sub-page per list entry. | The settings search finds every value; no hand-built UI. |
+| **A functional core, adapters and features** (`src/core`, `src/adapters`, `src/features`, `src/ui`, `src/log`): hexagonal in spirit, without port interfaces. `src/core` never imports `obsidian` (ESLint enforces it). | The core is the TypeScript mirror of `cms.sql` and is unit-tested without Obsidian; Obsidian's and SupaBase Jump's unofficial APIs sit in a few adapter files; a feature keeps its commands, use cases and modals together. Port interfaces would only wrap one Obsidian API each. |
+| **Error types per source** (`src/core/errors.ts`) and **one error boundary** (`src/ui/action.ts`, `runAction`). | Adapters turn Obsidian's exceptions into `CmsError`s with a code, the context and a message that says what to do. Every command, modal and settings button runs through `runAction`, which logs the error with its cause and shows one alert (an Obsidian notice); nothing ends in an unhandled rejection. Problems in notes stay findings, as in the database. |
+| **Logging with LogTape** (pinned, bundled), sinks for a log file, the Log tab, the console and memory. **Alerts are not log records**: a failed action's message and confirmations are Obsidian notices; every other record goes to the **Log tab** in the right sidebar, with a status bar counter of new warnings and errors (desktop), instead of popping up. | LogTape has no dependencies, works on mobile, has categories and structured properties, and lets each sink filter by level. Its configuration is global to the JavaScript realm, which all Obsidian plugins share: the plugin configures it only while nobody else has, and the settings say so otherwise. |
+| **The log file is synced**: JSON lines in the plugin folder, one file per device and day; the database reads them into `cms.logs` (`public.cms_logs`). | The owner sees the logs of every device in one place without a second network path; Jump already syncs the plugin folder. A file per device avoids conflict copies; writes are buffered (10 s) so Jump uploads rarely; records are idempotent by device, session and seq. Debug mode is off by default: only warnings and errors are written. |
 
 ## Parts
 
 ### Plugin (`src/`)
 
-- `config.ts`: the settings (types, `DEFAULT_SETTINGS`, `isDefault`, `normalizeSettings`), `locate` (which area, base or collection a path belongs to, and for content the post folder), `isFolderNote`, folders, `valueFits`, `nameProblem`.
-- `schema/properties.ts`: the built-in properties by note kind (`page`, `content`, `entry`, `media`), the media types.
-- `schema/validate.ts`: slug, conflict-copy and link rules, and `validateNote` (the problems of one note). The same rules exist in SQL; `tests/schema.test.ts` and `supabase/tests/010_rules.sql` check the same examples on both sides.
-- `settings.ts`: the settings tab: Website (with languages), Pages (with menus), Content bases, Collections (each entry on its own page, with a Delete button unless it is a default), Vault actions, optional plugins, the SQL buttons, SupaBase Jump status.
-- `manage.ts`: changes that also touch the vault: the first run (and **Create missing folders**) creates the folders, the menus' folders, each language's default home page and, in a new `pages/footer/`, the footer pages; adding a language creates its home page, adding a base, collection or menu its folder; a changed folder (also a renamed menu key) is moved (Obsidian updates the links).
-- `commands.ts`, `templates.ts`: **New note in…**, **New multipage post in…**, **New page below this one**, **New chapter after this one**, **Describe this attachment (media note)**, **Create content base / collection**, **Create missing folders**, checks, dashboard, property types.
-- `check.ts`: **Check this note / all content**: `validateNote` plus link, media, `unknown-entry` and `missing-start-page` checks with Obsidian's own resolver.
-- `dashboard.ts`: the `CMS.base` file at the vault root (Bases, or Bases CMS cards when enabled), one row per post.
-- `jump.ts`, `internal.ts`: the only places that touch unofficial APIs (SupaBase Jump's settings: vault id, URL, "Sync settings"; Obsidian's plugin list and property type manager; Folder notes' settings), each guarded.
-- `register.ts`: the registration SQL line. `sql.ts`: `supabase/cms.sql` and `cms.down.sql`, bundled as text by esbuild. There is no second copy of the SQL.
+```
+src/
+  main.ts        lifecycle: settings, logging, registering the features
+  core/          pure TypeScript, no `obsidian` import: the TS side of cms.sql
+    errors.ts      the error types (CmsError and one subclass per source)
+    settings/      types, DEFAULT_SETTINGS, normalizeSettings (with the logging block), names
+    location/      locate (which area, base or collection a path is in), folders, note targets, paths
+    rules/         slug and conflict copies, links, typed values, names
+    schema/        built-in properties and media types; validateNote (the problems of one note)
+    templates.ts   starting properties of new notes, chapters, file names
+    dashboard/     the CMS.base file
+    sql/           the bundled cms.sql / cms.down.sql, the registration line
+  adapters/      the only code that touches the vault and unofficial APIs, each guarded
+    vault.ts       folders, files, frontmatter, moves, links: Obsidian's exceptions become CmsErrors
+    jump.ts        SupaBase Jump's settings (vault id, URL, "Sync settings")
+    internals.ts   Obsidian's plugin list and property type manager, Folder notes' settings
+    clipboard.ts, image.ts, logfiles.ts (the log folder through the DataAdapter, the device id)
+  log/           LogTape: logger(area), the runtime, levels per target and area, records (redacted),
+                 sinks: file (buffered, rotated, pruned), view (the Log tab's book), memory (debug report)
+  features/      use cases with their commands
+    notes/         New note in…, New multipage post in…, New page below this one, New chapter, media notes
+    structure/     content bases, collections, Create missing folders, home pages
+    check/         Check this note / all content (validateNote plus link checks with metadataCache)
+    dashboard/     Create dashboard
+    setup/         the SQL to copy, property types, Copy debug report
+    log/           Open log, the Log tab's view and the status bar counter
+  ui/
+    action.ts      runAction: the one error boundary
+    modals/        title, name, target, confirm (Obsidian's ConfirmationModal)
+    views/         the Log tab (an ItemView in the right sidebar)
+    settings/      the declarative settings tab, a file per page (site, pages, content, collections,
+                   vault, logging) and the key paths
+```
+
+Dependencies point inwards: `features` and `ui` use `adapters`, `log` and `core`; `adapters` use `core`; `core` uses nothing else. ESLint forbids `obsidian` and the outer folders in `src/core`, and `console` everywhere (logs go through LogTape).
+
+**Errors.** Each known source has a type in `core/errors.ts` (`SettingsError`, `NoteExistsError`, `NoteCreateError`, `FolderError`, `FrontmatterError`, `FileOpenError`, `NoMediaCollectionError`, `DefaultLockedError`, `ClipboardError`, `ImageDecodeError`, `InternalApiError`, `LogWriteError`; anything else becomes `UnexpectedError`). Each has a stable `code`, `context` (paths and names, never secrets), the `cause` and a `userMessage`. `runAction(area, name, fn)` logs a failure at error and shows the `userMessage` once (the record is marked `notified`, so the notice sink skips it). Non-fatal sources log a warning and carry on (an image the platform can't decode: the media note gets no size). A failed start is logged at fatal and shown once.
+
+**Logging.** `logger(area)` gives a LogTape logger for the category `supabase-cms.<area>`. Levels: trace for per-file loops, debug for decisions and inputs, info for a completed user action, warning for degraded but working, error for a failed action, fatal for a failed start. `LogRuntime` configures LogTape from the settings' `logging` block (only while no other plugin has configured it) with four sinks:
+- **file**: JSON lines (`log/record.ts`, secrets redacted by the words of the property name) in `<config folder>/plugins/supabase-cms/logs/<YYYY-MM-DD>-<device>.jsonl`, appended every 10 s and on unload, a new part past 1 MB; on start and every 6 hours files older than `fileDays` are deleted;
+- **view**: the `LogBook` (`log/sinks/view.ts`) of the Log tab (`ui/views/log.ts`, an `ItemView` opened with `ensureSideLeaf` in the right sidebar by **Open log**, `features/log/commands.ts`): the last 500 records, listeners for the open tab and the status bar counter, which counts warnings and worse not yet seen (records an alert already showed, property `notified`, are not counted);
+- **console**: off unless debug mode is on;
+- **memory**: the last 500 records for **Copy debug report**.
 
 ### Database (`supabase/cms.sql`)
 
@@ -83,7 +120,9 @@ Two stages, both inside SupaBase Jump's write:
 
 Visibility is decided by row level security on the tables, with the time checks (`date`, `expires`) in `cms.entry_is_published` and the reader in `cms.entry_is_readable` (public, or members only for `cms.is_member`), so it changes without a job. Editors (`cms.can_edit`) read everything. The storage policy asks `cms.is_readable_object(name)`, a `security definer` function that finds readable entries (or the settings) referring to the file.
 
-The views in `public` (`cms_entries`, `cms_collections`, `cms_links`, `cms_media`, `cms_menus`, `cms_site`, `cms_redirects`, `cms_tags`, `cms_relations`, `cms_paths`, `cms_issues`) are `security_invoker` and only join and rename; `cms_menus` also builds each menu per language from the readable page tree of its folder and the extra items. `public.cms_resolve(site, path)` (`security invoker`) answers what is at an address in one call; `public.cms_api_version()` gives the API's version. See [schema.md](schema.md).
+The plugin's log files are read by `cms.ingest_log` (from `cms.process_file`) into `cms.logs`, a row per record, once (unique by site, device, session and seq), pruned after `logging.tableDays`; a deleted log file keeps its rows; bad lines become the issue `bad-log`.
+
+The views in `public` (`cms_entries`, `cms_collections`, `cms_links`, `cms_media`, `cms_menus`, `cms_site`, `cms_redirects`, `cms_tags`, `cms_relations`, `cms_paths`, `cms_issues`, `cms_logs`) are `security_invoker` and only join and rename; `cms_menus` also builds each menu per language from the readable page tree of its folder and the extra items. `public.cms_resolve(site, path)` (`security invoker`) answers what is at an address in one call; `public.cms_api_version()` gives the API's version. See [schema.md](schema.md).
 
 `cms.down.sql` removes the triggers, the storage policy, the views, `cms_resolve`, `cms_api_version` and the schema; SupaBase Jump's tables and files are untouched.
 

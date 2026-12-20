@@ -14,6 +14,7 @@ export default defineConfig(
 		'package-lock.json',
 		'tsconfig.json',
 		'vitest.config.ts',
+		'wdio.conf.mts',
 		'tests',
 		'scripts',
 		'supabase',
@@ -36,4 +37,29 @@ export default defineConfig(
 		},
 	},
 	...obsidianmd.configs.recommended,
+	{
+		files: ['src/**/*.ts'],
+		rules: {
+			'obsidianmd/ui/sentence-case': ['warn', { acronyms: ['SQL', 'URL', 'ID'] }],
+			// logs go through LogTape (src/log); its console sink is the only console output
+			'no-console': 'error',
+			'@typescript-eslint/no-floating-promises': 'error',
+			// Obsidian internals without a public API are read only in src/adapters (see below)
+			'no-restricted-syntax': ['error', { selector: 'MemberExpression[property.name=/^(plugins|internalPlugins|metadataTypeManager)$/]', message: 'Obsidian internals are read only in src/adapters.' }],
+		},
+	},
+	{
+		files: ['src/adapters/**/*.ts'],
+		rules: { 'no-restricted-syntax': 'off' },
+	},
+	{
+		// the functional core: pure TypeScript, no Obsidian API and nothing from the outer layers
+		files: ['src/core/**/*.ts'],
+		rules: {
+			'no-restricted-imports': ['error', {
+				paths: [{ name: 'obsidian', message: 'src/core is pure: use the Obsidian API in src/adapters or src/features.' }],
+				patterns: [{ group: ['**/adapters/**', '**/features/**', '**/ui/**', '**/log/**', '**/main'], message: 'src/core depends on nothing outside src/core.' }],
+			}],
+		},
+	},
 );

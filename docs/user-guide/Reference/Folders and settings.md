@@ -1,13 +1,13 @@
 ---
 title: Folders and settings
-description: The three folders the CMS reads, which notes count, and every setting for the website, pages, menus, content bases and collections, with defaults.
+description: The folders the CMS reads, which notes count, and every setting with its default, for website, pages, menus, content bases, collections and logging.
 draft: false
 audience: "[[intermediate]]"
 order: 1
 next: "[[Properties]]"
 date: 2026-12-19
 ---
-This page lists the folders Supabase CMS reads, the rules that decide which notes count, and every setting on the **Website**, **Pages**, **Content bases** and **Collections** pages of the settings tab, with its default.
+This page lists the folders Supabase CMS reads, the rules that decide which notes count, and every setting on the **Website**, **Pages**, **Content bases**, **Collections** and **Logging** pages of the settings tab, with its default.
 
 ## The three areas
 
@@ -236,6 +236,56 @@ Every collection has the property `links`, of type **List**. A collection whose 
 
 `media` is the built-in collection of media notes (`kind: media` in the JSON). Its sub-page shows only **Name**, **Folder** and **Properties**. Its notes describe attachments and never get pages of their own. See [[Describe images with media notes]].
 
+## Logging
+
+**Logging** is a page of the settings tab, between the groups **Vault** and **Optional plugins**. Its status line shows `Debug mode on` or `Debug mode off`. The page decides which log records of the plugin go where and how long they are kept. How to use it when something goes wrong: [[Turn on debug logging and send a report]].
+
+The levels, from the most records to the fewest, are **Trace**, **Debug**, **Info**, **Warning**, **Error** and **Fatal**. The log file, the Log tab and the developer console are the three targets. A target set to a level gets the records of that level and above; **Off** gets none.
+
+| Field | JSON | Default | Meaning |
+|---|---|---|---|
+| **Debug mode** | `logging.debug` | off | Off: warnings and errors go to the log file and the Log tab, and nothing goes to the developer console. The fields **Log file** to **Areas** are hidden. On: the levels set below apply. |
+| **Log file** | `logging.levels.file` | **Debug** | Shown in debug mode. The lowest level written to the log file, or **Off**. |
+| **Log tab** | `logging.levels.view` | **Debug** | Shown in debug mode. The lowest level listed in the Log tab in the right sidebar, or **Off**. A failed action still shows its own alert. If your settings still have the older key `logging.levels.notice`, the plugin removes it. |
+| **Developer console** | `logging.levels.console` | **Debug** | Shown in debug mode. The lowest level written to Obsidian's developer console (**View → Toggle developer tools**), or **Off**. |
+| **Areas** | `logging.areas` | **Default** for every area | Shown in debug mode. One dropdown per area of the plugin (table below): **Default**, or a level. A level replaces the level of every target that is not **Off**, for that area's records only. **Default** uses the targets' levels. |
+| **Keep log files** | `logging.fileDays` | 7 | Days, at least 1. Older log files are deleted from the device; the database keeps their rows. |
+| **Keep database log rows** | `logging.tableDays` | 90 | Days, 0 or more. The database deletes older rows of `cms_logs`. 0 keeps every row. |
+
+Below the fields:
+
+- **Open log** opens the Log tab, as the command of that name does ([[Commands]]).
+- **Copy debug report** copies a report for a bug report to the clipboard, as the command of that name does ([[Commands]]). The text next to the button names the log folder. If the log file can't be written, it also says why.
+- **Logging is shared** appears only when another plugin set up the same logging library first. These settings then have no effect until Obsidian restarts.
+
+The areas:
+
+| Area in the settings | JSON key | `category` in `cms_logs` |
+|---|---|---|
+| Settings | `settings` | `supabase-cms.settings` |
+| New notes | `notes` | `supabase-cms.notes` |
+| Folders, bases and collections | `structure` | `supabase-cms.structure` |
+| Checks | `check` | `supabase-cms.check` |
+| Dashboard | `dashboard` | `supabase-cms.dashboard` |
+| Database setup | `setup` | `supabase-cms.setup` |
+| Vault access | `vault` | `supabase-cms.vault` |
+| SupaBase Jump | `jump` | `supabase-cms.jump` |
+| Logging itself | `log` | `supabase-cms.log` |
+
+### Log files
+
+The plugin writes its log records to the folder `logs` inside its own plugin folder:
+
+```text
+.obsidian/plugins/supabase-cms/logs/2026-12-20-k3f9x2ab.jsonl
+```
+
+- `.obsidian` is the vault's configuration folder. The file name is the day in UTC and a code of eight letters and digits for the device, so each device writes its own files. Past 1 MB, a new file gets `-2`, `-3` and so on at the end of the name.
+- Each line is one record in JSON. The plugin appends new records every 10 seconds and when it is unloaded.
+- A property's value is written as `[redacted]` when its name contains one of these whole words: `key`, `token`, `secret`, `password`, `passwd`, `email`, `auth`, `authorization` or `cookie`. This includes names joined from several words, such as `apiKey` or `auth_header`. A property such as `authors` is not redacted.
+- When the plugin starts and every six hours after that, it deletes the log files in the folder whose day is more than **Keep log files** days ago, the files of other devices included.
+- SupaBase Jump syncs the folder along with the plugin when **Sync settings, themes and plugins** is on. The database reads each record once into the view `cms_logs` ([[Database views]]). It leaves out records older than **Keep database log rows** days, and deletes the site's older rows each time it reads a log file. A line that is not a log record is left out and reported as `bad-log` ([[Problem codes]]).
+
 ## Defaults and Delete
 
 A fresh install has these entries. They can't be deleted, and their names (for the main language: its code) can't be changed:
@@ -267,7 +317,7 @@ Names of content bases, collections, properties, menu keys and language codes ma
 | Change | What happens |
 |---|---|
 | Change a **Folder** or **Attachments folder** | Once you stop typing, the plugin moves the folder to the new path. The notes go along, and Obsidian updates the links to them. |
-| Change a folder to a path that already exists | The folder and the setting stay as they were, and a notice says so. |
+| Change a folder to a path that already exists | The folder and the setting stay as they were, and an alert says so. |
 | Clear an **Attachments folder** | Nothing moves; the folder becomes an ordinary folder of the area. |
 | Set an **Attachments folder** that was empty | Nothing moves and no folder is created. Run **Create missing folders**. |
 | Add a content base, collection or menu | Its folder is created. |

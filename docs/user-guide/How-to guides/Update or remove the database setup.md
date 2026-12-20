@@ -5,6 +5,7 @@ draft: false
 audience: "[[expert]]"
 order: 16
 prev: "[[Read your content from a website]]"
+next: "[[Turn on debug logging and send a report]]"
 date: 2026-12-19
 ---
 One setup script installs the CMS in your database. This guide covers what you do with it after the first install: update it, change the site key, rebuild a site and remove it. Your synced notes and attachments are never touched.

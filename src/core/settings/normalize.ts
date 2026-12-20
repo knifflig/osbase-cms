@@ -1,0 +1,243 @@
+/**
+ * Normalising what loadData() returns: every field present and of the right type, defaults present.
+ * Total: never throws, whatever the input (cms.normalize_config is the SQL mirror).
+ */
+import { cleanFolder } from '../location/paths';
+import { DEFAULT_BASE_PROPERTIES, DEFAULT_COLLECTION_PROPERTIES, DEFAULT_LOGGING, DEFAULT_SETTINGS, defaultHome } from './defaults';
+import {
+	type CmsSettings,
+	type Collection,
+	type ContentBase,
+	LANGUAGE_PREFIXES,
+	type LanguagePrefix,
+	type LinkProperty,
+	type ListName,
+	LOG_AREAS,
+	LOG_LEVELS,
+	LOG_TARGETS,
+	type LoggingSettings,
+	type LogLevel,
+	type Menu,
+	type MenuItem,
+	type SiteLanguage,
+	type TargetLevel,
+	type TypedProperty,
+	VALUE_TYPES,
+	type ValueType,
+} from './types';
+
+function str(v: unknown, fallback: string): string {
+	return typeof v === 'string' ? v : fallback;
+}
+
+function bool(v: unknown, fallback: boolean): boolean {
+	return typeof v === 'boolean' ? v : fallback;
+}
+
+function arr(v: unknown): unknown[] {
+	return Array.isArray(v) ? v : [];
+}
+
+function obj(v: unknown): Record<string, unknown> {
+	return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+}
+
+/** A whole number of days, at least `min`; anything else is the fallback. */
+function days(v: unknown, fallback: number, min: number): number {
+	return typeof v === 'number' && Number.isInteger(v) && v >= min ? v : fallback;
+}
+
+/** A property or key name: trimmed; empty is not allowed. */
+function name(v: unknown): string {
+	return typeof v === 'string' ? v.trim() : '';
+}
+
+/** First of each name wins. */
+function unique<T>(items: T[], key: (t: T) => string): T[] {
+	const seen = new Set<string>();
+	return items.filter((t) => (seen.has(key(t)) ? false : (seen.add(key(t)), true)));
+}
+
+/**
+ * The stored items in their order (the user can reorder them), defaults with their fixed fields
+ * forced back; a missing default is put back in front.
+ */
+function withDefaults<T extends { name: string }>(items: T[], defaults: readonly T[], force: (stored: T, d: T) => T): T[] {
+	const missing = defaults.filter((d) => !items.some((i) => i.name === d.name)).map((d) => structuredClone(d));
+	const kept = items.map((i) => {
+		const d = defaults.find((x) => x.name === i.name);
+		return d === undefined ? i : force(i, d);
+	});
+	return [...missing, ...kept];
+}
+
+function linkProperties(v: unknown): LinkProperty[] {
+	return unique(
+		arr(v)
+			.map(obj)
+			.map((p) => ({ name: name(p['name']), collection: name(p['collection']), multiple: bool(p['multiple'], false) }))
+			.filter((p) => p.name !== ''),
+		(p) => p.name,
+	);
+}
+
+function typedProperties(v: unknown): TypedProperty[] {
+	return unique(
+		arr(v)
+			.map(obj)
+			.map((p) => {
+				const type = str(p['type'], 'text');
+				return { name: name(p['name']), type: (VALUE_TYPES as readonly string[]).includes(type) ? (type as ValueType) : 'text' };
+			})
+			.filter((p) => p.name !== ''),
+		(p) => p.name,
+	);
+}
+
+/** Listing names by language: codes in lower case; a language with neither title nor description is left out. */
+function listNames(v: unknown): Record<string, ListName> {
+	const out: Record<string, ListName> = {};
+	for (const [k, x] of Object.entries(obj(v))) {
+		const code = k.trim().toLowerCase();
+		const n = { title: str(obj(x)['title'], ''), description: str(obj(x)['description'], '') };
+		if (code !== '' && !(code in out) && (n.title !== '' || n.description !== '')) out[code] = n;
+	}
+	return out;
+}
+
+function menuItems(v: unknown, lang = ''): MenuItem[] {
+	return arr(v)
+		.map(obj)
+		.map((i, n) => {
+			const order = Number(i['order']);
+			return {
+				label: str(i['label'], ''),
+				target: str(i['target'], ''),
+				// version 2 had no order: keep the old sequence
+				order: Number.isFinite(order) && i['order'] !== undefined && i['order'] !== '' ? order : (n + 1) * 10,
+				lang: name(i['lang'] ?? lang).toLowerCase(),
+			};
+		});
+}
+
+function isLevel(v: unknown): v is LogLevel {
+	return typeof v === 'string' && (LOG_LEVELS as readonly string[]).includes(v);
+}
+
+/** The logging block: unknown levels, targets and areas fall back to the defaults or are dropped. */
+export function normalizeLogging(raw: unknown): LoggingSettings {
+	const r = obj(raw);
+	const d = DEFAULT_LOGGING;
+	const levels = obj(r['levels']);
+	const areas = obj(r['areas']);
+	const level = (v: unknown, fallback: TargetLevel): TargetLevel => (v === 'off' || isLevel(v) ? v : fallback);
+	return {
+		debug: bool(r['debug'], d.debug),
+		levels: Object.fromEntries(LOG_TARGETS.map((t) => [t, level(levels[t], d.levels[t])])) as LoggingSettings['levels'],
+		areas: Object.fromEntries(LOG_AREAS.filter((a) => isLevel(areas[a])).map((a) => [a, areas[a]])),
+		fileDays: days(r['fileDays'], d.fileDays, 1),
+		tableDays: days(r['tableDays'], d.tableDays, 0),
+	};
+}
+
+/** Settings as saved by an older version or edited by hand → complete version-3 settings with every default. */
+export function normalizeSettings(raw: unknown): CmsSettings {
+	const r = obj(raw);
+	const d = DEFAULT_SETTINGS;
+	// version 1 had only { contentRoot }: nothing else to keep
+	const site = obj(r['site']);
+	const pages = obj(r['pages']);
+	const content = obj(r['content']);
+	const collections = obj(r['collections']);
+	// home: undefined while the stored language has none (filled in below by its place)
+	type Lang = Omit<SiteLanguage, 'home'> & { home?: string };
+	let languages: Lang[] = unique(
+		arr(site['languages'])
+			.map(obj)
+			.map((l): Lang => ({ code: name(l['code']).toLowerCase(), name: str(l['name'], ''), title: str(l['title'], ''), description: str(l['description'], ''), home: 'home' in l ? str(l['home'], '') : undefined }))
+			.filter((l) => l.code !== ''),
+		(l) => l.code,
+	);
+	// earlier settings named the main language in site.mainLanguage (version 2 kept its title and
+	// description on the site, outside the list): it moves to the front
+	const main = name(site['mainLanguage']).toLowerCase();
+	if (main !== '') {
+		const old: Lang = languages.find((l) => l.code === main) ?? { code: main, name: '', title: str(site['title'], ''), description: str(site['description'], '') };
+		languages = [old, ...languages.filter((l) => l !== old)];
+	}
+	if (languages.length === 0) languages = [{ ...d.site.languages[0]!, title: str(site['title'], ''), description: str(site['description'], '') }];
+	const langs: SiteLanguage[] = languages.map((l, n) => ({ ...l, home: l.home ?? defaultHome(l.code, n === 0) }));
+	const menus = 'menus' in r ? arr(r['menus']).map(obj) : [];
+	const merged = new Map<string, Menu>();
+	for (const m of menus) {
+		const key = name(m['key']);
+		if (key === '') continue;
+		const items = menuItems(m['items'], name(m['lang']));
+		const old = merged.get(key);
+		if (old) old.items.push(...items);
+		else merged.set(key, { key, items });
+	}
+	const bases = arr(content['bases'])
+		.map(obj)
+		.map((b): ContentBase => {
+			const n = name(b['name']);
+			return {
+				name: n,
+				names: listNames(b['names']),
+				folder: cleanFolder(str(b['folder'], n)),
+				route: cleanFolder(str(b['route'], n.toLowerCase())),
+				properties: withDefaults(linkProperties(b['properties']), DEFAULT_BASE_PROPERTIES, (p, dp) => ({ ...p, collection: dp.collection, multiple: dp.multiple })),
+			};
+		})
+		.filter((b) => b.name !== '');
+	const items = arr(collections['items'])
+		.map(obj)
+		.map((c): Collection => {
+			const n = name(c['name']);
+			const kind: Collection['kind'] = n === 'media' ? 'media' : 'entries';
+			return {
+				name: n,
+				names: listNames(c['names']),
+				folder: cleanFolder(str(c['folder'], n)),
+				kind,
+				public: kind === 'media' ? false : bool(c['public'], false),
+				route: cleanFolder(str(c['route'], n.toLowerCase())),
+				nested: bool(c['nested'], false),
+				properties: withDefaults(typedProperties(c['properties']), DEFAULT_COLLECTION_PROPERTIES, (p, dp) => ({ ...p, type: dp.type })),
+			};
+		})
+		.filter((c) => c.name !== '');
+	return {
+		version: 3,
+		site: {
+			url: str(site['url'], ''),
+			languages: langs,
+			languagePrefix: (LANGUAGE_PREFIXES as readonly string[]).includes(site['languagePrefix'] as string) ? (site['languagePrefix'] as LanguagePrefix) : 'all',
+			links: arr(site['links']).filter((l): l is string => typeof l === 'string'),
+			icon: str(site['icon'], ''),
+			cover: str(site['cover'], ''),
+			coverAlt: str(site['coverAlt'], ''),
+		},
+		pages: {
+			folder: cleanFolder(str(pages['folder'], d.pages.folder)),
+			attachments: cleanFolder(str(pages['attachments'], d.pages.attachments)),
+			properties: linkProperties(pages['properties']),
+		},
+		menus: withDefaults(
+			[...merged.values()].map((m) => ({ ...m, name: m.key })),
+			d.menus.map((m) => ({ ...m, name: m.key })),
+			(m) => m,
+		).map(({ key, items: i }) => ({ key, items: i })),
+		content: {
+			folder: cleanFolder(str(content['folder'], d.content.folder)),
+			attachments: cleanFolder(str(content['attachments'], d.content.attachments)),
+			bases: unique(withDefaults(bases, d.content.bases, (b) => b), (b) => b.name),
+		},
+		collections: {
+			folder: cleanFolder(str(collections['folder'], d.collections.folder)),
+			attachments: cleanFolder(str(collections['attachments'], d.collections.attachments)),
+			items: unique(withDefaults(items, d.collections.items, (c) => c), (c) => c.name),
+		},
+		logging: normalizeLogging(r['logging']),
+	};
+}

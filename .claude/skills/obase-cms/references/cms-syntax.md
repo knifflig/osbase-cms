@@ -1,7 +1,7 @@
 # Writing CMS notes
 
 How to write any note the CMS publishes: where it goes, its properties, links, images, structure and
-publishing. Source: `src/schema/properties.ts`, `src/schema/validate.ts`, `src/config.ts` (`locate`),
+publishing. Source: `src/core/schema/properties.ts`, `src/core/schema/validate.ts`, `src/core/location/locate.ts`,
 `supabase/cms.sql` (`cms.process_file`, `cms.add_refs`, `cms.rebuild`, `cms.entry_is_public`).
 
 ## Contents

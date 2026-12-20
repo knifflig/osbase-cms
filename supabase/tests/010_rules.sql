@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(109);
+select plan(114);
 
 select is(cms.slugify('Hello World'), 'hello-world', 'slugify: spaces');
 select is(cms.slugify('  Über Größe & Maß  '), 'ueber-groesse-mass', 'slugify: umlauts');
@@ -67,11 +67,14 @@ select ok(not cms.is_settings_path('.obsidian/plugins/supabase-cms/data (conflic
 select ok(not cms.is_settings_path('.obsidian/plugins/other/data.json'), 'settings: not another plugin''s');
 select is(cms.parse_json('{"a": '), null, 'parse_json: broken JSON is null, no error');
 
--- normalising: the same defaults as normalizeSettings in src/config.ts
+-- normalising: the same defaults as normalizeSettings in src/core/settings/normalize.ts
 select is(cms.default_config(), pg_read_file('/work/fixtures/settings.json')::jsonb, 'the defaults are supabase/fixtures/settings.json');
 select is(cms.normalize_config('{}'), cms.default_config(), 'empty settings are the defaults');
 select is(cms.normalize_config(cms.default_config()), cms.default_config(), 'the defaults stay as they are');
 select is(cms.normalize_config(null), null, 'no settings stay none');
+-- the logging block, case by case as src/core/settings/normalize.ts (supabase/fixtures/logging-cases.json)
+select is(cms.normalize_logging(c -> 'in'), c -> 'out', 'normalize_logging: ' || (c ->> 'why'))
+from jsonb_array_elements(pg_read_file('/work/fixtures/logging-cases.json')::jsonb) c;
 select is(cms.normalize_config('{"site": {"mainLanguage": "  ", "languages": []}}') #> '{site,languages}',
   '[{"code": "en", "name": "English", "title": "", "description": "", "home": "[[home]]"}]', 'no languages: the default language English (en)');
 select is(cms.normalize_config('{"site": {"languages": [{"code": "FR", "name": "Français"}, {"code": "de", "name": 3}]}}') #> '{site,languages}',
@@ -95,9 +98,9 @@ select is(cms.normalize_config('{"content": {"bases": [{"name": " books "}, {"fo
       {"name": "category", "collection": "categories", "multiple": false}]}]',
   'a base without folder and route uses its name, one without name is left out; posts and the default properties are added in front');
 select is(cms.normalize_config('{"content": {"bases": [{"name": "Recipes"}]}, "collections": {"items": [{"name": "Audience"}]}}') #>> '{content,bases,1,route}',
-  'recipes', 'a base without route gets its name in lower case, as newBase in src/config.ts');
+  'recipes', 'a base without route gets its name in lower case, as newBase in src/core/settings/defaults.ts');
 select is(cms.normalize_config('{"collections": {"items": [{"name": "Audience"}]}}') #>> '{collections,items,3,route}',
-  'audience', 'a collection without route gets its name in lower case, as newCollection in src/config.ts');
+  'audience', 'a collection without route gets its name in lower case, as newCollection in src/core/settings/defaults.ts');
 select is(cms.normalize_config('{"collections": {"items": [{"name": "m", "kind": "media", "public": true}, {"name": "a", "public": "yes",
   "properties": [{"name": "n", "type": "color"}, {"type": "text"}]}]}}') #> '{collections,items}' -> 3,
   '{"name": "m", "names": {}, "folder": "m", "kind": "entries", "public": true, "route": "m", "nested": false, "properties": [{"name": "links", "type": "multitext"}]}',
@@ -187,7 +190,7 @@ select is((select area from cms.locate(cms.normalize_config('{"pages": {"folder"
 select is((select area from cms.locate(cms.normalize_config('{"pages": {"folder": "pages", "attachments": ""}}'), 'pages/about.md')), 'page',
   'locate: an empty attachments folder is none, not the whole area');
 
--- values of typed collection properties, as valueFits in src/config.ts
+-- values of typed collection properties, as valueFits in src/core/rules/values.ts
 select ok(cms.value_fits('text', '"a"') and cms.value_fits('text', '3'), 'value_fits: text and numbers are text');
 select ok(not cms.value_fits('text', 'true') and not cms.value_fits('text', '["a"]'), 'value_fits: no boolean or list as text');
 select ok(cms.value_fits('multitext', '["a", 1]') and cms.value_fits('multitext', '"a"'), 'value_fits: a list or one text');

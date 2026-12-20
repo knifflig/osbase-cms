@@ -1,6 +1,6 @@
 # Schema
 
-What is content comes from the **plugin settings** (`src/config.ts`); the built-in properties are in `src/schema/properties.ts`. The same defaults and rules exist in `supabase/cms.sql` (`cms.normalize_config`, `cms.locate`, `cms.value_fits`); `supabase/fixtures/settings.json` is the default settings as JSON, used by the tests on both sides.
+What is content comes from the **plugin settings** (`src/core/settings/`); the built-in properties are in `src/core/schema/properties.ts`. The same defaults and rules exist in `supabase/cms.sql` (`cms.normalize_config`, `cms.locate`, `cms.value_fits`); `supabase/fixtures/settings.json` is the default settings as JSON, used by the tests on both sides.
 
 ## Areas
 
@@ -43,6 +43,10 @@ The plugin's `data.json` (`version: 3`), edited in the settings tab. SupaBase Ju
 | `content.bases[]` | `{name, names, folder, route, properties[]}`: a content base, the title and description of its listing per language (`names: {<lang>: {title, description}}`; a language with neither is dropped), its folder below `content/`, the first address segment, its link properties. |
 | `collections.folder`, `collections.attachments` | Collections folder and its attachments folder. |
 | `collections.items[]` | `{name, names, folder, kind, public, route, nested, properties[]}`: `names` as for content bases; `kind` is `media` for the collection named `media`, else `entries`; `public` gives entries their own pages at `/<route>/<slug>` (never for media); `nested` lets entries sit below each other with `up`; `properties` are typed properties. |
+| `logging.debug` | Debug mode, default off. Off: warnings and errors go to the log file and the Log tab, nothing to the developer console. |
+| `logging.levels` | `{file, view, console}`: the lowest level (`trace`, `debug`, `info`, `warning`, `error`, `fatal`, or `off`) each target gets while debug mode is on (default `debug` each); `view` is the Log tab in the right sidebar. An older `notice` key is dropped. |
+| `logging.areas` | `{<area>: <level>}`: an area's own lowest level for every target that is on, while debug mode is on. Areas: `settings`, `notes`, `structure`, `check`, `dashboard`, `setup`, `vault`, `jump`, `log`. |
+| `logging.fileDays`, `logging.tableDays` | How many days log files are kept on the device (default 7, at least 1) and the database keeps their rows in `cms.logs` (default 90; 0 keeps them). The database reads only `tableDays`. |
 
 **Defaults** (`DEFAULT_SETTINGS`, `isDefault`; `cms.default_config`) can't be deleted or renamed: the main language entry, the menus `main` and `footer`, the content base `posts`, the collections `authors`, `categories`, `media`, the link properties `authors` (→ `authors`, several) and `category` (→ `categories`, one) of every content base, and the typed property `links` (multitext) of every collection; the default properties keep their collection, multiplicity and type. Normalising puts a missing default in front of its list and keeps the stored order otherwise.
 
@@ -178,6 +182,7 @@ Everything is read with the anon (publishable) key, with the reader's rights (se
 | `cms_tags` | tag per language | `lang`, `tag`, `entries` |
 | `cms_paths` | address the reader may open | `lang`, `path`, `kind` (`entry`, or `listing`: a content base's or public collection's list per language), `area`, `base`, `access`, `title`, `description` (an entry's own; a listing's from `names` in the language, else the main language's, else the base or collection name for the title and null for the description). For a static build's list of pages and for sitemaps. |
 | `cms_issues` | problem (editors only) | `path`, `scope` (`note` or `site`), `code`, `message` |
+| `cms_logs` | log record of the plugin (editors only), newest first | `ts`, `level`, `category` (`supabase-cms.<area>`), `message`, `props` (secrets redacted), `device`, `session`, `seq` (from 1 per session), `file_path` (the log file) |
 
 Two functions. `cms_api_version()` returns the API's version (below). `cms_resolve(p_site, p_path)` answers what is at an address, in one call (`supabase.rpc('cms_resolve', { p_site, p_path })`). The address is normalised (lower case, leading slash, no trailing slash). The answer is JSON with `kind`:
 - `entry`: `lang`, `entry` (the `cms_entries` row), `links` (its `cms_links` rows) and `media` (the `cms_media` rows of the files it uses: embeds, links, cover, banner, social image, icon);
@@ -186,7 +191,7 @@ Two functions. `cms_api_version()` returns the API's version (below). `cms_resol
 - `login-required`: a members-only note, and the reader is not a member;
 - `not-found`: also for a bad input; it never raises.
 
-**The API is a versioned contract**: the `public.cms_*` views with their columns, the two functions and the answers of `cms_resolve`. `cms_api_version()` is `MAJOR.MINOR` (now `1.0`): an addition raises MINOR, a rename, a removal or a new meaning raises MAJOR; a website checks MAJOR when it builds. `supabase/tests/050_contract.sql` pins every view's columns and the functions to that version; `supabase/types.ts` holds the TypeScript types (Supabase's postgres-meta generator, trimmed to the API), and `tests/api-types.test.ts` keeps them in step with the contract test.
+**The API is a versioned contract**: the `public.cms_*` views with their columns, the two functions and the answers of `cms_resolve`. `cms_api_version()` is `MAJOR.MINOR` (now `1.1`: 1.1 added `cms_logs`): an addition raises MINOR, a rename, a removal or a new meaning raises MAJOR; a website checks MAJOR when it builds. `supabase/tests/050_contract.sql` pins every view's columns and the functions to that version; `supabase/types.ts` holds the TypeScript types (Supabase's postgres-meta generator, trimmed to the API), and `tests/api-types.test.ts` keeps them in step with the contract test.
 
 ```js
 const { data: posts } = await supabase
@@ -221,9 +226,12 @@ Files: `download` is the storage path `storage/v1/object/authenticated/vault-att
 | `path-taken` | site | Another note has the address. No address until one changes. |
 | `up-cycle` | site | `up` goes round in a circle. No address. |
 | `missing-start-page` | site (plugin too) | A note in a folder of a content base that has no start page (`<folder>/<folder>.md`). No address. |
+| `bad-log` | note | Lines of a plugin log file that are not log records; they are left out. `path` is the log file. |
 | `error` | note or site | Unexpected error while processing. |
 
-Issues about the settings (`no-settings`, menu, home and site links) have the settings file as `path`. The plugin's **Check this note** and **Check all content** report the note problems, broken links, missing media, `unknown-entry`, `missing-start-page` and missing alternative text before a sync, using Obsidian's own link resolution; taken addresses and loops only the database can see.
+Issues about the settings (`no-settings`, menu, home and site links) have the settings file as `path`.
+
+**Log files.** The plugin writes its log records as JSON lines to `<config folder>/plugins/supabase-cms/logs/<YYYY-MM-DD>-<device>.jsonl` (a file per device and day, `-2`, `-3`… past 1 MB), buffered and appended every 10 seconds, so SupaBase Jump syncs them with the plugin folder. `cms.process_file` reads each line into `cms.logs` once (device, session and seq identify it), skips records older than `tableDays`, and deletes older rows. The plugin deletes its own log files after `fileDays`; their rows stay. The plugin's **Check this note** and **Check all content** report the note problems, broken links, missing media, `unknown-entry`, `missing-start-page` and missing alternative text before a sync, using Obsidian's own link resolution; taken addresses and loops only the database can see.
 
 ### Functions (database owner, SQL editor)
 

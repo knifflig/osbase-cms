@@ -8,11 +8,11 @@ prev: "[[Commands]]"
 next: "[[Problem codes]]"
 date: 2026-12-19
 ---
-The setup SQL creates eleven views and the functions `cms_resolve` and `cms_api_version` in the `public` schema. A website reads them through Supabase's Data API. This page lists each view with its columns, what `cms_resolve` returns, who reads what, how files are downloaded, and the two functions for the database owner.
+The setup SQL creates twelve views and the functions `cms_resolve` and `cms_api_version` in the `public` schema. A website reads them through Supabase's Data API. This page lists each view with its columns, what `cms_resolve` returns, who reads what, how files are downloaded, and the two functions for the database owner.
 
 ## API version
 
-The views, their columns, the two public functions and the answers of `cms_resolve` form the website API. `cms_api_version()` returns its version as `MAJOR.MINOR` text, now `1.0`. An addition, such as a new column, raises MINOR. A rename, a removal or a changed meaning raises MAJOR. Anyone may call it: `supabase.rpc('cms_api_version')`.
+The views, their columns, the two public functions and the answers of `cms_resolve` form the website API. `cms_api_version()` returns its version as `MAJOR.MINOR` text, now `1.1`; version 1.1 added the view `cms_logs`. An addition, such as a new column, raises MINOR. A rename, a removal or a changed meaning raises MAJOR. Anyone may call it: `supabase.rpc('cms_api_version')`.
 
 TypeScript types for the whole API are in [`supabase/types.ts`](https://github.com/knifflig/obsidian-supabase-cms/blob/main/supabase/types.ts) in the plugin's repository: `Database` for `createClient<Database>()`, and `Row<'cms_entries'>` for one row of a view.
 
@@ -24,7 +24,7 @@ Every view and `cms_resolve` answer with the rights of the reader. There are thr
 |---|---|---|
 | Anyone | A request with the anon key and no signed-in user. A static build of a website reads this way. | Published notes with `access: public` (the default), the files they use, the site, the menus, the listings and the redirects. |
 | Member | A user signed in with Supabase Auth, except an anonymous sign-in. | Also published notes with `access: members`, the files they use and their menu items. |
-| Editor | The owner of the site, signed in: the Supabase user whose account SupaBase Jump syncs the vault with. | Everything of the site: also drafts, scheduled and expired notes (`published` is `false`), notes without an address, every attachment, and `cms_issues`. |
+| Editor | The owner of the site, signed in: the Supabase user whose account SupaBase Jump syncs the vault with. | Everything of the site: also drafts, scheduled and expired notes (`published` is `false`), notes without an address, every attachment, `cms_issues` and `cms_logs`. |
 
 | View | One row per | Readable by |
 |---|---|---|
@@ -39,9 +39,10 @@ Every view and `cms_resolve` answer with the rights of the reader. There are thr
 | `cms_relations` | value of a link property | everyone; the rows depend on the reader |
 | `cms_tags` | tag and language | everyone; the counts depend on the reader |
 | `cms_issues` | problem | editors only |
+| `cms_logs` | log record of the plugin | editors only |
 
 - All views are `security_invoker`: row level security on the tables in the private schema `cms` decides which rows a reader sees. When a note is published: [[What is public and when]]. Scheduled and expired notes appear and disappear when the views are read, without another sync.
-- To read as a member or editor, the website sends the signed-in user's session with each request; see [[Read your content from a website]]. With the anon key alone, `cms_issues` returns a permission error.
+- To read as a member or editor, the website sends the signed-in user's session with each request; see [[Read your content from a website]]. With the anon key alone, `cms_issues` and `cms_logs` return a permission error.
 - The views change in the same transaction that writes each synced file.
 
 Conventions in every view:
@@ -281,6 +282,23 @@ Editors only. The codes are listed in [[Problem codes]].
 | `scope` | text | `note` or `site`. |
 | `code` | text | Problem code. |
 | `message` | text | Description of the problem. |
+
+## cms_logs
+
+Editors only. One row per log record of the plugin, newest first. The database reads the records from the plugin's log files after SupaBase Jump syncs them, each record once. A row stays when its log file is deleted, until it is older than **Keep database log rows** ([[Folders and settings]]). Lines of a log file that are not log records are left out and reported as `bad-log` ([[Problem codes]]).
+
+| Column | Type | Content |
+|---|---|---|
+| `site` | text | Site key. |
+| `ts` | timestamptz | When the plugin logged it. |
+| `level` | text | `trace`, `debug`, `info`, `warning`, `error` or `fatal`. |
+| `category` | text | `supabase-cms.<area>`, such as `supabase-cms.check`. The areas are listed under Logging in [[Folders and settings]]. |
+| `message` | text | The message, with its values filled in. |
+| `props` | jsonb | The record's properties. Secrets are written as `[redacted]`. |
+| `device` | text | Code of the device that wrote the record. |
+| `session` | text | Code of one start of the plugin on that device. |
+| `seq` | bigint | Number of the record within its session, from 1. |
+| `file_path` | text | Vault path of the log file the record came from. |
 
 ## Files
 

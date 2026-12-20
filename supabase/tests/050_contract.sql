@@ -5,12 +5,12 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(15);
+select plan(16);
 
-select is(public.cms_api_version(), '1.0', 'the API version this file pins');
+select is(public.cms_api_version(), '1.1', 'the API version this file pins');
 
 select set_eq($$select table_name::text from information_schema.views where table_schema = 'public' and table_name like 'cms\_%'$$,
-  array['cms_collections', 'cms_entries', 'cms_issues', 'cms_links', 'cms_media', 'cms_menus', 'cms_paths', 'cms_redirects',
+  array['cms_collections', 'cms_entries', 'cms_issues', 'cms_links', 'cms_logs', 'cms_media', 'cms_menus', 'cms_paths', 'cms_redirects',
         'cms_relations', 'cms_site', 'cms_tags'],
   'the views of the API');
 select set_eq($$select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ') ' || pg_get_function_result(p.oid)
@@ -25,6 +25,8 @@ select columns_are('public', 'cms_entries', array['site', 'area', 'base', 'lang'
   'depth', 'tags', 'cover', 'cover_alt', 'banner', 'banner_alt', 'og_image', 'icon', 'parent', 'prev', 'next', 'post', 'post_title',
   'same', 'relations', 'translations', 'body', 'data', 'word_count', 'reading_time'], 'cms_entries');
 select columns_are('public', 'cms_issues', array['site', 'path', 'scope', 'code', 'message'], 'cms_issues');
+select columns_are('public', 'cms_logs', array['site', 'ts', 'level', 'category', 'message', 'props', 'device', 'session', 'seq',
+  'file_path'], 'cms_logs');
 select columns_are('public', 'cms_links', array['site', 'source', 'kind', 'position', 'target', 'heading', 'label', 'size', 'path',
   'media', 'url'], 'cms_links');
 select columns_are('public', 'cms_media', array['site', 'key', 'name', 'mime', 'kind', 'bytes', 'alt', 'caption', 'credit', 'width',

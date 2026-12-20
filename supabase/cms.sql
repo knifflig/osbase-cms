@@ -10,7 +10,8 @@
 --
 -- Run it in the SQL editor after SupaBase Jump's own database setup. It is one script, safe to run
 -- again: everything derived from your notes is dropped and rebuilt; only cms.sites (which vaults
--- are sites, and their settings) and cms.route_history (old addresses, for redirects) are kept. It
+-- are sites, and their settings), cms.route_history (old addresses, for redirects) and cms.logs (the
+-- plugin's log records) are kept. It
 -- never changes SupaBase Jump's tables; it adds two triggers to public.vault_files and one read
 -- policy to storage.objects. To remove everything again, run the removal SQL (cms.down.sql).
 --
@@ -39,7 +40,7 @@ do $$ begin
   end if;
 end $$;
 drop view if exists public.cms_entries, public.cms_issues, public.cms_links, public.cms_media,
-  public.cms_menus, public.cms_site, public.cms_redirects, public.cms_tags, public.cms_collections;
+  public.cms_menus, public.cms_site, public.cms_redirects, public.cms_tags, public.cms_collections, public.cms_logs;
 drop view if exists public.cms_paths, public.cms_relations;
 drop function if exists public.cms_resolve(text, text);
 drop function if exists public.cms_api_version();
@@ -79,8 +80,26 @@ create table if not exists cms.route_history (
   primary key (site, route)
 );
 
+-- The plugin's log records, read from its log files (cms.ingest_log). Kept across runs and when a log
+-- file is deleted; rows older than the setting logging.tableDays are deleted.
+create table if not exists cms.logs (
+  id        bigint generated always as identity primary key,
+  site      text not null references cms.sites (vault_id) on delete cascade,
+  device    text not null,                            -- the device that wrote it
+  session   text not null,                            -- one per start of the plugin
+  seq       bigint not null,                          -- counts the records of a session from 1
+  ts        timestamptz not null,
+  level     text not null check (level in ('trace', 'debug', 'info', 'warning', 'error', 'fatal')),
+  category  text not null,                            -- e.g. supabase-cms.notes
+  message   text not null,
+  props     jsonb not null default '{}',
+  file_path text not null,                            -- the log file it came from
+  unique (site, device, session, seq)
+);
+create index if not exists logs_site_ts on cms.logs (site, ts desc);
+
 -- Attachments by extension. SupaBase Jump stores every upload as text/plain, so the type comes
--- from here. The same table is MEDIA_TYPES in src/schema/properties.ts.
+-- from here. The same table is MEDIA_TYPES in src/core/schema/properties.ts.
 create table cms.media_types (
   ext  text primary key,
   mime text not null,
@@ -294,7 +313,7 @@ create index issues_site on cms.issues (site, scope);
 create index issues_file on cms.issues (file_id);
 
 -- ---------------------------------------------------------------------------------------------
--- Rules. The same rules exist in the plugin (src/schema/validate.ts); keep them in step.
+-- Rules. The same rules exist in the plugin (src/core/rules and src/core/schema/validate.ts); keep them in step.
 -- ---------------------------------------------------------------------------------------------
 
 -- lower case, ä/ö/ü/ß transliterated, every other run of non [a-z0-9] becomes one hyphen
@@ -403,7 +422,7 @@ end $$;
 
 -- One link as Obsidian writes it: [[target#heading|label]], ![[embed|alt|300]], [label](path),
 -- ![alt](path), [x] (SupaBase Jump's reading of an unquoted [[x]]), a vault path, or a URL.
--- Mirrors parseLink in src/schema/validate.ts.
+-- Mirrors parseLink in src/core/rules/links.ts.
 create function cms.parse_link(v text,
   out target text, out heading text, out label text, out size text, out embed boolean, out url text)
 language plpgsql immutable set search_path = '' as $$
@@ -530,7 +549,7 @@ end $$;
 
 -- ---------------------------------------------------------------------------------------------
 -- Settings. The same defaults and rules are normalizeSettings, locate and valueFits in
--- src/config.ts; supabase/fixtures/settings.json is the default settings as JSON.
+-- src/core/settings/defaults.ts; supabase/fixtures/settings.json is the default settings as JSON.
 -- ---------------------------------------------------------------------------------------------
 
 -- the plugin's settings file: <config folder>/plugins/supabase-cms/data.json; the config folder is
@@ -615,7 +634,7 @@ $$;
 
 -- The defaults that are missing from items first, in their order, then items in their stored order.
 -- A default present in items stays in its place and keeps its stored fields, unless force (then it is
--- the default as it is: its other fields are the forced ones). Mirrors withDefaults in src/config.ts.
+-- the default as it is: its other fields are the forced ones). Mirrors withDefaults in src/core/settings/normalize.ts.
 create function cms.j_with_defaults(items jsonb, defaults jsonb, k text, force boolean) returns jsonb
 language sql immutable set search_path = '' as $$
   select coalesce((select jsonb_agg(d.x order by d.o) from jsonb_array_elements(defaults) with ordinality d(x, o)
@@ -661,6 +680,8 @@ language sql immutable set search_path = '' as $$
       {"name": "posts", "names": {}, "folder": "posts", "route": "posts", "properties": [
         {"name": "authors", "collection": "authors", "multiple": true},
         {"name": "category", "collection": "categories", "multiple": false}]}]},
+    "logging": {"debug": false, "levels": {"file": "debug", "view": "debug", "console": "debug"}, "areas": {},
+                "fileDays": 7, "tableDays": 90},
     "collections": {"folder": "collections", "attachments": "_attachments", "items": [
       {"name": "authors", "names": {}, "folder": "authors", "kind": "entries", "public": true, "route": "authors", "nested": false,
        "properties": [{"name": "links", "type": "multitext"}]},
@@ -693,7 +714,7 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- listing names by language: {code: {title, description}}, codes in lower case, a language with
--- neither title nor description left out. Mirrors listNames in src/config.ts.
+-- neither title nor description left out. Mirrors listNames in src/core/settings/normalize.ts.
 create function cms.list_names(v jsonb) returns jsonb
 language sql immutable set search_path = '' as $$
   select coalesce(jsonb_object_agg(y.code, y.n), '{}')
@@ -708,14 +729,14 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- The default home page link of a language: [[home]] for the main language, else [[home.<code>]].
--- Mirrors defaultHome in src/config.ts.
+-- Mirrors defaultHome in src/core/settings/defaults.ts.
 create function cms.default_home(p_code text, p_main boolean) returns text
 language sql immutable set search_path = '' as $$
   select case when p_main then '[[home]]' else '[[home.' || p_code || ']]' end;
 $$;
 
 -- The menu a page belongs to: the first folder of its path below the pages folder (rel), if a menu
--- of the settings c has that key. Mirrors pageMenu in src/config.ts.
+-- of the settings c has that key. Mirrors pageMenu in src/core/location/targets.ts.
 create function cms.page_menu(c jsonb, rel text) returns text
 language sql immutable set search_path = '' as $$
   select m ->> 'key' from jsonb_array_elements(cms.j_list(c -> 'menus')) m
@@ -740,7 +761,29 @@ $$;
 
 -- Settings as synced (an older version, or edited by hand) -> complete version-3 settings, every
 -- field present and of the right type, every default present (a missing one in front of its list). Mirrors
--- normalizeSettings in src/config.ts. Null stays null (no settings).
+-- normalizeSettings in src/core/settings/normalize.ts. Null stays null (no settings).
+-- the logging block (normalizeLogging in src/core/settings/normalize.ts): unknown levels fall back,
+-- unknown areas are dropped, the days are whole numbers of at least 1 (files) and 0 (rows)
+create function cms.normalize_logging(v jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  with x as (select cms.j_obj(v) as r, cms.default_config() -> 'logging' as d)
+  select jsonb_build_object(
+    'debug', cms.j_bool(r -> 'debug', (d ->> 'debug')::boolean),
+    'levels', (select jsonb_object_agg(t, case when cms.j_obj(r -> 'levels') ->> t in ('off', 'trace', 'debug', 'info', 'warning', 'error', 'fatal')
+                                                 and jsonb_typeof(cms.j_obj(r -> 'levels') -> t) = 'string'
+                                               then cms.j_obj(r -> 'levels') -> t else d #> array['levels', t] end)
+               from unnest(array['file', 'view', 'console']) t),
+    'areas', (select coalesce(jsonb_object_agg(a, cms.j_obj(r -> 'areas') -> a), '{}')
+              from unnest(array['settings', 'notes', 'structure', 'check', 'dashboard', 'setup', 'vault', 'jump', 'log']) a
+              where jsonb_typeof(cms.j_obj(r -> 'areas') -> a) = 'string'
+                and cms.j_obj(r -> 'areas') ->> a in ('trace', 'debug', 'info', 'warning', 'error', 'fatal')),
+    'fileDays', case when jsonb_typeof(r -> 'fileDays') = 'number' and (r ->> 'fileDays')::numeric % 1 = 0 and (r ->> 'fileDays')::numeric >= 1
+                     then to_jsonb((r ->> 'fileDays')::numeric::bigint) else d -> 'fileDays' end,
+    'tableDays', case when jsonb_typeof(r -> 'tableDays') = 'number' and (r ->> 'tableDays')::numeric % 1 = 0 and (r ->> 'tableDays')::numeric >= 0
+                      then to_jsonb((r ->> 'tableDays')::numeric::bigint) else d -> 'tableDays' end)
+  from x;
+$$;
+
 create function cms.normalize_config(raw jsonb) returns jsonb
 language plpgsql immutable set search_path = '' as $$
 declare
@@ -870,7 +913,8 @@ begin
     'collections', jsonb_build_object(
       'folder', cms.clean_folder(cms.j_str(colls -> 'folder', d #>> '{collections,folder}')),
       'attachments', cms.clean_folder(cms.j_str(colls -> 'attachments', d #>> '{collections,attachments}')),
-      'items', v_items));
+      'items', v_items),
+    'logging', cms.normalize_logging(r -> 'logging'));
 end $$;
 
 -- a site's settings, normalised; null while the site has none
@@ -885,7 +929,7 @@ $$;
 -- of the content or collections folder that is not registered, or in an attachments folder. The
 -- longest folder wins. For a content note also post: the folder below the base folder of the
 -- multipage post it is in (the first folder of rel; null for a note directly in the base folder).
--- Mirrors locate in src/config.ts.
+-- Mirrors locate in src/core/location/locate.ts.
 create function cms.locate(c jsonb, p_path text, out area text, out name text, out rel text, out post text)
 language plpgsql immutable set search_path = '' as $$
 declare
@@ -921,7 +965,7 @@ language sql immutable set search_path = '' as $$
   select coalesce(btrim(t, E' \t\r\n') ~ '^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d{1,3})?$', false);
 $$;
 
--- Does a property value fit a collection property's type? Mirrors valueFits in src/config.ts.
+-- Does a property value fit a collection property's type? Mirrors valueFits in src/core/rules/values.ts.
 create function cms.value_fits(p_type text, v jsonb) returns boolean
 language sql immutable set search_path = '' as $$
   select case
@@ -1146,6 +1190,76 @@ begin
   where r.file_id = e.file_id and r.target is not null;
 end $$;
 
+-- ---------------------------------------------------------------------------------------------
+-- The plugin's log files: <config folder>/plugins/supabase-cms/logs/<day>-<device>[-<part>].jsonl,
+-- one JSON object per line (FileRecord in src/log/record.ts), synced by SupaBase Jump with the
+-- plugin's folder. Each line becomes a row of cms.logs once: device, session and seq identify it,
+-- so a file synced again adds only its new lines.
+-- ---------------------------------------------------------------------------------------------
+create function cms.is_log_path(path text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(path ~ '^\.[^/]+/plugins/supabase-cms/logs/[^/]+\.jsonl$', false);
+$$;
+
+-- an ISO 8601 time as the plugin writes it (2026-12-20T10:00:00.000Z); null for anything else
+create function cms.to_ts(t text) returns timestamptz
+language plpgsql immutable set search_path = '' as $$
+begin
+  if t is null or t !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$' then
+    return null;
+  end if;
+  return t::timestamptz;
+exception when others then
+  return null;
+end $$;
+
+-- the lines of a log file as rows of cms.logs. Never raises: lines that are no log record are counted
+-- and reported as the issue bad-log of the file. A deleted file keeps its rows.
+create function cms.ingest_log(s cms.sites, f public.vault_files) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_line   text;
+  j        jsonb;
+  v_ts     timestamptz;
+  v_bad    integer := 0;
+  v_days   integer := coalesce((cms.normalize_config(s.config) #>> '{logging,tableDays}')::integer,
+                               (cms.default_config() #>> '{logging,tableDays}')::integer);
+  v_cutoff timestamptz := case when v_days > 0 then now() - make_interval(days => v_days) end;
+begin
+  delete from cms.issues where file_id = f.id;
+  if coalesce(f.deleted, false) or coalesce(f.is_binary, false) or f.user_id is distinct from s.user_id then
+    return;
+  end if;
+  for v_line in select l from regexp_split_to_table(coalesce(f.content, ''), E'\n') l where btrim(l) <> '' loop
+    j := cms.parse_json(v_line);
+    v_ts := cms.to_ts(case when jsonb_typeof(j -> 'ts') = 'string' then j ->> 'ts' end);
+    if jsonb_typeof(j) is distinct from 'object' or v_ts is null
+       or jsonb_typeof(j -> 'level') is distinct from 'string'
+       or j ->> 'level' not in ('trace', 'debug', 'info', 'warning', 'error', 'fatal')
+       or jsonb_typeof(j -> 'seq') is distinct from 'number' or j ->> 'seq' !~ '^[1-9][0-9]{0,17}$'
+       or jsonb_typeof(j -> 'device') is distinct from 'string' or j ->> 'device' = ''
+       or jsonb_typeof(j -> 'session') is distinct from 'string' or j ->> 'session' = ''
+       or jsonb_typeof(j -> 'category') is distinct from 'string'
+       or jsonb_typeof(j -> 'message') is distinct from 'string' then
+      v_bad := v_bad + 1;
+      continue;
+    end if;
+    if v_cutoff is not null and v_ts < v_cutoff then continue; end if;
+    insert into cms.logs (site, device, session, seq, ts, level, category, message, props, file_path)
+    values (s.vault_id, j ->> 'device', j ->> 'session', (j ->> 'seq')::bigint, v_ts, j ->> 'level', j ->> 'category',
+            j ->> 'message', case when jsonb_typeof(j -> 'props') = 'object' then j -> 'props' else '{}' end, f.path)
+    on conflict (site, device, session, seq) do nothing;
+  end loop;
+  if v_bad > 0 then
+    perform cms.add_issue(s, f.id, f.path, 'note', 'bad-log',
+      case when v_bad = 1 then '1 line of this log file is not a log record and was left out.'
+           else v_bad || ' lines of this log file are not log records and were left out.' end);
+  end if;
+  if v_cutoff is not null then
+    delete from cms.logs where site = s.vault_id and ts < v_cutoff;
+  end if;
+end $$;
+
 create function cms.process_file(f public.vault_files) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -1185,6 +1299,11 @@ begin
       update cms.sites set config = v_cfg where vault_id = s.vault_id;
       perform set_config('cms.full', coalesce(current_setting('cms.full', true), '') || s.vault_id || E'\n', true);
     end if;
+    return;
+  end if;
+  -- the plugin's log files: rows of cms.logs, never entries
+  if cms.is_log_path(f.path) then
+    perform cms.ingest_log(s, f);
     return;
   end if;
 
@@ -1279,7 +1398,7 @@ begin
     perform cms.add_issue(s, f.id, f.path, 'note', 'bad-date', 'expires is not a date (YYYY-MM-DD, optionally with a time).');
   end if;
   -- access: public (default) or members; anything else is reported and read as members, so a typo
-  -- never publishes a note. Mirrors validateNote (src/schema/validate.ts). Media notes have none.
+  -- never publishes a note. Mirrors validateNote (src/core/schema/validate.ts). Media notes have none.
   v_access := coalesce(nullif(btrim(cms.unquote(fm ->> 'access')), ''), 'public');
   if v_media then
     v_access := 'public';
@@ -1874,9 +1993,10 @@ alter table cms.menus enable row level security;
 alter table cms.listings enable row level security;
 alter table cms.config_links enable row level security;
 alter table cms.issues enable row level security;
+alter table cms.logs enable row level security;
 
 grant select on cms.entries, cms.files, cms.refs, cms.site_info, cms.menus, cms.listings, cms.config_links, cms.route_history to anon, authenticated;
-grant select on cms.issues to authenticated;
+grant select on cms.issues, cms.logs to authenticated;
 
 create policy "Published entries are readable" on cms.entries for select to anon, authenticated
   using (cms.entry_is_readable(entries) or (media and cms.media_note_is_readable(file_id)));
@@ -1900,6 +2020,9 @@ drop policy if exists "Old addresses are public" on cms.route_history;
 create policy "Old addresses are public" on cms.route_history for select to anon, authenticated
   using (true);
 create policy "Editors read the issues" on cms.issues for select to authenticated
+  using (cms.can_edit(site));
+drop policy if exists "Editors read the logs" on cms.logs;
+create policy "Editors read the logs" on cms.logs for select to authenticated
   using (cms.can_edit(site));
 
 -- The bucket stays private: an object is readable while content the caller may read uses it, and
@@ -2164,13 +2287,19 @@ create view public.cms_relations with (security_invoker = on) as
 create view public.cms_issues with (security_invoker = on) as
   select cms.site_key(site) as site, path, scope, code, message from cms.issues;
 
+-- The plugin's log records, newest first, for the site's editors (cms.ingest_log).
+create view public.cms_logs with (security_invoker = on) as
+  select cms.site_key(site) as site, ts, level, category, message, props, device, session, seq, file_path
+  from cms.logs order by ts desc, seq desc;
+
 revoke all on public.cms_entries, public.cms_collections, public.cms_links, public.cms_media, public.cms_menus,
-  public.cms_site, public.cms_redirects, public.cms_tags, public.cms_relations, public.cms_issues from public, anon, authenticated;
+  public.cms_site, public.cms_redirects, public.cms_tags, public.cms_relations, public.cms_issues, public.cms_logs
+  from public, anon, authenticated;
 grant select on cms.first_refs to anon, authenticated;
 grant select on public.cms_entries, public.cms_collections, public.cms_links, public.cms_media, public.cms_menus,
   public.cms_site, public.cms_redirects, public.cms_tags, public.cms_relations to anon, authenticated;
 grant execute on function cms.home_route(text, text) to anon, authenticated;
-grant select on public.cms_issues to authenticated;
+grant select on public.cms_issues, public.cms_logs to authenticated;
 
 -- Every address the reader may open: the entries with their own page, and per language the
 -- listing of every content base and public collection. For a static build (generateStaticParams)
@@ -2209,7 +2338,7 @@ grant execute on function cms.members_only_at(text, text) to anon, authenticated
 -- (a rename, a removal, a new meaning) raises MAJOR. A website checks MAJOR when it builds.
 -- supabase/tests/050_contract.sql pins the API to this version.
 create function public.cms_api_version() returns text
-language sql immutable set search_path = '' as $$ select '1.0' $$;
+language sql immutable set search_path = '' as $$ select '1.1' $$;
 grant execute on function public.cms_api_version() to anon, authenticated;
 
 -- What is at an address, in one call (supabase.rpc('cms_resolve', {p_site, p_path})). The address is

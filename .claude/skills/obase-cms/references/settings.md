@@ -1,7 +1,7 @@
 # Settings, commands and database setup
 
-Source: `src/config.ts` (`CmsSettings`, `DEFAULT_SETTINGS`, `normalizeSettings`), `src/settings.ts`
-(the tab), `src/manage.ts`, `src/commands.ts`, `src/main.ts`; in SQL `cms.default_config`,
+Source: `src/core/settings/` (`CmsSettings`, `DEFAULT_SETTINGS`, `normalizeSettings`), `src/ui/settings/` (`tab.ts` and a file per page)
+(the tab), `src/features/structure/manage.ts`, `src/features/*/commands.ts`, `src/main.ts`; in SQL `cms.default_config`,
 `cms.normalize_config`. Example: `vault/.obsidian/plugins/supabase-cms/data.json`.
 
 ## Contents
@@ -63,6 +63,11 @@ main language's Home page setting is still `[[home]]` and that link leads nowher
 | `authors` | public, route `authors` | |
 | `categories` | public, route `categories`, nested | |
 | `media` | kind `media`, never public | The built-in collection of media notes. |
+| `logging.debug` | off | Debug mode. Off: warnings and errors go to the log file and the Log tab, nothing to the developer console. On: the levels below apply. |
+| `logging.levels` | file `debug`, view `debug`, console `debug` | The lowest level each target gets in debug mode: `trace`, `debug`, `info`, `warning`, `error`, `fatal`, or `off`. Targets: the log file, `view` = the **Log tab** in the right sidebar, the developer console. An older `notice` key is dropped. |
+| `logging.areas` | none | Per area (`settings`, `notes`, `structure`, `check`, `dashboard`, `setup`, `vault`, `jump`, `log`) its own lowest level for every target that is on, in debug mode. |
+| `logging.fileDays` | 7 | Days a log file is kept on the device (at least 1). |
+| `logging.tableDays` | 90 | Days the database keeps log rows in `cms_logs` (0 keeps them). |
 
 Typed property types (Obsidian's own): `text`, `multitext` (list), `number`, `checkbox`, `date`
 (`YYYY-MM-DD`), `datetime` (`YYYY-MM-DD` with optional `THH:MM[:SS]`). A value of the wrong type is
@@ -121,6 +126,13 @@ sub-page (with a confirmation); a default shows **Default** instead and its name
   nest**, Title and Description of its listing in the main language, list **Properties**: Name, Type *Text, List, Number, Checkbox, Date, Date and time*). The media
   collection shows Name, Folder and Properties.
 - Group **Vault**: **Create dashboard**, **Set property types**, **Create missing folders**.
+- **Logging** (sub-page; shows "Debug mode on" or "Debug mode off"): **Debug mode** (toggle); when on,
+  **Log file**, **Log tab**, **Developer console** (each a level or *Off*) and a heading **Areas** with
+  a dropdown per area (*Default* or a level: Settings, New notes, Folders, bases and collections,
+  Checks, Dashboard, Database setup, Vault access, SupaBase Jump, Logging itself); always **Keep log
+  files** (days), **Keep database log rows** (days), **Open log** and **Copy debug report** (its
+  description names the log folder). If another plugin set up the logging library first, a line
+  **Logging is shared** says these settings take effect after Obsidian restarts.
 - Group **Optional plugins**: Pretty Properties (cover, banner, icon in the note), Front Matter Title
   (title instead of file name), Breadcrumbs (up/next/prev as trail and chapter navigation), Bases CMS
   (dashboard as cards with bulk publish), Folder notes (opens a multipage post's start page when you
@@ -183,8 +195,29 @@ Command palette names (prefix **Supabase CMS:**):
 | **Create dashboard** | `CMS.base` at the vault root (Obsidian Bases): a view per content base, pages, drafts, scheduled notes, each collection. Cards if Bases CMS is enabled. | always |
 | **Set property types** | Sets Obsidian's property types for the built-in and registered properties. | always |
 | **Copy database setup SQL**, **Copy database removal SQL** | Copies the SQL to the clipboard. | always |
+| **Open log** | Opens the Log tab in the right sidebar (see below). | always |
+| **Copy debug report** | Copies the plugin and Obsidian versions, SupaBase Jump's state (version, enabled, vault ID set or not, settings sync), the shape of the settings (languages, prefix, folders, names of bases, collections and menus, logging) and the last log records since the plugin started (up to 500, from memory: Trace and up in debug mode, Info and up otherwise, whatever the target levels; secrets removed) to the clipboard, to paste into a bug report. Copy it before restarting Obsidian. | always |
 
-Starting properties of a new note (`src/templates.ts`): page `title, description, draft: true, up,
+**Log files.** The plugin writes log records as JSON lines to
+`<config folder>/plugins/supabase-cms/logs/<YYYY-MM-DD>-<device>.jsonl` (usually `.obsidian`; one file per device and UTC day, a new
+part `-2`, `-3`… past 1 MB), every 10 seconds. SupaBase Jump syncs them with the plugin folder when
+**Sync settings, themes and plugins** is on; the database reads each record once into `cms_logs`.
+The plugin deletes log files of every device after **Keep log files** days, at start and every 6
+hours; the rows stay. The database skips records older than **Keep database log rows** and deletes
+older rows whenever it reads a log file.
+
+**Alerts and the Log tab.** Alerts are Obsidian notices (popups): when an action fails, an alert says
+what to do (the error also goes to the log with its cause), and successful actions confirm with one
+("Debug report copied. …"). Every other log record goes to the **Log tab** in the right sidebar
+instead of popping up: **Open log** (command, or the button on the Logging page) opens it. It lists the
+records of this session that reach the **Log tab** level (up to 500; with debug mode off: warnings
+and up) newest first, as they come, with a level filter ("Trace and up" …),
+an area filter, Copy (the shown records as JSON lines) and Clear (the tab and the counter, not the log file); a
+record's path opens the note; **Details** shows its properties. On desktop a status bar counter
+("CMS: 2 ⚠") counts warnings and errors that arrived while the tab was not shown (alerts not
+counted); clicking it opens the tab. Mobile has no status bar: open the tab with the command.
+
+Starting properties of a new note (`src/core/templates.ts`): page `title, description, draft: true, up,
 cover, coverAlt`; content note `title, description, date (now), draft: true, tags, cover, coverAlt`;
 entry `title, description`; media note `file, alt, caption, credit, width, height`. The registered link
 properties (empty) and typed properties of the area follow.

@@ -1,0 +1,23 @@
+[
+  {
+    "why": "unknown levels fall back, off is a target level only, unknown areas are dropped, days below the minimum fall back",
+    "in": {"debug": true, "levels": {"file": "loud", "view": "off", "console": 3}, "areas": {"notes": "trace", "nope": "debug", "check": "off", "vault": 1}, "fileDays": 0, "tableDays": 30},
+    "out": {"debug": true, "levels": {"file": "debug", "view": "off", "console": "debug"}, "areas": {"notes": "trace"}, "fileDays": 7, "tableDays": 30}
+  },
+  {
+    "why": "wrong types give the defaults; whole numbers only",
+    "in": {"debug": "yes", "levels": [], "areas": "all", "fileDays": 2.5, "tableDays": -1},
+    "out": {"debug": false, "levels": {"file": "debug", "view": "debug", "console": "debug"}, "areas": {}, "fileDays": 7, "tableDays": 90}
+  },
+  {
+    "why": "valid values are kept",
+    "in": {"debug": false, "levels": {"file": "trace", "view": "warning", "console": "off"}, "areas": {"log": "fatal"}, "fileDays": 1, "tableDays": 0},
+    "out": {"debug": false, "levels": {"file": "trace", "view": "warning", "console": "off"}, "areas": {"log": "fatal"}, "fileDays": 1, "tableDays": 0}
+  },
+  { "why": "missing", "in": null, "out": {"debug": false, "levels": {"file": "debug", "view": "debug", "console": "debug"}, "areas": {}, "fileDays": 7, "tableDays": 90} },
+  {
+    "why": "the target notice of earlier versions is dropped; the Log tab gets its default",
+    "in": {"debug": true, "levels": {"file": "info", "notice": "trace", "console": "off"}, "areas": {}, "fileDays": 3, "tableDays": 90},
+    "out": {"debug": true, "levels": {"file": "info", "view": "debug", "console": "off"}, "areas": {}, "fileDays": 3, "tableDays": 90}
+  }
+]

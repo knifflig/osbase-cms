@@ -21,8 +21,8 @@ For each page, check:
 3. **Understandable.** Steps are in the order the reader does them, each with a visible result;
    terms are used the same way everywhere; links lead where they say.
 4. **Correct.** Every command name, setting, folder, property, view, column and issue code matches
-   obase-cms, and where in doubt the code (`src/config.ts`, `src/schema/properties.ts`,
-   `src/commands.ts`, `src/settings.ts`, `supabase/cms.sql`). The page itself is saved as obase-cms's
+   obase-cms, and where in doubt the code (`src/core/settings/`, `src/core/schema/properties.ts`,
+   `src/features/*/commands.ts`, `src/ui/settings/`, `supabase/cms.sql`). The page itself is saved as obase-cms's
    `references/user-guide.md` says, and every example note is valid for the folder it names and would
    pass **Check all content**. Nothing from older models (a `type` property, site notes, menu notes).
 

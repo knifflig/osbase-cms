@@ -57,6 +57,8 @@ Every property is described in [[Properties]].
 | **Set property types** | always | Sets Obsidian's property type of every built-in and registered property, so the properties view shows the right editor (date, checkbox, list, number). `tags` and `aliases` keep Obsidian's own types. |
 | **Copy database setup SQL** | always | Copies the setup SQL to the clipboard. |
 | **Copy database removal SQL** | always | Copies the removal SQL to the clipboard. |
+| **Open log** | always | Opens the Log tab in the right sidebar (below), or shows it if it is already open. Also a button on the **Logging** page of the settings. |
+| **Copy debug report** | always | Copies a plain-text report for a bug report to the clipboard (contents below). Also a button on the **Logging** page of the settings. |
 
 The plugin also runs **Create missing folders** once by itself, the first time it starts in a vault, so a new vault starts with the folders, the home page and the footer's pages.
 
@@ -78,9 +80,44 @@ Each problem is one line: `<path> — <message> (<code>)`. Click the path to ope
 
 A content base or collection you add later gets no view in an existing `CMS.base`. Delete the file and run **Create dashboard** again, or add the view in Bases yourself.
 
+### The Log tab
+
+**Open log** opens a tab titled `Supabase CMS log` in the right sidebar. It lists the plugin's log records since the plugin started, up to the latest 500, newest first. New records appear as they come. Which records reach the tab is set by **Log tab** on the **Logging** page ([[Folders and settings]]): with debug mode off, warnings and errors.
+
+| Part | What it does |
+|---|---|
+| Level filter | Shows records of one level and above: **Trace and up** (all) to **Fatal and up**. |
+| Area filter | **Every area**, or one area by its key, such as `check`. |
+| Copy button (copy icon) | Copies the records shown, one JSON object per line, and confirms with `Log copied.` |
+| Clear button (trash icon) | Empties the tab and resets the status bar counter. The log file stays as it is. |
+| A record | Time (UTC), level, area and message. A note path in the record is a link that opens the note. **Details** shows the record's properties. |
+
+On desktop, a counter in the status bar, such as `CMS: 2 ⚠`, counts the warnings and errors that reached the tab while it was not shown. Click it to open the tab. It disappears once you look at the tab. The mobile apps have no status bar; use the command there.
+
+Two kinds of message show as alerts that pop up in Obsidian:
+
+- When an action fails, an alert says what to do. The error also goes to the log with its cause and shows in the tab, but the counter does not count it.
+- A successful action confirms with an alert, such as `Debug report copied. It has no keys or passwords; check it before you share it.`
+
+### The debug report
+
+**Copy debug report** copies these lines:
+
+| Line | Content |
+|---|---|
+| `plugin`, `obsidian` | The version of Supabase CMS and of Obsidian. |
+| `jump` | SupaBase Jump's version (or `not installed`), whether it is enabled, whether it has a vault ID (`set` or `none`, never the ID itself) and whether **Sync settings, themes and plugins** is on. |
+| `languages` | The language codes and the **Language prefix**. |
+| `folders` | The pages, content and collections folders. |
+| `bases` | The names of the content bases, collections and menus. |
+| `logging` | Debug mode, the level of each target and the levels of the areas. |
+| `Last <n> log records` | The latest log records since the plugin started, up to 500, each with time, level, category (such as `supabase-cms.check`), message and properties. With debug mode on these are records of every level; with it off, **Info** and above. |
+
+The report holds no keys, tokens or passwords: the log replaces them with `[redacted]`. It can hold the names and paths of your notes. Logging and the log files: [[Folders and settings]].
+
 ## The settings tab
 
-**Settings → Supabase CMS** starts with the status line **Sync plugin**, then the pages **Website**, **Pages**, **Content bases** and **Collections** ([[Folders and settings]]), then three groups.
+**Settings → Supabase CMS** starts with the status line **Sync plugin**, then the pages **Website**, **Pages**, **Content bases** and **Collections** ([[Folders and settings]]), then the group **Vault**, the page **Logging**, and the groups **Optional plugins** and **Database**.
 
 ### Sync plugin
 

@@ -1,0 +1,353 @@
+/** The settings tab: every definition renders, values round-trip, and the edits with side effects. */
+import type { SettingDefinitionItem } from 'obsidian';
+import { describe } from 'vitest';
+import { DEFAULT_SETTINGS } from '../../src/core/settings/defaults';
+import type { SupabaseCmsSettingTab } from '../../src/ui/settings/tab';
+import { NameModal } from '../../src/ui/modals/name';
+import { expect, settle, test } from '../fixtures';
+import { AbstractInputSuggest, ConfirmationModal, El, MockApp, Modal, Notice, Setting } from '../mocks/obsidian';
+
+type Item = SettingDefinitionItem & Record<string, unknown>;
+
+/** The tab with the mock's test access: redraw count, pending folder moves, its element. */
+type Tab = Pick<SupabaseCmsSettingTab, 'getSettingDefinitions' | 'getControlValue' | 'setControlValue' | 'move' | 'removeAt'> & { updates: number; flushMoves: { run: () => void }; containerEl: El };
+
+function tabOf(plugin: unknown): Tab {
+	return (plugin as { settingTabs: unknown[] }).settingTabs[0] as Tab;
+}
+
+function value<T>(v: T | (() => T)): T {
+	return typeof v === 'function' ? (v as () => T)() : v;
+}
+
+/** Every definition below `items`, depth first, sub-pages and list entries included. */
+function all(items: readonly SettingDefinitionItem[]): Item[] {
+	return items.flatMap((i) => {
+		const item = i as Item;
+		const children = Array.isArray(item['items']) ? all(item['items'] as SettingDefinitionItem[]) : [];
+		return [item, ...children];
+	});
+}
+
+function keys(tab: Tab): string[] {
+	return all(tab.getSettingDefinitions())
+		.map((i) => (i['control'] as { key?: string } | undefined)?.key)
+		.filter((k): k is string => k !== undefined);
+}
+
+function find(tab: Tab, name: string): Item {
+	const hit = all(tab.getSettingDefinitions()).find((i) => (i as { name?: string }).name === name || i['heading'] === name);
+	if (hit === undefined) throw new Error(`no setting ${name}`);
+	return hit;
+}
+
+/** Settings with something in every list: two languages, menu items of each kind, extra bases and collections. */
+async function rich(app: MockApp, plugin: { settings: typeof DEFAULT_SETTINGS }): Promise<void> {
+	const s = plugin.settings;
+	s.site.languages.push({ code: 'de', name: 'Deutsch', title: '', description: '', home: '[[home.de]]' }, { code: 'fr', name: '', title: '', description: '', home: '' });
+	s.content.bases.push({ ...structuredClone(DEFAULT_SETTINGS.content.bases[0]!), name: 'news', folder: '', route: 'news' });
+	s.collections.items.push({ ...structuredClone(DEFAULT_SETTINGS.collections.items[0]!), name: 'places', folder: '', public: true, nested: true, properties: [{ name: 'opened', type: 'date' }] });
+	s.pages.properties.push({ name: 'team', collection: 'gone', multiple: true });
+	await app.note('pages/main/About.md', { title: 'About us' });
+	await app.note('pages/main/Plain.md', {});
+	s.menus[0]!.items.push(
+		{ label: '', target: '[[About]]', order: 10, lang: '' },
+		{ label: '', target: '[[Plain]]', order: 20, lang: 'de' },
+		{ label: '', target: '[[Missing|Shown#h]]', order: 30, lang: '' },
+		{ label: '', target: 'https://x.example', order: 40, lang: '' },
+		{ label: '', target: 'posts', order: 50, lang: '' },
+		{ label: 'Same', target: '', order: 60, lang: '' },
+		{ label: 'Same', target: '', order: 70, lang: '' },
+		{ label: '', target: '', order: 80, lang: '' },
+	);
+	app.enablePlugin('folder-notes', '1.8.29', { settings: { folderNoteName: 'index', storageLocation: 'parentFolder' } });
+	app.enablePlugin('supabase-jump', '1.2.5', { settings: { vaultId: 'v1', syncConfigFolder: true } });
+}
+
+describe('definitions', () => {
+	test('with every list filled: rows render, actions, deletes and reorders run, suggestions work', async ({ app, plugin }) => {
+		await rich(app, plugin);
+		const tab = tabOf(plugin);
+		AbstractInputSuggest.created = [];
+		const items = all(tab.getSettingDefinitions());
+		for (const item of items) {
+			for (const f of ['visible', 'displayValue', 'status', 'desc', 'name', 'disabled']) value(item[f]);
+			const control = item['control'] as { validate?: (v: string) => unknown; options?: unknown; disabled?: unknown } | undefined;
+			for (const v of ['', '5', 'x y', 'about']) await control?.validate?.(v);
+			if (typeof item['render'] === 'function') (item['render'] as (s: Setting) => void)(new Setting(new El('div')));
+		}
+		expect(items.map((i) => (i as { name?: string }).name)).toEqual(expect.arrayContaining(['About us', 'Plain', 'Missing', 'https://x.example', 'posts', 'Same', 'Same (2)', 'New item']));
+		expect(items.find((i) => (i as { name?: string }).name === 'Folder notes')?.['desc']).toContain('Change its settings');
+		// menu target suggestions: bases, public collections and notes
+		const suggest = AbstractInputSuggest.created[0] as unknown as { suggest: (q: string) => Array<{ kind: string }>; renderSuggestion: (t: unknown, el: El) => void; selectSuggestion: (t: unknown) => void; inputEl: El };
+		const hits = suggest.suggest('');
+		expect(hits.map((h) => h.kind)).toEqual(expect.arrayContaining(['base', 'collection', 'note']));
+		for (const h of hits) suggest.renderSuggestion(h, new El('div'));
+		suggest.selectSuggestion(hits.find((h) => h.kind === 'note'));
+		suggest.selectSuggestion(hits[0]);
+		await settle();
+		expect(plugin.settings.menus[0]!.items[0]!.target).toBe('posts');
+		// actions
+		for (const item of items) if (typeof item['action'] === 'function' && !/Copy/.test(String((item as { name?: string }).name))) (item['action'] as () => void)();
+		await settle();
+		for (const item of all(tab.getSettingDefinitions()).filter((i) => i['type'] === 'list')) {
+			(item['onReorder'] as ((a: number, b: number) => void) | undefined)?.(0, 0);
+			if ((item['items'] as unknown[]).length > 0) (item['onDelete'] as ((i: number) => void) | undefined)?.(0);
+		}
+		await settle();
+		for (const m of Modal.opened) if (m instanceof ConfirmationModal) m.buttons[0]!.click();
+		await settle();
+		expect(plugin.settings.menus[0]!.items).toHaveLength(7);
+		expect(plugin.settings.pages.properties.map((p) => p.name)).not.toContain('team');
+	});
+
+	test('every page, row and list renders without error, with the default settings', async ({ plugin }) => {
+		const tab = tabOf(plugin);
+		const items = all(tab.getSettingDefinitions());
+		expect(items.length).toBeGreaterThan(100);
+		for (const item of items) {
+			for (const f of ['visible', 'displayValue', 'status', 'desc', 'name']) value(item[f]);
+			const control = item['control'] as { validate?: (v: string) => unknown; options?: unknown; disabled?: unknown } | undefined;
+			if (control !== undefined) {
+				for (const v of ['', '5', 'x y', '-1']) await control.validate?.(v);
+				value(control.options);
+				value(control.disabled);
+			}
+			if (typeof item['render'] === 'function') (item['render'] as (s: Setting) => void)(new Setting(new El('div')));
+		}
+	});
+
+	test('every control key reads a value, and writing it back changes nothing', async ({ plugin }) => {
+		const tab = tabOf(plugin);
+		const before = structuredClone(plugin.settings);
+		for (const key of keys(tab)) {
+			const v = tab.getControlValue(key);
+			if (v === undefined && !/\.names\./.test(key)) throw new Error(`no value for ${key}`);
+			if (v !== undefined) await tab.setControlValue(key, v);
+		}
+		tab.flushMoves.run();
+		await settle();
+		expect(plugin.settings).toEqual(before);
+		expect(Notice.shown).toEqual([]);
+	});
+
+	test('add-item actions open their modal; each modal adds its entry', async ({ plugin }) => {
+		const tab = tabOf(plugin);
+		const lists = all(tab.getSettingDefinitions()).filter((i) => i['addItem'] !== undefined);
+		expect(lists.length).toBeGreaterThan(5);
+		for (const list of lists) (list['addItem'] as { action: () => void }).action();
+		const names = (Modal.opened as unknown[]).filter((m): m is NameModal => m instanceof NameModal);
+		expect(names.length).toBeGreaterThan(3);
+		const before = JSON.stringify(plugin.settings).length;
+		for (const [i, m] of names.entries()) m.submit(i === 0 ? 'xx' : `added${i}`);
+		await settle();
+		expect(JSON.stringify(plugin.settings).length).toBeGreaterThan(before);
+	});
+
+	test('the logging page shows the target rows only with debug mode on', async ({ plugin }) => {
+		const tab = tabOf(plugin);
+		const file = find(tab, 'Log file');
+		expect(value(file['visible'])).toBe(false);
+		expect(value(find(tab, 'Logging')['displayValue'])).toBe('Debug mode off');
+		const updates = tab.updates;
+		await tab.setControlValue('logging.debug', true);
+		expect(tab.updates).toBe(updates + 1);
+		expect(value(file['visible'])).toBe(true);
+		expect(plugin.logs.settings.debug).toBe(true);
+		expect(value(find(tab, 'Logging is shared')['visible'])).toBe(false);
+	});
+
+	test('the Log tab is a target, and Open log opens it', async ({ app, plugin }) => {
+		const tab = tabOf(plugin);
+		expect(find(tab, 'Log tab')['desc']).toBe('Shown in the right sidebar; open it with Open log. Failed actions still show an alert.');
+		expect(find(tab, 'Debug mode')['desc']).toContain('Off: warnings and errors go to the log file and the Log tab (Warning and up)');
+		await tab.setControlValue('logging.levels.view', 'off');
+		expect(plugin.settings.logging.levels.view).toBe('off');
+		(find(tab, 'Open log')['action'] as () => void)();
+		await settle();
+		expect(app.workspace.getLeavesOfType('supabase-cms-log')).toHaveLength(1);
+	});
+
+	test('the debug report row names the log folder and a write error', async ({ plugin }) => {
+		expect(find(tabOf(plugin), 'Copy debug report')['desc']).toContain('Log folder: .obsidian/plugins/supabase-cms/logs.');
+		plugin.logs.file.lastError = 'Error: ENOSPC';
+		expect(find(tabOf(plugin), 'Copy debug report')['desc']).toContain("The log file can't be written: Error: ENOSPC");
+	});
+});
+
+describe('vault and database rows', () => {
+	test.each([
+		[null, 'Not found. Install and set up SupaBase Jump first.'],
+		[{ vaultId: '' }, 'Enabled, but it has no vault ID yet. Finish its setup first.'],
+		[{ vaultId: 'v1', syncConfigFolder: false }, 'Connected vault: v1. Turn on'],
+		[{ vaultId: 'v1', syncConfigFolder: true }, 'Connected vault: v1'],
+	])('the sync row with Jump settings %o', async (jump, text) => {
+		const app = new MockApp();
+		if (jump !== null) app.enablePlugin('supabase-jump', '1.2.5', { settings: jump });
+		const { default: Plugin } = await import('../../src/main');
+		const { MANIFEST } = await import('../fixtures');
+		const plugin = new Plugin(app as never, MANIFEST as never);
+		(plugin as unknown as { data: unknown }).data = structuredClone(DEFAULT_SETTINGS);
+		await plugin.onload();
+		expect(String(find(tabOf(plugin), 'Sync plugin')['desc'])).toContain(text);
+		const reg = find(tabOf(plugin), 'Copy registration SQL');
+		expect(value(reg['disabled'])).toBe(jump === null || jump.vaultId === '');
+		(reg['action'] as () => void)();
+		(find(tabOf(plugin), 'Create missing folders')['action'] as () => void)();
+		await settle();
+		const { clipboard } = await import('../setup');
+		expect(clipboard.text === '').toBe(jump === null || jump.vaultId === '');
+		expect(Notice.shown.at(-1)).toMatch(/^Created|^All folders/);
+		plugin.unload();
+	});
+});
+
+describe('values', () => {
+	test('logging days: whole numbers within range only; areas: empty removes the override', async ({ plugin }) => {
+		const tab = tabOf(plugin);
+		await tab.setControlValue('logging.fileDays', '0');
+		await tab.setControlValue('logging.tableDays', '2.5');
+		expect(plugin.settings.logging).toMatchObject({ fileDays: 7, tableDays: 90 });
+		await tab.setControlValue('logging.fileDays', '3');
+		await tab.setControlValue('logging.tableDays', '0');
+		expect(plugin.settings.logging).toMatchObject({ fileDays: 3, tableDays: 0 });
+		expect(tab.getControlValue('logging.fileDays')).toBe('3');
+		await tab.setControlValue('logging.areas.notes', 'trace');
+		expect(tab.getControlValue('logging.areas.notes')).toBe('trace');
+		await tab.setControlValue('logging.areas.notes', '');
+		expect(plugin.settings.logging.areas).toEqual({});
+		expect(tab.getControlValue('logging.areas.notes')).toBe('');
+	});
+
+	test('site links are one per line; text is trimmed except in titles', async ({ plugin }) => {
+		const tab = tabOf(plugin);
+		await tab.setControlValue('site.links', ' https://a.example \n\n https://b.example');
+		expect(plugin.settings.site.links).toEqual(['https://a.example', 'https://b.example']);
+		expect(tab.getControlValue('site.links')).toBe('https://a.example\nhttps://b.example');
+		await tab.setControlValue('site.url', ' https://x.example ');
+		await tab.setControlValue('site.languages.0.title', ' Spaced ');
+		expect(plugin.settings.site.url).toBe('https://x.example');
+		expect(plugin.settings.site.languages[0]!.title).toBe(' Spaced ');
+	});
+
+	test('order: numbers only', async ({ plugin }) => {
+		const tab = tabOf(plugin);
+		const key = 'menus.0.items.0.order';
+		if (plugin.settings.menus[0]!.items.length === 0) plugin.settings.menus[0]!.items.push({ target: '[[x]]', label: '', order: 0 } as never);
+		await tab.setControlValue(key, '3');
+		await tab.setControlValue(key, 'abc');
+		await tab.setControlValue(key, ' ');
+		expect(tab.getControlValue(key)).toBe('3');
+	});
+
+	test('a language code is stored in lower case and listing names follow it', async ({ plugin }) => {
+		const tab = tabOf(plugin);
+		plugin.settings.content.bases[0]!.names = { en: { title: 'Blog', description: '' } };
+		await tab.setControlValue('site.languages.0.code', ' EN-gb ');
+		expect(plugin.settings.site.languages[0]!.code).toBe('en-gb');
+		expect(plugin.settings.content.bases[0]!.names).toEqual({ 'en-gb': { title: 'Blog', description: '' } });
+	});
+
+	test('a listing title in a language without names yet', async ({ plugin }) => {
+		const tab = tabOf(plugin);
+		await tab.setControlValue('content.bases.0.names.de.title', 'Beiträge');
+		expect(plugin.settings.content.bases[0]!.names['de']).toEqual({ title: 'Beiträge', description: '' });
+	});
+
+	test('renaming a collection renames it in the link properties', async ({ plugin }) => {
+		const tab = tabOf(plugin);
+		const i = plugin.settings.collections.items.findIndex((c) => c.name === 'authors');
+		await tab.setControlValue(`collections.items.${i}.name`, ' people ');
+		expect(plugin.settings.content.bases[0]!.properties.find((p) => p.name === 'authors')?.collection).toBe('people');
+	});
+
+	test('a key that leads nowhere does nothing', async ({ plugin }) => {
+		const before = structuredClone(plugin.settings);
+		await tabOf(plugin).setControlValue('nowhere.at.all', 'x');
+		expect(plugin.settings).toEqual(before);
+	});
+
+	test('a setting that can not be saved: one notice', async ({ plugin }) => {
+		(plugin as unknown as { failSave: boolean }).failSave = true;
+		await tabOf(plugin).setControlValue('site.url', 'https://x.example');
+		expect(Notice.shown).toEqual(['Could not save the Supabase CMS settings. Check that the vault folder is writable, then change the setting again.']);
+	});
+});
+
+describe('folders', () => {
+	test('a changed folder is moved once typing stops, with its notes', async ({ app, plugin }) => {
+		const tab = tabOf(plugin);
+		await app.note('content/posts/A.md', { title: 'A' });
+		await tab.setControlValue('content.folder', 'cont');
+		await tab.setControlValue('content.folder', 'blog/');
+		expect(app.vault.getFileByPath('content/posts/A.md')).not.toBeNull();
+		tab.flushMoves.run();
+		await settle();
+		expect(plugin.settings.content.folder).toBe('blog');
+		expect(app.vault.getFileByPath('blog/posts/A.md')).not.toBeNull();
+	});
+
+	test('a move to a taken folder: notice, and the setting goes back', async ({ app, plugin }) => {
+		const tab = tabOf(plugin);
+		await app.folder('pages');
+		await app.folder('taken');
+		await tab.setControlValue('pages.folder', 'taken');
+		tab.flushMoves.run();
+		await settle();
+		expect(plugin.settings.pages.folder).toBe('pages');
+		expect((plugin as unknown as { data: { pages: { folder: string } } }).data.pages.folder).toBe('pages');
+		expect(Notice.shown).toEqual(['taken already exists; the folder pages and its setting stay as they were.']);
+	});
+
+	test('a menu folder follows its key; a folder that does not exist yet just changes the setting', async ({ app, plugin }) => {
+		const tab = tabOf(plugin);
+		await app.folder('pages/main');
+		await tab.setControlValue('menus.0.key', 'top');
+		await tab.setControlValue('content.attachments', 'files');
+		tab.flushMoves.run();
+		await settle();
+		expect(app.vault.getFolderByPath('pages/top')).not.toBeNull();
+		expect(plugin.settings.content.attachments).toBe('files');
+		expect(Notice.shown).toEqual([]);
+	});
+});
+
+describe('lists', () => {
+	test('a default entry can not be deleted', async ({ plugin }) => {
+		const list = all(tabOf(plugin).getSettingDefinitions()).find((i) => i['type'] === 'list' && i['heading'] === 'Content bases') as unknown as { onDelete: (i: number) => void };
+		list.onDelete(0);
+		await settle();
+		expect(Notice.shown).toEqual(["Posts is a default and can't be deleted."]);
+	});
+
+	test('deleting asks first; confirming removes and goes back', async ({ plugin }) => {
+		const tab = tabOf(plugin);
+		plugin.settings.content.bases.push({ ...structuredClone(DEFAULT_SETTINGS.content.bases[0]!), name: 'extra', folder: '' });
+		const back = new El('button');
+		let clicked = false;
+		back.addEventListener('click', () => (clicked = true));
+		tab.containerEl.ownerDocument.querySelector = () => back;
+		const page = all(tab.getSettingDefinitions()).find((i) => i['type'] === 'page' && (i as { name?: string }).name === 'extra' && typeof i['displayValue'] === 'function' && value(i['displayValue'] as () => string).startsWith('/'))!;
+		const del = (page['items'] as Item[]).find((i) => (i as { name?: string }).name === 'Delete the content base extra')!;
+		const row = new Setting(new El('div'));
+		(del['render'] as (s: Setting) => void)(row);
+		row.buttons[0]!.click();
+		const confirm = Modal.opened.at(-1) as ConfirmationModal;
+		expect(confirm.title).toBe('Delete the content base extra');
+		confirm.buttons[0]!.click();
+		await settle();
+		expect(plugin.settings.content.bases.map((b) => b.name)).toEqual(['posts']);
+		expect(clicked).toBe(true);
+	});
+
+	test('reorder and remove from a list save at once', async ({ plugin }) => {
+		const tab = tabOf(plugin);
+		const list = [1, 2, 3];
+		tab.move(list, 0, 2);
+		tab.move(list, 9, 0);
+		expect(list).toEqual([2, 3, 1]);
+		tab.removeAt(list, 0);
+		expect(list).toEqual([3, 1]);
+		await settle();
+	});
+});

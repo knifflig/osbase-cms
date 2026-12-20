@@ -1,6 +1,6 @@
 ---
 name: obase-cms
-description: The source of truth for how to use Supabase CMS (this repo's Obsidian plugin `supabase-cms` plus supabase/cms.sql, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, _attachments), the settings (website and languages, pages, generated menus, content bases, collections, registered properties, defaults), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses and the language prefix, publishing (draft, date, expires) and members-only notes (access), Check all content and the issue codes, and reading a site from the public cms_* views and cms_resolve (signed-in readers, draft previews). It also says where the user guide lives and how its pages are saved as CMS notes. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with Supabase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "obase".
+description: The source of truth for how to use Supabase CMS (this repo's Obsidian plugin `supabase-cms` plus supabase/cms.sql, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, _attachments), the settings (website and languages, pages, generated menus, content bases, collections, registered properties, defaults), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses and the language prefix, publishing (draft, date, expires) and members-only notes (access), Check all content and the issue codes, debug mode and the plugin's logs (cms_logs), and reading a site from the public cms_* views and cms_resolve (signed-in readers, draft previews). It also says where the user guide lives and how its pages are saved as CMS notes. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with Supabase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "obase".
 ---
 
 # Supabase CMS: how to use it
@@ -15,15 +15,16 @@ code disagree, the code wins, and you fix this skill (and say so). Where to look
 
 | Question | File |
 |---|---|
-| Settings, defaults, which folder makes a note what | `src/config.ts` (`DEFAULT_SETTINGS`, `normalizeSettings`, `locate`, `valueFits`, `nameProblem`) |
-| Built-in properties per kind of note | `src/schema/properties.ts` (`PROPERTIES`) |
-| Rules for one note, issue codes | `src/schema/validate.ts`, `src/check.ts` |
-| Command names | `src/commands.ts`, `src/main.ts` |
-| Settings tab | `src/settings.ts` |
-| New notes' starting properties | `src/templates.ts` |
+| Settings, defaults, which folder makes a note what | `src/core/settings/` (`DEFAULT_SETTINGS`, `normalizeSettings`), `src/core/location/locate.ts`, `src/core/rules/` (`valueFits`, `nameProblem`) |
+| Built-in properties per kind of note | `src/core/schema/properties.ts` (`PROPERTIES`) |
+| Rules for one note, issue codes | `src/core/schema/validate.ts`, `src/features/check/check.ts` |
+| Command names | `src/features/*/commands.ts` |
+| Settings tab | `src/ui/settings/` (`tab.ts` and a file per page) |
+| New notes' starting properties | `src/core/templates.ts` |
 | Addresses, visibility, views, issues across notes | `supabase/cms.sql` |
 | The website API (views, columns, functions, version), its types | `supabase/tests/050_contract.sql`, `supabase/types.ts` |
 | Example settings | `vault/.obsidian/plugins/supabase-cms/data.json`, `supabase/fixtures/settings.json` (defaults) |
+| Debug mode, log levels, log files, Copy debug report | `src/core/settings/normalize.ts` (`normalizeLogging`), `src/log/`, `src/ui/settings/logging.ts`; `cms.ingest_log` in `supabase/cms.sql` |
 
 ## The model in one screen
 
@@ -92,7 +93,7 @@ ordering: `references/cms-syntax.md`.
 ## References: read the one you need
 
 - `references/settings.md`: every setting with its default, how menus are generated, the settings tab
-  (Website, Pages with Menus, Content bases, Collections; Vault, Optional plugins, Database), registering bases, collections and
+  (Website, Pages with Menus, Content bases, Collections; Vault, Logging, Optional plugins, Database), registering bases, collections and
   properties, the commands, the database setup. Read when a task touches configuration or a command.
 - `references/cms-syntax.md`: how to write any CMS note: properties per kind, frontmatter rules, links
   and their resolution, link properties, images and media notes, multipage posts, nesting, chapters and order,

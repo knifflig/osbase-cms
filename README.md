@@ -15,6 +15,7 @@ Obsidian vault ──SupaBase Jump──▶ public.vault_files ──trigger─�
 - **Media**: attachments stay in SupaBase Jump's private bucket; the files used by public notes can be downloaded (and resized, where image transformations run) with the public key. Alternative text, captions and credits from media notes.
 - **Links**: wikilinks, embeds and markdown links resolved as Obsidian does, backlinks, prev/next and parent navigation, menus.
 - **Problems** in one view (`cms_issues`) and in the plugin (**Check all content**). Only registered folders and properties are published; the rest stays private.
+- **Troubleshooting**: a failed action shows one alert that says what to do; everything else goes to a Log tab in the right sidebar, with a status bar counter of new warnings; a debug mode (off by default) with log levels per target and area; log files per device in the plugin folder, synced and read into `cms_logs`; **Copy debug report** for bug reports.
 - **Obsidian side**: a searchable settings tab, **New note in…**, **New multipage post in…** and chapter commands, property types, a Bases dashboard (`CMS.base`); the property names work with Pretty Properties, Front Matter Title, Breadcrumbs and Bases CMS, and multipage posts with Folder notes (all optional).
 
 Not yet: a website starter, building blocks, roles. See [docs/architecture.md](docs/architecture.md).

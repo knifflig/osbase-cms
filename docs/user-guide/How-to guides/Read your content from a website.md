@@ -37,7 +37,7 @@ const LANG = 'en';                                        // the first language 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 ```
 
-The views and functions are a versioned API. `cms_api_version` returns `MAJOR.MINOR`, now `1.0`. New columns or fields raise MINOR; a rename, a removal or a changed meaning raises MAJOR. Check MAJOR when your website builds, so an update of the setup SQL can't break it unnoticed:
+The views and functions are a versioned API. `cms_api_version` returns `MAJOR.MINOR`, now `1.1`. New columns or fields raise MINOR; a rename, a removal or a changed meaning raises MAJOR. Check MAJOR when your website builds, so an update of the setup SQL can't break it unnoticed:
 
 ```js
 const { data: version } = await supabase.rpc('cms_api_version');

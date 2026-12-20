@@ -106,5 +106,16 @@
         ]
       }
     ]
+  },
+  "logging": {
+    "debug": false,
+    "levels": {
+      "file": "debug",
+      "view": "debug",
+      "console": "debug"
+    },
+    "areas": {},
+    "fileDays": 7,
+    "tableDays": 90
   }
 }

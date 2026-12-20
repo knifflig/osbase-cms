@@ -1,1 +1,71 @@
-/* Supabase CMS: no styles yet. */
+/* Supabase CMS: the Log tab (src/ui/views/log.ts) and its status bar counter. */
+.supabase-cms-log {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+
+.supabase-cms-log-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+	align-items: center;
+}
+
+.supabase-cms-log-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	font-size: var(--font-ui-small);
+}
+
+.supabase-cms-log-empty {
+	color: var(--text-muted);
+}
+
+.supabase-cms-log-row {
+	padding: var(--size-4-1) var(--size-4-2);
+	border-left: 3px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+}
+
+.supabase-cms-log-row[data-level='warning'] {
+	border-left-color: var(--color-yellow);
+}
+
+.supabase-cms-log-row[data-level='error'],
+.supabase-cms-log-row[data-level='fatal'] {
+	border-left-color: var(--color-red);
+}
+
+.supabase-cms-log-head {
+	display: flex;
+	gap: var(--size-4-2);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.supabase-cms-log-level {
+	font-weight: var(--font-semibold);
+}
+
+.supabase-cms-log-message {
+	color: var(--text-normal);
+	overflow-wrap: anywhere;
+}
+
+.supabase-cms-log-path {
+	font-size: var(--font-ui-smaller);
+}
+
+.supabase-cms-log-props pre {
+	margin: var(--size-4-1) 0 0;
+	font-size: var(--font-ui-smaller);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.supabase-cms-log-counter {
+	color: var(--text-warning);
+}

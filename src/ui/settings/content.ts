@@ -1,0 +1,73 @@
+/** Settings page "Content bases": the content folder and each base with its link properties. */
+import type { SettingDefinitionItem, SettingDefinitionPage } from 'obsidian';
+import { homeFolder } from '../../core/location/folders';
+import { cleanFolder } from '../../core/location/paths';
+import { isDefault } from '../../core/settings/defaults';
+import { nameProblem } from '../../core/rules/names';
+import type { ContentBase } from '../../core/settings/types';
+import { BASE_HINT } from '../../features/structure/commands';
+import { addContentBase } from '../../features/structure/manage';
+import { runAction } from '../action';
+import { NameModal } from '../modals/name';
+import { count, linkPropertyList, nameRows } from './shared';
+import type { SupabaseCmsSettingTab } from './tab';
+
+const MESSAGE = 'Its folder and notes stay in the vault, but they are no longer published.';
+
+function basePage(tab: SupabaseCmsSettingTab, b: ContentBase, i: number): SettingDefinitionPage {
+	const s = () => tab.plugin.settings;
+	const taken = () => s().content.bases.filter((_, j) => j !== i).map((x) => x.name);
+	const def = isDefault(s(), 'base', b.name);
+	return {
+		type: 'page',
+		name: b.name,
+		displayValue: () => `/${s().content.bases[i]?.route ?? ''}`,
+		status: () => (tab.app.vault.getFolderByPath(homeFolder(s(), 'content', b.name) ?? '') === null ? 'warning' : null),
+		items: [
+			{ name: 'Name', control: { type: 'text', key: `content.bases.${i}.name`, disabled: def, validate: (v) => nameProblem(v, taken()) ?? undefined } },
+			{ name: 'Folder', desc: 'Inside the content folder. Changing it moves the folder. A folder in it with a note of the same name is one post of several pages.', control: { type: 'text', key: `content.bases.${i}.folder` } },
+			{ name: 'Address prefix', desc: 'Notes get addresses like /prefix/slug.', control: { type: 'text', key: `content.bases.${i}.route` } },
+			...nameRows(tab, `content.bases.${i}`),
+			linkPropertyList(tab, `content.bases.${i}.properties`, b.properties, 'baseProperty'),
+			tab.deleteRow(`the content base ${b.name}`, def, MESSAGE, () => tab.removeAt(s().content.bases, i)),
+		],
+	};
+}
+
+export function contentPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
+	const plugin = tab.plugin;
+	const s = plugin.settings;
+	return {
+		type: 'page',
+		name: 'Content bases',
+		desc: 'Kinds of content with their own folder and addresses, such as posts.',
+		displayValue: () => count(plugin.settings.content.bases.length, 'base', 'bases'),
+		items: [
+			{ name: 'Folder', desc: 'Holds a folder per content base. Changing it moves the folder.', control: { type: 'folder', key: 'content.folder', placeholder: 'content', validate: (v) => (cleanFolder(v) === '' ? 'Choose a folder.' : undefined) } },
+			{ name: 'Attachments folder', desc: 'Inside the content folder. Its files are not content.', control: { type: 'text', key: 'content.attachments', placeholder: '_attachments' } },
+			{
+				type: 'list',
+				heading: 'Content bases',
+				emptyState: 'No content bases.',
+				items: s.content.bases.map((b, i) => basePage(tab, b, i)),
+				onDelete: tab.listDelete(
+					(i) => plugin.settings.content.bases[i]?.name ?? '',
+					(i) => isDefault(plugin.settings, 'base', plugin.settings.content.bases[i]?.name ?? ''),
+					() => MESSAGE,
+					(i) => tab.removeAt(plugin.settings.content.bases, i),
+				),
+				onReorder: (a, b) => tab.move(plugin.settings.content.bases, a, b),
+				addItem: {
+					name: 'Add content base',
+					action: () =>
+						new NameModal(tab.app, 'New content base', BASE_HINT, s.content.bases.map((b) => b.name), (name) => {
+							void runAction('structure', 'Add content base', async () => {
+								await addContentBase(plugin, name);
+								tab.update();
+							});
+						}).open(),
+				},
+			},
+		],
+	};
+}
