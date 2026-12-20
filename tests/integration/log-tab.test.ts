@@ -91,7 +91,10 @@ describe('Open log', () => {
 	});
 
 	test('a failed action: its alert pops up once and the tab lists it without counting it', async ({ app, plugin, run }) => {
+		// the report flushes the log file first; that one write fails
+		const flush = plugin.logs.file.flush.bind(plugin.logs.file);
 		plugin.logs.file.flush = async () => {
+			plugin.logs.file.flush = flush;
 			throw new Error('ENOSPC: no space left');
 		};
 		await run('show-debug-report');
