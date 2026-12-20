@@ -1,0 +1,87 @@
+name: Checks
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+
+# The site is built from this repository's own test content (CMS_SOURCE=fixture,
+# e2e/fixtures/cms/demo.json) and tested without Supabase, as scripts/checks.sh does.
+env:
+  CMS_SOURCE: fixture
+  # images point at a media function nobody reaches; the e2e tests stand in for it
+  NEXT_PUBLIC_CMS_MEDIA_URL: https://media.invalid/functions/v1/cms-media
+  E2E_EXPECT_STATE: not-configured
+  DO_NOT_TRACK: "1"
+  IMPECCABLE_NO_UPDATE_CHECK: "1"
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - name: Design lint (Impeccable)
+        run: .claude/skills/impeccable/scripts/impeccable detect --github app components
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - name: Static site
+        run: |
+          SITE_MODE=static npm run build
+          SITE_MODE=static npm run test:e2e
+      - name: Server
+        run: |
+          SITE_MODE=server npm run build
+          SITE_MODE=server npm run test:e2e
+      - name: Static site with a right-to-left language without a home page
+        env:
+          CMS_FIXTURE: e2e/fixtures/cms/rtl.json
+        run: |
+          npm run build
+          npx playwright test e2e/i18n.spec.ts e2e/content.spec.ts
+      - name: Static site with analytics that needs consent
+        env:
+          NEXT_PUBLIC_ANALYTICS_PROVIDER: umami
+          NEXT_PUBLIC_ANALYTICS_SITE_ID: e2e
+          NEXT_PUBLIC_ANALYTICS_SCRIPT_URL: https://analytics.invalid/script.js
+          E2E_ANALYTICS: "1"
+        run: |
+          npm run build
+          npx playwright test e2e/privacy.spec.ts
+      # with Supabase configured, the connection check takes its request-time path; under Cache
+      # Components that path must prerender (an unreachable host is enough to reach it)
+      - name: Server, Supabase configured but unreachable
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://supabase.invalid
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: unused
+        run: SITE_MODE=server npm run build
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - name: No tracked file is one .gitignore excludes
+        run: |
+          tracked=$(git ls-files -ci --exclude-standard)
+          if [ -n "$tracked" ]; then echo "tracked but ignored:"; echo "$tracked"; exit 1; fi
+      - name: shellcheck
+        run: |
+          docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0 \
+            scripts/*.sh scripts/coder scripts/tests/*.sh
+      - name: setup.sh offline
+        run: bash scripts/tests/test-setup.sh
+      - name: Agent guard
+        run: bash scripts/tests/test-guard.sh
+      - name: Agent skills
+        run: scripts/skills.sh check
