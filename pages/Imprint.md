@@ -1,6 +1,6 @@
 ---
 title: Imprint
-description: The legal notice of this demo site. Crumb & Co is a fictional bakery made up to show what oBase CMS can publish.
+description: The legal notice of this demo site. Crumb & Co is a fictional bakery made up to show what osBase CMS can publish.
 draft: false
 order: 11
 noindex: true

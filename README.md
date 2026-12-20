@@ -1,13 +1,13 @@
-# Crumb & Co: the oBase CMS example vault
+# Crumb & Co: the osBase CMS example vault
 
-This branch holds Crumb & Co, a small bakery website that uses every feature of oBase CMS. It is the source for the user tour, the README image and the screenshots in the docs.
+This branch holds Crumb & Co, a small bakery website that uses every feature of osBase CMS. It is the source for the user tour, the README image and the screenshots in the docs.
 
 The branch is only the seed. The working copy lives in Supabase: development helpers on `main` never read this branch. They use a local copy that SupaBase Jump syncs from Supabase (`DEV_VAULT=mockups node scripts/dev-vault.mjs …`).
 
 ## Create the vault from scratch
 
 1. Check out this branch into an empty folder and open the folder as a vault in Obsidian.
-2. Install SupaBase Jump and the oBase CMS plugin, sign in to SupaBase Jump, turn on **Sync settings, themes and plugins**, and push the vault as SupaBase Jump vault `crumb-and-co`.
+2. Install SupaBase Jump and the osBase CMS plugin, sign in to SupaBase Jump, turn on **Sync settings, themes and plugins**, and push the vault as SupaBase Jump vault `crumb-and-co`.
 3. Run the setup SQL from the plugin's settings once, then register the site in the SQL Editor:
 
    ```sql
