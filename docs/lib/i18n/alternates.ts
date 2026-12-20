@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { toUrl } from "@/lib/cms/paths";
 import { routing } from "@/i18n/routing";
+import { siteRoot } from "@/lib/site/base-path";
 
 // canonical + hreflang for a CMS page: itself and every translation the CMS knows (cms_entries
 // .translations), x-default on the default language's version when there is one. Relative URLs are
@@ -18,7 +19,8 @@ export function alternates(
   return { canonical: canonical || toUrl(path), languages };
 }
 
-/** The site's public URL from the CMS (cms_site.url, inlined at build); without it URLs stay relative. */
+/** The site's public URL from the CMS (cms_site.url, inlined at build), with a trailing slash so a path in
+ * it is kept (lib/site/base-path.ts); without it URLs stay relative. */
 export function siteUrl(): URL | undefined {
-  return process.env.CMS_SITE_URL ? new URL(process.env.CMS_SITE_URL) : undefined;
+  return process.env.CMS_SITE_URL ? siteRoot(process.env.CMS_SITE_URL) : undefined;
 }

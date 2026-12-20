@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { localePath } from "@/lib/i18n/paths";
+import { withBase } from "@/lib/site/base-path";
 import { routing } from "@/i18n/routing";
 import { JsScript } from "@/components/js-script";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -28,7 +29,7 @@ export default async function GlobalNotFound() {
             <h1 className="text-display font-semibold lg:col-span-8">{t("title")}</h1>
             <p className="text-lg text-muted-foreground lg:col-span-6">{t("text")}</p>
             <p className="lg:col-span-6 lg:col-start-1">
-              <a href={localePath(routing.defaultLocale)} className="font-medium underline hover:text-signal">
+              <a href={withBase(localePath(routing.defaultLocale))} className="font-medium underline hover:text-signal">
                 {t("home")}
               </a>
             </p>
