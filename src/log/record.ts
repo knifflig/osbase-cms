@@ -9,7 +9,7 @@ export interface FileRecord {
 	/** ISO 8601, UTC. */
 	ts: string;
 	level: string;
-	/** Dotted, e.g. supabase-cms.notes. */
+	/** Dotted, e.g. osbase-cms.notes. */
 	category: string;
 	message: string;
 	props: Record<string, unknown>;

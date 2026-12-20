@@ -1,7 +1,7 @@
-import type SupabaseCmsPlugin from '../../src/main';
+import type OsbaseCmsPlugin from '../../src/main';
 
 declare module 'wdio-obsidian-service' {
 	interface InstalledPlugins {
-		supabaseCms: SupabaseCmsPlugin;
+		osbaseCms: OsbaseCmsPlugin;
 	}
 }

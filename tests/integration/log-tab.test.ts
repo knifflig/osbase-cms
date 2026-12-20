@@ -3,8 +3,8 @@ import { describe } from 'vitest';
 import { counterText, openLog } from '../../src/features/log/commands';
 import { logger } from '../../src/log/logger';
 import { LOG_VIEW, LogView, shownRecords } from '../../src/ui/views/log';
-import { clipboard } from '../setup';
-import { expect, settle, test } from '../fixtures';
+import { CopyModal } from '../../src/ui/modals/copy';
+import { expect, mocked, settle, test } from '../fixtures';
 import { ButtonComponent, DropdownComponent, type El, Notice, Platform, type Workspace } from '../mocks/obsidian';
 
 type Mocked = { statusBar: El[] };
@@ -12,8 +12,8 @@ const counter = (p: unknown): El => (p as Mocked).statusBar[0] as El;
 const leaves = (ws: unknown) => (ws as Workspace).getLeavesOfType(LOG_VIEW);
 const view = (ws: unknown): LogView => leaves(ws)[0]?.view as unknown as LogView;
 const content = (v: LogView): El => v.contentEl as unknown as El;
-const rows = (v: LogView): El[] => content(v).find((e) => e.cls === 'supabase-cms-log-list')?.children ?? [];
-const messages = (v: LogView): string[] => rows(v).map((r) => r.find((e) => e.cls === 'supabase-cms-log-message')?.text ?? r.text);
+const rows = (v: LogView): El[] => content(v).find((e) => e.cls === 'osbase-cms-log-list')?.children ?? [];
+const messages = (v: LogView): string[] => rows(v).map((r) => r.find((e) => e.cls === 'osbase-cms-log-message')?.text ?? r.text);
 const button = (v: LogView, tooltip: string): ButtonComponent => {
 	const el = content(v).find((e) => e.component instanceof ButtonComponent && (e.component as ButtonComponent).tooltip.startsWith(tooltip));
 	return el?.component as ButtonComponent;
@@ -28,7 +28,7 @@ describe('Open log', () => {
 		await run('open-log');
 		expect(leaves(app.workspace)).toHaveLength(1);
 		const v = view(app.workspace);
-		expect([v.getViewType(), v.getDisplayText(), v.getIcon()]).toEqual([LOG_VIEW, 'SupaBase CMS log', 'scroll-text']);
+		expect([v.getViewType(), v.getDisplayText(), v.getIcon()]).toEqual([LOG_VIEW, 'osBase CMS log', 'scroll-text']);
 		// that SupaBase Jump is missing is an info: not in the tab while debug logging is off
 		expect(messages(v)).toEqual(['Second pages/a.md']);
 		expect([plugin.logs.book.unseen, counter(plugin).shown]).toEqual([0, false]);
@@ -70,31 +70,33 @@ describe('Open log', () => {
 		area!.select('notes');
 		expect(messages(v)).toEqual(['Placed content/posts/a.md']);
 		const row = rows(v)[0]!;
-		row.find((e) => e.cls === 'supabase-cms-log-path')!.click();
+		row.find((e) => e.cls === 'osbase-cms-log-path')!.click();
 		expect(app.workspace.links).toEqual(['content/posts/a.md']);
 		expect(row.find((e) => e.tag === 'pre')?.text).toContain('[redacted]');
 		area!.select('check');
 		expect(messages(v)).toEqual(['No log records yet.']);
 	});
 
-	test('Copy puts the shown records on the clipboard; Clear empties the tab', async ({ app, plugin }) => {
+	test('Copy shows the shown records in a box to copy from; Clear empties the tab', async ({ app, plugin, lastModal }) => {
 		logger('jump').warning('Watch out');
 		await openLog(plugin);
 		const v = view(app.workspace);
-		button(v, 'Copy').click();
+		button(v, 'Show the records').click();
 		await settle();
-		expect(JSON.parse(clipboard.text)).toMatchObject({ level: 'warning', category: 'supabase-cms.jump' });
-		expect(Notice.shown).toEqual(['Log copied.']);
+		expect(JSON.parse(lastModal(CopyModal).text)).toMatchObject({ level: 'warning', category: 'osbase-cms.jump' });
+		expect(Notice.shown).toEqual([]);
 		button(v, 'Clear').click();
 		expect(messages(v)).toEqual(['No log records yet.']);
 		expect(plugin.logs.book.all()).toEqual([]);
 	});
 
 	test('a failed action: its alert pops up once and the tab lists it without counting it', async ({ app, plugin, run }) => {
-		clipboard.fail = true;
-		await run('copy-debug-report');
+		plugin.logs.file.flush = async () => {
+			throw new Error('ENOSPC: no space left');
+		};
+		await run('show-debug-report');
 		expect(Notice.shown).toHaveLength(1);
-		expect(plugin.logs.book.all().at(-1)?.message).toBe("Copy debug report failed: Could not copy the debug report.");
+		expect(plugin.logs.book.all().at(-1)?.message).toMatch(/^Show debug report failed/);
 		expect(plugin.logs.book.unseen).toBe(0);
 		expect(app.workspace.leaves).toHaveLength(0);
 	});
@@ -112,9 +114,9 @@ describe('Open log', () => {
 describe('on mobile', () => {
 	test('no status bar item; the command still opens the tab', async ({ app }) => {
 		Platform.isMobile = true;
-		const { default: SupabaseCmsPlugin } = await import('../../src/main');
+		const { default: OsbaseCmsPlugin } = await import('../../src/main');
 		const { MANIFEST } = await import('../fixtures');
-		const p = new SupabaseCmsPlugin(app as never, MANIFEST as never);
+		const p = new OsbaseCmsPlugin(app as never, MANIFEST as never);
 		await p.onload();
 		await settle();
 		expect((p as unknown as Mocked).statusBar).toEqual([]);
@@ -129,6 +131,6 @@ describe('pure parts', () => {
 		expect(counterText(0)).toBe('');
 		expect(counterText(3)).toBe('CMS: 3 ⚠');
 		const r = (level: string, category: string) => ({ ts: '', level, category, message: level, props: {}, device: '', session: '', seq: 0 });
-		expect(shownRecords([r('info', 'supabase-cms.notes'), r('error', 'supabase-cms.vault')], 'info', 'vault').map((x) => x.message)).toEqual(['error']);
+		expect(shownRecords([r('info', 'osbase-cms.notes'), r('error', 'osbase-cms.vault')], 'info', 'vault').map((x) => x.message)).toEqual(['error']);
 	});
 });

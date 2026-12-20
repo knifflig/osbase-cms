@@ -2,8 +2,7 @@
  * Setting up the database and the vault: the SQL to copy, Obsidian's property types, and the debug
  * report a user sends when something goes wrong.
  */
-import { Notice } from 'obsidian';
-import { copyText } from '../../adapters/clipboard';
+import { type App, Notice } from 'obsidian';
 import { pluginState, setPropertyTypes } from '../../adapters/internals';
 import { getJumpStatus, JUMP_ID } from '../../adapters/jump';
 import { InternalApiError } from '../../core/errors';
@@ -11,15 +10,15 @@ import { PROPERTIES } from '../../core/schema/properties';
 import type { CmsSettings } from '../../core/settings/types';
 import { logger } from '../../log/logger';
 import type { FileRecord } from '../../log/record';
-import type SupabaseCmsPlugin from '../../main';
+import type OsbaseCmsPlugin from '../../main';
+import { showToCopy } from '../../ui/modals/copy';
 
 const log = logger('setup');
 
-/** Copies SQL to paste into the database's SQL editor. */
-export async function copySql(sql: string, what: string): Promise<void> {
-	await copyText(sql, what);
-	log.info('Copied the {what}.', { what });
-	new Notice(`${what.charAt(0).toUpperCase()}${what.slice(1)} copied. Paste it into the SQL editor of your database.`);
+/** Shows SQL to copy and paste into the database's SQL editor. */
+export function showSql(app: App, sql: string, what: string): void {
+	showToCopy(app, `${what.charAt(0).toUpperCase()}${what.slice(1)}`, sql, 'paste it into a new query in the SQL editor of your Supabase project and run it.');
+	log.info('Showed the {what}.', { what });
 }
 
 /** The built-in properties and every property the settings register, with their Obsidian types. */
@@ -30,7 +29,7 @@ export function propertyTypes(s: CmsSettings): Array<readonly [string, string]> 
 	return [...types];
 }
 
-export function setTypes(plugin: SupabaseCmsPlugin): void {
+export function setTypes(plugin: OsbaseCmsPlugin): void {
 	const n = setPropertyTypes(plugin.app, propertyTypes(plugin.settings));
 	if (n === null) throw new InternalApiError('metadataTypeManager.setType', 'This Obsidian version does not let plugins set property types.');
 	log.info('Set the types of {count} properties.', { count: n });
@@ -41,11 +40,11 @@ export function setTypes(plugin: SupabaseCmsPlugin): void {
  * A plain-text report for a bug report: versions, Jump's state (no URL, no keys), the shape of the
  * settings and the most recent log records (secrets already redacted by the log).
  */
-export function debugReport(plugin: SupabaseCmsPlugin, records: readonly FileRecord[], obsidianVersion: string): string {
+export function debugReport(plugin: OsbaseCmsPlugin, records: readonly FileRecord[], obsidianVersion: string): string {
 	const s = plugin.settings;
 	const jump = getJumpStatus(plugin.app);
 	const lines = [
-		'# oBase CMS debug report',
+		'# osBase CMS debug report',
 		`plugin: ${plugin.manifest.version}`,
 		`obsidian: ${obsidianVersion}`,
 		`jump: ${pluginState(plugin.app, JUMP_ID).version ?? 'not installed'}, enabled ${jump.enabled}, vault id ${jump.vaultId === null ? 'none' : 'set'}, sync settings ${String(jump.syncConfig)}`,

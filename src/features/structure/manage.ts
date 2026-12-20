@@ -10,7 +10,7 @@ import { defaultHome, FOOTER_MENU, FOOTER_PAGES, HOME_NOTE, newBase, newCollecti
 import { mainLanguage } from '../../core/settings/names';
 import type { Collection, ContentBase } from '../../core/settings/types';
 import { logger } from '../../log/logger';
-import type SupabaseCmsPlugin from '../../main';
+import type OsbaseCmsPlugin from '../../main';
 
 const log = logger('structure');
 
@@ -23,7 +23,7 @@ export function madeText(folders: number, pages: readonly string[]): string {
 }
 
 /** The folders of multipage posts (subfolders of each base) that should have their own attachments folder. */
-function postAttachmentFolders(plugin: SupabaseCmsPlugin): string[] {
+function postAttachmentFolders(plugin: OsbaseCmsPlugin): string[] {
 	const { app, settings } = plugin;
 	return settings.content.bases.flatMap((b) => {
 		const base = homeFolder(settings, 'content', b.name);
@@ -39,7 +39,7 @@ function postAttachmentFolders(plugin: SupabaseCmsPlugin): string[] {
  * footer menu is empty, the draft footer pages in the pages folder, listed in the footer menu. Says
  * what it made.
  */
-export async function autosetup(plugin: SupabaseCmsPlugin): Promise<string> {
+export async function autosetup(plugin: OsbaseCmsPlugin): Promise<string> {
 	const { app, settings } = plugin;
 	let made = 0;
 	for (const folder of [...configuredFolders(settings), ...postAttachmentFolders(plugin)]) {
@@ -75,7 +75,7 @@ export async function autosetup(plugin: SupabaseCmsPlugin): Promise<string> {
  * of home, in that language), as a draft: only while the language's Home page setting is still the
  * default (the path, or version 3's [[home]] link) and nothing answers it. Returns its path if it was created.
  */
-export async function ensureLanguageHome(plugin: SupabaseCmsPlugin, code: string): Promise<string | null> {
+export async function ensureLanguageHome(plugin: OsbaseCmsPlugin, code: string): Promise<string | null> {
 	const { app, settings } = plugin;
 	const lang = settings.site.languages.find((l) => l.code === code);
 	const main = code === mainLanguage(settings);
@@ -95,7 +95,7 @@ export async function ensureLanguageHome(plugin: SupabaseCmsPlugin, code: string
 	return path;
 }
 
-export async function addContentBase(plugin: SupabaseCmsPlugin, name: string): Promise<ContentBase> {
+export async function addContentBase(plugin: OsbaseCmsPlugin, name: string): Promise<ContentBase> {
 	const base: ContentBase = newBase(name);
 	plugin.settings.content.bases.push(base);
 	await plugin.saveSettings();
@@ -104,7 +104,7 @@ export async function addContentBase(plugin: SupabaseCmsPlugin, name: string): P
 	return base;
 }
 
-export async function addCollection(plugin: SupabaseCmsPlugin, name: string): Promise<Collection> {
+export async function addCollection(plugin: OsbaseCmsPlugin, name: string): Promise<Collection> {
 	const collection: Collection = newCollection(name);
 	plugin.settings.collections.items.push(collection);
 	await plugin.saveSettings();

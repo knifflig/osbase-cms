@@ -2,15 +2,15 @@
 import { configureSync, getConsoleSink, getLogger } from '@logtape/logtape';
 import { describe } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/core/settings/defaults';
-import SupabaseCmsPlugin from '../../src/main';
+import OsbaseCmsPlugin from '../../src/main';
 import { expect, MANIFEST, settle, test } from '../fixtures';
 import { MockApp, Notice } from '../mocks/obsidian';
 
 const COMMANDS = [
-	'copy-setup-sql',
-	'copy-removal-sql',
+	'show-setup-sql',
+	'show-removal-sql',
 	'set-property-types',
-	'copy-debug-report',
+	'show-debug-report',
 	'open-log',
 	'repair-dashboard',
 	'new-note',
@@ -26,8 +26,8 @@ const COMMANDS = [
 	'create-dashboard',
 ];
 
-async function load(app: MockApp, data: unknown, setup: (p: SupabaseCmsPlugin) => void = () => {}): Promise<SupabaseCmsPlugin> {
-	const plugin = new SupabaseCmsPlugin(app as never, MANIFEST as never);
+async function load(app: MockApp, data: unknown, setup: (p: OsbaseCmsPlugin) => void = () => {}): Promise<OsbaseCmsPlugin> {
+	const plugin = new OsbaseCmsPlugin(app as never, MANIFEST as never);
 	(plugin as unknown as { data: unknown }).data = data;
 	setup(plugin);
 	await plugin.onload();
@@ -66,7 +66,7 @@ describe('onload', () => {
 		});
 		expect(plugin.settings).toEqual(DEFAULT_SETTINGS);
 		expect((plugin as unknown as { data: { site: { url: string } } }).data.site.url).toBe('https://kept.example');
-		expect(Notice.shown).toContain('Could not read the oBase CMS settings; the defaults are used until you change a setting. Details are in the log.');
+		expect(Notice.shown).toContain('Could not read the osBase CMS settings; the defaults are used until you change a setting. Details are in the log.');
 		expect(plugin.logs.recent().some((r) => r.level === 'error' && r.props['code'] === 'settings-load')).toBe(true);
 		plugin.unload();
 	});
@@ -75,7 +75,7 @@ describe('onload', () => {
 		const plugin = await load(app, { contentRoot: 'content' }, (p) => {
 			(p as unknown as { failSave: boolean }).failSave = true;
 		});
-		expect(Notice.shown).toEqual(['Could not save the oBase CMS settings. Check that the vault folder is writable, then change the setting again.']);
+		expect(Notice.shown).toEqual(['Could not save the osBase CMS settings. Check that the vault folder is writable, then change the setting again.']);
 		plugin.unload();
 	});
 
@@ -85,8 +85,8 @@ describe('onload', () => {
 				throw new Error('boom');
 			};
 		});
-		expect(Notice.shown).toEqual(['SupaBase CMS could not start. Details are in the log; try reloading the plugin.']);
-		expect(plugin.logs.recent().find((r) => r.level === 'fatal')?.message).toBe('oBase CMS could not start: boom');
+		expect(Notice.shown).toEqual(['osBase CMS could not start. Details are in the log; try reloading the plugin.']);
+		expect(plugin.logs.recent().find((r) => r.level === 'fatal')?.message).toBe('osBase CMS could not start: boom');
 		plugin.unload();
 	});
 });
@@ -120,9 +120,9 @@ describe('features', () => {
 describe('SupaBase Jump', () => {
 	test('missing: the CMS works without it; an info, no warning, no popup, no counter', async ({ plugin, fileLog }) => {
 		// an info: in the debug report's recent records, not in the log file or the Log tab while debug logging is off
-		expect((await fileLog()).filter((r) => r.category === 'supabase-cms.jump')).toEqual([]);
+		expect((await fileLog()).filter((r) => r.category === 'osbase-cms.jump')).toEqual([]);
 		expect(plugin.logs.book.all()).toEqual([]);
-		expect(plugin.logs.recent().filter((r) => r.category === 'supabase-cms.jump').map((r) => [r.level, r.message])).toEqual([
+		expect(plugin.logs.recent().filter((r) => r.category === 'osbase-cms.jump').map((r) => [r.level, r.message])).toEqual([
 			['info', 'SupaBase Jump is not enabled; the CMS works in this vault only until you connect a database.'],
 		]);
 		expect(Notice.shown).toEqual([]);
@@ -148,7 +148,7 @@ describe('SupaBase Jump', () => {
 		app.enablePlugin('supabase-jump', '1.2.5', { settings: { vaultId: 'v1', syncConfigFolder: true } });
 		const plugin = await load(app, structuredClone(DEFAULT_SETTINGS));
 		await plugin.logs.file.flush();
-		expect([...app.vault.adapter.files.values()].join('')).not.toContain('supabase-cms.jump');
+		expect([...app.vault.adapter.files.values()].join('')).not.toContain('osbase-cms.jump');
 		plugin.unload();
 	});
 });
@@ -160,7 +160,7 @@ describe('logging shared with another plugin', () => {
 		const app = new MockApp();
 		const plugin = await load(app, structuredClone(DEFAULT_SETTINGS));
 		expect(plugin.logs.foreign).toBe(true);
-		getLogger(['supabase-cms', 'notes']).error('lost');
+		getLogger(['osbase-cms', 'notes']).error('lost');
 		await plugin.logs.file.flush();
 		expect(app.vault.adapter.files.size).toBe(0);
 		plugin.unload();
@@ -174,7 +174,7 @@ describe('logging shared with another plugin', () => {
 describe('onunload', () => {
 	test('writes the buffered records and removes its configuration', async ({ app }) => {
 		const plugin = await load(app, structuredClone(DEFAULT_SETTINGS));
-		getLogger(['supabase-cms', 'notes']).error('last words');
+		getLogger(['osbase-cms', 'notes']).error('last words');
 		plugin.unload();
 		await settle();
 		expect([...app.vault.adapter.files.values()].join('')).toContain('last words');

@@ -1,4 +1,4 @@
--- oBase CMS: removal. Deletes everything the setup SQL (cms.sql) created, including the list of
+-- osBase CMS: removal. Deletes everything the setup SQL (cms.sql) created, including the list of
 -- registered sites, the address history and the plugin's log records. SupaBase Jump's tables, its
 -- storage policy and your synced notes and attachments stay untouched. Safe to run twice.
 

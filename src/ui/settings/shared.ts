@@ -8,7 +8,7 @@ import type { LinkProperty, LinkType } from '../../core/settings/types';
 import { autosetup } from '../../features/structure/manage';
 import { action } from '../action';
 import { NameModal } from '../modals/name';
-import type { SupabaseCmsSettingTab } from './tab';
+import type { OsbaseCmsSettingTab } from './tab';
 
 /** The choices of a link property's Type. */
 export const LINK_TYPE_NAMES: Record<LinkType, string> = { single: 'Single entry', list: 'List' };
@@ -25,7 +25,7 @@ export function count(n: number, one: string, many: string): string {
 }
 
 /** Title and description of a listing in the main language (the other languages: Website → Languages → Names). */
-export function nameRows(tab: SupabaseCmsSettingTab, key: string): SettingDefinitionItem[] {
+export function nameRows(tab: OsbaseCmsSettingTab, key: string): SettingDefinitionItem[] {
 	const main = mainLanguage(tab.plugin.settings);
 	return [
 		{ name: 'Title', desc: 'The heading of its overview page in the main language. For other languages: Website → Languages → Names.', control: { type: 'text', key: `${key}.names.${main}.title` } },
@@ -34,7 +34,7 @@ export function nameRows(tab: SupabaseCmsSettingTab, key: string): SettingDefini
 }
 
 /** The titles and descriptions of the listings in one language: every content base and collection. */
-export function namesList(tab: SupabaseCmsSettingTab, code: string): SettingDefinitionList {
+export function namesList(tab: OsbaseCmsSettingTab, code: string): SettingDefinitionList {
 	const s = tab.plugin.settings;
 	const lists = [
 		...s.content.bases.map((b, i) => ({ item: b, key: `content.bases.${i}.names.${code}` })),
@@ -57,7 +57,7 @@ export function namesList(tab: SupabaseCmsSettingTab, code: string): SettingDefi
 }
 
 /** Properties of pages or a content base: each links to the entries of one collection. */
-export function linkPropertyList(tab: SupabaseCmsSettingTab, key: string, props: LinkProperty[], kind: 'baseProperty' | null): SettingDefinitionList {
+export function linkPropertyList(tab: OsbaseCmsSettingTab, key: string, props: LinkProperty[], kind: 'baseProperty' | null): SettingDefinitionList {
 	const options = Object.fromEntries(tab.plugin.settings.collections.items.filter((c) => c.kind !== 'media').map((c) => [c.name, c.name]));
 	const def = (name: string) => kind !== null && isDefault(tab.plugin.settings, kind, name);
 	const message = 'Notes keep the property, but it is no longer published.';
@@ -97,7 +97,7 @@ export function linkPropertyList(tab: SupabaseCmsSettingTab, key: string, props:
 }
 
 /** On Pages, Content bases and Collections: creates what the settings name that is missing. */
-export function autosetupRow(tab: SupabaseCmsSettingTab): SettingDefinition {
+export function autosetupRow(tab: OsbaseCmsSettingTab): SettingDefinition {
 	return {
 		name: 'Autosetup',
 		desc: "Creates the folders these settings need that don't exist yet, attachments folders included, and missing home pages. While the footer menu is empty, it also creates draft footer pages and lists them there.",

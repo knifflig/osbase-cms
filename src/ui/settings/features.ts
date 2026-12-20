@@ -15,7 +15,7 @@ import { pluginSetup } from '../../features/setup/plugins';
 import { autosetup } from '../../features/structure/manage';
 import { setTypes } from '../../features/setup/setup';
 import { action, runAction } from '../action';
-import type { SupabaseCmsSettingTab } from './tab';
+import type { OsbaseCmsSettingTab } from './tab';
 
 const STATE_NAMES: Record<PluginLamp, string> = { 'badge-plus': 'not installed', badge: 'installed, not enabled', 'badge-check': 'enabled' };
 
@@ -26,19 +26,19 @@ export function featureLamp(lamps: readonly PluginLamp[]): PluginLamp | 'badge-m
 }
 
 /** Required plugins of a feature that are not enabled, with whether they are installed. */
-export function missingRequired(tab: SupabaseCmsSettingTab, f: Feature): Array<{ plugin: FeaturePlugin; installed: boolean }> {
+export function missingRequired(tab: OsbaseCmsSettingTab, f: Feature): Array<{ plugin: FeaturePlugin; installed: boolean }> {
 	return f.complements.filter((p) => p.required).flatMap((plugin) => {
 		const state = pluginState(tab.app, plugin.id);
 		return state.enabled ? [] : [{ plugin, installed: state.installed }];
 	});
 }
 
-function isOn(tab: SupabaseCmsSettingTab, f: Feature): boolean {
+function isOn(tab: OsbaseCmsSettingTab, f: Feature): boolean {
 	return f.mandatory || tab.plugin.settings.features[f.id];
 }
 
 /** The entry's description: the icon of its non-required plugins, then what it does. */
-function entryDesc(tab: SupabaseCmsSettingTab, f: Feature): string | DocumentFragment {
+function entryDesc(tab: OsbaseCmsSettingTab, f: Feature): string | DocumentFragment {
 	const extra = f.complements.filter((p) => !p.required);
 	const states = extra.map((p) => ({ p, lamp: lampOf(pluginState(tab.app, p.id)) }));
 	const lamp = featureLamp(states.map((s) => s.lamp));
@@ -48,12 +48,12 @@ function entryDesc(tab: SupabaseCmsSettingTab, f: Feature): string | DocumentFra
 
 /**
  * An entry's description that starts with a state badge: the badge and the text sit in two columns
- * (styles.css, .supabase-cms-lamp-desc), so a long text never wraps under the badge.
+ * (styles.css, .osbase-cms-lamp-desc), so a long text never wraps under the badge.
  */
 export function lampDescription(lamp: PluginLamp | 'badge-minus', label: string, text: string): DocumentFragment {
 	return createFragment((frag) => {
-		const row = frag.createDiv({ cls: 'supabase-cms-lamp-desc' });
-		const icon = row.createSpan({ cls: `supabase-cms-lamp mod-${lamp}`, attr: { 'aria-label': label, role: 'img' } });
+		const row = frag.createDiv({ cls: 'osbase-cms-lamp-desc' });
+		const icon = row.createSpan({ cls: `osbase-cms-lamp mod-${lamp}`, attr: { 'aria-label': label, role: 'img' } });
 		setIcon(icon, lamp);
 		row.createSpan({ text });
 	});
@@ -64,7 +64,7 @@ export function lampDescription(lamp: PluginLamp | 'badge-minus', label: string,
  * it has no script in src/features/setup/plugins.ts or is not enabled) and a button to its page in
  * Obsidian. Also used for SupaBase Jump on the Sync plugin page.
  */
-export function pluginRow(tab: SupabaseCmsSettingTab, p: Pick<FeaturePlugin, 'id' | 'name' | 'adds' | 'required'>): SettingDefinition {
+export function pluginRow(tab: OsbaseCmsSettingTab, p: Pick<FeaturePlugin, 'id' | 'name' | 'adds' | 'required'>): SettingDefinition {
 	const state = () => pluginState(tab.app, p.id);
 	const label = () => (state().enabled ? 'Open' : state().installed ? 'Enable' : 'Install');
 	const setup = pluginSetup(p.id);
@@ -73,7 +73,7 @@ export function pluginRow(tab: SupabaseCmsSettingTab, p: Pick<FeaturePlugin, 'id
 		desc: `${p.required ? 'Required. ' : ''}${p.adds}${setup === null ? '' : ` Autosetup: ${setup.desc}`}`,
 		aliases: [p.id],
 		render: (setting: Setting) => {
-			const icon = setting.nameEl.createSpan({ cls: `supabase-cms-lamp mod-${lampOf(state())}`, attr: { 'aria-label': `${p.name}: ${STATE_NAMES[lampOf(state())]}`, role: 'img' } });
+			const icon = setting.nameEl.createSpan({ cls: `osbase-cms-lamp mod-${lampOf(state())}`, attr: { 'aria-label': `${p.name}: ${STATE_NAMES[lampOf(state())]}`, role: 'img' } });
 			setting.nameEl.prepend(icon);
 			setIcon(icon, lampOf(state()));
 			setting.addButton((b) => {
@@ -94,7 +94,7 @@ export function pluginRow(tab: SupabaseCmsSettingTab, p: Pick<FeaturePlugin, 'id
 }
 
 /** Rows that belong to one feature, between its toggle and its plugins. */
-function ownRows(tab: SupabaseCmsSettingTab, f: Feature): SettingDefinitionItem[] {
+function ownRows(tab: OsbaseCmsSettingTab, f: Feature): SettingDefinitionItem[] {
 	const plugin = tab.plugin;
 	switch (f.id) {
 		case 'properties':
@@ -153,7 +153,7 @@ function ownRows(tab: SupabaseCmsSettingTab, f: Feature): SettingDefinitionItem[
  * must flip the toggle back, and a declarative control keeps showing the value the user clicked
  * (checked in Obsidian 1.15.1, also after update()).
  */
-function featureToggle(tab: SupabaseCmsSettingTab, f: OptionalFeature): SettingDefinition {
+function featureToggle(tab: OsbaseCmsSettingTab, f: OptionalFeature): SettingDefinition {
 	return {
 		name: `Use ${f.name.toLowerCase()}`,
 		desc: f.desc,
@@ -169,7 +169,7 @@ function featureToggle(tab: SupabaseCmsSettingTab, f: OptionalFeature): SettingD
 	};
 }
 
-function featurePage(tab: SupabaseCmsSettingTab, f: Feature): SettingDefinitionPage {
+function featurePage(tab: OsbaseCmsSettingTab, f: Feature): SettingDefinitionPage {
 	const s = () => tab.plugin.settings;
 	return {
 		type: 'page',
@@ -191,7 +191,7 @@ function featurePage(tab: SupabaseCmsSettingTab, f: Feature): SettingDefinitionP
 	};
 }
 
-export function featuresPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
+export function featuresPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 	return {
 		type: 'page',
 		name: 'Features',

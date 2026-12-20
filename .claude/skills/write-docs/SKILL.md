@@ -1,20 +1,20 @@
 ---
 name: write-docs
-description: How this project (the obsidian-supabase-cms plugin) writes and updates its documentation - the pages of its own website in vault/pages, in the section Start (Diátaxis tutorials) and the section Docs with its parts How-to (how-to guides), Reference, Explanation (Diátaxis) and Architecture (an arc42 spec for developers, contributors and coding agents), written by a doc-writer agent and checked by two reviewer agents, using an audience ladder, the humanizer pass and a gate that checks the vault and the database. Use this skill whenever someone asks to write, extend, restructure, review or update the docs, the user guide or the architecture docs, add a tutorial, how-to, reference, explanation or architecture page, "document this feature", fix the docs after a change to the plugin, the SQL, the data model, the tests, the environment or the project's rules, or touch anything under vault/pages, even if they do not say "skill", "Diátaxis" or "arc42". Load obase-cms with it for every CMS fact and for where and how pages are saved. Not for README.md or the posts of Updates (content/posts).
+description: How this project (the obsidian-supabase-cms plugin) writes and updates its documentation - the pages of its own website in vault/pages, in the section Start (Diátaxis tutorials) and the section Docs with its parts How-to (how-to guides), Reference, Explanation (Diátaxis) and Architecture (an arc42 spec for developers, contributors and coding agents), written by a doc-writer agent and checked by two reviewer agents, using an audience ladder, the humanizer pass and a gate that checks the vault and the database. Use this skill whenever someone asks to write, extend, restructure, review or update the docs, the user guide or the architecture docs, add a tutorial, how-to, reference, explanation or architecture page, "document this feature", fix the docs after a change to the plugin, the SQL, the data model, the tests, the environment or the project's rules, or touch anything under vault/pages, even if they do not say "skill", "Diátaxis" or "arc42". Load osbase-cms with it for every CMS fact and for where and how pages are saved. Not for README.md or the posts of Updates (content/posts).
 ---
 
 # Write the documentation
 
 This skill is about **how** the docs are written: the readers, the sections and parts, the agents and their
 loop, the language pass and the gate. It says nothing about what the CMS does or how a page is stored.
-For that, load the **`obase-cms`** skill:
+For that, load the **`osbase-cms`** skill:
 
-- **Where pages go and how they are saved**: `obase-cms` → `references/user-guide.md` (the docs' folders
+- **Where pages go and how they are saved**: `osbase-cms` → `references/user-guide.md` (the docs' folders
   in the vault, structure and addresses, frontmatter, images, the menu, a complete example, the
   check-and-sync steps).
 - **Every fact about the CMS** (folders, settings, properties, commands, publishing, issue codes, the
-  database views): `obase-cms` and its references, which are checked against the code. Where the code
-  disagrees with them, the code wins and the writer reports the mismatch, so `obase-cms` gets fixed.
+  database views): `osbase-cms` and its references, which are checked against the code. Where the code
+  disagrees with them, the code wins and the writer reports the mismatch, so `osbase-cms` gets fixed.
 - **Every fact in Architecture** (layers, modules, data model, SQL, tests, environment, rules): the code
   itself (`src/`, `supabase/`, `tests/`, `scripts/`, `CLAUDE.md`, `package.json`, `vitest.config.ts`).
 
@@ -27,7 +27,7 @@ Read this file completely, then the references when a step says so:
 
 ## What the docs are
 
-The docs are the **pages** of oBase CMS's own website, not files in this repository. The development
+The docs are the **pages** of osBase CMS's own website, not files in this repository. The development
 vault `./vault` (gitignored, synced from the development Supabase, where the docs live; published at
 https://knifflig.github.io/obsidian-supabase-cms/ once the site is live) is that site's CMS: English only, Multipage content off. `vault/pages/home.md` is the docs' landing page
 (`/en`). There are two sections, each a folder note with its pages beside it: **Start**
@@ -81,11 +81,11 @@ User pages speak to the reader in the second person; Architecture pages may desc
 third person. The page opens with one or two sentences saying what the reader gets.
 
 **Facts from the source, never from memory.** Command names, settings, properties, folders, view and
-column names and issue codes come from `obase-cms` (and through it from the code); architecture facts
+column names and issue codes come from `osbase-cms` (and through it from the code); architecture facts
 from the code. A page that names something the code does not have is wrong, however plausible it
 sounds. Examples shown to the reader are themselves valid CMS notes for the folder they name.
 
-**The pages are CMS notes.** They are saved and structured exactly as `obase-cms` →
+**The pages are CMS notes.** They are saved and structured exactly as `osbase-cms` →
 `references/user-guide.md` says; the docs are only done when the CMS itself accepts them (the gate).
 
 ## The skill owns Architecture
@@ -114,7 +114,7 @@ The orchestrator (the main session) runs the process with three agents defined i
 |---|---|
 | `doc-writer` | Writes or revises the pages it is given; applies reviewer findings. |
 | `doc-reviewer-audience` | Fit for the intended reader, voice and natural language (humanizer patterns). |
-| `doc-reviewer-lean` | Understandability, leanness, one Diátaxis type or arc42 chapter, correctness against `obase-cms` and the code. |
+| `doc-reviewer-lean` | Understandability, leanness, one Diátaxis type or arc42 chapter, correctness against `osbase-cms` and the code. |
 
 Agent files are loaded only at session start. If a type is not available by name, start a
 general-purpose subagent and tell it: "Read `.claude/agents/<name>.md` first and follow it as your
@@ -130,14 +130,14 @@ Reviewers never edit. They reply per page with concrete edits, or "clear".
 The orchestrator (or one writer run) maps every page in a table: path, title, type (Diátaxis type or
 arc42 chapter), intended reader, order, what it covers, which features it reveals. Use the template in
 `references/audience-ladder.md`. Check the ladder: each step up adds features and a bigger example;
-nothing beginner-level needs a later page. Check every feature in the outline against `obase-cms`, so
+nothing beginner-level needs a later page. Check every feature in the outline against `osbase-cms`, so
 no page is planned for something the CMS does not do. The orchestrator approves the outline before
 anything is written.
 
 ### 2. Scaffold
 
 Create the landing page, the section and part notes and a stub for every page with complete frontmatter as
-`obase-cms` → `references/user-guide.md` describes, and a one-line body. Then every link resolves from
+`osbase-cms` → `references/user-guide.md` describes, and a one-line body. Then every link resolves from
 the start and the writer runs only fill bodies.
 
 ### 3. Write and review, one section or part at a time
@@ -167,7 +167,7 @@ again. Then one review round by both reviewers over all docs, findings applied.
 
 ### 6. Gate
 
-The work is done only when all of these hold, run as `obase-cms` → `references/user-guide.md` section
+The work is done only when all of these hold, run as `osbase-cms` → `references/user-guide.md` section
 "After writing" describes:
 
 1. **Check all content** in the development vault lists no problem anywhere in the vault.
@@ -183,11 +183,11 @@ reachable), say which and why; never report the gate as passed without it.
 
 When a feature or the code changes:
 
-1. Read what changed in `obase-cms` (or in the code, if the skill is behind: then fix `obase-cms`
+1. Read what changed in `osbase-cms` (or in the code, if the skill is behind: then fix `osbase-cms`
    first or report it).
 2. Find the affected pages by type: reference first (properties, commands, settings, views, issue
    codes), then the how-tos and tutorials that use the feature, then explanation, then Architecture (the
-   table above). `obase-cms` → `references/docs/` shows the current pages.
+   table above). `osbase-cms` → `references/docs/` shows the current pages.
 3. Add a how-to only if the change creates a real new task; otherwise extend existing pages. Place any
    new page on the audience ladder, save it in its part's folder (or `pages/Start/` for a tutorial), and
    fix `order` in that folder around it.

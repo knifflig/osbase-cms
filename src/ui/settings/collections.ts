@@ -10,7 +10,7 @@ import { addCollection } from '../../features/structure/manage';
 import { runAction } from '../action';
 import { NameModal } from '../modals/name';
 import { BUILTIN, count, autosetupRow, nameRows } from './shared';
-import type { SupabaseCmsSettingTab } from './tab';
+import type { OsbaseCmsSettingTab } from './tab';
 
 const TYPE_NAMES: Record<ValueType, string> = {
 	text: 'Text',
@@ -21,7 +21,7 @@ const TYPE_NAMES: Record<ValueType, string> = {
 	datetime: 'Date and time',
 };
 
-function collectionPage(tab: SupabaseCmsSettingTab, c: Collection, i: number, message: string): SettingDefinitionPage {
+function collectionPage(tab: OsbaseCmsSettingTab, c: Collection, i: number, message: string): SettingDefinitionPage {
 	const s = () => tab.plugin.settings;
 	const taken = () => s().collections.items.filter((_, j) => j !== i).map((x) => x.name);
 	const isMedia = c.kind === 'media';
@@ -78,7 +78,7 @@ function collectionPage(tab: SupabaseCmsSettingTab, c: Collection, i: number, me
 	};
 }
 
-export function collectionsPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
+export function collectionsPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 	const plugin = tab.plugin;
 	const s = plugin.settings;
 	const message = (i: number) => `Its folder and notes stay in the vault. Properties that link to ${plugin.settings.collections.items[i]?.name ?? 'it'} stop working.`;

@@ -1,6 +1,7 @@
 /** Settings page "Pages": the pages folder, its link properties and the menus with their items and sub-items. */
 import { Notice, setIcon, type SettingDefinitionItem, type SettingDefinitionPage } from 'obsidian';
 import { linkedNote } from '../../adapters/vault';
+import { cmsRoots } from '../../core/location/folders';
 import { cleanFolder } from '../../core/location/paths';
 import { isDefault, newMenu, newMenuItem } from '../../core/settings/defaults';
 import { nameProblem } from '../../core/rules/names';
@@ -11,10 +12,10 @@ import { chooseDiscovery } from '../modals/discover';
 import { NameModal } from '../modals/name';
 import { autosetupRow, count, linkPropertyList } from './shared';
 import { isNote, withPathSuggest } from './suggest';
-import type { SupabaseCmsSettingTab } from './tab';
+import type { OsbaseCmsSettingTab } from './tab';
 
 /** Shown name of a menu item: its label, else the target's title, else the target itself. */
-export function itemTitle(tab: SupabaseCmsSettingTab, target: string, label: string): string {
+export function itemTitle(tab: OsbaseCmsSettingTab, target: string, label: string): string {
 	if (label.trim() !== '') return label.trim();
 	const t = target.trim();
 	if (t === '') return 'New item';
@@ -27,20 +28,20 @@ export function itemTitle(tab: SupabaseCmsSettingTab, target: string, label: str
 	return typeof title === 'string' && title.trim() !== '' ? title.trim() : file.basename;
 }
 
-function languageOptions(tab: SupabaseCmsSettingTab): Record<string, string> {
+function languageOptions(tab: OsbaseCmsSettingTab): Record<string, string> {
 	const options: Record<string, string> = { '': 'Every language' };
 	for (const l of tab.plugin.settings.site.languages) options[l.code] = l.name.trim() === '' ? l.code : `${l.name.trim()} (${l.code})`;
 	return options;
 }
 
 /** Content bases and public collections a menu item can lead to (their listing page). */
-function namedTargets(tab: SupabaseCmsSettingTab): Array<{ name: string; what: string }> {
+function namedTargets(tab: OsbaseCmsSettingTab): Array<{ name: string; what: string }> {
 	const s = tab.plugin.settings;
 	return [...s.content.bases.map((b) => ({ name: b.name, what: 'content base' })), ...s.collections.items.filter((c) => c.public).map((c) => ({ name: c.name, what: 'collection' }))];
 }
 
 /** A Target row: a text field that suggests notes (writing their vault path), bases and collections. */
-function targetRow(tab: SupabaseCmsSettingTab, key: string, current: () => string, desc: string): SettingDefinitionItem {
+function targetRow(tab: OsbaseCmsSettingTab, key: string, current: () => string, desc: string): SettingDefinitionItem {
 	return {
 		name: 'Target',
 		desc,
@@ -48,7 +49,7 @@ function targetRow(tab: SupabaseCmsSettingTab, key: string, current: () => strin
 			setting.addText((text) => {
 				text.setValue(current());
 				text.setPlaceholder('A note, a base, a collection or a URL');
-				withPathSuggest(tab.app, text, (v) => void tab.setControlValue(key, v), () => tab.update(), isNote, () => namedTargets(tab));
+				withPathSuggest(tab.app, text, () => cmsRoots(tab.plugin.settings), (v) => void tab.setControlValue(key, v), () => tab.update(), isNote, () => namedTargets(tab));
 			});
 		},
 	};
@@ -65,16 +66,16 @@ function distinct(titles: string[]): string[] {
 }
 
 /** The Autodiscover button: fills the sub-items from the target's folder; its icon turns while it works. */
-function autodiscoverRow(tab: SupabaseCmsSettingTab, item: () => MenuItem | undefined): SettingDefinitionItem {
+function autodiscoverRow(tab: OsbaseCmsSettingTab, item: () => MenuItem | undefined): SettingDefinitionItem {
 	return {
 		name: 'Autodiscover',
 		desc: "Fills the sub-items from the folder of the target note: its notes and its subfolders' folder notes, by their order property. Asks first before it would remove or change entries you have.",
 		render: (setting) => {
 			setting.addButton((b) => {
 				b.buttonEl.empty();
-				b.buttonEl.addClass('supabase-cms-discover');
+				b.buttonEl.addClass('osbase-cms-discover');
 				b.buttonEl.setAttr('aria-label', 'Autodiscover sub-items');
-				setIcon(b.buttonEl.createSpan({ cls: 'supabase-cms-discover-icon' }), 'folder-search');
+				setIcon(b.buttonEl.createSpan({ cls: 'osbase-cms-discover-icon' }), 'folder-search');
 				b.buttonEl.createSpan({ text: 'Autodiscover' });
 				b.onClick(() => {
 					const it = item();
@@ -94,7 +95,7 @@ function autodiscoverRow(tab: SupabaseCmsSettingTab, item: () => MenuItem | unde
 	};
 }
 
-function itemPage(tab: SupabaseCmsSettingTab, m: Menu, i: number, item: MenuItem, j: number, name: string): SettingDefinitionPage {
+function itemPage(tab: OsbaseCmsSettingTab, m: Menu, i: number, item: MenuItem, j: number, name: string): SettingDefinitionPage {
 	const live = () => tab.plugin.settings.menus[i]?.items[j];
 	const subs = item.items;
 	const subNames = distinct(subs.map((x) => itemTitle(tab, x.target, x.label)));
@@ -145,7 +146,7 @@ function itemPage(tab: SupabaseCmsSettingTab, m: Menu, i: number, item: MenuItem
 	};
 }
 
-function menuPage(tab: SupabaseCmsSettingTab, m: Menu, i: number): SettingDefinitionPage {
+function menuPage(tab: OsbaseCmsSettingTab, m: Menu, i: number): SettingDefinitionPage {
 	const plugin = tab.plugin;
 	const live = () => plugin.settings.menus[i];
 	const def = isDefault(plugin.settings, 'menu', m.key);
@@ -186,7 +187,7 @@ function menuPage(tab: SupabaseCmsSettingTab, m: Menu, i: number): SettingDefini
 	};
 }
 
-export function pagesPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
+export function pagesPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 	const plugin = tab.plugin;
 	const s = plugin.settings;
 	return {

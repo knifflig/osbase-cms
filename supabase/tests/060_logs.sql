@@ -26,22 +26,22 @@ $$;
 create function pg_temp.rec(p_seq integer, p_level text default 'warning', p_ts timestamptz default now(),
   p_session text default 's1', p_device text default 'dev12345') returns text language sql as $$
   select jsonb_build_object('ts', to_char(p_ts at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'level', p_level,
-    'category', 'supabase-cms.notes', 'message', 'Record ' || p_seq, 'props', jsonb_build_object('path', 'a.md'),
+    'category', 'osbase-cms.notes', 'message', 'Record ' || p_seq, 'props', jsonb_build_object('path', 'a.md'),
     'device', p_device, 'session', p_session, 'seq', p_seq)::text;
 $$;
 
 create function pg_temp.log_path(p_name text default '2026-12-20-dev12345') returns text language sql as $$
-  select '.obsidian/plugins/supabase-cms/logs/' || p_name || '.jsonl';
+  select '.obsidian/plugins/osbase-cms/logs/' || p_name || '.jsonl';
 $$;
 
-select pg_temp.put('.obsidian/plugins/supabase-cms/data.json', pg_read_file('/work/fixtures/settings.json'));
+select pg_temp.put('.obsidian/plugins/osbase-cms/data.json', pg_read_file('/work/fixtures/settings.json'));
 select cms.register_site('v1', 'Log Site');
 
 -- the path rule
-select ok(cms.is_log_path('.obsidian/plugins/supabase-cms/logs/2026-12-20-dev12345.jsonl'), 'a log file of the plugin');
-select ok(cms.is_log_path('.config/plugins/supabase-cms/logs/2026-12-20-dev12345-2.jsonl'), 'in any config folder, rotated parts too');
-select ok(not cms.is_log_path('.obsidian/plugins/supabase-cms/logs/x/a.jsonl') and not cms.is_log_path('.obsidian/plugins/other/logs/a.jsonl')
-  and not cms.is_log_path('notes/logs/a.jsonl') and not cms.is_log_path('.obsidian/plugins/supabase-cms/data.json'), 'nothing else');
+select ok(cms.is_log_path('.obsidian/plugins/osbase-cms/logs/2026-12-20-dev12345.jsonl'), 'a log file of the plugin');
+select ok(cms.is_log_path('.config/plugins/osbase-cms/logs/2026-12-20-dev12345-2.jsonl'), 'in any config folder, rotated parts too');
+select ok(not cms.is_log_path('.obsidian/plugins/osbase-cms/logs/x/a.jsonl') and not cms.is_log_path('.obsidian/plugins/other/logs/a.jsonl')
+  and not cms.is_log_path('notes/logs/a.jsonl') and not cms.is_log_path('.obsidian/plugins/osbase-cms/data.json'), 'nothing else');
 select is(cms.to_ts('2026-12-20T10:00:00.123Z'), '2026-12-20 10:00:00.123+00'::timestamptz, 'to_ts: the time as the plugin writes it');
 select ok(cms.to_ts('2026-13-40T10:00:00Z') is null and cms.to_ts('yesterday') is null and cms.to_ts(null) is null, 'to_ts: null for anything else');
 
@@ -49,8 +49,8 @@ select ok(cms.to_ts('2026-13-40T10:00:00Z') is null and cms.to_ts('yesterday') i
 select pg_temp.put(pg_temp.log_path(), pg_temp.rec(1) || E'\n' || pg_temp.rec(2, 'error') || E'\n');
 select is((select count(*) from cms.logs where site = 'v1'), 2::bigint, 'each line is a row');
 select results_eq($$select level, category, message, props, device, session, seq, file_path from cms.logs order by seq$$,
-  $$values ('warning', 'supabase-cms.notes', 'Record 1', '{"path": "a.md"}'::jsonb, 'dev12345', 's1', 1::bigint, '.obsidian/plugins/supabase-cms/logs/2026-12-20-dev12345.jsonl'),
-           ('error', 'supabase-cms.notes', 'Record 2', '{"path": "a.md"}'::jsonb, 'dev12345', 's1', 2::bigint, '.obsidian/plugins/supabase-cms/logs/2026-12-20-dev12345.jsonl')$$,
+  $$values ('warning', 'osbase-cms.notes', 'Record 1', '{"path": "a.md"}'::jsonb, 'dev12345', 's1', 1::bigint, '.obsidian/plugins/osbase-cms/logs/2026-12-20-dev12345.jsonl'),
+           ('error', 'osbase-cms.notes', 'Record 2', '{"path": "a.md"}'::jsonb, 'dev12345', 's1', 2::bigint, '.obsidian/plugins/osbase-cms/logs/2026-12-20-dev12345.jsonl')$$,
   'with its fields');
 select is((select count(*) from cms.entries where file_path like '.obsidian/%'), 0::bigint, 'a log file is no entry');
 select is((select count(*) from cms.files where path like '%.jsonl'), 0::bigint, 'and no file of the site');
@@ -74,7 +74,7 @@ select pg_temp.put(pg_temp.log_path('2026-12-20-broken00'),
   || pg_temp.rec(2, 'info', now(), 's1', 'broken00'));
 select is((select count(*) from cms.logs where device = 'broken00'), 1::bigint, 'only the valid line is read');
 select results_eq($$select code, scope, path, message from cms.issues where code = 'bad-log'$$,
-  $$values ('bad-log', 'note', '.obsidian/plugins/supabase-cms/logs/2026-12-20-broken00.jsonl',
+  $$values ('bad-log', 'note', '.obsidian/plugins/osbase-cms/logs/2026-12-20-broken00.jsonl',
             '6 lines of this log file are not log records and were left out.')$$,
   'the others are reported as bad-log, once per file');
 select pg_temp.put(pg_temp.log_path('2026-12-20-broken00'), pg_temp.rec(2, 'info', now(), 's1', 'broken00'));
@@ -95,7 +95,7 @@ insert into cms.logs (site, device, session, seq, ts, level, category, message, 
 values ('v1', 'ancient0', 's', 1, now() - interval '200 days', 'info', 'c', 'm', 'x');
 select pg_temp.put(pg_temp.log_path('2026-12-20-dev12345-2'), pg_temp.rec(4));
 select is((select count(*) from cms.logs where device = 'ancient0'), 0::bigint, 'older rows are deleted when a log file is read');
-select pg_temp.put('.obsidian/plugins/supabase-cms/data.json',
+select pg_temp.put('.obsidian/plugins/osbase-cms/data.json',
   jsonb_set(pg_read_file('/work/fixtures/settings.json')::jsonb, '{logging,tableDays}', '0')::text);
 select pg_temp.put(pg_temp.log_path('2026-12-21-old00000'), pg_temp.rec(1, 'info', now() - interval '100 days', 's1', 'old00000'));
 select is((select count(*) from cms.logs where device = 'old00000'), 1::bigint, 'tableDays 0 keeps every row');

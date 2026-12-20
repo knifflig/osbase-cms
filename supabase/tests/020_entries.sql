@@ -40,7 +40,7 @@ create function pg_temp.config() returns jsonb language sql as $$
   from (select pg_read_file('/work/fixtures/settings.json')::jsonb as f) x;
 $$;
 create function pg_temp.settings(p_content text) returns void language sql as $$
-  select pg_temp.put('.obsidian/plugins/supabase-cms/data.json', p_content);
+  select pg_temp.put('.obsidian/plugins/osbase-cms/data.json', p_content);
 $$;
 
 -- files synced before the vault is a site

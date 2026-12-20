@@ -51,7 +51,7 @@ echo "== one writer per site"
 sql -c "insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000c3', 'cc@example.test');
   insert into public.vault_files (id, vault_id, path, content, frontmatter, mtime, ctime, size, user_id)
   values ('cc::A', 'cc', 'pages/A.md', 'x', '{\"title\": \"A\"}', 0, 0, 0, '00000000-0000-0000-0000-0000000000c3'),
-         ('cc::S', 'cc', '.obsidian/plugins/supabase-cms/data.json', '{}', null, 0, 0, 0, '00000000-0000-0000-0000-0000000000c3');
+         ('cc::S', 'cc', '.obsidian/plugins/osbase-cms/data.json', '{}', null, 0, 0, 0, '00000000-0000-0000-0000-0000000000c3');
   select cms.register_site('cc');" > /dev/null
 entries=$(sql -At -c "select count(*) from cms.entries where site = 'cc' and file_path = 'pages/A.md'")
 if [ "$entries" = 1 ]; then echo "ok - the fixture note is a page"; else echo "not ok - the fixture note is a page ($entries)"; failed=1; fi

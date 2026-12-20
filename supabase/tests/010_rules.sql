@@ -60,10 +60,10 @@ select is((select array_agg(value) from cms.prop_values('{"a": 3}', 'a')), array
 select is((select count(*) from cms.prop_values('{"a": null}', 'a')), 0::bigint, 'prop_values: null');
 
 -- the settings file
-select ok(cms.is_settings_path('.obsidian/plugins/supabase-cms/data.json'), 'settings: the plugin''s data.json');
-select ok(cms.is_settings_path('.my-config/plugins/supabase-cms/data.json'), 'settings: any config folder');
-select ok(not cms.is_settings_path('plugins/supabase-cms/data.json'), 'settings: not outside a config folder');
-select ok(not cms.is_settings_path('.obsidian/plugins/supabase-cms/data (conflict iPhone 2026-11-20 1405).json'), 'settings: not a conflict copy');
+select ok(cms.is_settings_path('.obsidian/plugins/osbase-cms/data.json'), 'settings: the plugin''s data.json');
+select ok(cms.is_settings_path('.my-config/plugins/osbase-cms/data.json'), 'settings: any config folder');
+select ok(not cms.is_settings_path('plugins/osbase-cms/data.json'), 'settings: not outside a config folder');
+select ok(not cms.is_settings_path('.obsidian/plugins/osbase-cms/data (conflict iPhone 2026-11-20 1405).json'), 'settings: not a conflict copy');
 select ok(not cms.is_settings_path('.obsidian/plugins/other/data.json'), 'settings: not another plugin''s');
 select is(cms.parse_json('{"a": '), null, 'parse_json: broken JSON is null, no error');
 

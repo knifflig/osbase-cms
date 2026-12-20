@@ -1,8 +1,8 @@
 # The docs: where they live and how their pages are saved
 
-The documentation of oBase CMS is content of the CMS itself: the **pages** of the plugin's own
+The documentation of osBase CMS is content of the CMS itself: the **pages** of the plugin's own
 website. The development vault `./vault` is that website's CMS, and its settings are in
-`vault/.obsidian/plugins/supabase-cms/data.json`. Every docs page is a CMS page and follows
+`vault/.obsidian/plugins/osbase-cms/data.json`. Every docs page is a CMS page and follows
 `cms-syntax.md`; this file adds what is special about the docs. How to *write* the pages (Diátaxis,
 arc42, readers, review) is the `write-docs` skill's job.
 
@@ -28,11 +28,11 @@ https://knifflig.github.io/obsidian-supabase-cms/. This skill's `references/docs
 The vault (`./vault`, synced to the development Supabase) is the site's CMS, English only, with the
 feature **Multipage content** off. Besides the docs it holds the project's news, **Updates** (the
 content base `posts`: folder `content/posts/`, address prefix `updates`, listing title "Updates", e.g.
-`Introducing oBase CMS.md` at `/en/updates/introducing-obase-cms`), the collections `authors`
+`Introducing osBase CMS.md` at `/en/updates/introducing-osbase-cms`), the collections `authors`
 (`Henry Zehe`) and `categories` (`Releases`), an empty `media` collection, and the draft footer pages.
-The site uses the oBase CMS brand: title `oBase CMS`, favicon `pages/_attachments/favicon.svg`, logo
+The site uses the osBase CMS brand: title `osBase CMS`, favicon `pages/_attachments/favicon.svg`, logo
 `pages/_attachments/wordmark.svg` with **wordmark** on; the Obsidian CSS snippet
-`vault/.obsidian/snippets/obase-brand.css` styles the editor. There is no hero or banner image: no page
+`vault/.obsidian/snippets/osbase-brand.css` styles the editor. There is no hero or banner image: no page
 shows or mentions one. It holds no example content: examples exist only inside the
 pages (section 5). Plugin users never have these notes or settings; never tell readers they need them.
 
@@ -129,7 +129,7 @@ A new docs page in a part under Docs needs no menu change; link it from its part
 tutorial, or one renamed or moved outside Obsidian, appears in the menu only once Start's item lists
 it: open Settings → Pages → Menus → header → Start and click **Autodiscover** (it adds new pages, and
 asks before it removes ones that are gone), or add a sub-item with the page's vault path in
-`vault/.obsidian/plugins/supabase-cms/data.json` (the plugin reloads it when the file changes on disk),
+`vault/.obsidian/plugins/osbase-cms/data.json` (the plugin reloads it when the file changes on disk),
 in the place its `order` gives it. Autodiscover appends new pages after the existing sub-items; to
 re-sort by `order`, empty the sub-items and run Autodiscover again. A page renamed or moved in
 Obsidian keeps its sub-item: the plugin updates the path in the settings.
@@ -143,11 +143,11 @@ file is just its content.
 
 ~~~~markdown
 ---
-title: oBase CMS
-description: Publish your Obsidian notes as a website with oBase CMS. Start with the tutorials, then find tasks, details and background.
+title: osBase CMS
+description: Publish your Obsidian notes as a website with osBase CMS. Start with the tutorials, then find tasks, details and background.
 draft: false
 ---
-oBase CMS turns the notes in your Obsidian vault into the content of a website.
+osBase CMS turns the notes in your Obsidian vault into the content of a website.
 
 - New here? Follow the [[Start]] in order.
 - Want to get one thing done? Pick a task in the [[How-to]].
@@ -165,7 +165,7 @@ description: Three short lessons that take you from an empty setup to a small si
 draft: false
 order: 1
 ---
-Follow these lessons in order. Start with [[Set up oBase CMS]].
+Follow these lessons in order. Start with [[Set up osBase CMS]].
 ~~~~
 
 `vault/pages/Start/Publish your first post.md` → `/en/start/publish-your-first-post`
@@ -181,11 +181,11 @@ In this tutorial you write the first post of Crumb & Co and publish it.
 
 ## Write the post
 
-1. Open the command palette and run **SupaBase CMS: New note in…**. Choose **Content: posts**, type
+1. Open the command palette and run **osBase CMS: New note in…**. Choose **Content: posts**, type
    the title `Feed your starter` and press Enter.
 2. Fill in **description** with one or two sentences.
 
-![[post-new-note-command.png|The command palette with SupaBase CMS: New note in… selected]]
+![[post-new-note-command.png|The command palette with osBase CMS: New note in… selected]]
 
 Your note in `content/posts/Feed your starter.md` now reads like this:
 
@@ -209,7 +209,7 @@ Next: [[Add pages and a menu]].
 ## 8. After writing: check and sync
 
 1. **Check all content** in the dev vault: no problem anywhere in the vault (`node scripts/dev-vault.mjs
-   eval "app.commands.executeCommandById('supabase-cms:check-all')"`, then read
+   eval "app.commands.executeCommandById('osbase-cms:check-all')"`, then read
    `document.querySelector('.modal')?.innerText`).
 2. `node scripts/dev-vault.mjs sync`; in the development database (`supabase_get_project_url` must be the
    `obsidian` workspace):

@@ -1,12 +1,12 @@
 # Page checklist
 
 Writers run it before handing a page back; reviewers check against it. A page passes when every line
-holds. The storage rules (frontmatter, folder, images) are defined in `obase-cms` →
+holds. The storage rules (frontmatter, folder, images) are defined in `osbase-cms` →
 `references/user-guide.md`; this list only makes sure they were applied.
 
 ## The page as a CMS note
 
-- [ ] Saved where `obase-cms` → `references/user-guide.md` says (`vault/pages/home.md`,
+- [ ] Saved where `osbase-cms` → `references/user-guide.md` says (`vault/pages/home.md`,
       `vault/pages/Start/` for a tutorial, or its part's folder `vault/pages/Docs/<Part>/`), under
       a unique, specific note name.
 - [ ] Frontmatter is `title` (at most 60 characters), `description` (50–160 characters, counted),
@@ -30,14 +30,14 @@ holds. The storage rules (frontmatter, folder, images) are defined in `obase-cms
       explained in plain words.
 - [ ] Uses only features from its rung of the ladder and below; links back instead of repeating.
 - [ ] Code blocks have a language; example notes in ```` ```markdown ```` blocks name their folder and
-      are valid CMS notes for it (per `obase-cms` → `references/cms-syntax.md`). Examples live only in
+      are valid CMS notes for it (per `osbase-cms` → `references/cms-syntax.md`). Examples live only in
       code blocks and screenshots, never as notes in the vault.
 - [ ] No HTML, callouts, Dataview, note embeds or other plugin syntax.
 
 ## Facts
 
 - [ ] Every command name, setting, folder, property, view and column name and issue code matches
-      `obase-cms` (and through it the code). Nothing from older models: no `type` property, no site
+      `osbase-cms` (and through it the code). Nothing from older models: no `type` property, no site
       note, no menu notes.
 - [ ] Architecture pages match the code as it is: paths, modules, tables, functions, tests, scripts and
       rules exist under the names given.

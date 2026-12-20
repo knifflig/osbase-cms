@@ -2,7 +2,7 @@
 import type { SettingDefinitionItem } from 'obsidian';
 import { describe } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/core/settings/defaults';
-import type { SupabaseCmsSettingTab } from '../../src/ui/settings/tab';
+import type { OsbaseCmsSettingTab } from '../../src/ui/settings/tab';
 import { NameModal } from '../../src/ui/modals/name';
 import { expect, settle, test } from '../fixtures';
 import { AbstractInputSuggest, ConfirmationModal, El, MockApp, Modal, Notice, Setting } from '../mocks/obsidian';
@@ -10,7 +10,7 @@ import { AbstractInputSuggest, ConfirmationModal, El, MockApp, Modal, Notice, Se
 type Item = SettingDefinitionItem & Record<string, unknown>;
 
 /** The tab with the mock's test access: redraw count, pending folder moves, its element. */
-type Tab = Pick<SupabaseCmsSettingTab, 'getSettingDefinitions' | 'getControlValue' | 'setControlValue' | 'move' | 'removeAt' | 'refreshPlugins'> & { updates: number; flushMoves: { run: () => void }; containerEl: El };
+type Tab = Pick<OsbaseCmsSettingTab, 'getSettingDefinitions' | 'getControlValue' | 'setControlValue' | 'move' | 'removeAt' | 'refreshPlugins'> & { updates: number; flushMoves: { run: () => void }; containerEl: El };
 
 function tabOf(plugin: unknown): Tab {
 	return (plugin as { settingTabs: unknown[] }).settingTabs[0] as Tab;
@@ -87,13 +87,16 @@ describe('definitions', () => {
 		const hits = suggest.suggest('');
 		expect([...new Set(hits.map((h) => h.what ?? h.kind))]).toEqual(expect.arrayContaining(['content base', 'collection', 'file']));
 		expect(hits.filter((h) => h.kind === 'file').map((h) => h.file?.path)).toEqual(expect.arrayContaining(['pages/About.md']));
+		// files outside the CMS folders are never offered: the suggester walks only those folders
+		await app.note('Private/Diary.md', { title: 'Diary' });
+		expect(suggest.suggest('diary')).toEqual([]);
 		for (const h of hits) suggest.renderSuggestion(h, new El('div'));
 		suggest.selectSuggestion(hits.find((h) => h.kind === 'file'));
 		suggest.selectSuggestion(hits[0]);
 		await settle();
 		expect(plugin.settings.menus[0]!.items[0]!.target).toBe('posts');
 		// actions
-		for (const item of items) if (typeof item['action'] === 'function' && !/Copy/.test(String((item as { name?: string }).name))) (item['action'] as () => void)();
+		for (const item of items) if (typeof item['action'] === 'function' && !/Show/.test(String((item as { name?: string }).name))) (item['action'] as () => void)();
 		await settle();
 		for (const item of all(tab.getSettingDefinitions()).filter((i) => i['type'] === 'list')) {
 			(item['onReorder'] as ((a: number, b: number) => void) | undefined)?.(0, 0);
@@ -170,13 +173,13 @@ describe('definitions', () => {
 		expect(plugin.settings.logging.levels.view).toBe('off');
 		(find(tab, 'Open log')['action'] as () => void)();
 		await settle();
-		expect(app.workspace.getLeavesOfType('supabase-cms-log')).toHaveLength(1);
+		expect(app.workspace.getLeavesOfType('osbase-cms-log')).toHaveLength(1);
 	});
 
 	test('the debug report row names the log folder and a write error', async ({ plugin }) => {
-		expect(find(tabOf(plugin), 'Copy debug report')['desc']).toContain('Log folder: .obsidian/plugins/supabase-cms/logs.');
+		expect(find(tabOf(plugin), 'Show debug report')['desc']).toContain('Log folder: .obsidian/plugins/osbase-cms/logs.');
 		plugin.logs.file.lastError = 'Error: ENOSPC';
-		expect(find(tabOf(plugin), 'Copy debug report')['desc']).toContain("The log file can't be written: Error: ENOSPC");
+		expect(find(tabOf(plugin), 'Show debug report')['desc']).toContain("The log file can't be written: Error: ENOSPC");
 	});
 });
 
@@ -195,13 +198,14 @@ describe('vault and database rows', () => {
 		(plugin as unknown as { data: unknown }).data = structuredClone(DEFAULT_SETTINGS);
 		await plugin.onload();
 		expect(String(find(tabOf(plugin), 'Status')['desc'])).toContain(text);
-		const reg = find(tabOf(plugin), 'Copy registration SQL');
+		const reg = find(tabOf(plugin), 'Show registration SQL');
 		expect(value(reg['disabled'])).toBe(jump === null || jump.vaultId === '');
 		(reg['action'] as () => void)();
 		(find(tabOf(plugin), 'Autosetup')['action'] as () => void)();
 		await settle();
-		const { clipboard } = await import('../setup');
-		expect(clipboard.text === '').toBe(jump === null || jump.vaultId === '');
+		const { CopyModal } = await import('../../src/ui/modals/copy');
+		const { Modal } = await import('../mocks/obsidian');
+		expect(Modal.opened.some((m) => m instanceof CopyModal && m.title === 'Registration SQL')).toBe(!(jump === null || jump.vaultId === ''));
 		expect(Notice.shown.at(-1)).toMatch(/^Created|^Everything/);
 		plugin.unload();
 	});
@@ -219,7 +223,7 @@ describe('vault and database rows', () => {
 		// only the badge shows the state: no text value on the right
 		expect(sync['displayValue']).toBeUndefined();
 		const row = (sync['desc'] as unknown as El).children[0]!;
-		expect(row.cls).toBe('supabase-cms-lamp-desc');
+		expect(row.cls).toBe('osbase-cms-lamp-desc');
 		expect(row.children[0]?.attrs['data-icon']).toBe('badge-check');
 		expect(row.children[0]?.attrs['aria-label']).toBe('SupaBase Jump: connected');
 		// the text in its own column, so it never wraps under the badge
@@ -228,7 +232,7 @@ describe('vault and database rows', () => {
 		expect(find(tab, 'This device')['desc']).toBe('Laptop');
 		const page = JSON.stringify(all([sync as SettingDefinitionItem]).map((i) => [i['name'], typeof i['desc'] === 'string' ? i['desc'] : '']));
 		for (const secret of ['pw', 'tok', '"key"']) expect(page).not.toContain(secret);
-		expect(all([sync as SettingDefinitionItem]).map((i) => i['name'] ?? i['heading'])).toEqual(expect.arrayContaining(['Status', 'Plugin', 'SupaBase Jump', 'Database', 'Copy setup SQL', 'Copy registration SQL']));
+		expect(all([sync as SettingDefinitionItem]).map((i) => i['name'] ?? i['heading'])).toEqual(expect.arrayContaining(['Status', 'Plugin', 'SupaBase Jump', 'Database', 'Show setup SQL', 'Show registration SQL']));
 		plugin.unload();
 	});
 });
@@ -470,7 +474,7 @@ describe('values', () => {
 	test('a setting that can not be saved: one notice', async ({ plugin }) => {
 		(plugin as unknown as { failSave: boolean }).failSave = true;
 		await tabOf(plugin).setControlValue('site.url', 'https://x.example');
-		expect(Notice.shown).toEqual(['Could not save the oBase CMS settings. Check that the vault folder is writable, then change the setting again.']);
+		expect(Notice.shown).toEqual(['Could not save the osBase CMS settings. Check that the vault folder is writable, then change the setting again.']);
 	});
 });
 

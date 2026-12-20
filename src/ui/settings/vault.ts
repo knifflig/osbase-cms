@@ -12,10 +12,10 @@ import { type PluginLamp, pluginState } from '../../adapters/internals';
 import { getJumpStatus, JUMP_ID, type JumpStatus } from '../../adapters/jump';
 import { registerSiteSql } from '../../core/sql/register';
 import { REMOVAL_SQL, SETUP_SQL } from '../../core/sql/bundle';
-import { copySql } from '../../features/setup/setup';
+import { showSql } from '../../features/setup/setup';
 import { action } from '../action';
 import { lampDescription, pluginRow } from './features';
-import type { SupabaseCmsSettingTab } from './tab';
+import type { OsbaseCmsSettingTab } from './tab';
 
 export type SyncState = 'not-installed' | 'not-enabled' | 'not-set-up' | 'no-settings-sync' | 'connected';
 
@@ -60,7 +60,7 @@ function entryDesc(state: SyncState): DocumentFragment {
 	return lampDescription(syncLamp(state), `SupaBase Jump: ${VALUE[state].toLowerCase()}`, 'Use the SupaBase Jump plugin to sync your vault to all your devices and publish directly to your website.');
 }
 
-export function syncPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
+export function syncPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 	const jump = () => getJumpStatus(tab.app);
 	const installed = () => pluginState(tab.app, JUMP_ID).installed;
 	const state = () => syncState(jump(), installed());
@@ -89,22 +89,22 @@ export function syncPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
 	};
 }
 
-export function databaseGroup(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
+export function databaseGroup(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 	return {
 		type: 'group',
 		heading: 'Database',
 		items: [
-			{ name: 'Copy setup SQL', desc: 'Step 1: prepares your Supabase database for your website. Safe to run again after an update.', action: action('setup', 'Copy setup SQL', () => copySql(SETUP_SQL, 'setup SQL')) },
+			{ name: 'Show setup SQL', desc: 'Step 1: prepares your Supabase database for your website. Safe to run again after an update.', action: action('setup', 'Show setup SQL', () => showSql(tab.app, SETUP_SQL, 'setup SQL')) },
 			{
-				name: 'Copy registration SQL',
+				name: 'Show registration SQL',
 				desc: 'Step 2: makes this vault a website in the database, using these settings. Needs SupaBase Jump set up.',
 				disabled: () => getJumpStatus(tab.app).vaultId === null,
-				action: action('setup', 'Copy registration SQL', async () => {
+				action: action('setup', 'Show registration SQL', () => {
 					const vaultId = getJumpStatus(tab.app).vaultId;
-					if (vaultId !== null) await copySql(registerSiteSql(vaultId), 'registration SQL');
+					if (vaultId !== null) showSql(tab.app, registerSiteSql(vaultId), 'registration SQL');
 				}),
 			},
-			{ name: 'Copy removal SQL', desc: 'Removes the CMS from your database. Your synced notes stay as they are.', action: action('setup', 'Copy removal SQL', () => copySql(REMOVAL_SQL, 'removal SQL')) },
+			{ name: 'Show removal SQL', desc: 'Removes the CMS from your database. Your synced notes stay as they are.', action: action('setup', 'Show removal SQL', () => showSql(tab.app, REMOVAL_SQL, 'removal SQL')) },
 		],
 	};
 }

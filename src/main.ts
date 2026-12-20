@@ -27,17 +27,17 @@ import { errorData } from './log/record';
 import { LogRuntime } from './log/runtime';
 import { FileSink, FLUSH_MS } from './log/sinks/file';
 import { runAction } from './ui/action';
-import { PLUGIN_POLL_MS, SupabaseCmsSettingTab } from './ui/settings/tab';
+import { PLUGIN_POLL_MS, OsbaseCmsSettingTab } from './ui/settings/tab';
 
 const log = logger('settings');
 const PRUNE_MS = 6 * 60 * 60 * 1000;
 
-export default class SupabaseCmsPlugin extends Plugin {
+export default class OsbaseCmsPlugin extends Plugin {
 	settings: CmsSettings = structuredClone(DEFAULT_SETTINGS);
 	logs!: LogRuntime;
 	/** CMS.base as last read, for the settings' warning that it needs a repair (null: no dashboard). */
 	dashboardText: string | null = null;
-	private tab: SupabaseCmsSettingTab | null = null;
+	private tab: OsbaseCmsSettingTab | null = null;
 
 	async onload(): Promise<void> {
 		const session = Date.now().toString(36);
@@ -71,14 +71,14 @@ export default class SupabaseCmsPlugin extends Plugin {
 			registerStructureCommands(this);
 			registerCheckCommands(this);
 			registerDashboardCommands(this);
-			this.tab = new SupabaseCmsSettingTab(this.app, this);
+			this.tab = new OsbaseCmsSettingTab(this.app, this);
 			this.addSettingTab(this.tab);
 			// the Features page shows other plugins' state; Obsidian has no event when a plugin is turned on or off
 			const tab = this.tab;
 			this.registerInterval(window.setInterval(() => tab.refreshPlugins(), PLUGIN_POLL_MS));
 			log.debug('Loaded {version} (session {session}).', { version: this.manifest.version, session });
 		} catch (e) {
-			log.fatal('oBase CMS could not start: {reason}', { reason: e instanceof Error ? e.message : String(e), error: errorData(e), notified: true });
+			log.fatal('osBase CMS could not start: {reason}', { reason: e instanceof Error ? e.message : String(e), error: errorData(e), notified: true });
 			new Notice(`${this.manifest.name} could not start. Details are in the log; try reloading the plugin.`);
 		}
 	}

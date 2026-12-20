@@ -3,7 +3,7 @@ import type { LogRecord } from '@logtape/logtape';
 
 export function record(over: Partial<LogRecord> = {}): LogRecord {
 	return {
-		category: ['supabase-cms', 'notes'],
+		category: ['osbase-cms', 'notes'],
 		level: 'warning',
 		message: ['Created ', 'a.md', ''],
 		rawMessage: 'Created {path}',

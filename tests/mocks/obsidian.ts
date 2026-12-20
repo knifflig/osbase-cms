@@ -147,6 +147,17 @@ export class Vault {
 		const f = this.getAbstractFileByPath(path);
 		return f instanceof TFolder ? f : null;
 	}
+	getRoot(): TFolder {
+		return this.entries.get('/') as TFolder;
+	}
+	/** Obsidian's Vault.recurseChildren: the folder, then every file and folder below it. */
+	static recurseChildren(root: TFolder, cb: (file: TAbstractFile) => unknown): void {
+		cb(root);
+		for (const c of root.children) {
+			if (c instanceof TFolder) Vault.recurseChildren(c, cb);
+			else cb(c);
+		}
+	}
 	getFiles(): TFile[] {
 		return [...this.entries.values()].filter((f): f is TFile => f instanceof TFile);
 	}
@@ -467,6 +478,10 @@ export class El {
 		this.children = [];
 	}
 	focus(): void {}
+	/** Selects the text of a textarea (CopyModal). */
+	select(): void {
+		this.attrs['selected'] = 'true';
+	}
 	click(): void {
 		this.dispatch('click');
 	}

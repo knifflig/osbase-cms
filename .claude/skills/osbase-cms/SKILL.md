@@ -1,18 +1,19 @@
 ---
-name: obase-cms
-description: The source of truth for how to use oBase CMS (this repo's Obsidian plugin `supabase-cms` plus supabase/cms.sql, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, their attachments folders), the settings (Sync plugin and database setup, website with favicon, logo and languages, pages, the header and footer menus with sub-items and Autodiscover, content bases, collections, registered properties, defaults, Autosetup), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses and the language prefix, publishing (draft, date, expires) and members-only notes (access), Check all content and the issue codes, the dashboard CMS.base and the complementary plugins' Autosetup, debug mode and the plugin's logs (cms_logs), and reading a site from the public cms_* views and cms_resolve (signed-in readers, draft previews). It also says where the docs live (the pages of the plugin's own website in the development vault) and how they are saved as CMS pages. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with oBase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "obase".
+name: osbase-cms
+description: The source of truth for how to use osBase CMS (this repo's Obsidian plugin `osbase-cms` plus supabase/cms.sql, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, their attachments folders), the settings (Sync plugin and database setup, website with favicon, logo and languages, pages, the header and footer menus with sub-items and Autodiscover, content bases, collections, registered properties, defaults, Autosetup), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses and the language prefix, publishing (draft, date, expires) and members-only notes (access), Check all content and the issue codes, the dashboard CMS.base and the complementary plugins' Autosetup, debug mode and the plugin's logs (cms_logs), and reading a site from the public cms_* views and cms_resolve (signed-in readers, draft previews). It also says where the docs live (the pages of the plugin's own website in the development vault) and how they are saved as CMS pages. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with osBase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "osbase".
 ---
 
-# oBase CMS: how to use it
+# osBase CMS: how to use it
 
-oBase CMS turns an Obsidian vault into the content of a website. The writer works in Obsidian;
+osBase CMS turns an Obsidian vault into the content of a website. The writer works in Obsidian;
 SupaBase Jump syncs every file to `public.vault_files` in Supabase; triggers from `supabase/cms.sql`
 turn the files into entries; a website reads them from the public `cms_*` views with the anon key.
-The plugin `supabase-cms` holds the settings, writes new notes and checks them.
+The plugin `osbase-cms` holds the settings, writes new notes and checks them.
 
-In Obsidian the plugin is listed as **SupaBase CMS** (the `name` in `manifest.json`, because the community
-registry rejects names that start with "ob"): the settings tab, the command palette prefix and the log
-tab use that name; the brand everywhere else is oBase CMS.
+The plugin's id is `osbase-cms` and its name is **osBase CMS**, so its folder is
+`.obsidian/plugins/osbase-cms/` and its commands start with `osBase CMS:` in the command palette.
+1.0.0 was published under the id `supabase-cms` and the name SupaBase CMS (the registry rejects names
+that start with "ob").
 
 This skill describes the CMS **as the code has it now**. The code is the truth: when this skill and the
 code disagree, the code wins, and you fix this skill (and say so). Where to look:
@@ -31,8 +32,8 @@ code disagree, the code wins, and you fix this skill (and say so). Where to look
 | New notes' starting properties | `src/core/templates.ts` |
 | Addresses, visibility, views, issues across notes | `supabase/cms.sql` |
 | The website API (views, columns, functions, version), its types | `supabase/tests/050_contract.sql`, `supabase/types.ts` |
-| A real site's settings, the defaults | `vault/.obsidian/plugins/supabase-cms/data.json` (the plugin's own site), `supabase/fixtures/settings.json` (defaults) |
-| Debug mode, log levels, log files, Copy debug report | `src/core/settings/normalize.ts` (`normalizeLogging`), `src/log/`, `src/ui/settings/logging.ts`; `cms.ingest_log` in `supabase/cms.sql` |
+| A real site's settings, the defaults | `vault/.obsidian/plugins/osbase-cms/data.json` (the plugin's own site), `supabase/fixtures/settings.json` (defaults) |
+| Debug mode, log levels, log files, Show debug report | `src/core/settings/normalize.ts` (`normalizeLogging`), `src/log/`, `src/ui/settings/logging.ts`; `cms.ingest_log` in `supabase/cms.sql` |
 
 ## The model in one screen
 
@@ -57,7 +58,7 @@ vault/
 │   ├── authors/              entries; public: own pages at /en/authors/<slug>
 │   ├── categories/           entries; public and nested (subcategories with up)
 │   └── media/                media notes: alt text, caption, credit and size of an attachment
-└── .obsidian/plugins/supabase-cms/data.json   the settings, synced by Jump, read by the database
+└── .obsidian/plugins/osbase-cms/data.json   the settings, synced by Jump, read by the database
 ```
 
 - **Pages** are standalone pages (`pages/`). **Content notes** are the notes of a content base (posts,
@@ -153,17 +154,17 @@ ordering: `references/cms-syntax.md`.
 `./vault` is the development vault (gitignored: a local copy that SupaBase Jump fills and syncs from the development Supabase, the `obsidian`
 Coder workspace; data there is disposable). `DEV_VAULT=mockups` selects `./mockups`, the Crumb & Co example, synced the same way. Control it with `node scripts/dev-vault.mjs
 status|sync|eval '<js>'`. Run a command: `node scripts/dev-vault.mjs eval
-"app.commands.executeCommandById('supabase-cms:check-all')"`, then read the modal with `node
+"app.commands.executeCommandById('osbase-cms:check-all')"`, then read the modal with `node
 scripts/dev-vault.mjs eval "document.querySelector('.modal')?.innerText"`. Before you query the
 database, check `supabase_get_project_url`: it must be the `obsidian` workspace.
 
-The vault is the CMS of oBase CMS's own website, English only, with Multipage content off: the
+The vault is the CMS of osBase CMS's own website, English only, with Multipage content off: the
 docs as pages (`pages/home.md`, `pages/Start/` and `pages/Docs/` with the parts `How-to/`,
 `Reference/`, `Explanation/`, `Architecture/`, see `references/user-guide.md`), the project's news
 **Updates** (content base `posts` in `content/posts/`, address prefix `updates`), the entries `Henry
 Zehe` (authors) and `Releases` (categories), no media notes, and the draft footer pages
 `pages/Contact.md`, `pages/Imprint.md`, `pages/Privacy policy.md`. Its favicon is
 `pages/_attachments/favicon.svg`, its logo `pages/_attachments/wordmark.svg` (wordmark on); the CSS
-snippet `vault/.obsidian/snippets/obase-brand.css` styles the editor. Its settings are `vault/.obsidian/plugins/supabase-cms/data.json`.
+snippet `vault/.obsidian/snippets/osbase-brand.css` styles the editor. Its settings are `vault/.obsidian/plugins/osbase-cms/data.json`.
 It holds no example content and no deliberate problems: examples live only in the docs' code blocks,
 and **Check all content** should report nothing.

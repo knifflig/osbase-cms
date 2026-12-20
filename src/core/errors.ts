@@ -4,7 +4,7 @@
  *  - `message`: what happened, for the log (paths and names, never secrets);
  *  - `userMessage`: what the user sees in a notice: what failed and what to do;
  *  - `context`: the values that explain it, logged as structured properties;
- *  - `cause`: the error it wraps (from Obsidian, the clipboard, the image decoder…).
+ *  - `cause`: the error it wraps (from Obsidian, the image decoder…).
  *
  * Adapters (src/adapters) turn the exceptions of Obsidian's API into these; the UI boundary
  * (src/ui/action.ts) logs them and shows `userMessage`. Pure rules never throw: problems in notes are
@@ -24,7 +24,6 @@ export type ErrorCode =
 	| 'file-open'
 	| 'no-media-collection'
 	| 'default-locked'
-	| 'clipboard'
 	| 'image-decode'
 	| 'jump-missing'
 	| 'internal-api'
@@ -61,8 +60,8 @@ export class SettingsError extends CmsError {
 		super(
 			`Could not ${op} the settings (data.json).`,
 			op === 'load'
-				? 'Could not read the oBase CMS settings; the defaults are used until you change a setting. Details are in the log.'
-				: 'Could not save the oBase CMS settings. Check that the vault folder is writable, then change the setting again.',
+				? 'Could not read the osBase CMS settings; the defaults are used until you change a setting. Details are in the log.'
+				: 'Could not save the osBase CMS settings. Check that the vault folder is writable, then change the setting again.',
 			{},
 			cause,
 		);
@@ -163,15 +162,6 @@ export class DefaultLockedError extends CmsError {
 
 	constructor(what: string) {
 		super(`${what} is a default.`, `${what.charAt(0).toUpperCase()}${what.slice(1)} is a default and can't be deleted.`, { what });
-	}
-}
-
-/** The clipboard refused the text. */
-export class ClipboardError extends CmsError {
-	readonly code = 'clipboard';
-
-	constructor(what: string, cause?: unknown) {
-		super(`Could not copy the ${what}.`, `Could not copy the ${what}. Allow Obsidian to use the clipboard, then try again.`, { what }, cause);
 	}
 }
 

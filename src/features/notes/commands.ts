@@ -3,13 +3,13 @@ import type { TFile } from 'obsidian';
 import { isAttachment, openFile } from '../../adapters/vault';
 import { homeFolder } from '../../core/location/folders';
 import { noteTargets } from '../../core/location/targets';
-import type SupabaseCmsPlugin from '../../main';
+import type OsbaseCmsPlugin from '../../main';
 import { action, runAction } from '../../ui/action';
 import { TargetModal } from '../../ui/modals/target';
 import { TitleModal } from '../../ui/modals/title';
 import { childPlacement, cmsNote, createChildPage, createMediaNote, createMultipagePost, createNextChapter, createNote } from './create';
 
-export function registerNoteCommands(plugin: SupabaseCmsPlugin): void {
+export function registerNoteCommands(plugin: OsbaseCmsPlugin): void {
 	const { app } = plugin;
 	const andOpen = (name: string, create: () => Promise<TFile | null>) =>
 		void runAction('notes', name, async () => {

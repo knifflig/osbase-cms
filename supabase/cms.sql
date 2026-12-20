@@ -1,11 +1,11 @@
--- oBase CMS: database setup (schema version 4).
+-- osBase CMS: database setup (schema version 4).
 --
 -- Turns the files SupaBase Jump syncs into public.vault_files into a content model:
 --   public.vault_files --triggers--> cms.* --> public.cms_* views (read with the anon key)
 --   vault-attachments bucket ------> media used by published content can be downloaded with the anon key
 --
 -- What is content comes from the plugin's settings (pages, content bases, collections, menus, the
--- site), which SupaBase Jump syncs as the file <config folder>/plugins/supabase-cms/data.json when its
+-- site), which SupaBase Jump syncs as the file <config folder>/plugins/osbase-cms/data.json when its
 -- option "Sync settings, themes and plugins" is on. Without that file no note is processed.
 --
 -- Run it in the SQL editor after SupaBase Jump's own database setup. It is one script, safe to run
@@ -90,7 +90,7 @@ create table if not exists cms.logs (
   seq       bigint not null,                          -- counts the records of a session from 1
   ts        timestamptz not null,
   level     text not null check (level in ('trace', 'debug', 'info', 'warning', 'error', 'fatal')),
-  category  text not null,                            -- e.g. supabase-cms.notes
+  category  text not null,                            -- e.g. osbase-cms.notes
   message   text not null,
   props     jsonb not null default '{}',
   file_path text not null,                            -- the log file it came from
@@ -554,11 +554,11 @@ end $$;
 -- src/core/settings/defaults.ts; supabase/fixtures/settings.json is the default settings as JSON.
 -- ---------------------------------------------------------------------------------------------
 
--- the plugin's settings file: <config folder>/plugins/supabase-cms/data.json; the config folder is
+-- the plugin's settings file: <config folder>/plugins/osbase-cms/data.json; the config folder is
 -- usually .obsidian. Conflict copies ("data (conflict ...).json") do not match.
 create function cms.is_settings_path(path text) returns boolean
 language sql immutable set search_path = '' as $$
-  select coalesce(path ~ '^\.[^/]+/plugins/supabase-cms/data\.json$', false);
+  select coalesce(path ~ '^\.[^/]+/plugins/osbase-cms/data\.json$', false);
 $$;
 
 -- text as JSON; null instead of an error
@@ -1228,14 +1228,14 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------------------------
--- The plugin's log files: <config folder>/plugins/supabase-cms/logs/<day>-<device>[-<part>].jsonl,
+-- The plugin's log files: <config folder>/plugins/osbase-cms/logs/<day>-<device>[-<part>].jsonl,
 -- one JSON object per line (FileRecord in src/log/record.ts), synced by SupaBase Jump with the
 -- plugin's folder. Each line becomes a row of cms.logs once: device, session and seq identify it,
 -- so a file synced again adds only its new lines.
 -- ---------------------------------------------------------------------------------------------
 create function cms.is_log_path(path text) returns boolean
 language sql immutable set search_path = '' as $$
-  select coalesce(path ~ '^\.[^/]+/plugins/supabase-cms/logs/[^/]+\.jsonl$', false);
+  select coalesce(path ~ '^\.[^/]+/plugins/osbase-cms/logs/[^/]+\.jsonl$', false);
 $$;
 
 -- an ISO 8601 time as the plugin writes it (2026-12-20T10:00:00.000Z); null for anything else

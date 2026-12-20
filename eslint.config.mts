@@ -1,4 +1,7 @@
 import obsidianmd from 'eslint-plugin-obsidianmd';
+
+// The plugin reads only the CMS folders (src/adapters/folders.ts), never a list of every file in the vault.
+const NO_VAULT_LISTING = { selector: 'MemberExpression[property.name=/^(getFiles|getMarkdownFiles|getAllLoadedFiles|getAllFolders)$/]', message: 'Walk only the CMS folders: filesIn (src/adapters/folders.ts).' };
 import globals from 'globals';
 import { globalIgnores, defineConfig } from 'eslint/config';
 
@@ -52,14 +55,16 @@ export default defineConfig(
 			'obsidianmd/ui/sentence-case': ['warn', { acronyms: ['SQL', 'URL', 'ID'] }],
 			// logs go through LogTape (src/log); its console sink is the only console output
 			'no-console': 'error',
+			// text to copy is shown in a box (src/ui/modals/copy.ts); the plugin never touches the clipboard
+			'no-restricted-properties': ['error', { object: 'navigator', property: 'clipboard', message: 'Show the text with showToCopy (src/ui/modals/copy.ts).' }],
 			'@typescript-eslint/no-floating-promises': 'error',
 			// Obsidian internals without a public API are read only in src/adapters (see below)
-			'no-restricted-syntax': ['error', { selector: 'MemberExpression[property.name=/^(plugins|internalPlugins|metadataTypeManager)$/]', message: 'Obsidian internals are read only in src/adapters.' }],
+			'no-restricted-syntax': ['error', { selector: 'MemberExpression[property.name=/^(plugins|internalPlugins|metadataTypeManager)$/]', message: 'Obsidian internals are read only in src/adapters.' }, NO_VAULT_LISTING],
 		},
 	},
 	{
 		files: ['src/adapters/**/*.ts'],
-		rules: { 'no-restricted-syntax': 'off' },
+		rules: { 'no-restricted-syntax': ['error', NO_VAULT_LISTING] },
 	},
 	{
 		// the functional core: pure TypeScript, no Obsidian API and nothing from the outer layers

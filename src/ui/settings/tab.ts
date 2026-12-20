@@ -19,7 +19,7 @@ import { dashboardNeedsRepair } from '../../features/dashboard/commands';
 import { cleanFolder } from '../../core/location/paths';
 import type { ListName } from '../../core/settings/types';
 import { logger } from '../../log/logger';
-import type SupabaseCmsPlugin from '../../main';
+import type OsbaseCmsPlugin from '../../main';
 import { runAction } from '../action';
 import { confirmAction } from '../modals/confirm';
 import { collectionsPage } from './collections';
@@ -37,13 +37,13 @@ const log = logger('settings');
 /** How often the tab looks whether a complementary plugin was installed, turned on or off. */
 export const PLUGIN_POLL_MS = 1000;
 
-export class SupabaseCmsSettingTab extends PluginSettingTab {
-	plugin: SupabaseCmsPlugin;
+export class OsbaseCmsSettingTab extends PluginSettingTab {
+	plugin: OsbaseCmsPlugin;
 	/** Folder moves waiting for typing to stop: control key → the folder's path and the setting's value before the edit. */
 	private moves = new Map<string, { from: string; value: unknown }>();
 	private flushMoves = debounce(() => void this.applyMoves(), 1200, true);
 
-	constructor(app: App, plugin: SupabaseCmsPlugin) {
+	constructor(app: App, plugin: OsbaseCmsPlugin) {
 		super(app, plugin);
 		this.plugin = plugin;
 		this.icon = 'database';

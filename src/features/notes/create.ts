@@ -17,12 +17,12 @@ import { kindOf } from '../../core/schema/validate';
 import { insertChapter, newFrontmatter, safeFileName } from '../../core/templates';
 import { logger } from '../../log/logger';
 import { errorData } from '../../log/record';
-import type SupabaseCmsPlugin from '../../main';
+import type OsbaseCmsPlugin from '../../main';
 
 const log = logger('notes');
 
 /** Creates a note with the starting properties of where it goes. */
-export async function createNote(plugin: SupabaseCmsPlugin, folder: string, title: string, values: (path: string) => Record<string, unknown>, body = ''): Promise<TFile> {
+export async function createNote(plugin: OsbaseCmsPlugin, folder: string, title: string, values: (path: string) => Record<string, unknown>, body = ''): Promise<TFile> {
 	const { app, settings } = plugin;
 	await ensureFolder(app, folder);
 	const path = availablePath(app, folder, safeFileName(title));
@@ -46,7 +46,7 @@ export async function createNote(plugin: SupabaseCmsPlugin, folder: string, titl
  * exist and the plugin to run; the result is the same note either way. With "Store attachments in
  * folder" on, the post also gets its attachments folder.
  */
-export async function createMultipagePost(plugin: SupabaseCmsPlugin, base: string, title: string): Promise<TFile> {
+export async function createMultipagePost(plugin: OsbaseCmsPlugin, base: string, title: string): Promise<TFile> {
 	const folder = availableFolder(plugin.app, base, safeFileName(title));
 	await ensureFolder(plugin.app, folder);
 	const start = folder.split('/').pop() ?? safeFileName(title);
@@ -59,14 +59,14 @@ export async function createMultipagePost(plugin: SupabaseCmsPlugin, base: strin
 }
 
 /** The open note, if the CMS processes it. */
-export function cmsNote(plugin: SupabaseCmsPlugin, file: TFile | null): { file: TFile; loc: Location; kind: NoteKind } | null {
+export function cmsNote(plugin: OsbaseCmsPlugin, file: TFile | null): { file: TFile; loc: Location; kind: NoteKind } | null {
 	if (file === null || file.extension !== 'md') return null;
 	const loc = locate(file.path, plugin.settings);
 	return loc === null ? null : { file, loc, kind: kindOf(loc, plugin.settings) };
 }
 
 /** Where a page below `parent` goes and whether it links up to it; null if notes there don't nest. */
-export function childPlacement(plugin: SupabaseCmsPlugin, parent: ReturnType<typeof cmsNote>): { folder: string; up: boolean } | null {
+export function childPlacement(plugin: OsbaseCmsPlugin, parent: ReturnType<typeof cmsNote>): { folder: string; up: boolean } | null {
 	if (parent === null) return null;
 	// without Multipage content a content note is a single post: nothing nests below it
 	if (parent.kind === 'content' && !plugin.settings.features.multipage) return null;
@@ -81,14 +81,14 @@ export function childPlacement(plugin: SupabaseCmsPlugin, parent: ReturnType<typ
 }
 
 /** A page below `parent` (see childPlacement). */
-export async function createChildPage(plugin: SupabaseCmsPlugin, parent: NonNullable<ReturnType<typeof cmsNote>>, title: string): Promise<TFile | null> {
+export async function createChildPage(plugin: OsbaseCmsPlugin, parent: NonNullable<ReturnType<typeof cmsNote>>, title: string): Promise<TFile | null> {
 	const place = childPlacement(plugin, parent);
 	if (place === null) return null;
 	return createNote(plugin, place.folder, title, (path) => (place.up ? { up: wikilink(plugin.app, parent.file, path) } : {}));
 }
 
 /** A chapter after `current`: between it and the chapter that followed it, linked both ways. */
-export async function createNextChapter(plugin: SupabaseCmsPlugin, current: NonNullable<ReturnType<typeof cmsNote>>, title: string): Promise<TFile> {
+export async function createNextChapter(plugin: OsbaseCmsPlugin, current: NonNullable<ReturnType<typeof cmsNote>>, title: string): Promise<TFile> {
 	const { app } = plugin;
 	const fm = app.metadataCache.getFileCache(current.file)?.frontmatter ?? {};
 	const target = parseLink(String(fm['next'] ?? ''));
@@ -124,7 +124,7 @@ async function sizeOf(app: App, attachment: TFile): Promise<ImageSize> {
 }
 
 /** A media note in the media collection describing `attachment`. */
-export async function createMediaNote(plugin: SupabaseCmsPlugin, attachment: TFile): Promise<TFile> {
+export async function createMediaNote(plugin: OsbaseCmsPlugin, attachment: TFile): Promise<TFile> {
 	const media = plugin.settings.collections.items.find((c) => c.kind === 'media');
 	const folder = media === undefined ? null : homeFolder(plugin.settings, 'collection', media.name);
 	if (folder === null) throw new NoMediaCollectionError();

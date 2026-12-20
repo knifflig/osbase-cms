@@ -6,7 +6,7 @@
 import { browser, expect } from '@wdio/globals';
 import { obsidianPage } from 'wdio-obsidian-service';
 
-const LOGS = '.obsidian/plugins/supabase-cms/logs';
+const LOGS = '.obsidian/plugins/osbase-cms/logs';
 
 /** The text of every notice on screen. */
 async function notices(): Promise<string[]> {
@@ -16,7 +16,7 @@ async function notices(): Promise<string[]> {
 /** The records of the log files, after writing what is buffered. */
 async function logRecords(): Promise<Array<{ level: string; category: string; message: string; session: string; seq: number }>> {
 	return browser.executeObsidian(async ({ app, plugins }, dir) => {
-		await plugins.supabaseCms.logs.file.flush();
+		await plugins.osbaseCms.logs.file.flush();
 		if (!(await app.vault.adapter.exists(dir))) return [];
 		const lines: string[] = [];
 		for (const f of (await app.vault.adapter.list(dir)).files) lines.push(...(await app.vault.adapter.read(f)).split('\n').filter((l) => l !== ''));
@@ -29,7 +29,7 @@ async function inSettings(body: () => Promise<void>): Promise<void> {
 	await browser.executeObsidian(({ app }) => {
 		const setting = (app as unknown as { setting: { open: () => void; openTabById: (id: string) => void; activeTab?: { update?: () => void } } }).setting;
 		setting.open();
-		setting.openTabById('supabase-cms');
+		setting.openTabById('osbase-cms');
 		// draws the settings as they are now (a test may have changed them in code)
 		setting.activeTab?.update?.();
 	});
@@ -47,18 +47,18 @@ async function inSettings(body: () => Promise<void>): Promise<void> {
 }
 
 // before any reset: the vault as the plugin left it when it loaded for the first time
-describe('oBase CMS, first start', function () {
+describe('osBase CMS, first start', function () {
 	it('first run: settings saved, folders and default pages created', async function () {
 		// the first run creates them one after another once the layout is ready: wait for the last step,
 		// the footer menu listing all three pages
-		await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.supabaseCms.settings.menus.find((m) => m.key === 'footer')?.items.length === 3));
+		await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.menus.find((m) => m.key === 'footer')?.items.length === 3));
 		const folders = ['pages', 'pages/_attachments', 'content/posts', 'content/posts/_attachments', 'collections/authors', 'collections/authors/_attachments', 'collections/media', 'collections/media/_attachments'];
 		const state = await browser.executeObsidian(({ app, plugins }, want) => ({
 			folders: want.filter((f) => app.vault.getFolderByPath(f) !== null),
 			pages: ['pages/home.md', 'pages/Contact.md', 'pages/Imprint.md', 'pages/Privacy policy.md'].filter((f) => app.vault.getFileByPath(f) !== null),
-			menus: plugins.supabaseCms.settings.menus.map((m) => `${m.key}: ${m.items.map((i) => i.target).join(', ')}`),
-			debug: plugins.supabaseCms.settings.logging.debug,
-			foreign: plugins.supabaseCms.logs.foreign,
+			menus: plugins.osbaseCms.settings.menus.map((m) => `${m.key}: ${m.items.map((i) => i.target).join(', ')}`),
+			debug: plugins.osbaseCms.settings.logging.debug,
+			foreign: plugins.osbaseCms.logs.foreign,
 		}), folders);
 		expect(state).toEqual({
 			folders,
@@ -70,12 +70,12 @@ describe('oBase CMS, first start', function () {
 	});
 });
 
-describe('oBase CMS', function () {
+describe('osBase CMS', function () {
 	// a fresh copy of the vault (the settings stay); the CMS folders come back with Autosetup
 	beforeEach(async function () {
 		await obsidianPage.resetVault();
 		await browser.executeObsidian(() => document.querySelectorAll('.notice').forEach((n) => n.remove()));
-		await browser.executeObsidianCommand('supabase-cms:autosetup');
+		await browser.executeObsidianCommand('osbase-cms:autosetup');
 		// the command reports when it is done: wait for its notice, so it can't show up in a later test
 		await browser
 			.waitUntil(async () => (await browser.executeObsidian(() => document.querySelectorAll('.notice').length)) > 0, { timeout: 3000 })
@@ -84,7 +84,7 @@ describe('oBase CMS', function () {
 	});
 
 	it('New note in…: choose a place, type a title, get the note with its properties', async function () {
-		await browser.executeObsidianCommand('supabase-cms:new-note');
+		await browser.executeObsidianCommand('osbase-cms:new-note');
 		await browser.$('.prompt-input').setValue('Content: posts');
 		await browser.keys('Enter');
 		const title = browser.$('.modal input[type=text]');
@@ -107,7 +107,7 @@ describe('oBase CMS', function () {
 		await browser.executeObsidian(async ({ app }) => {
 			await app.vault.create('content/recipes', 'a file where the folder should go');
 		});
-		await browser.executeObsidianCommand('supabase-cms:create-content-base');
+		await browser.executeObsidianCommand('osbase-cms:create-content-base');
 		const name = browser.$('.modal input[type=text]');
 		await name.waitForExist();
 		await name.setValue('recipes');
@@ -115,33 +115,33 @@ describe('oBase CMS', function () {
 		await browser.waitUntil(async () => (await notices()).some((n) => n.includes('content/recipes')));
 		expect((await notices()).filter((n) => n.includes('content/recipes'))).toEqual(['Could not create the folder content/recipes. A file of that name may be in the way.']);
 		const errors = (await logRecords()).filter((r) => r.level === 'error');
-		expect(errors.map((r) => r.category)).toContain('supabase-cms.structure');
+		expect(errors.map((r) => r.category)).toContain('osbase-cms.structure');
 		// the Log tab lists it too, without a second popup
-		await browser.executeObsidianCommand('supabase-cms:open-log');
-		const tab = browser.$('.supabase-cms-log-list');
+		await browser.executeObsidianCommand('osbase-cms:open-log');
+		const tab = browser.$('.osbase-cms-log-list');
 		await tab.waitForExist();
 		await expect(tab).toHaveText(expect.stringContaining('Create content base failed'));
 		expect((await notices()).filter((n) => n.includes('content/recipes'))).toHaveLength(1);
 	});
 
 	it('records stream into the Log tab instead of popping up; the status bar counts new warnings', async function () {
-		await browser.executeObsidian(({ app }) => app.workspace.detachLeavesOfType('supabase-cms-log'));
+		await browser.executeObsidian(({ app }) => app.workspace.detachLeavesOfType('osbase-cms-log'));
 		// a warning on the side: describing an image whose size can't be read still makes the media note
 		await browser.executeObsidian(async ({ app }) => {
 			const file = await app.vault.create('pages/_attachments/broken.png', 'not an image');
 			await app.workspace.getLeaf(true).openFile(file);
 		});
-		await browser.executeObsidianCommand('supabase-cms:new-media-note');
+		await browser.executeObsidianCommand('osbase-cms:new-media-note');
 		await browser.waitUntil(() => browser.executeObsidian(({ app }) => app.vault.getFileByPath('collections/media/broken.md') !== null));
-		const counter = browser.$('.supabase-cms-log-counter');
+		const counter = browser.$('.osbase-cms-log-counter');
 		await browser.waitUntil(async () => (await counter.getText()).startsWith('CMS: '));
 		expect((await notices()).filter((n) => n.includes('Could not read the size'))).toEqual([]);
 		await counter.click();
-		const tab = browser.$('.supabase-cms-log-list');
+		const tab = browser.$('.osbase-cms-log-list');
 		await tab.waitForExist();
 		await expect(tab).toHaveText(expect.stringContaining('Could not read the size of pages/_attachments/broken.png'));
 		await browser.waitUntil(async () => !(await counter.isDisplayed()));
-		const leaves = await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('supabase-cms-log').length);
+		const leaves = await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('osbase-cms-log').length);
 		expect(leaves).toBe(1);
 	});
 
@@ -157,14 +157,14 @@ describe('oBase CMS', function () {
 	it('without SupaBase Jump the CMS works and the Sync plugin page shows the way to a database', async function () {
 		const created = await browser.executeObsidian(async ({ app }) => {
 			const cmds = (app as unknown as { commands: { executeCommandById: (id: string) => boolean } }).commands;
-			return cmds.executeCommandById('supabase-cms:check-all');
+			return cmds.executeCommandById('osbase-cms:check-all');
 		});
 		expect(created).toBe(true);
 		await inSettings(async () => {
 			await browser.$('.setting-item-name=Sync plugin').click();
 			const content = browser.$('.vertical-tab-content');
 			await expect(content).toHaveText(expect.stringContaining('You can use the CMS in this vault right away'));
-			for (const name of ['SupaBase Jump', 'Database', 'Copy setup SQL']) await expect(content).toHaveText(expect.stringContaining(name));
+			for (const name of ['SupaBase Jump', 'Database', 'Show setup SQL']) await expect(content).toHaveText(expect.stringContaining(name));
 		});
 	});
 
@@ -182,15 +182,15 @@ describe('oBase CMS', function () {
 			await app.vault.create('pages/Guide/Guide.md', '---\ntitle: Guide\n---\n');
 			await app.vault.create('pages/Guide/Install.md', '---\ntitle: Install\norder: 1\n---\n');
 			await app.vault.create('pages/Guide/Use.md', '---\ntitle: Use\norder: 2\n---\n');
-			plugins.supabaseCms.settings.menus[0]!.items = [{ label: 'Guide', target: 'pages/Guide/Guide.md', lang: '', items: [{ label: '', target: 'pages/Guide/Gone.md' }] }];
-			await plugins.supabaseCms.saveSettings();
+			plugins.osbaseCms.settings.menus[0]!.items = [{ label: 'Guide', target: 'pages/Guide/Guide.md', lang: '', items: [{ label: '', target: 'pages/Guide/Gone.md' }] }];
+			await plugins.osbaseCms.saveSettings();
 		});
 		await inSettings(async () => {
 			await browser.$('.setting-item-name=Pages').click();
 			await browser.$('.setting-item-name=header').click();
 			await browser.$('.setting-item-name=Guide').waitForExist();
 			await browser.$('.setting-item-name=Guide').click();
-			await browser.$('button.supabase-cms-discover').click();
+			await browser.$('button.osbase-cms-discover').click();
 			// the question opens over the settings
 			const modal = browser.$('.modal-container .modal');
 			await modal.waitForExist();
@@ -199,21 +199,21 @@ describe('oBase CMS', function () {
 			await browser.$('.modal-container button.mod-cta').click();
 			await browser.waitUntil(async () => !(await browser.$('.modal-container .modal').isExisting()), { timeout: 5000 });
 		});
-		await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.supabaseCms.settings.menus[0]!.items[0]!.items.length === 2), { timeout: 5000 });
-		const subs = await browser.executeObsidian(({ plugins }) => plugins.supabaseCms.settings.menus[0]!.items[0]!.items.map((i) => i.target));
+		await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.menus[0]!.items[0]!.items.length === 2), { timeout: 5000 });
+		const subs = await browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.menus[0]!.items[0]!.items.map((i) => i.target));
 		expect(subs).toEqual(['pages/Guide/Install.md', 'pages/Guide/Use.md']);
 	});
 
 	it('Features: Multipage content needs Folder notes; while off its commands are not offered', async function () {
 		const offered = await browser.executeObsidian(({ app }) => {
-			const cmd = (app as unknown as { commands: { findCommand: (id: string) => { checkCallback?: (c: boolean) => boolean } | undefined } }).commands.findCommand('supabase-cms:new-multipage-post');
+			const cmd = (app as unknown as { commands: { findCommand: (id: string) => { checkCallback?: (c: boolean) => boolean } | undefined } }).commands.findCommand('osbase-cms:new-multipage-post');
 			return cmd?.checkCallback?.(true) ?? true;
 		});
 		expect(offered).toBe(false);
 		await browser.executeObsidian(({ app }) => {
 			const setting = (app as unknown as { setting: { open: () => void; openTabById: (id: string) => void } }).setting;
 			setting.open();
-			setting.openTabById('supabase-cms');
+			setting.openTabById('osbase-cms');
 		});
 		const main = await browser.getWindowHandle();
 		const settingsWindow = await browser.waitUntil(async () => (await browser.getWindowHandles()).find((h) => h !== main) ?? false);
@@ -238,25 +238,25 @@ describe('oBase CMS', function () {
 			await browser.closeWindow();
 			await browser.switchToWindow(main);
 		}
-		const on = await browser.executeObsidian(({ app }) => (app as unknown as { plugins: { plugins: Record<string, { settings: { features: { multipage: boolean } } }> } }).plugins.plugins['supabase-cms']!.settings.features.multipage);
+		const on = await browser.executeObsidian(({ app }) => (app as unknown as { plugins: { plugins: Record<string, { settings: { features: { multipage: boolean } } }> } }).plugins.plugins['osbase-cms']!.settings.features.multipage);
 		expect(on).toBe(false);
 	});
 
 	it('debug off writes warnings and errors only; debug on writes what its levels say', async function () {
 		await browser.executeObsidian(async ({ plugins }) => {
-			plugins.supabaseCms.settings.logging.debug = false;
-			await plugins.supabaseCms.saveSettings();
+			plugins.osbaseCms.settings.logging.debug = false;
+			await plugins.osbaseCms.saveSettings();
 		});
-		await browser.executeObsidianCommand('supabase-cms:autosetup');
+		await browser.executeObsidianCommand('osbase-cms:autosetup');
 		expect((await logRecords()).filter((r) => r.level === 'info' || r.level === 'debug')).toEqual([]);
 		await browser.executeObsidian(async ({ plugins }) => {
-			plugins.supabaseCms.settings.logging.debug = true;
-			plugins.supabaseCms.settings.logging.levels.file = 'debug';
-			await plugins.supabaseCms.saveSettings();
+			plugins.osbaseCms.settings.logging.debug = true;
+			plugins.osbaseCms.settings.logging.levels.file = 'debug';
+			await plugins.osbaseCms.saveSettings();
 		});
-		await browser.executeObsidianCommand('supabase-cms:autosetup');
+		await browser.executeObsidianCommand('osbase-cms:autosetup');
 		const records = await logRecords();
-		expect(records.some((r) => r.level === 'info' && r.category === 'supabase-cms.structure')).toBe(true);
+		expect(records.some((r) => r.level === 'info' && r.category === 'osbase-cms.structure')).toBe(true);
 		// seq counts up within each plugin session (a restart of the plugin starts a new one)
 		for (const s of new Set(records.map((r) => r.session))) {
 			const seqs = records.filter((r) => r.session === s).map((r) => r.seq);
@@ -269,19 +269,23 @@ describe('oBase CMS', function () {
 			await app.vault.adapter.mkdir(dir);
 			await app.vault.adapter.write(`${dir}/2020-01-01-olddevce.jsonl`, '{}\n');
 			const plugins = (app as unknown as { plugins: { disablePlugin: (id: string) => Promise<void>; enablePlugin: (id: string) => Promise<void> } }).plugins;
-			await plugins.disablePlugin('supabase-cms');
-			await plugins.enablePlugin('supabase-cms');
+			await plugins.disablePlugin('osbase-cms');
+			await plugins.enablePlugin('osbase-cms');
 			await new Promise((r) => setTimeout(r, 500));
 			return (await app.vault.adapter.list(dir)).files;
 		}, LOGS);
 		expect(left.filter((f) => f.includes('2020-01-01'))).toEqual([]);
 	});
 
-	it('Copy debug report puts a report without secrets on the clipboard', async function () {
-		await browser.executeObsidianCommand('supabase-cms:copy-debug-report');
-		await browser.waitUntil(async () => (await notices()).length > 0);
-		expect(await notices()).toEqual(['Debug report copied. It has no keys or passwords; check it before you share it.']);
-		const text = await browser.executeObsidian(() => navigator.clipboard.readText());
-		expect(text).toContain('# oBase CMS debug report');
+	it('Show debug report shows a report without secrets in a box, selected', async function () {
+		await browser.executeObsidianCommand('osbase-cms:show-debug-report');
+		await browser.$('.modal-container textarea.osbase-cms-copy-text').waitForExist();
+		const [text, selected] = await browser.execute(() => {
+			const t = document.querySelector<HTMLTextAreaElement>('.modal-container textarea.osbase-cms-copy-text')!;
+			return [t.value, t.selectionEnd - t.selectionStart === t.value.length] as const;
+		});
+		expect(text).toContain('# osBase CMS debug report');
+		expect(selected).toBe(true);
+		await browser.keys('Escape');
 	});
 });

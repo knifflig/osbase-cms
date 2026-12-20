@@ -31,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 const OBSIDIAN_VERSION = process.env.OBSIDIAN_VERSION ?? '1.15.1';
 const JUMP_VERSION = process.env.JUMP_VERSION ?? '1.2.5';
 const JUMP_ID = 'supabase-jump';
-const OUR_ID = 'supabase-cms';
+const OUR_ID = 'osbase-cms';
 // The complementary plugins of the CMS's features (src/core/features.ts), pinned, to check them in
 // the dev vault. DEV_OPTIONAL_PLUGINS=0 leaves them out.
 const OPTIONAL_PLUGINS = [

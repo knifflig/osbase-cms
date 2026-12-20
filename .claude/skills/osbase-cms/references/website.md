@@ -38,7 +38,7 @@ Supabase's generator and trimmed to the API.
 | `cms_relations` | value of a link property (`authors`, `category`, …) | `site, lang, source` (the note's path), `property, position` (within the property, from 1), `target` (the collection entry's path). Both ends have an address. Both directions: the posts of an author are the rows with `target` = the author's path. |
 | `cms_tags` | tag per language | `site, lang, tag, entries` (count, pages and content) |
 | `cms_issues` | problem (editors only) | `site, path, scope, code, message` (see `checks.md`) |
-| `cms_logs` | log record of the plugin, newest first (editors only) | `site, ts, level` (`trace`…`fatal`), `category` (`supabase-cms.<area>`), `message, props` (JSON, secrets removed), `device, session, seq` (from 1 per session), `file_path` (the log file) |
+| `cms_logs` | log record of the plugin, newest first (editors only) | `site, ts, level` (`trace`…`fatal`), `category` (`osbase-cms.<area>`), `message, props` (JSON, secrets removed), `device, session, seq` (from 1 per session), `file_path` (the log file) |
 
 Menus come from the settings only (see `settings.md`, "The menus a website gets"): exactly the items
 of each menu (defaults `header` and `footer`) in list order, each with its sub-items below it, for

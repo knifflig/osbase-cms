@@ -125,7 +125,7 @@ export type TargetLevel = LogLevel | 'off';
 export const LOG_TARGETS = ['file', 'view', 'console'] as const;
 export type LogTarget = (typeof LOG_TARGETS)[number];
 
-/** The parts of the plugin that log, each its own category below `supabase-cms`. */
+/** The parts of the plugin that log, each its own category below `osbase-cms`. */
 export const LOG_AREAS = ['settings', 'notes', 'structure', 'check', 'dashboard', 'setup', 'vault', 'jump', 'log'] as const;
 export type LogArea = (typeof LOG_AREAS)[number];
 

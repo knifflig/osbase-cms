@@ -8,7 +8,7 @@ how the plugin and the SQL are built in Architecture.
 The levels are writing guidance. Pages carry no `audience` property; the outline records each page's
 intended reader, and the reviewers check the page against it.
 
-Feature names below are pointers; what each feature does and how it is written is in `obase-cms`.
+Feature names below are pointers; what each feature does and how it is written is in `osbase-cms`.
 
 ## The levels
 
@@ -56,7 +56,7 @@ order. Start is `pages/Start/`; the other four are parts of Docs, in `pages/Docs
 
 | Section / part | Pages | Reader |
 |---|---|---|
-| Start (tutorials) | Set up oBase CMS (plugin, SupaBase Jump with settings sync, database in a few copy-paste steps); Publish your first post; Add pages and a menu | beginner |
+| Start (tutorials) | Set up osBase CMS (plugin, SupaBase Jump with settings sync, database in a few copy-paste steps); Publish your first post; Add pages and a menu | beginner |
 | How-to (how-to guides) | Add an image; Unpublish or delete a note; Check your notes for problems; Schedule a post; Add authors and categories; Add your own content base or collection; Link notes to your own collection; Write a multipage book; Translate your site; Rename a note without breaking links; Read your content from a website; Update or remove the database setup | beginner → expert, in that order |
 | Reference | Folders and settings; Properties; Commands; Database views; Problem codes | intermediate–expert |
 | Explanation | How notes become a website; Addresses, links and redirects; What is public and when; Images and privacy; Why only registered folders and properties count | expert-leaning, plain |
@@ -72,5 +72,5 @@ The outline is a table the orchestrator approves before writing starts:
 | `pages/Docs/Architecture/Runtime view.md` | Runtime view | arc42 6 | developer | 6 | A note from save to `cms_entries` | `cms.process_file`, `cms.rebuild` |
 
 Check before approving: every rung is covered; no beginner page depends on a later page; each feature is
-revealed once and linked afterwards; every feature exists in `obase-cms`; every arc42 chapter has its
+revealed once and linked afterwards; every feature exists in `osbase-cms`; every arc42 chapter has its
 page; titles are unique note names of at most 60 characters.

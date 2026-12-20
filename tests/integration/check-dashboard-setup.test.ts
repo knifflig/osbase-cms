@@ -4,7 +4,7 @@ import { FindingsModal } from '../../src/features/check/findings-modal';
 import { propertyTypes } from '../../src/features/setup/setup';
 import { REMOVAL_SQL, SETUP_SQL } from '../../src/core/sql/bundle';
 import { expect, mocked, settle, test } from '../fixtures';
-import { clipboard } from '../setup';
+import { CopyModal } from '../../src/ui/modals/copy';
 import { type El, Notice } from '../mocks/obsidian';
 
 /** Each finding as the list shows it: the note's path, then the message. */
@@ -77,7 +77,7 @@ describe('Check', () => {
 	});
 
 	test('a rule that throws ends in a notice, not an unhandled rejection', async ({ app, run, plugin }) => {
-		app.vault.getMarkdownFiles = () => {
+		app.vault.getFolderByPath = () => {
 			throw new Error('index not ready');
 		};
 		await run('check-all');
@@ -104,18 +104,20 @@ describe('Create dashboard', () => {
 });
 
 describe('SQL and property types', () => {
-	test('copy the setup and removal SQL', async ({ run }) => {
-		await run('copy-setup-sql');
-		expect(clipboard.text).toBe(SETUP_SQL);
-		await run('copy-removal-sql');
-		expect(clipboard.text).toBe(REMOVAL_SQL);
-		expect(Notice.shown).toEqual(['Setup SQL copied. Paste it into the SQL editor of your database.', 'Removal SQL copied. Paste it into the SQL editor of your database.']);
-	});
-
-	test('the clipboard refuses: a notice says what to do', async ({ run }) => {
-		clipboard.fail = true;
-		await run('copy-setup-sql');
-		expect(Notice.shown).toEqual(['Could not copy the setup SQL. Allow Obsidian to use the clipboard, then try again.']);
+	test('show the setup and removal SQL in a box to copy from, selected', async ({ run, lastModal }) => {
+		await run('show-setup-sql');
+		const setup = mocked(lastModal(CopyModal));
+		expect([setup.title, lastModal(CopyModal).text]).toEqual(['Setup SQL', SETUP_SQL]);
+		expect(setup.contentEl.allText().join(' ')).toContain('paste it into a new query in the SQL editor');
+		expect(setup.contentEl.find((e: El) => e.tag === 'textarea')?.value).toBe(SETUP_SQL);
+		await run('show-removal-sql');
+		expect([mocked(lastModal(CopyModal)).title, lastModal(CopyModal).text]).toEqual(['Removal SQL', REMOVAL_SQL]);
+		expect(Notice.shown).toEqual([]);
+		expect(setup.contentEl.find((e: El) => e.tag === 'textarea')?.attrs['selected']).toBe('true');
+		// shown from its first line, not scrolled to the end by the selection
+		expect((setup.contentEl.find((e: El) => e.tag === 'textarea') as unknown as { scrollTop?: number }).scrollTop).toBe(0);
+		setup.close();
+		expect(setup.contentEl.children).toEqual([]);
 	});
 
 	test('set property types, the registered ones included', async ({ app, run, plugin }) => {
@@ -135,20 +137,21 @@ describe('SQL and property types', () => {
 	});
 });
 
-describe('Copy debug report', () => {
-	test('versions, settings shape and recent records, without secrets', async ({ app, run, plugin }) => {
+describe('Show debug report', () => {
+	test('versions, settings shape and recent records, without secrets', async ({ app, run, plugin, lastModal }) => {
 		app.enablePlugin('supabase-jump', '1.2.5', { settings: { vaultId: 'v1', supabaseUrl: 'https://secret.example', syncConfigFolder: true } });
 		const { getLogger } = await import('@logtape/logtape');
-		getLogger(['supabase-cms', 'notes']).warning('Something with {apiKey}', { apiKey: 'sk-123', path: 'a.md' });
-		await run('copy-debug-report');
-		expect(clipboard.text).toContain('# oBase CMS debug report');
-		expect(clipboard.text).toContain('plugin: 1.0.0');
-		expect(clipboard.text).toContain('jump: 1.2.5, enabled true, vault id set, sync settings true');
-		expect(clipboard.text).toContain('WARNING supabase-cms.notes');
-		expect(clipboard.text).toContain('"apiKey":"[redacted]"');
-		expect(clipboard.text).not.toContain('sk-123');
-		expect(clipboard.text).not.toContain('secret.example');
-		expect(Notice.shown).toEqual(['Debug report copied. It has no keys or passwords; check it before you share it.']);
+		getLogger(['osbase-cms', 'notes']).warning('Something with {apiKey}', { apiKey: 'sk-123', path: 'a.md' });
+		await run('show-debug-report');
+		const text = lastModal(CopyModal).text;
+		expect(text).toContain('# osBase CMS debug report');
+		expect(text).toContain('plugin: 1.0.1');
+		expect(text).toContain('jump: 1.2.5, enabled true, vault id set, sync settings true');
+		expect(text).toContain('WARNING osbase-cms.notes');
+		expect(text).toContain('"apiKey":"[redacted]"');
+		expect(text).not.toContain('sk-123');
+		expect(text).not.toContain('secret.example');
+		expect(Notice.shown).toEqual([]);
 		expect(plugin.settings.logging.debug).toBe(false);
 	});
 });

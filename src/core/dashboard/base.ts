@@ -75,7 +75,7 @@ export function dashboardBase(settings: CmsSettings, cards = false): string {
 	];
 
 	const lines = [
-		'# Created by oBase CMS ("Create dashboard"). Edit freely; the command does not overwrite it.',
+		'# Created by osBase CMS ("Create dashboard"). Edit freely; the command does not overwrite it.',
 		'# Each view works as a core table and as Bases CMS cards: Repair dashboard switches the type.',
 		'filters:',
 		'  and:',

@@ -134,7 +134,7 @@ describe('log files', () => {
 		const id = deviceId(app as never);
 		expect(id).toMatch(/^[a-z0-9]{8}$/);
 		expect(deviceId(app as never)).toBe(id);
-		app.local.set('supabase-cms-device', 'BAD');
+		app.local.set('osbase-cms-device', 'BAD');
 		expect(deviceId(app as never)).not.toBe('BAD');
 	});
 
@@ -143,7 +143,7 @@ describe('log files', () => {
 		try {
 			vi.setSystemTime(new Date('2026-12-20T10:00:00Z'));
 			const app = new MockApp();
-			const dir = '.obsidian/plugins/supabase-cms/logs';
+			const dir = '.obsidian/plugins/osbase-cms/logs';
 			app.vault.adapter.folders.add(dir);
 			app.vault.adapter.files.set(`${dir}/2026-01-01-old00000.jsonl`, '{}\n');
 			const { default: Plugin } = await import('../../src/main');
@@ -153,7 +153,7 @@ describe('log files', () => {
 			await plugin.onload();
 			await vi.waitFor(() => expect(app.vault.adapter.files.has(`${dir}/2026-01-01-old00000.jsonl`)).toBe(false));
 			const { getLogger } = await import('@logtape/logtape');
-			getLogger(['supabase-cms', 'notes']).error('flushed by the timer');
+			getLogger(['osbase-cms', 'notes']).error('flushed by the timer');
 			await vi.advanceTimersByTimeAsync(10_000);
 			expect([...app.vault.adapter.files.values()].join('')).toContain('flushed by the timer');
 			await vi.advanceTimersByTimeAsync(6 * 3600_000);
@@ -165,11 +165,11 @@ describe('log files', () => {
 	});
 
 	test('a log folder that can not be written: one warning, records kept', async ({ app, plugin }) => {
-		app.vault.adapter.failing.add('.obsidian/plugins/supabase-cms/logs');
+		app.vault.adapter.failing.add('.obsidian/plugins/osbase-cms/logs');
 		const { getLogger } = await import('@logtape/logtape');
-		getLogger(['supabase-cms', 'notes']).error('kept');
+		getLogger(['osbase-cms', 'notes']).error('kept');
 		await plugin.logs.file.flush();
 		expect(plugin.logs.file.pendingCount).toBeGreaterThan(0);
-		expect(plugin.logs.recent().some((r) => r.category === 'supabase-cms.log' && r.level === 'warning')).toBe(true);
+		expect(plugin.logs.recent().some((r) => r.category === 'osbase-cms.log' && r.level === 'warning')).toBe(true);
 	});
 });

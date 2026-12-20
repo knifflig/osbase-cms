@@ -1,4 +1,4 @@
 schema_version: "1.1"
 name: beginner-tutorial-first-post
 expected_outcome: |
-  One page at vault/pages/Start/<title>.md written by a doc-writer run and reviewed by both reviewers, saved as obase-cms prescribes (frontmatter title, description, draft, order; no date, audience, prev, next or up), for a beginner reader, plus a list of screenshots needed; the gate is run or its blocked steps are reported.
+  One page at vault/pages/Start/<title>.md written by a doc-writer run and reviewed by both reviewers, saved as osbase-cms prescribes (frontmatter title, description, draft, order; no date, audience, prev, next or up), for a beginner reader, plus a list of screenshots needed; the gate is run or its blocked steps are reported.

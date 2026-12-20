@@ -5,7 +5,8 @@
  * (public.cms_issues).
  */
 import type { App, TFile } from 'obsidian';
-import { homeFolder, inAttachmentsFolder } from '../../core/location/folders';
+import { filesIn } from '../../adapters/folders';
+import { cmsRoots, homeFolder, inAttachmentsFolder } from '../../core/location/folders';
 import { linkPropertiesOf, locate } from '../../core/location/locate';
 import { ICON_IMAGE_RE, linkpath, parseLink, propertyValues, unresolvedCode } from '../../core/rules/links';
 import { PROPERTIES } from '../../core/schema/properties';
@@ -25,7 +26,7 @@ const values = propertyValues;
 /** Attachments that a media note gives alternative text, by path. */
 function mediaAlts(app: App, settings: CmsSettings): Set<string> {
 	const alts = new Set<string>();
-	for (const file of app.vault.getMarkdownFiles()) {
+	for (const file of filesIn(app, [settings.collections.folder], 'md')) {
 		const loc = locate(file.path, settings);
 		if (loc === null || kindOf(loc, settings) !== 'media') continue;
 		const fm = app.metadataCache.getFileCache(file)?.frontmatter;
@@ -102,11 +103,11 @@ export function checkNote(app: App, file: TFile, settings: CmsSettings, alts = m
 
 export function checkAll(app: App, settings: CmsSettings): Finding[] {
 	const alts = mediaAlts(app, settings);
-	const roots = [settings.pages.folder, settings.content.folder, settings.collections.folder].filter((r) => r !== '');
-	return app.vault
-		.getMarkdownFiles()
-		// processed notes, and notes in one of the three folders that are not (e.g. an unregistered base)
-		.filter((f) => locate(f.path, settings) !== null || roots.some((r) => f.path.startsWith(r + '/')))
+	const roots = cmsRoots(settings);
+	return filesIn(app, roots, 'md')
+		// processed notes, and notes in one of the three folders that are not (e.g. an unregistered base);
+		// a folder at the vault root ('') walks the root, so keep only what belongs to the CMS
+		.filter((f) => locate(f.path, settings) !== null || roots.some((r) => r !== '' && f.path.startsWith(r + '/')))
 		// notes in an attachments folder (of an area, or of a multipage post: locate leaves those out)
 		.filter((f) => !inAttachmentsFolder(settings, f.path))
 		.sort((a, b) => a.path.localeCompare(b.path))

@@ -1,7 +1,7 @@
 {
-	"id": "supabase-cms",
-	"name": "SupaBase CMS",
-	"version": "1.0.0",
+	"id": "osbase-cms",
+	"name": "osBase CMS",
+	"version": "1.0.1",
 	"minAppVersion": "1.13.2",
 	"description": "Publish your notes as website content: pages, posts and menus stored in your own Supabase project, synced by SupaBase Jump.",
 	"author": "Henry Zehe",

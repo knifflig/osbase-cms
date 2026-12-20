@@ -1,4 +1,4 @@
-# <div align="center">SupaBase CMS</div>
+# <div align="center">osBase CMS</div>
 
 <div align="center">
 Write in Obsidian. Publish on your site. Your notes become the pages, posts and menus of your website, stored in your own Supabase project.
@@ -20,7 +20,7 @@ Write in Obsidian. Publish on your site. Your notes become the pages, posts and 
 
 <br />
 
-![The journal of the example bakery Crumb & Co as cards in the oBase CMS dashboard in Obsidian: six posts, each with a cover photo, title, date, description, tags, status (Scheduled, Draft or Published), authors and category](assets/dashboard-cards.png)
+![The journal of the example bakery Crumb & Co as cards in the osBase CMS dashboard in Obsidian: six posts, each with a cover photo, title, date, description, tags, status (Scheduled, Draft or Published), authors and category](assets/dashboard-cards.png)
 
 ## Demo
 
@@ -45,29 +45,27 @@ Write in Obsidian. Publish on your site. Your notes become the pages, posts and 
 
 ### 1. Set up SupaBase Jump
 
-oBase CMS publishes what [SupaBase Jump](https://github.com/brianstm/obsidian-supabase-jump) syncs. Install it, run its database setup, connect your vault and turn on **Sync settings, themes and plugins**. oBase CMS keeps its settings in your vault, and your database reads them from the synced copy.
+osBase CMS publishes what [SupaBase Jump](https://github.com/brianstm/obsidian-supabase-jump) syncs. Install it, run its database setup, connect your vault and turn on **Sync settings, themes and plugins**. osBase CMS keeps its settings in your vault, and your database reads them from the synced copy.
 
 You need a Supabase project (the free plan is enough to start) and Obsidian 1.13.2 or newer, on desktop or mobile.
 
 ### 2. Install the plugin
 
-In Obsidian, oBase CMS is listed as **SupaBase CMS**: that is the name you search for, and the name you see in the settings and the command palette.
-
-Open **Settings → Community plugins → Browse**, search for `SupaBase CMS`, then install and enable it.
+Open **Settings → Community plugins → Browse**, search for `osBase CMS`, then install and enable it.
 
 If it isn't listed yet, install it with BRAT, a plugin that installs other plugins from GitHub:
 
 1. In Obsidian, open **Settings → Community plugins → Browse**, then install and enable BRAT.
 2. In BRAT's settings, click **Add beta plugin**, paste `https://github.com/knifflig/obsidian-supabase-cms` and confirm.
-3. Turn on SupaBase CMS under **Community plugins**.
+3. Turn on osBase CMS under **Community plugins**.
 
-You can also install it by hand: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/knifflig/obsidian-supabase-cms/releases), put them in `<your vault>/.obsidian/plugins/supabase-cms/`, then restart Obsidian.
+You can also install it by hand: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/knifflig/obsidian-supabase-cms/releases), put them in `<your vault>/.obsidian/plugins/osbase-cms/`, then restart Obsidian.
 
 ### 3. Set up your database
 
-1. Open **Settings → SupaBase CMS → Sync plugin**. Under **Database**, click **Copy setup SQL**.
+1. Open **Settings → osBase CMS → Sync plugin**. Under **Database**, click **Show setup SQL**. Select all and copy it (Cmd+C on a Mac, Ctrl+C elsewhere).
 2. In your Supabase project, open the **SQL Editor**, paste and click **Run**.
-3. Run **SupaBase Jump: Sync now** from the command palette. Then click **Copy registration SQL** and run it in the SQL Editor too.
+3. Run **SupaBase Jump: Sync now** from the command palette. Then click **Show registration SQL**, copy it and run it in the SQL Editor too.
 
 The setup is safe to run again after an update.
 
@@ -89,12 +87,12 @@ Under **Website**, give your site a title and sync again. It worked when **Sync 
 - **Check this note** and **Check all content** list problems and how to fix them
 - **Create dashboard** and **Repair dashboard**
 - **Autosetup** creates the folders, home page and footer pages you are missing
-- **Copy setup SQL**, **Copy removal SQL** and **Copy debug report**
+- **Show setup SQL**, **Show removal SQL** and **Show debug report**, each in a box to copy from
 - **Open log**
 
 ### Works well with
 
-These plugins are optional. **Settings → SupaBase CMS → Features** shows which ones you have.
+These plugins are optional. **Settings → osBase CMS → Features** shows which ones you have.
 
 - [Pretty Properties](https://github.com/anareaty/pretty-properties) shows a note's cover, banner and icon at the top of the note.
 - [Front Matter Title](https://github.com/snezhig/obsidian-front-matter-title) shows each note's title instead of its file name.
@@ -103,19 +101,19 @@ These plugins are optional. **Settings → SupaBase CMS → Features** shows whi
 
 ## How it works
 
-You write in Obsidian. SupaBase Jump copies your vault to your Supabase project. The setup SQL of oBase CMS reads the synced notes and settings and keeps a set of views up to date: `cms_entries`, `cms_menus`, `cms_site` and the others. Your website reads the published content from those views with your project's public key.
+You write in Obsidian. SupaBase Jump copies your vault to your Supabase project. The setup SQL of osBase CMS reads the synced notes and settings and keeps a set of views up to date: `cms_entries`, `cms_menus`, `cms_site` and the others. Your website reads the published content from those views with your project's public key.
 
-oBase CMS doesn't build or host a website for you. You bring one, or build one, that reads the views. [Read your content from a website](https://knifflig.github.io/obsidian-supabase-cms/en/docs/how-to/read-your-content-from-a-website) shows the queries, with typed results in [supabase/types.ts](supabase/types.ts).
+osBase CMS doesn't build or host a website for you. You bring one, or build one, that reads the views. [Read your content from a website](https://knifflig.github.io/obsidian-supabase-cms/en/docs/how-to/read-your-content-from-a-website) shows the queries, with typed results in [supabase/types.ts](supabase/types.ts).
 
 ## Documentation
 
-The documentation is the website of this project, written with oBase CMS itself in the vault [`vault`](vault).
+The documentation is the website of this project, written with osBase CMS itself in the vault [`vault`](vault).
 
 - [Start](https://knifflig.github.io/obsidian-supabase-cms/en/start): three short lessons that set everything up.
 - [How-to](https://knifflig.github.io/obsidian-supabase-cms/en/docs/how-to): one task each, such as scheduling a post or translating your site.
 - [Reference](https://knifflig.github.io/obsidian-supabase-cms/en/docs/reference): every command, setting, property and problem message.
 - [Explanation](https://knifflig.github.io/obsidian-supabase-cms/en/docs/explanation): how your notes become a website, and what is public when.
-- [Architecture](https://knifflig.github.io/obsidian-supabase-cms/en/docs/architecture): how oBase CMS is built, for developers.
+- [Architecture](https://knifflig.github.io/obsidian-supabase-cms/en/docs/architecture): how osBase CMS is built, for developers.
 
 ## Troubleshooting
 
@@ -123,22 +121,24 @@ The documentation is the website of this project, written with oBase CMS itself 
 
 **The Sync plugin badge has no check mark.** **Status** on the **Sync plugin** page says what is missing: SupaBase Jump not installed, not connected, or **Sync settings, themes and plugins** turned off.
 
-**Something else is wrong.** Run **Copy debug report** and paste the result into an [issue](https://github.com/knifflig/obsidian-supabase-cms/issues). It contains no secrets.
+**Something else is wrong.** Run **Show debug report**, copy it and paste the result into an [issue](https://github.com/knifflig/obsidian-supabase-cms/issues). It contains no secrets.
 
 ## Privacy and security
 
 - Your whole vault is copied to your own Supabase project, but your website can only read published notes and the images they use. Drafts, scheduled and expired notes, and folders and properties you haven't set up, stay private. Notes for members stay hidden from readers who aren't signed in.
-- oBase CMS itself makes no network requests. SupaBase Jump does the uploading.
+- osBase CMS itself makes no network requests. SupaBase Jump does the uploading.
+- The plugin reads only the notes in its own folders (pages, content and collections), never the rest of your vault.
+- It never touches your clipboard. SQL, the debug report and log records open in a box where you select and copy them yourself.
 - There is no telemetry. Logs stay in your vault and your own Supabase project.
 - On first start the plugin creates starter folders, a home page and three draft pages for the footer. Otherwise it only creates the notes you ask for.
 
 ## Removing it
 
-Click **Copy removal SQL** in the plugin's settings and run it in the SQL Editor. It removes the CMS from your database and leaves your notes and attachments alone. Then uninstall the plugin in Obsidian as usual. [Update or remove the database setup](https://knifflig.github.io/obsidian-supabase-cms/en/docs/how-to/update-or-remove-the-database-setup) has the details.
+Click **Show removal SQL** in the plugin's settings, copy it and run it in the SQL Editor. It removes the CMS from your database and leaves your notes and attachments alone. Then uninstall the plugin in Obsidian as usual. [Update or remove the database setup](https://knifflig.github.io/obsidian-supabase-cms/en/docs/how-to/update-or-remove-the-database-setup) has the details.
 
 ## Development
 
-oBase CMS is at version 1.0 and follows semantic versioning: a breaking change to the settings, the properties or the public `cms_*` views gets a new major version. The database setup carries its own schema version in `supabase/cms.sql`, and **Copy setup SQL** always gives you the one that matches the plugin.
+osBase CMS is at version 1.0 and follows semantic versioning: a breaking change to the settings, the properties or the public `cms_*` views gets a new major version. The database setup carries its own schema version in `supabase/cms.sql`, and **Copy setup SQL** always gives you the one that matches the plugin.
 
 ```bash
 npm install
@@ -157,4 +157,4 @@ Found a bug or have an idea? [Open an issue](https://github.com/knifflig/obsidia
 
 ## Thanks
 
-oBase CMS builds on [SupaBase Jump](https://github.com/brianstm/obsidian-supabase-jump) by Brians Tjipto (MIT), whose setup SQL is included as a test fixture in `supabase/fixtures/jump-setup.sql`. The photos in the example vault come from free photo libraries; each one's photographer and licence are in its media note.
+osBase CMS builds on [SupaBase Jump](https://github.com/brianstm/obsidian-supabase-jump) by Brians Tjipto (MIT), whose setup SQL is included as a test fixture in `supabase/fixtures/jump-setup.sql`. The photos in the example vault come from free photo libraries; each one's photographer and licence are in its media note.

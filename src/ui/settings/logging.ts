@@ -6,9 +6,9 @@ import type { SettingDefinitionItem, SettingGroupItem } from 'obsidian';
 import { DEBUG_OFF_LEVELS } from '../../core/settings/defaults';
 import { LOG_AREAS, LOG_LEVELS, type LogTarget } from '../../core/settings/types';
 import { openLog } from '../../features/log/commands';
-import { copyDebugReport } from '../../features/setup/commands';
+import { showDebugReport } from '../../features/setup/commands';
 import { action } from '../action';
-import type { SupabaseCmsSettingTab } from './tab';
+import type { OsbaseCmsSettingTab } from './tab';
 
 const LEVEL_NAMES: Record<string, string> = { trace: 'Trace', debug: 'Debug', info: 'Info', warning: 'Warning', error: 'Error', fatal: 'Fatal' };
 const TARGETS: ReadonlyArray<readonly [LogTarget, string, string]> = [
@@ -33,7 +33,7 @@ function describeOff(): string {
 	return `Off: only warnings and errors are recorded, in the log file and the Log tab (${LEVEL_NAMES[l.view] ?? l.view} and up), and nothing in the developer console.`;
 }
 
-export function loggingPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
+export function loggingPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 	const plugin = tab.plugin;
 	const debug = () => plugin.settings.logging.debug;
 	const levelOptions = { off: 'Off', ...LEVEL_NAMES };
@@ -82,9 +82,9 @@ export function loggingPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
 				action: action('log', 'Open log', () => openLog(plugin)),
 			},
 			{
-				name: 'Copy debug report',
-				desc: `Copies what helps others find a problem: versions, the shape of these settings and the latest log records, without keys or passwords. Log folder: ${plugin.logs.file.dir}.${plugin.logs.file.lastError === null ? '' : ` The log file can't be written: ${plugin.logs.file.lastError}`}`,
-				action: action('log', 'Copy debug report', () => copyDebugReport(plugin)),
+				name: 'Show debug report',
+				desc: `Shows what helps others find a problem: versions, the shape of these settings and the latest log records, without keys or passwords. Log folder: ${plugin.logs.file.dir}.${plugin.logs.file.lastError === null ? '' : ` The log file can't be written: ${plugin.logs.file.lastError}`}`,
+				action: action('log', 'Show debug report', () => showDebugReport(plugin)),
 			},
 		],
 	};

@@ -8,14 +8,14 @@ import { createFile, openFile } from '../../adapters/vault';
 import { dashboardBase, repairDashboard, viewType, viewTypes } from '../../core/dashboard/base';
 import { BASES_CMS } from '../../core/features';
 import { logger } from '../../log/logger';
-import type SupabaseCmsPlugin from '../../main';
+import type OsbaseCmsPlugin from '../../main';
 import { action } from '../../ui/action';
 
 const log = logger('dashboard');
 export const DASHBOARD = 'CMS.base';
 
 /** Creates the dashboard unless it exists (it is never overwritten), then opens it. */
-export async function createDashboard(plugin: SupabaseCmsPlugin): Promise<void> {
+export async function createDashboard(plugin: OsbaseCmsPlugin): Promise<void> {
 	const { app } = plugin;
 	let file = app.vault.getAbstractFileByPath(DASHBOARD);
 	if (!(file instanceof TFile)) {
@@ -28,7 +28,7 @@ export async function createDashboard(plugin: SupabaseCmsPlugin): Promise<void> 
 }
 
 /** Whether CMS.base has views of the other kind than Bases CMS's state wants (it needs a repair). */
-export function dashboardNeedsRepair(plugin: SupabaseCmsPlugin): boolean {
+export function dashboardNeedsRepair(plugin: OsbaseCmsPlugin): boolean {
 	const file = plugin.app.vault.getFileByPath(DASHBOARD);
 	const cached = file === null ? null : plugin.dashboardText;
 	if (cached === null) return false;
@@ -40,7 +40,7 @@ export function dashboardNeedsRepair(plugin: SupabaseCmsPlugin): boolean {
  * Repairs CMS.base (creates it if missing): its views become cards while Bases CMS is enabled, core
  * tables otherwise, and it gets the status formula; the user's own changes stay. Says what it did.
  */
-export async function repairDashboardFile(plugin: SupabaseCmsPlugin): Promise<string> {
+export async function repairDashboardFile(plugin: OsbaseCmsPlugin): Promise<string> {
 	const { app } = plugin;
 	const file = app.vault.getFileByPath(DASHBOARD);
 	const cards = pluginState(app, BASES_CMS).enabled;
@@ -59,7 +59,7 @@ export async function repairDashboardFile(plugin: SupabaseCmsPlugin): Promise<st
 	return changed ? `${DASHBOARD} now shows ${cards ? 'Bases CMS cards' : 'tables'}.` : `${DASHBOARD} is fine as it is.`;
 }
 
-export function registerDashboardCommands(plugin: SupabaseCmsPlugin): void {
+export function registerDashboardCommands(plugin: OsbaseCmsPlugin): void {
 	plugin.addCommand({ id: 'create-dashboard', name: 'Create dashboard', callback: action('dashboard', 'Create dashboard', () => createDashboard(plugin)) });
 	plugin.addCommand({ id: 'repair-dashboard', name: 'Repair dashboard', callback: action('dashboard', 'Repair dashboard', async () => new Notice(await repairDashboardFile(plugin))) });
 }

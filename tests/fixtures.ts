@@ -7,16 +7,16 @@ import { test as base, expect } from 'vitest';
 import { DEFAULT_SETTINGS } from '../src/core/settings/defaults';
 import type { CmsSettings } from '../src/core/settings/types';
 import type { FileRecord } from '../src/log/record';
-import SupabaseCmsPlugin from '../src/main';
+import OsbaseCmsPlugin from '../src/main';
 import { type Command, MockApp, Modal } from './mocks/obsidian';
 
-export const MANIFEST = { id: 'supabase-cms', name: 'SupaBase CMS', version: '1.0.0', dir: '.obsidian/plugins/supabase-cms' };
+export const MANIFEST = { id: 'osbase-cms', name: 'osBase CMS', version: '1.0.1', dir: '.obsidian/plugins/osbase-cms' };
 
 export interface Fixtures {
 	app: MockApp;
 	/** Stored data.json before load; null = first run. Override with test.scoped or by setting it before `plugin`. */
 	stored: Partial<CmsSettings> | null;
-	plugin: SupabaseCmsPlugin;
+	plugin: OsbaseCmsPlugin;
 	/** Runs a command by id the way the palette does (checkCallback with checking false). */
 	run: (id: string) => Promise<void>;
 	/** The records written to the log file so far (flushes first). */
@@ -41,7 +41,7 @@ export const test = base.extend<Fixtures>({
 	},
 	stored: [structuredClone(DEFAULT_SETTINGS) as Partial<CmsSettings> | null, { injected: true }],
 	plugin: async ({ app, stored }, use) => {
-		const plugin = new SupabaseCmsPlugin(app as never, MANIFEST as never);
+		const plugin = new OsbaseCmsPlugin(app as never, MANIFEST as never);
 		(plugin as unknown as { data: unknown }).data = stored;
 		await plugin.onload();
 		await settle();

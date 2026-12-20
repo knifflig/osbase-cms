@@ -22,7 +22,7 @@ $$;
 -- the settings: the defaults (supabase/fixtures/settings.json) with a site in two languages, menus and a
 -- collection audience (entries beginner, intermediate, expert) that pages link to
 insert into public.vault_files (id, vault_id, path, content, mtime, ctime, size, user_id)
-select 'v1::settings', 'v1', '.obsidian/plugins/supabase-cms/data.json', (f || jsonb_build_object(
+select 'v1::settings', 'v1', '.obsidian/plugins/osbase-cms/data.json', (f || jsonb_build_object(
   'features', '{"multipage": true}'::jsonb,
   'site', '{"url": "https://example.com",
             "languages": [{"code": "en", "name": "English", "title": "Example", "description": "An example site", "home": "[[Home]]"},
@@ -168,7 +168,7 @@ select results_eq($$select route, code from cms.entries e join cms.issues i on i
 select set_eq($$select path, code from cms.issues where scope = 'site'$$,
   $$values ('pages/Loop A.md', 'up-cycle'), ('pages/Loop B.md', 'up-cycle'),
            ('content/posts/Hello.md', 'unknown-entry'), ('pages/Guide.md', 'unknown-entry'), ('content/posts/Orphan/Page.md', 'missing-start-page'),
-           ('.obsidian/plugins/supabase-cms/data.json', 'missing-media'), ('.obsidian/plugins/supabase-cms/data.json', 'broken-link')$$,
+           ('.obsidian/plugins/osbase-cms/data.json', 'missing-media'), ('.obsidian/plugins/osbase-cms/data.json', 'broken-link')$$,
   'a cycle, values that are no entry of the collection, a missing site cover and a menu item that leads nowhere are reported');
 select set_eq($$select message from cms.issues where code in ('unknown-entry', 'broken-link', 'missing-media')$$,
   array['authors "About" is not an entry of the collection authors; it is left out.',

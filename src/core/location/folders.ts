@@ -80,3 +80,11 @@ export function configuredFolders(s: CmsSettings): string[] {
 	];
 	return [...new Set(folders.filter((f) => f !== ''))];
 }
+
+/**
+ * The folders the CMS reads: the pages, the content and the collections folder. The plugin never
+ * walks the whole vault, only these. '' (a folder at the vault root) means the root itself.
+ */
+export function cmsRoots(s: CmsSettings): string[] {
+	return [...new Set([s.pages.folder, s.content.folder, s.collections.folder])];
+}

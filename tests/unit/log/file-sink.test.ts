@@ -32,7 +32,7 @@ class MemoryIO implements LogIO {
 }
 
 const NOW = new Date('2026-12-20T10:00:05Z');
-const DIR = '.obsidian/plugins/supabase-cms/logs';
+const DIR = '.obsidian/plugins/osbase-cms/logs';
 
 function setup() {
 	const io = new MemoryIO();
@@ -52,7 +52,7 @@ describe('FileSink', () => {
 		expect(io.dirs.has(DIR)).toBe(true);
 		const lines = io.files.get(`${DIR}/2026-12-20-dev12345.jsonl`)!.trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
 		expect(lines).toEqual([
-			{ ts: '2026-12-20T10:00:00.000Z', level: 'warning', category: 'supabase-cms.notes', message: 'Created a.md', props: { path: 'a.md' }, device: 'dev12345', session: 'sess', seq: 1 },
+			{ ts: '2026-12-20T10:00:00.000Z', level: 'warning', category: 'osbase-cms.notes', message: 'Created a.md', props: { path: 'a.md' }, device: 'dev12345', session: 'sess', seq: 1 },
 			expect.objectContaining({ level: 'error', seq: 2 }),
 		]);
 		expect(sink.pendingCount).toBe(0);

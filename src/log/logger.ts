@@ -1,5 +1,5 @@
 /**
- * Loggers of the plugin: one LogTape category per area, below `supabase-cms`.
+ * Loggers of the plugin: one LogTape category per area, below `osbase-cms`.
  *
  * Component: LogTape (@logtape/logtape 2.4.3): structured records, hierarchical categories, sinks and
  * filters, no dependencies, runs on desktop and mobile. Checked and not used: Consola (Node-oriented
@@ -11,7 +11,7 @@
 import { getLogger, type Logger } from '@logtape/logtape';
 import type { LogArea } from '../core/settings/types';
 
-export const ROOT = 'supabase-cms';
+export const ROOT = 'osbase-cms';
 
 export function logger(area: LogArea): Logger {
 	return getLogger([ROOT, area]);

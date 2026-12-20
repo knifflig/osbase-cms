@@ -2,13 +2,13 @@
 import { Notice } from 'obsidian';
 import { action, runAction } from '../../ui/action';
 import { NameModal } from '../../ui/modals/name';
-import type SupabaseCmsPlugin from '../../main';
+import type OsbaseCmsPlugin from '../../main';
 import { addCollection, addContentBase, autosetup } from './manage';
 
 export const BASE_HINT = 'Also the name of its folder and the first part of its addresses.';
 export const COLLECTION_HINT = 'Also the name of its folder. Its entries are the notes in that folder.';
 
-export function registerStructureCommands(plugin: SupabaseCmsPlugin): void {
+export function registerStructureCommands(plugin: OsbaseCmsPlugin): void {
 	const { app } = plugin;
 	plugin.addCommand({
 		id: 'create-content-base',

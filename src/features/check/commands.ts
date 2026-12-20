@@ -1,10 +1,10 @@
 /** "Check this note" and "Check all content". */
-import type SupabaseCmsPlugin from '../../main';
+import type OsbaseCmsPlugin from '../../main';
 import { action } from '../../ui/action';
 import { checkAll, checkNote } from './check';
 import { FindingsModal } from './findings-modal';
 
-export function registerCheckCommands(plugin: SupabaseCmsPlugin): void {
+export function registerCheckCommands(plugin: OsbaseCmsPlugin): void {
 	const { app } = plugin;
 	plugin.addCommand({
 		id: 'check-note',

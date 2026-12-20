@@ -66,7 +66,7 @@ describe('errorData', () => {
 
 describe('toFileRecord', () => {
 	it('dots the category and redacts the properties', () => {
-		expect(toFileRecord(record({ properties: { path: 'a.md', secret: 1 } }), 'd', 's', 3)).toMatchObject({ category: 'supabase-cms.notes', props: { path: 'a.md', secret: '[redacted]' }, seq: 3 });
+		expect(toFileRecord(record({ properties: { path: 'a.md', secret: 1 } }), 'd', 's', 3)).toMatchObject({ category: 'osbase-cms.notes', props: { path: 'a.md', secret: '[redacted]' }, seq: 3 });
 	});
 
 	it('a value JSON can not hold is named by its type', () => {
@@ -96,9 +96,9 @@ describe('levels', () => {
 	});
 
 	it('areaOf', () => {
-		expect(areaOf(['supabase-cms', 'vault'])).toBe('vault');
-		expect(areaOf(['supabase-cms', 'nope'])).toBeNull();
-		expect(areaOf(['supabase-cms'])).toBeNull();
+		expect(areaOf(['osbase-cms', 'vault'])).toBe('vault');
+		expect(areaOf(['osbase-cms', 'nope'])).toBeNull();
+		expect(areaOf(['osbase-cms'])).toBeNull();
 		expect(areaOf(['other', 'vault'])).toBeNull();
 	});
 
@@ -108,7 +108,7 @@ describe('levels', () => {
 		expect(passes('fatal', 'off')).toBe(false);
 		const f = targetFilter(on({ areas: { notes: 'error' } }), 'file');
 		expect(f(record({ level: 'warning' }))).toBe(false);
-		expect(f(record({ level: 'warning', category: ['supabase-cms', 'vault'] }))).toBe(true);
+		expect(f(record({ level: 'warning', category: ['osbase-cms', 'vault'] }))).toBe(true);
 	});
 });
 

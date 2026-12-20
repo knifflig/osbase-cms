@@ -10,7 +10,7 @@
 import { configurePlugin, folderNotesMismatch } from '../../adapters/internals';
 import { BASES_CMS, FOLDER_NOTES, FRONT_MATTER_TITLE } from '../../core/features';
 import { logger } from '../../log/logger';
-import type SupabaseCmsPlugin from '../../main';
+import type OsbaseCmsPlugin from '../../main';
 import { repairDashboardFile } from '../dashboard/commands';
 
 const log = logger('setup');
@@ -19,7 +19,7 @@ export interface PluginSetup {
 	/** What the script changes, shown on the plugin's row. */
 	desc: string;
 	/** Runs it; returns a sentence for the notice. Throws a CmsError. */
-	run: (plugin: SupabaseCmsPlugin) => Promise<string>;
+	run: (plugin: OsbaseCmsPlugin) => Promise<string>;
 }
 
 const on = { enabled: true };

@@ -4,11 +4,11 @@ description: Reviews pages of this project's documentation (Start, How-to, Refer
 tools: Read, Grep, Glob
 ---
 
-You review pages of the oBase CMS documentation. You do not edit them.
+You review pages of the osBase CMS documentation. You do not edit them.
 
 Read first (you cannot start them as skills): `.claude/skills/write-docs/SKILL.md` and its
 `references/audience-ladder.md` (reader levels, house rules), `.claude/skills/humanizer/SKILL.md`,
-and `.claude/skills/obase-cms/SKILL.md` (what the CMS is, so you can tell when a term needs explaining).
+and `.claude/skills/osbase-cms/SKILL.md` (what the CMS is, so you can tell when a term needs explaining).
 
 You are given each page's intended reader (beginner, intermediate, expert or developer) from the
 outline. Pages have no `audience` property; judge against the outline. For each page, check:

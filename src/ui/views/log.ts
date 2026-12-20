@@ -1,17 +1,17 @@
 /**
  * The Log tab in the right sidebar: the plugin's log records as they come (src/log/sinks/view.ts),
- * newest first, with a level and an area filter, Copy and Clear. A record's `path` opens the note.
+ * newest first, with a level and an area filter, a box to copy them from, and Clear. A record's `path` opens the note.
  * Alerts (failed actions, confirmations) stay Obsidian notices; this tab is where everything else goes.
  * Built on Obsidian's ItemView; no other component shows LogTape records in Obsidian.
  */
-import { ButtonComponent, DropdownComponent, ItemView, Notice, type WorkspaceLeaf } from 'obsidian';
-import { copyText } from '../../adapters/clipboard';
+import { ButtonComponent, DropdownComponent, ItemView, type WorkspaceLeaf } from 'obsidian';
+import { showToCopy } from '../modals/copy';
 import { LOG_AREAS, LOG_LEVELS, type LogLevel } from '../../core/settings/types';
 import type { FileRecord } from '../../log/record';
 import type { LogBook } from '../../log/sinks/view';
 import { action } from '../action';
 
-export const LOG_VIEW = 'supabase-cms-log';
+export const LOG_VIEW = 'osbase-cms-log';
 
 const LEVEL_NAMES: Record<LogLevel, string> = { trace: 'Trace', debug: 'Debug', info: 'Info', warning: 'Warning', error: 'Error', fatal: 'Fatal' };
 
@@ -52,8 +52,8 @@ export class LogView extends ItemView {
 	protected onOpen(): Promise<void> {
 		const root = this.contentEl;
 		root.empty();
-		root.addClass('supabase-cms-log');
-		const bar = root.createDiv({ cls: 'supabase-cms-log-bar' });
+		root.addClass('osbase-cms-log');
+		const bar = root.createDiv({ cls: 'osbase-cms-log-bar' });
 		new DropdownComponent(bar)
 			.addOptions(Object.fromEntries(LOG_LEVELS.map((l) => [l, `${LEVEL_NAMES[l]} and up`])))
 			.setValue(this.level)
@@ -70,13 +70,13 @@ export class LogView extends ItemView {
 			}).selectEl.setAttr('aria-label', 'Area shown');
 		new ButtonComponent(bar)
 			.setIcon('copy')
-			.setTooltip('Copy the records shown')
-			.onClick(action('log', 'Copy log', () => this.copy()));
+			.setTooltip('Show the records to copy')
+			.onClick(action('log', 'Show log to copy', () => this.copy()));
 		new ButtonComponent(bar)
 			.setIcon('trash-2')
 			.setTooltip('Clear the tab (the log file stays)')
 			.onClick(() => this.book.clear());
-		this.list = root.createDiv({ cls: 'supabase-cms-log-list', attr: { role: 'log', 'aria-live': 'polite' } });
+		this.list = root.createDiv({ cls: 'osbase-cms-log-list', attr: { role: 'log', 'aria-live': 'polite' } });
 		this.register(this.book.listen(() => this.render()));
 		// the tab counts as looked at while it is shown, also after switching to it in the sidebar
 		this.registerEvent(this.app.workspace.on('layout-change', () => this.markSeen()));
@@ -89,7 +89,7 @@ export class LogView extends ItemView {
 	render(): void {
 		this.list.empty();
 		const shown = shownRecords(this.book.all(), this.level, this.area);
-		if (shown.length === 0) this.list.createDiv({ cls: 'supabase-cms-log-empty', text: 'No log records yet.' });
+		if (shown.length === 0) this.list.createDiv({ cls: 'osbase-cms-log-empty', text: 'No log records yet.' });
 		for (const r of shown) this.row(r);
 		this.markSeen();
 	}
@@ -99,21 +99,20 @@ export class LogView extends ItemView {
 		if (this.containerEl.isShown()) this.book.seen();
 	}
 
-	async copy(): Promise<void> {
-		await copyText(shownRecords(this.book.all(), this.level, this.area).map((r) => JSON.stringify(r)).join('\n'), 'log');
-		new Notice('Log copied.');
+	copy(): void {
+		showToCopy(this.app, 'Log records', shownRecords(this.book.all(), this.level, this.area).map((r) => JSON.stringify(r)).join('\n'), 'paste them where you need them, for example into a bug report.');
 	}
 
 	private row(r: FileRecord): void {
-		const row = this.list.createDiv({ cls: 'supabase-cms-log-row', attr: { 'data-level': r.level } });
-		const head = row.createDiv({ cls: 'supabase-cms-log-head' });
-		head.createSpan({ cls: 'supabase-cms-log-time', text: r.ts.slice(11, 19) });
-		head.createSpan({ cls: 'supabase-cms-log-level', text: LEVEL_NAMES[r.level as LogLevel] ?? r.level });
-		head.createSpan({ cls: 'supabase-cms-log-area', text: r.category.split('.')[1] ?? r.category });
-		row.createDiv({ cls: 'supabase-cms-log-message', text: r.message });
+		const row = this.list.createDiv({ cls: 'osbase-cms-log-row', attr: { 'data-level': r.level } });
+		const head = row.createDiv({ cls: 'osbase-cms-log-head' });
+		head.createSpan({ cls: 'osbase-cms-log-time', text: r.ts.slice(11, 19) });
+		head.createSpan({ cls: 'osbase-cms-log-level', text: LEVEL_NAMES[r.level as LogLevel] ?? r.level });
+		head.createSpan({ cls: 'osbase-cms-log-area', text: r.category.split('.')[1] ?? r.category });
+		row.createDiv({ cls: 'osbase-cms-log-message', text: r.message });
 		const path = r.props['path'];
 		if (typeof path === 'string' && path !== '') {
-			const link = row.createEl('a', { cls: 'supabase-cms-log-path', text: path, href: '#' });
+			const link = row.createEl('a', { cls: 'osbase-cms-log-path', text: path, href: '#' });
 			this.registerDomEvent(link, 'click', (e) => {
 				e.preventDefault();
 				void this.app.workspace.openLinkText(path, '', false);
@@ -121,7 +120,7 @@ export class LogView extends ItemView {
 		}
 		const props = Object.entries(r.props).filter(([k]) => k !== 'notified');
 		if (props.length > 0) {
-			const details = row.createEl('details', { cls: 'supabase-cms-log-props' });
+			const details = row.createEl('details', { cls: 'osbase-cms-log-props' });
 			details.createEl('summary', { text: 'Details' });
 			details.createEl('pre', { text: JSON.stringify(Object.fromEntries(props), null, 2) });
 		}

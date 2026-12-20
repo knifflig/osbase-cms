@@ -15,7 +15,7 @@ export function lowestLevel(s: LoggingSettings, target: LogTarget, area: LogArea
 	return s.areas[area] ?? base;
 }
 
-/** The area of a record's category, e.g. ['supabase-cms', 'notes'] → notes. */
+/** The area of a record's category, e.g. ['osbase-cms', 'notes'] → notes. */
 export function areaOf(category: readonly string[]): LogArea | null {
 	const a = category[0] === ROOT ? category[1] : undefined;
 	return a !== undefined && (LOG_AREAS as readonly string[]).includes(a) ? (a as LogArea) : null;

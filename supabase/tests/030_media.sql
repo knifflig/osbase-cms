@@ -44,7 +44,7 @@ $$;
 
 -- the default settings, with a site cover, a favicon and a logo (both as vault paths)
 insert into public.vault_files (id, vault_id, path, content, mtime, ctime, size, user_id)
-select 'v1::settings', 'v1', '.obsidian/plugins/supabase-cms/data.json',
+select 'v1::settings', 'v1', '.obsidian/plugins/osbase-cms/data.json',
        -- the main language's addresses without prefix, as these tests were written
        jsonb_set(f, '{site}', (f -> 'site') || '{"cover": "[[site.png]]", "languagePrefix": "others", "favicon": "media/fav.png",
          "logo": {"name": "Site", "alt": "", "path": "media/logo.svg", "wordmark": true}}')::text,

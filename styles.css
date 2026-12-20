@@ -1,77 +1,77 @@
-/* oBase CMS: the Log tab (src/ui/views/log.ts) and its status bar counter. */
-.supabase-cms-log {
+/* osBase CMS: the Log tab (src/ui/views/log.ts) and its status bar counter. */
+.osbase-cms-log {
 	display: flex;
 	flex-direction: column;
 	gap: var(--size-4-2);
 }
 
-.supabase-cms-log-bar {
+.osbase-cms-log-bar {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--size-4-2);
 	align-items: center;
 }
 
-.supabase-cms-log-list {
+.osbase-cms-log-list {
 	display: flex;
 	flex-direction: column;
 	gap: var(--size-4-1);
 	font-size: var(--font-ui-small);
 }
 
-.supabase-cms-log-empty {
+.osbase-cms-log-empty {
 	color: var(--text-muted);
 }
 
-.supabase-cms-log-row {
+.osbase-cms-log-row {
 	padding: var(--size-4-1) var(--size-4-2);
 	border-left: 3px solid var(--background-modifier-border);
 	border-radius: var(--radius-s);
 	background: var(--background-secondary);
 }
 
-.supabase-cms-log-row[data-level='warning'] {
+.osbase-cms-log-row[data-level='warning'] {
 	border-left-color: var(--color-yellow);
 }
 
-.supabase-cms-log-row[data-level='error'],
-.supabase-cms-log-row[data-level='fatal'] {
+.osbase-cms-log-row[data-level='error'],
+.osbase-cms-log-row[data-level='fatal'] {
 	border-left-color: var(--color-red);
 }
 
-.supabase-cms-log-head {
+.osbase-cms-log-head {
 	display: flex;
 	gap: var(--size-4-2);
 	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
 }
 
-.supabase-cms-log-level {
+.osbase-cms-log-level {
 	font-weight: var(--font-semibold);
 }
 
-.supabase-cms-log-message {
+.osbase-cms-log-message {
 	color: var(--text-normal);
 	overflow-wrap: anywhere;
 }
 
-.supabase-cms-log-path {
+.osbase-cms-log-path {
 	font-size: var(--font-ui-smaller);
 }
 
-.supabase-cms-log-props pre {
+.osbase-cms-log-props pre {
 	margin: var(--size-4-1) 0 0;
 	font-size: var(--font-ui-smaller);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
 
-.supabase-cms-log-counter {
+.osbase-cms-log-counter {
 	color: var(--text-warning);
 }
 
 /* Features page: the state of a feature's complementary plugins (src/ui/settings/features.ts) */
-.supabase-cms-lamp {
+.osbase-cms-lamp {
 	display: inline-flex;
 	vertical-align: text-bottom;
 	margin-inline-end: var(--size-4-2);
@@ -79,52 +79,52 @@
 }
 
 /* A description that starts with a badge: two columns, so the text never wraps under the badge. */
-.supabase-cms-lamp-desc {
+.osbase-cms-lamp-desc {
 	display: flex;
 	align-items: flex-start;
 	gap: var(--size-4-2);
 }
 
-.supabase-cms-lamp-desc .supabase-cms-lamp {
+.osbase-cms-lamp-desc .osbase-cms-lamp {
 	flex: none;
 	align-items: center;
 	height: 1lh;
 	margin-inline-end: 0;
 }
 
-.supabase-cms-lamp svg {
+.osbase-cms-lamp svg {
 	width: var(--icon-s);
 	height: var(--icon-s);
 }
 
-.supabase-cms-lamp.mod-badge-check {
+.osbase-cms-lamp.mod-badge-check {
 	color: var(--color-green);
 }
 
-.supabase-cms-lamp.mod-badge {
+.osbase-cms-lamp.mod-badge {
 	color: var(--color-orange);
 }
 
-.supabase-cms-lamp.mod-badge-minus {
+.osbase-cms-lamp.mod-badge-minus {
 	color: var(--color-yellow);
 }
 
 /* Autodiscover (src/ui/settings/pages.ts): the folder-search icon turns while it works. */
-.supabase-cms-discover {
+.osbase-cms-discover {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--size-4-1);
 }
 
-.supabase-cms-discover-icon {
+.osbase-cms-discover-icon {
 	display: inline-flex;
 }
 
-.supabase-cms-discover.is-busy .supabase-cms-discover-icon {
-	animation: supabase-cms-turn 0.7s linear infinite;
+.osbase-cms-discover.is-busy .osbase-cms-discover-icon {
+	animation: osbase-cms-turn 0.7s linear infinite;
 }
 
-@keyframes supabase-cms-turn {
+@keyframes osbase-cms-turn {
 	from {
 		transform: rotate(0deg);
 	}
@@ -134,8 +134,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.supabase-cms-discover.is-busy .supabase-cms-discover-icon {
+	.osbase-cms-discover.is-busy .osbase-cms-discover-icon {
 		animation: none;
 		opacity: 0.5;
 	}
+}
+
+/* The box with a text to copy (src/ui/modals/copy.ts) */
+.osbase-cms-copy-text {
+	width: 100%;
+	min-height: 12em;
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	resize: vertical;
 }

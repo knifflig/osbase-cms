@@ -10,11 +10,11 @@ import { addContentBase } from '../../features/structure/manage';
 import { runAction } from '../action';
 import { NameModal } from '../modals/name';
 import { count, linkPropertyList, autosetupRow, nameRows } from './shared';
-import type { SupabaseCmsSettingTab } from './tab';
+import type { OsbaseCmsSettingTab } from './tab';
 
 const MESSAGE = 'Its folder and notes stay in the vault, but they are no longer published.';
 
-function basePage(tab: SupabaseCmsSettingTab, b: ContentBase, i: number): SettingDefinitionPage {
+function basePage(tab: OsbaseCmsSettingTab, b: ContentBase, i: number): SettingDefinitionPage {
 	const s = () => tab.plugin.settings;
 	const taken = () => s().content.bases.filter((_, j) => j !== i).map((x) => x.name);
 	const def = isDefault(s(), 'base', b.name);
@@ -35,7 +35,7 @@ function basePage(tab: SupabaseCmsSettingTab, b: ContentBase, i: number): Settin
 	};
 }
 
-export function contentPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
+export function contentPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 	const plugin = tab.plugin;
 	const s = plugin.settings;
 	return {

@@ -188,7 +188,7 @@ describe('Media notes', () => {
 		await run('new-media-note');
 		expect(app.frontmatter('collections/media/photo.md')).toMatchObject({ width: null, height: null });
 		expect(Notice.shown).toEqual([]);
-		expect(plugin.logs.recent().find((r) => r.level === 'warning' && r.category === 'supabase-cms.notes')?.props['path']).toBe('content/_attachments/photo.heic');
+		expect(plugin.logs.recent().find((r) => r.level === 'warning' && r.category === 'osbase-cms.notes')?.props['path']).toBe('content/_attachments/photo.heic');
 	});
 
 	test('a PDF: no size is read', async ({ app, run }) => {

@@ -4,7 +4,7 @@ Source: `src/core/settings/` (`CmsSettings`, `DEFAULT_SETTINGS`, `normalizeSetti
 (the tab), `src/features/structure/manage.ts` (Autosetup), `src/features/structure/menus.ts` and
 `src/core/menus.ts` (Autodiscover), `src/features/setup/plugins.ts` (complementary plugins'
 Autosetup), `src/core/dashboard/base.ts`, `src/features/*/commands.ts`, `src/main.ts`; in SQL
-`cms.default_config`, `cms.normalize_config`. Example: `vault/.obsidian/plugins/supabase-cms/data.json`.
+`cms.default_config`, `cms.normalize_config`. Example: `vault/.obsidian/plugins/osbase-cms/data.json`.
 
 ## Contents
 
@@ -17,7 +17,7 @@ Autosetup), `src/core/dashboard/base.ts`, `src/features/*/commands.ts`, `src/mai
 
 ## 1. Where the settings live
 
-The plugin saves its settings in `<vault>/.obsidian/plugins/supabase-cms/data.json` (version 4).
+The plugin saves its settings in `<vault>/.obsidian/plugins/osbase-cms/data.json` (version 4).
 SupaBase Jump syncs that file into `public.vault_files` when its option **Sync settings, themes and
 plugins** is on; `cms.process_file` reads it into `cms.sites.config`, and a change to it reprocesses the
 whole site. Without the synced file, or with invalid JSON in it, no note is processed and the site gets
@@ -139,7 +139,7 @@ collection's name, the description else none (`cms_paths`, `cms_resolve`).
 
 ## 3. The settings tab, as the reader sees it
 
-Settings → **oBase CMS**. The top level: **Sync plugin**, **Website**, **Pages**, **Content
+Settings → **osBase CMS**. The top level: **Sync plugin**, **Website**, **Pages**, **Content
 bases**, **Collections**, **Features**, **Logging**. Lists are edited on their own sub-pages; the
 settings search finds every control. Changes are saved at once. Every entry that is not a default has
 a **Delete** button on its sub-page (with a confirmation); a default shows **Default** instead and its
@@ -154,9 +154,9 @@ notes or images as you type and write their path.
   website on top, install SupaBase Jump and connect your Supabase project."; connected:
   "Connected vault: <id>."), while SupaBase Jump is on **Signed in as**, **This device**, **Last
   sync**; group **Plugin** with the SupaBase Jump row (like a complementary plugin's row: state icon,
-  Autosetup (greyed out: no script), **Install**, **Enable** or **Open**); group **Database**: **Copy
-  setup SQL** (step 1), **Copy registration SQL** (step 2; needs SupaBase Jump's vault ID), **Copy
-  removal SQL**. A missing SupaBase Jump is no warning (only a debug log record).
+  Autosetup (greyed out: no script), **Install**, **Enable** or **Open**); group **Database**: **Show
+  setup SQL** (step 1), **Show registration SQL** (step 2; needs SupaBase Jump's vault ID), **Show
+  removal SQL**; each opens a box with the SQL selected, to copy with Cmd/Ctrl+C. A missing SupaBase Jump is no warning (only a debug log record).
 - **Website** (sub-page): Address, **Home page** (the main language's: a page's vault path,
   placeholder `pages/home.md`), **Favicon** (vault path of an SVG or PNG, an emoji or a Lucide icon
   name), **Logo** (sub-page, value *None* or the logo's name: **Name**, **Alternative text**, **Path**
@@ -217,7 +217,7 @@ notes or images as you type and write their path.
   **Log file**, **Log tab**, **Developer console** (each a level or *Off*) and a heading **Areas** with
   a dropdown per area (*Default* or a level: Settings, New notes, Folders, bases and collections,
   Checks, Dashboard, Database setup, Vault access, SupaBase Jump, Logging itself); always **Keep log
-  files** (days), **Keep database log rows** (days), **Open log** and **Copy debug report** (its
+  files** (days), **Keep database log rows** (days), **Open log** and **Show debug report** (its
   description names the log folder). If another plugin set up the logging library first, a line
   **Logging is shared** says these settings take effect after Obsidian restarts.
 
@@ -276,7 +276,7 @@ date, list) for every CMS property.
 
 ## 5. Commands
 
-Command palette names (prefix **SupaBase CMS:**):
+Command palette names (prefix **osBase CMS:**):
 
 | Command | Does | Available |
 |---|---|---|
@@ -292,12 +292,12 @@ Command palette names (prefix **SupaBase CMS:**):
 | **Create dashboard** | Creates `CMS.base` at the vault root (Obsidian Bases) unless it exists, and opens it: a view per content base (title, date, tags, its link properties), Pages (title, up, order), Drafts, Scheduled, each collection. Cards if Bases CMS is enabled, else tables; every view holds both the table columns and the Bases CMS card options. Views of pages and content show the formula `status`: **Draft** (`draft` is not false), **Scheduled** (not a draft, `date` still to come), **Expired** (`expires` has passed) or **Published**, from the note's own properties (an address taken by another note or a content note without a date shows only in Check all content). **Repair dashboard** also replaces the older three-value formula. | always |
 | **Repair dashboard** | Switches `CMS.base`'s views between cards and tables to match whether Bases CMS is enabled, adds the `status` formula (or replaces the older one without Expired) and gives table columns to views that have none; the user's own changes and views stay. Creates `CMS.base` if missing. Notice: "CMS.base now shows Bases CMS cards." / "… tables.", or "CMS.base is fine as it is." Also Features → Dashboard → **Autosetup**. | always |
 | **Set property types** | Sets Obsidian's property types for the built-in and registered properties. | always |
-| **Copy database setup SQL**, **Copy database removal SQL** | Copies the SQL to the clipboard. | always |
+| **Show database setup SQL**, **Show database removal SQL** | Shows the SQL in a box, selected, to copy with Cmd/Ctrl+C. The plugin never uses the clipboard itself. | always |
 | **Open log** | Opens the Log tab in the right sidebar (see below). | always |
-| **Copy debug report** | Copies the plugin and Obsidian versions, SupaBase Jump's state (version, enabled, vault ID set or not, settings sync), the shape of the settings (languages, prefix, folders, names of bases, collections and menus, logging) and the last log records since the plugin started (up to 500, from memory: Trace and up in debug mode, Info and up otherwise, whatever the target levels; secrets removed) to the clipboard, to paste into a bug report. Copy it before restarting Obsidian. | always |
+| **Show debug report** | Shows the plugin and Obsidian versions, SupaBase Jump's state (version, enabled, vault ID set or not, settings sync), the shape of the settings (languages, prefix, folders, names of bases, collections and menus, logging) and the last log records since the plugin started (up to 500, from memory: Trace and up in debug mode, Info and up otherwise, whatever the target levels; secrets removed) in a box to copy from, to paste into a bug report. Copy it before restarting Obsidian. | always |
 
 **Log files.** The plugin writes log records as JSON lines to
-`<config folder>/plugins/supabase-cms/logs/<YYYY-MM-DD>-<device>.jsonl` (usually `.obsidian`; one file per device and UTC day, a new
+`<config folder>/plugins/osbase-cms/logs/<YYYY-MM-DD>-<device>.jsonl` (usually `.obsidian`; one file per device and UTC day, a new
 part `-2`, `-3`… past 1 MB), every 10 seconds. SupaBase Jump syncs them with the plugin folder when
 **Sync settings, themes and plugins** is on; the database reads each record once into `cms_logs`.
 The plugin deletes log files of every device after **Keep log files** days, at start and every 6
@@ -310,7 +310,7 @@ what to do (the error also goes to the log with its cause), and successful actio
 instead of popping up: **Open log** (command, or the button on the Logging page) opens it. It lists the
 records of this session that reach the **Log tab** level (up to 500; with debug mode off: warnings
 and up) newest first, as they come, with a level filter ("Trace and up" …),
-an area filter, Copy (the shown records as JSON lines) and Clear (the tab and the counter, not the log file); a
+an area filter, a copy icon (shows the shown records as JSON lines in a box to copy from) and Clear (the tab and the counter, not the log file); a
 record's path opens the note; **Details** shows its properties. On desktop a status bar counter
 ("CMS: 2 ⚠") counts warnings and errors that arrived while the tab was not shown (alerts not
 counted); clicking it opens the tab. Mobile has no status bar: open the tab with the command.
@@ -327,9 +327,9 @@ plugin** → **Database**):
 
 1. In SupaBase Jump, switch on **Sync settings, themes and plugins** first: the database reads these
    settings from the synced `data.json`; without it every note stays unprocessed (`no-settings`).
-2. **Copy setup SQL** and run it in Supabase's SQL editor (`supabase/cms.sql`). Safe to run again after
+2. **Show setup SQL**, copy it and run it in Supabase's SQL editor (`supabase/cms.sql`). Safe to run again after
    an update: everything derived is rebuilt; registered sites and old addresses are kept.
-3. Sync the vault once, then **Copy registration SQL** and run it: `select
+3. Sync the vault once, then **Show registration SQL**, copy it and run it: `select
    cms.register_site('<vault id>');` makes the vault a site. The site's public key is the slugified vault
    ID (a second argument sets another key).
 
@@ -339,4 +339,4 @@ or, with **Store attachments in folder**, to its multipage post's (`content/post
 an entry's to its collection's (`collections/authors/_attachments`). Notes outside the CMS, and areas
 whose Attachments folder is empty, keep Obsidian's own attachment setting.
 
-**Copy removal SQL** (`supabase/cms.down.sql`) removes the content model; the synced notes stay.
+**Show removal SQL** (`supabase/cms.down.sql`) removes the content model; the synced notes stay.

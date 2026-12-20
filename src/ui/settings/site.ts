@@ -1,5 +1,6 @@
 /** Settings page "Website": address, home page, favicon, logo, cover, links, languages with their home pages and listing names. */
 import type { SettingDefinitionItem, TFile } from 'obsidian';
+import { cmsRoots } from '../../core/location/folders';
 import { newLanguage } from '../../core/settings/defaults';
 import { codeProblem } from '../../core/rules/names';
 import { ensureLanguageHome } from '../../features/structure/manage';
@@ -7,10 +8,10 @@ import { runAction } from '../action';
 import { NameModal } from '../modals/name';
 import { namesList } from './shared';
 import { isImage, isNote, withPathSuggest } from './suggest';
-import type { SupabaseCmsSettingTab } from './tab';
+import type { OsbaseCmsSettingTab } from './tab';
 
 /** A text field for a vault path, with suggestions; `accept` limits them (notes, images). */
-function pathRow(tab: SupabaseCmsSettingTab, name: string, desc: string, key: string, placeholder: string, accept: (f: TFile) => boolean): SettingDefinitionItem {
+function pathRow(tab: OsbaseCmsSettingTab, name: string, desc: string, key: string, placeholder: string, accept: (f: TFile) => boolean): SettingDefinitionItem {
 	return {
 		name,
 		desc,
@@ -19,14 +20,14 @@ function pathRow(tab: SupabaseCmsSettingTab, name: string, desc: string, key: st
 				const v = tab.getControlValue(key);
 				text.setValue(typeof v === 'string' ? v : '');
 				text.setPlaceholder(placeholder);
-				withPathSuggest(tab.app, text, (v) => void tab.setControlValue(key, v), () => undefined, accept);
+				withPathSuggest(tab.app, text, () => cmsRoots(tab.plugin.settings), (v) => void tab.setControlValue(key, v), () => undefined, accept);
 			});
 		},
 	};
 }
 
 /** A language's home page: a page's vault path (or a link); the main language must have one. */
-export function homeRow(tab: SupabaseCmsSettingTab, i: number): SettingDefinitionItem {
+export function homeRow(tab: OsbaseCmsSettingTab, i: number): SettingDefinitionItem {
 	return pathRow(
 		tab,
 		'Home page',
@@ -40,7 +41,7 @@ export function homeRow(tab: SupabaseCmsSettingTab, i: number): SettingDefinitio
 }
 
 /** The Logo sub-page: name, alternative text, file and whether it is a wordmark. */
-function logoPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
+function logoPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 	const logo = () => tab.plugin.settings.site.logo;
 	return {
 		type: 'page',
@@ -56,7 +57,7 @@ function logoPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
 	};
 }
 
-export function sitePage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
+export function sitePage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 	const plugin = tab.plugin;
 	const s = plugin.settings.site;
 	const isMain = (i: number) => i === 0;

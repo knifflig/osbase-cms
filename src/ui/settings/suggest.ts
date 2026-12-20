@@ -4,6 +4,7 @@
  * keeps working.
  */
 import { AbstractInputSuggest, type App, type TFile, type TextComponent } from 'obsidian';
+import { filesIn } from '../../adapters/folders';
 
 /** A choice: a vault file, or a named target (a content base or collection) with what it is. */
 export type PathChoice = { kind: 'file'; file: TFile } | { kind: 'named'; name: string; what: string };
@@ -13,6 +14,8 @@ export class PathSuggest extends AbstractInputSuggest<PathChoice> {
 		app: App,
 		private input: HTMLInputElement,
 		private choose: (value: string) => void,
+		/** The folders to suggest files from: the CMS folders, never the whole vault. */
+		private roots: () => readonly string[],
 		/** Which files to offer; all by default. */
 		private accept: (file: TFile) => boolean = () => true,
 		/** Named targets offered before the files. */
@@ -26,8 +29,7 @@ export class PathSuggest extends AbstractInputSuggest<PathChoice> {
 		const named: PathChoice[] = this.named()
 			.filter((n) => n.name.toLowerCase().includes(q))
 			.map((n) => ({ kind: 'named', ...n }));
-		const files: PathChoice[] = this.app.vault
-			.getFiles()
+		const files: PathChoice[] = filesIn(this.app, this.roots())
 			.filter((f) => this.accept(f) && f.path.toLowerCase().includes(q))
 			.slice(0, 50)
 			.map((file) => ({ kind: 'file', file }));
@@ -50,10 +52,10 @@ export const isNote = (f: TFile): boolean => f.extension === 'md';
 export const isImage = (f: TFile): boolean => /^(png|jpe?g|gif|webp|svg|avif|ico)$/i.test(f.extension);
 
 /** Adds the suggest to a text field: typing saves through `save`; choosing also redraws via `chosen`. */
-export function withPathSuggest(app: App, text: TextComponent, save: (v: string) => void, chosen: () => void, accept?: (f: TFile) => boolean, named?: () => Array<{ name: string; what: string }>): void {
+export function withPathSuggest(app: App, text: TextComponent, roots: () => readonly string[], save: (v: string) => void, chosen: () => void, accept?: (f: TFile) => boolean, named?: () => Array<{ name: string; what: string }>): void {
 	text.onChange(save);
 	new PathSuggest(app, text.inputEl, (v) => {
 		save(v);
 		chosen();
-	}, accept, named);
+	}, roots, accept, named);
 }

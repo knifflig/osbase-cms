@@ -1,7 +1,7 @@
 {
 	"name": "obsidian-supabase-cms",
-	"version": "1.0.0",
-	"description": "oBase CMS: use your vault as a CMS on top of SupaBase Jump",
+	"version": "1.0.1",
+	"description": "osBase CMS: use your vault as a CMS on top of SupaBase Jump",
 	"main": "main.js",
 	"type": "module",
 	"private": true,
