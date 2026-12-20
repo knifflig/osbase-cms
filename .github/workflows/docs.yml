@@ -1,0 +1,66 @@
+name: Website
+
+# Builds the project website (docs/, a subtree of obase-cms-starter) from the published content in
+# Supabase, not from files in this repository, and publishes it on GitHub Pages. The repository
+# variables name the CMS: DOCS_SUPABASE_URL, DOCS_SUPABASE_PUBLISHABLE_KEY (the public key) and
+# DOCS_CMS_SITE. Content changes in Supabase need a manual run (Actions → Website → Run workflow).
+
+on:
+    workflow_dispatch:
+    push:
+        branches: [main]
+        paths: ['docs/**', '.github/workflows/docs.yml']
+
+permissions:
+    contents: read
+
+# one deployment at a time; a newer run waits instead of cancelling one in progress
+concurrency:
+    group: pages
+    cancel-in-progress: false
+
+jobs:
+    not-configured:
+        if: vars.DOCS_SUPABASE_URL == '' || vars.DOCS_SUPABASE_PUBLISHABLE_KEY == '' || vars.DOCS_CMS_SITE == ''
+        runs-on: ubuntu-latest
+        steps:
+            - run: |
+                  echo "::notice::Website not built. Set the repository variables DOCS_SUPABASE_URL, DOCS_SUPABASE_PUBLISHABLE_KEY and DOCS_CMS_SITE."
+
+    build:
+        if: vars.DOCS_SUPABASE_URL != '' && vars.DOCS_SUPABASE_PUBLISHABLE_KEY != '' && vars.DOCS_CMS_SITE != ''
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: docs
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/setup-node@v6
+              with:
+                  node-version-file: docs/.nvmrc
+                  cache: 'npm'
+                  cache-dependency-path: docs/package-lock.json
+            - run: npm ci
+            - name: Build from Supabase
+              env:
+                  NEXT_PUBLIC_SUPABASE_URL: ${{ vars.DOCS_SUPABASE_URL }}
+                  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.DOCS_SUPABASE_PUBLISHABLE_KEY }}
+                  CMS_SITE: ${{ vars.DOCS_CMS_SITE }}
+                  DO_NOT_TRACK: '1'
+              run: npm run build
+            - uses: actions/upload-pages-artifact@v5
+              with:
+                  path: docs/out
+
+    deploy:
+        needs: build
+        runs-on: ubuntu-latest
+        permissions:
+            pages: write
+            id-token: write
+        environment:
+            name: github-pages
+            url: ${{ steps.deployment.outputs.page_url }}
+        steps:
+            - id: deployment
+              uses: actions/deploy-pages@v5

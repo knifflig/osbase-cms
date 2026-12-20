@@ -26,6 +26,29 @@ jobs:
                   bash scripts/tests/test-setup.sh
                   bash scripts/tests/test-dev-vault.sh
 
+    # the project website in docs/ (a subtree of obase-cms-starter): its own checks, on its test content
+    docs:
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: docs
+        env:
+            CMS_SOURCE: fixture
+            NEXT_PUBLIC_CMS_MEDIA_URL: https://media.invalid/functions/v1/cms-media
+            DO_NOT_TRACK: '1'
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/setup-node@v6
+              with:
+                  node-version-file: docs/.nvmrc
+                  cache: 'npm'
+                  cache-dependency-path: docs/package-lock.json
+            - run: npm ci
+            - run: npm run lint
+            - run: npm run typecheck
+            - run: npm test
+            - run: npm run build
+
     database:
         runs-on: ubuntu-latest
         steps:

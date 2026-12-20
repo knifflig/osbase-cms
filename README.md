@@ -147,6 +147,23 @@ npm run lint && npm run build && npm test
 
 `scripts/setup.sh` starts a real Obsidian with SupaBase Jump and this plugin on a local vault `vault`, filled and synced from a development Supabase; with `DEV_VAULT=mockups` it does the same for the example `mockups`. Neither vault is in git: the docs live in the development Supabase and will be published on the [project website](https://knifflig.github.io/osbase-cms/), and the example is seeded once from the `mockups` branch. The [Deployment view](https://knifflig.github.io/osbase-cms/en/docs/architecture/deployment-view) and [Quality requirements](https://knifflig.github.io/osbase-cms/en/docs/architecture/quality-requirements) describe the environment and the tests.
 
+### The project website
+
+[`docs/`](docs) is the project website: a copy of the [obase-cms-starter](https://github.com/knifflig/obase-cms-starter) template, kept as a git subtree. It is built from the published content in Supabase, not from files in this repository. The workflow [Website](.github/workflows/docs.yml) builds it and publishes it on GitHub Pages. It runs on pushes to `main` that change `docs/`, and by hand (**Actions → Website → Run workflow**) after the content changes.
+
+It needs, once:
+
+- **Settings → Pages → Source: GitHub Actions.**
+- Three repository variables (**Settings → Secrets and variables → Actions → Variables**): `DOCS_SUPABASE_URL`, `DOCS_SUPABASE_PUBLISHABLE_KEY` (the public key) and `DOCS_CMS_SITE` (the site's name in the CMS). Until all three are set, the workflow only prints a notice.
+- A Supabase that GitHub's runners and visitors can reach, with the template's `cms-media` edge function for images ([its deploy guide](docs/docs/deploy.md)).
+- The site's address in the CMS settings: `https://knifflig.github.io/obsidian-supabase-cms` while the site is on GitHub Pages.
+
+Change the template upstream and pull it in:
+
+```bash
+git subtree pull --prefix=docs https://github.com/knifflig/obase-cms-starter.git main --squash
+```
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

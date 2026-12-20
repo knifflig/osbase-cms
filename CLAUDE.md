@@ -39,6 +39,10 @@ npm run test:db
 bash scripts/tests/test-setup.sh
 ```
 
+## Project website
+
+- `docs/` is the project website, a git subtree of obase-cms-starter with its own `AGENTS.md`. Change it there, then `git subtree pull --prefix=docs https://github.com/knifflig/obase-cms-starter.git main --squash`. Edit it here only to resolve a pull's conflicts. `.github/workflows/docs.yml` builds it from Supabase and publishes it on GitHub Pages; the job `docs` in `checks.yml` runs its checks.
+
 ## Development vault and database
 
 - `./vault` is the CMS of osBase CMS's own website: the docs are its pages (`pages/home.md`, `pages/Start/`, `pages/Docs/<Section>/`), the updates its posts (`content/posts`, at `/updates`). It is gitignored: a local copy that SupaBase Jump syncs from the development Supabase, where the docs live. Never commit it.
