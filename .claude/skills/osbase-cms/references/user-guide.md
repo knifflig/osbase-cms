@@ -22,7 +22,7 @@ arc42, readers, review) is the `write-docs` skill's job.
 The docs exist once: as notes in `vault/pages/`, with their images in `vault/pages/_attachments/`.
 The vault is not in git: it is a local copy that SupaBase Jump syncs from the development Supabase,
 where the docs live. Edit them there and nowhere else; once the website is live, read them at
-https://knifflig.github.io/obsidian-supabase-cms/. This skill's `references/docs` is a link to
+https://knifflig.github.io/osbase-cms/. This skill's `references/docs` is a link to
 `vault/pages`, so it resolves only where the vault is synced.
 
 The vault (`./vault`, synced to the development Supabase) is the site's CMS, English only, with the
@@ -120,7 +120,7 @@ items and one level of sub-items. The **header** menu's items, in order:
    `pages/Docs/Explanation/Explanation.md`, `pages/Docs/Architecture/Architecture.md`). The pages
    below the parts are not in the menu: each part's own note lists them;
 3. **Updates** (target `posts`, the content base's listing `/en/updates`);
-4. **GitHub** (URL `https://github.com/knifflig/obsidian-supabase-cms`).
+4. **GitHub** (URL `https://github.com/knifflig/osbase-cms`).
 
 The **footer** menu lists `pages/Contact.md`, `pages/Imprint.md`, `pages/Privacy policy.md`; they
 appear on the website once published.

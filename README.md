@@ -13,8 +13,8 @@ Write in Obsidian. Publish on your site. Your notes become the pages, posts and 
 </div>
 
 <div align="center">
-  <a href="https://github.com/knifflig/obsidian-supabase-cms/releases">
-    <img src="https://img.shields.io/github/v/release/knifflig/obsidian-supabase-cms?style=for-the-badge&sort=semver&include_prereleases&label=LATEST&color=FA7416" alt="Latest release" />
+  <a href="https://github.com/knifflig/osbase-cms/releases">
+    <img src="https://img.shields.io/github/v/release/knifflig/osbase-cms?style=for-the-badge&sort=semver&include_prereleases&label=LATEST&color=FA7416" alt="Latest release" />
   </a>
 </div>
 
@@ -26,7 +26,7 @@ Write in Obsidian. Publish on your site. Your notes become the pages, posts and 
 
 **Your content at a glance.** The dashboard `CMS.base` shows every post, recipe, page and author as a card with its cover photo and status: Published, Draft, Scheduled or Expired.
 
-**A real site to explore.** The branch [`mockups`](https://github.com/knifflig/obsidian-supabase-cms/tree/mockups) holds a complete example vault: Crumb & Co, a small bakery with a journal, recipes, a baking course in several chapters, authors, categories, a German version and a members-only post. Check it out into an empty folder and open it in Obsidian to take the tour.
+**A real site to explore.** The branch [`mockups`](https://github.com/knifflig/osbase-cms/tree/mockups) holds a complete example vault: Crumb & Co, a small bakery with a journal, recipes, a baking course in several chapters, authors, categories, a German version and a members-only post. Check it out into an empty folder and open it in Obsidian to take the tour.
 
 ## What it does
 
@@ -56,10 +56,10 @@ Open **Settings → Community plugins → Browse**, search for `osBase CMS`, the
 If it isn't listed yet, install it with BRAT, a plugin that installs other plugins from GitHub:
 
 1. In Obsidian, open **Settings → Community plugins → Browse**, then install and enable BRAT.
-2. In BRAT's settings, click **Add beta plugin**, paste `https://github.com/knifflig/obsidian-supabase-cms` and confirm.
+2. In BRAT's settings, click **Add beta plugin**, paste `https://github.com/knifflig/osbase-cms` and confirm.
 3. Turn on osBase CMS under **Community plugins**.
 
-You can also install it by hand: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/knifflig/obsidian-supabase-cms/releases), put them in `<your vault>/.obsidian/plugins/osbase-cms/`, then restart Obsidian.
+You can also install it by hand: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/knifflig/osbase-cms/releases), put them in `<your vault>/.obsidian/plugins/osbase-cms/`, then restart Obsidian.
 
 ### 3. Set up your database
 
@@ -71,7 +71,7 @@ The setup is safe to run again after an update.
 
 ### 4. Write
 
-Under **Website**, give your site a title and sync again. It worked when **Sync plugin** shows a badge with a check mark and the registration SQL returns a number. Next, follow the tutorial [Publish your first post](https://knifflig.github.io/obsidian-supabase-cms/en/start/publish-your-first-post).
+Under **Website**, give your site a title and sync again. It worked when **Sync plugin** shows a badge with a check mark and the registration SQL returns a number. Next, follow the tutorial [Publish your first post](https://knifflig.github.io/osbase-cms/en/start/publish-your-first-post).
 
 ## Using it
 
@@ -103,17 +103,17 @@ These plugins are optional. **Settings → osBase CMS → Features** shows which
 
 You write in Obsidian. SupaBase Jump copies your vault to your Supabase project. The setup SQL of osBase CMS reads the synced notes and settings and keeps a set of views up to date: `cms_entries`, `cms_menus`, `cms_site` and the others. Your website reads the published content from those views with your project's public key.
 
-osBase CMS doesn't build or host a website for you. You bring one, or build one, that reads the views. [Read your content from a website](https://knifflig.github.io/obsidian-supabase-cms/en/docs/how-to/read-your-content-from-a-website) shows the queries, with typed results in [supabase/types.ts](supabase/types.ts).
+osBase CMS doesn't build or host a website for you. You bring one, or build one, that reads the views. [Read your content from a website](https://knifflig.github.io/osbase-cms/en/docs/how-to/read-your-content-from-a-website) shows the queries, with typed results in [supabase/types.ts](supabase/types.ts).
 
 ## Documentation
 
 The documentation is the website of this project, written with osBase CMS itself in the vault [`vault`](vault).
 
-- [Start](https://knifflig.github.io/obsidian-supabase-cms/en/start): three short lessons that set everything up.
-- [How-to](https://knifflig.github.io/obsidian-supabase-cms/en/docs/how-to): one task each, such as scheduling a post or translating your site.
-- [Reference](https://knifflig.github.io/obsidian-supabase-cms/en/docs/reference): every command, setting, property and problem message.
-- [Explanation](https://knifflig.github.io/obsidian-supabase-cms/en/docs/explanation): how your notes become a website, and what is public when.
-- [Architecture](https://knifflig.github.io/obsidian-supabase-cms/en/docs/architecture): how osBase CMS is built, for developers.
+- [Start](https://knifflig.github.io/osbase-cms/en/start): three short lessons that set everything up.
+- [How-to](https://knifflig.github.io/osbase-cms/en/docs/how-to): one task each, such as scheduling a post or translating your site.
+- [Reference](https://knifflig.github.io/osbase-cms/en/docs/reference): every command, setting, property and problem message.
+- [Explanation](https://knifflig.github.io/osbase-cms/en/docs/explanation): how your notes become a website, and what is public when.
+- [Architecture](https://knifflig.github.io/osbase-cms/en/docs/architecture): how osBase CMS is built, for developers.
 
 ## Troubleshooting
 
@@ -121,7 +121,7 @@ The documentation is the website of this project, written with osBase CMS itself
 
 **The Sync plugin badge has no check mark.** **Status** on the **Sync plugin** page says what is missing: SupaBase Jump not installed, not connected, or **Sync settings, themes and plugins** turned off.
 
-**Something else is wrong.** Run **Show debug report**, copy it and paste the result into an [issue](https://github.com/knifflig/obsidian-supabase-cms/issues). It contains no secrets.
+**Something else is wrong.** Run **Show debug report**, copy it and paste the result into an [issue](https://github.com/knifflig/osbase-cms/issues). It contains no secrets.
 
 ## Privacy and security
 
@@ -134,7 +134,7 @@ The documentation is the website of this project, written with osBase CMS itself
 
 ## Removing it
 
-Click **Show removal SQL** in the plugin's settings, copy it and run it in the SQL Editor. It removes the CMS from your database and leaves your notes and attachments alone. Then uninstall the plugin in Obsidian as usual. [Update or remove the database setup](https://knifflig.github.io/obsidian-supabase-cms/en/docs/how-to/update-or-remove-the-database-setup) has the details.
+Click **Show removal SQL** in the plugin's settings, copy it and run it in the SQL Editor. It removes the CMS from your database and leaves your notes and attachments alone. Then uninstall the plugin in Obsidian as usual. [Update or remove the database setup](https://knifflig.github.io/osbase-cms/en/docs/how-to/update-or-remove-the-database-setup) has the details.
 
 ## Development
 
@@ -145,7 +145,7 @@ npm install
 npm run lint && npm run build && npm test
 ```
 
-`scripts/setup.sh` starts a real Obsidian with SupaBase Jump and this plugin on a local vault `vault`, filled and synced from a development Supabase; with `DEV_VAULT=mockups` it does the same for the example `mockups`. Neither vault is in git: the docs live in the development Supabase and will be published on the [project website](https://knifflig.github.io/obsidian-supabase-cms/), and the example is seeded once from the `mockups` branch. The [Deployment view](https://knifflig.github.io/obsidian-supabase-cms/en/docs/architecture/deployment-view) and [Quality requirements](https://knifflig.github.io/obsidian-supabase-cms/en/docs/architecture/quality-requirements) describe the environment and the tests.
+`scripts/setup.sh` starts a real Obsidian with SupaBase Jump and this plugin on a local vault `vault`, filled and synced from a development Supabase; with `DEV_VAULT=mockups` it does the same for the example `mockups`. Neither vault is in git: the docs live in the development Supabase and will be published on the [project website](https://knifflig.github.io/osbase-cms/), and the example is seeded once from the `mockups` branch. The [Deployment view](https://knifflig.github.io/osbase-cms/en/docs/architecture/deployment-view) and [Quality requirements](https://knifflig.github.io/osbase-cms/en/docs/architecture/quality-requirements) describe the environment and the tests.
 
 ## License
 
@@ -153,7 +153,7 @@ MIT. See [LICENSE](LICENSE).
 
 ## Support
 
-Found a bug or have an idea? [Open an issue](https://github.com/knifflig/obsidian-supabase-cms/issues).
+Found a bug or have an idea? [Open an issue](https://github.com/knifflig/osbase-cms/issues).
 
 ## Thanks
 

@@ -1,6 +1,6 @@
 ---
 name: write-docs
-description: How this project (the obsidian-supabase-cms plugin) writes and updates its documentation - the pages of its own website in vault/pages, in the section Start (Diátaxis tutorials) and the section Docs with its parts How-to (how-to guides), Reference, Explanation (Diátaxis) and Architecture (an arc42 spec for developers, contributors and coding agents), written by a doc-writer agent and checked by two reviewer agents, using an audience ladder, the humanizer pass and a gate that checks the vault and the database. Use this skill whenever someone asks to write, extend, restructure, review or update the docs, the user guide or the architecture docs, add a tutorial, how-to, reference, explanation or architecture page, "document this feature", fix the docs after a change to the plugin, the SQL, the data model, the tests, the environment or the project's rules, or touch anything under vault/pages, even if they do not say "skill", "Diátaxis" or "arc42". Load osbase-cms with it for every CMS fact and for where and how pages are saved. Not for README.md or the posts of Updates (content/posts).
+description: How this project (the osbase-cms plugin) writes and updates its documentation - the pages of its own website in vault/pages, in the section Start (Diátaxis tutorials) and the section Docs with its parts How-to (how-to guides), Reference, Explanation (Diátaxis) and Architecture (an arc42 spec for developers, contributors and coding agents), written by a doc-writer agent and checked by two reviewer agents, using an audience ladder, the humanizer pass and a gate that checks the vault and the database. Use this skill whenever someone asks to write, extend, restructure, review or update the docs, the user guide or the architecture docs, add a tutorial, how-to, reference, explanation or architecture page, "document this feature", fix the docs after a change to the plugin, the SQL, the data model, the tests, the environment or the project's rules, or touch anything under vault/pages, even if they do not say "skill", "Diátaxis" or "arc42". Load osbase-cms with it for every CMS fact and for where and how pages are saved. Not for README.md or the posts of Updates (content/posts).
 ---
 
 # Write the documentation
@@ -29,7 +29,7 @@ Read this file completely, then the references when a step says so:
 
 The docs are the **pages** of osBase CMS's own website, not files in this repository. The development
 vault `./vault` (gitignored, synced from the development Supabase, where the docs live; published at
-https://knifflig.github.io/obsidian-supabase-cms/ once the site is live) is that site's CMS: English only, Multipage content off. `vault/pages/home.md` is the docs' landing page
+https://knifflig.github.io/osbase-cms/ once the site is live) is that site's CMS: English only, Multipage content off. `vault/pages/home.md` is the docs' landing page
 (`/en`). There are two sections, each a folder note with its pages beside it: **Start**
 (`vault/pages/Start/Start.md`, the tutorials) and **Docs** (`vault/pages/Docs/Docs.md`), which nests
 four parts, each a folder note in `vault/pages/Docs/<Part>/` with its pages beside it. A new tutorial

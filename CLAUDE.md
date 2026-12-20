@@ -1,6 +1,6 @@
-# obsidian-supabase-cms: instructions for coding agents
+# osbase-cms: instructions for coding agents
 
-An Obsidian plugin (id `osbase-cms`) plus one SQL script that turn a vault synced by SupaBase Jump into a CMS. Read the Architecture docs first (an arc42 spec written with the write-docs skill; the docs are not in this repository: they will be published at https://knifflig.github.io/obsidian-supabase-cms/, until then read them in the local synced vault, `vault/pages/Docs/Architecture/Architecture.md`): `Deployment view.md` has the environment, `Quality requirements.md` the tests, `Crosscutting concepts.md` the logging levels.
+An Obsidian plugin (id `osbase-cms`) plus one SQL script that turn a vault synced by SupaBase Jump into a CMS. Read the Architecture docs first (an arc42 spec written with the write-docs skill; the docs are not in this repository: they will be published at https://knifflig.github.io/osbase-cms/, until then read them in the local synced vault, `vault/pages/Docs/Architecture/Architecture.md`): `Deployment view.md` has the environment, `Quality requirements.md` the tests, `Crosscutting concepts.md` the logging levels.
 
 ## Rules
 
