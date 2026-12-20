@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(117);
+select plan(126);
 
 select is(cms.slugify('Hello World'), 'hello-world', 'slugify: spaces');
 select is(cms.slugify('  Über Größe & Maß  '), 'ueber-groesse-mass', 'slugify: umlauts');
@@ -76,11 +76,11 @@ select is(cms.normalize_config(null), null, 'no settings stay none');
 select is(cms.normalize_logging(c -> 'in'), c -> 'out', 'normalize_logging: ' || (c ->> 'why'))
 from jsonb_array_elements(pg_read_file('/work/fixtures/logging-cases.json')::jsonb) c;
 select is(cms.normalize_config('{"site": {"mainLanguage": "  ", "languages": []}}') #> '{site,languages}',
-  '[{"code": "en", "name": "English", "title": "", "description": "", "home": "[[home]]"}]', 'no languages: the default language English (en)');
+  '[{"code": "en", "name": "English", "title": "", "description": "", "home": "pages/home.md"}]', 'no languages: the default language English (en)');
 select is(cms.normalize_config('{"site": {"languages": [{"code": "FR", "name": "Français"}, {"code": "de", "name": 3}]}}') #> '{site,languages}',
-  '[{"code": "fr", "name": "Français", "title": "", "description": "", "home": "[[home]]"}, {"code": "de", "name": "", "title": "", "description": "", "home": "[[home.de]]"}]',
+  '[{"code": "fr", "name": "Français", "title": "", "description": "", "home": "pages/home.md"}, {"code": "de", "name": "", "title": "", "description": "", "home": "pages/home.de.md"}]',
   'languages: the first is the main one, no default added in front; a name of the wrong type is empty');
-select is((cms.normalize_config('{"site": {"url": 3, "links": ["a", 1, "b"]}}') -> 'site') - array['description', 'languages', 'languagePrefix', 'icon', 'cover', 'coverAlt'],
+select is((cms.normalize_config('{"site": {"url": 3, "links": ["a", 1, "b"]}}') -> 'site') - array['description', 'languages', 'languagePrefix', 'favicon', 'logo', 'cover', 'coverAlt'],
   '{"url": "", "links": ["a", "b"]}', 'values of the wrong type are left out or replaced');
 select is(cms.normalize_config('{}') #>> '{site,languagePrefix}', 'all', 'languagePrefix: every language by default');
 select is(cms.normalize_config('{"site": {"languagePrefix": "others"}}') #>> '{site,languagePrefix}', 'others', 'languagePrefix: others kept');
@@ -92,10 +92,10 @@ select is(cms.lang_prefix(cms.normalize_config('{"site": {"languagePrefix": "oth
   'lang_prefix: and prefixes the others');
 select is(cms.normalize_config('{"pages": {"folder": "\\web//pages/"}}') #>> '{pages,folder}', 'web/pages', 'folders are cleaned');
 select is(cms.normalize_config('{"content": {"bases": [{"name": " books "}, {"folder": "x"}]}}') #> '{content,bases}',
-  '[{"name": "posts", "names": {}, "folder": "posts", "route": "posts", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
-      {"name": "category", "collection": "categories", "multiple": false}]},
-    {"name": "books", "names": {}, "folder": "books", "route": "books", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
-      {"name": "category", "collection": "categories", "multiple": false}]}]',
+  '[{"name": "posts", "names": {}, "folder": "posts", "route": "posts", "attachments": "_attachments", "properties": [{"name": "authors", "collection": "authors", "type": "list"},
+      {"name": "category", "collection": "categories", "type": "single"}]},
+    {"name": "books", "names": {}, "folder": "books", "route": "books", "attachments": "_attachments", "properties": [{"name": "authors", "collection": "authors", "type": "list"},
+      {"name": "category", "collection": "categories", "type": "single"}]}]',
   'a base without folder and route uses its name, one without name is left out; posts and the default properties are added in front');
 select is(cms.normalize_config('{"content": {"bases": [{"name": "Recipes"}]}, "collections": {"items": [{"name": "Audience"}]}}') #>> '{content,bases,1,route}',
   'recipes', 'a base without route gets its name in lower case, as newBase in src/core/settings/defaults.ts');
@@ -103,62 +103,79 @@ select is(cms.normalize_config('{"collections": {"items": [{"name": "Audience"}]
   'audience', 'a collection without route gets its name in lower case, as newCollection in src/core/settings/defaults.ts');
 select is(cms.normalize_config('{"collections": {"items": [{"name": "m", "kind": "media", "public": true}, {"name": "a", "public": "yes",
   "properties": [{"name": "n", "type": "color"}, {"type": "text"}]}]}}') #> '{collections,items}' -> 3,
-  '{"name": "m", "names": {}, "folder": "m", "kind": "entries", "public": true, "route": "m", "nested": false, "properties": [{"name": "links", "type": "multitext"}]}',
+  '{"name": "m", "names": {}, "folder": "m", "kind": "entries", "public": true, "route": "m", "nested": false, "attachments": "_attachments", "properties": [{"name": "links", "type": "multitext"}]}',
   'collections: only the collection named media is of kind media');
 select is(cms.normalize_config('{"collections": {"items": [{"name": "a", "public": "yes",
   "properties": [{"name": "n", "type": "color"}, {"type": "text"}]}]}}') #> '{collections,items}' -> 3,
-  '{"name": "a", "names": {}, "folder": "a", "kind": "entries", "public": false, "route": "a", "nested": false,
+  '{"name": "a", "names": {}, "folder": "a", "kind": "entries", "public": false, "route": "a", "nested": false, "attachments": "_attachments",
     "properties": [{"name": "links", "type": "multitext"}, {"name": "n", "type": "text"}]}',
   'collections: an unknown type is text, a property without name is left out, links is added in front');
 select is(cms.normalize_config('{"pages": {"properties": [{"name": "audience", "collection": "audience"}, {"name": "audience", "collection": "x"}]}}') #> '{pages,properties}',
-  '[{"name": "audience", "collection": "audience", "multiple": false}]', 'link properties: single by default, the first of a name wins');
+  '[{"name": "audience", "collection": "audience", "type": "single"}]', 'link properties: single by default, the first of a name wins');
 
 -- the defaults are always there and can't be changed where they are fixed; the stored order is kept
 select is(cms.normalize_config('{"content": {"bases": [{"name": "news"}, {"name": "posts", "folder": "blog", "properties": [
-    {"name": "extra", "collection": "x"}, {"name": "category", "collection": "x", "multiple": true}]}, {"name": "news", "folder": "dup"}]}}') #> '{content,bases}',
-  '[{"name": "news", "names": {}, "folder": "news", "route": "news", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
-      {"name": "category", "collection": "categories", "multiple": false}]},
-    {"name": "posts", "names": {}, "folder": "blog", "route": "posts", "properties": [{"name": "authors", "collection": "authors", "multiple": true},
-      {"name": "extra", "collection": "x", "multiple": false}, {"name": "category", "collection": "categories", "multiple": false}]}]',
+    {"name": "extra", "collection": "x"}, {"name": "category", "collection": "x", "type": "list"}]}, {"name": "news", "folder": "dup"}]}}') #> '{content,bases}',
+  '[{"name": "news", "names": {}, "folder": "news", "route": "news", "attachments": "_attachments", "properties": [{"name": "authors", "collection": "authors", "type": "list"},
+      {"name": "category", "collection": "categories", "type": "single"}]},
+    {"name": "posts", "names": {}, "folder": "blog", "route": "posts", "attachments": "_attachments", "properties": [{"name": "authors", "collection": "authors", "type": "list"},
+      {"name": "extra", "collection": "x", "type": "single"}, {"name": "category", "collection": "categories", "type": "single"}]}]',
   'bases: stored order kept, posts keeps its fields, authors is added in front, category is forced in place; the first of a name wins');
 select is(cms.normalize_config('{"collections": {"items": [{"name": "tags", "properties": [{"name": "colour"}, {"name": "links", "type": "number"}]},
     {"name": "media", "public": true, "folder": "m"}, {"name": "authors", "public": false}]}}') #> '{collections,items}',
-  '[{"name": "categories", "names": {}, "folder": "categories", "kind": "entries", "public": true, "route": "categories", "nested": true, "properties": [{"name": "links", "type": "multitext"}]},
-    {"name": "tags", "names": {}, "folder": "tags", "kind": "entries", "public": false, "route": "tags", "nested": false,
+  '[{"name": "categories", "names": {}, "folder": "categories", "kind": "entries", "public": true, "route": "categories", "nested": true, "attachments": "_attachments", "properties": [{"name": "links", "type": "multitext"}]},
+    {"name": "tags", "names": {}, "folder": "tags", "kind": "entries", "public": false, "route": "tags", "nested": false, "attachments": "_attachments",
      "properties": [{"name": "colour", "type": "text"}, {"name": "links", "type": "multitext"}]},
-    {"name": "media", "names": {}, "folder": "m", "kind": "media", "public": false, "route": "media", "nested": false, "properties": [{"name": "links", "type": "multitext"}]},
-    {"name": "authors", "names": {}, "folder": "authors", "kind": "entries", "public": false, "route": "authors", "nested": false, "properties": [{"name": "links", "type": "multitext"}]}]',
+    {"name": "media", "names": {}, "folder": "m", "kind": "media", "public": false, "route": "media", "nested": false, "attachments": "_attachments", "properties": [{"name": "links", "type": "multitext"}]},
+    {"name": "authors", "names": {}, "folder": "authors", "kind": "entries", "public": false, "route": "authors", "nested": false, "attachments": "_attachments", "properties": [{"name": "links", "type": "multitext"}]}]',
   'collections: a missing default in front, stored ones in place; media is of kind media and never public; links is forced to multitext');
 
 -- version 2 -> 3: languages and menus
 select is(cms.normalize_config('{"site": {"title": "Example", "description": "About", "mainLanguage": "EN",
     "languages": [{"code": "DE", "title": "Beispiel"}, {"code": "de", "title": "dup"}, {"code": " "}]}}') -> 'site' -> 'languages',
-  '[{"code": "en", "name": "", "title": "Example", "description": "About", "home": "[[home]]"}, {"code": "de", "name": "", "title": "Beispiel", "description": "", "home": "[[home.de]]"}]',
+  '[{"code": "en", "name": "", "title": "Example", "description": "About", "home": "pages/home.md"}, {"code": "de", "name": "", "title": "Beispiel", "description": "", "home": "pages/home.de.md"}]',
   'languages: version 2''s site title and description become the main language''s entry, in front; codes lower case, the first wins');
 select is(cms.normalize_config('{"site": {"title": "Old", "mainLanguage": "de", "languages": [{"code": "en"}, {"code": "de", "title": "Neu"}]}}') -> 'site' -> 'languages',
-  '[{"code": "de", "name": "", "title": "Neu", "description": "", "home": "[[home]]"}, {"code": "en", "name": "", "title": "", "description": "", "home": "[[home.en]]"}]',
+  '[{"code": "de", "name": "", "title": "Neu", "description": "", "home": "pages/home.md"}, {"code": "en", "name": "", "title": "", "description": "", "home": "pages/home.en.md"}]',
   'languages: an earlier mainLanguage in the list moves to the front and keeps its own title');
 select is(cms.normalize_config('{"menus": [{"key": "footer", "lang": "", "items": [{"label": "A", "target": "[[A]]", "level": 1}]},
     {"key": "main", "lang": "", "items": [{"target": "[[B]]"}, "x", {"target": "[[C]]", "order": "5"}]},
     {"key": "main", "lang": "DE", "pages": false, "items": [{"target": "[[D]]"}, {"target": "[[E]]", "lang": "fr", "order": ""}]},
     {"key": " "}]}') -> 'menus',
-  '[{"key": "footer", "items": [{"label": "A", "target": "[[A]]", "order": 10, "lang": ""}]},
-    {"key": "main", "items": [{"label": "", "target": "[[B]]", "order": 10, "lang": ""}, {"label": "", "target": "", "order": 20, "lang": ""},
-      {"label": "", "target": "[[C]]", "order": 5, "lang": ""}, {"label": "", "target": "[[D]]", "order": 10, "lang": "de"},
-      {"label": "", "target": "[[E]]", "order": 20, "lang": "fr"}]}]',
-  'menus: same keys merged (first wins, items appended), order from the place in the old menu, lang from the old menu, no key left out');
-select is(cms.normalize_config('{"menus": []}') -> 'menus', '[{"key": "main", "items": []}, {"key": "footer", "items": []}]', 'the menus main and footer are always there');
-select is(cms.normalize_config('{"menus": [{"key": "footer"}, {"key": "main", "pages": false}]}') -> 'menus',
-  '[{"key": "footer", "items": []}, {"key": "main", "items": []}]', 'stored menus keep their place; the old pages switch is gone');
+  '[{"key": "header", "items": [{"label": "", "target": "[[C]]", "lang": "", "items": []}, {"label": "", "target": "[[B]]", "lang": "", "items": []},
+      {"label": "", "target": "", "lang": "", "items": []}, {"label": "", "target": "[[D]]", "lang": "de", "items": []},
+      {"label": "", "target": "[[E]]", "lang": "fr", "items": []}]},
+    {"key": "footer", "items": [{"label": "A", "target": "[[A]]", "lang": "", "items": []}]}]',
+  'menus: version 3''s main is header, items sorted by their old order (same keys merged, lang from the old menu), header before footer');
+select is(cms.normalize_config('{"menus": [{"key": "main", "items": [{"target": "a"}]}, {"key": "header", "items": [{"target": "pages/x.md",
+    "items": [{"label": "S", "target": "pages/x/y.md"}, "bad", {"target": 3}]}]}]}') -> 'menus',
+  '[{"key": "header", "items": [{"label": "", "target": "pages/x.md", "lang": "", "items": [{"label": "S", "target": "pages/x/y.md"}, {"label": "", "target": ""}, {"label": "", "target": ""}]}]},
+    {"key": "footer", "items": []}, {"key": "main", "items": [{"label": "", "target": "a", "lang": "", "items": []}]}]',
+  'menus: main stays main next to a header; sub-items kept in order, wrong types empty (as subItems); other menus after the defaults');
+select is(cms.normalize_config('{"menus": []}') -> 'menus', '[{"key": "header", "items": []}, {"key": "footer", "items": []}]', 'the menus header and footer are always there');
+select is(cms.normalize_config('{"menus": [{"key": "x"}, {"key": "footer"}, {"key": "header", "pages": false}]}') -> 'menus',
+  '[{"key": "header", "items": []}, {"key": "footer", "items": []}, {"key": "x", "items": []}]', 'header and footer first, in that order; the old pages switch is gone');
 select is(cms.normalize_config('{"site": {"languages": [{"code": "de"}, {"code": "en", "home": ""}, {"code": "fr", "home": "[[Accueil]]"}]}}') #> '{site,languages}',
-  '[{"code": "de", "name": "", "title": "", "description": "", "home": "[[home]]"}, {"code": "en", "name": "", "title": "", "description": "", "home": ""},
+  '[{"code": "de", "name": "", "title": "", "description": "", "home": "pages/home.md"}, {"code": "en", "name": "", "title": "", "description": "", "home": ""},
     {"code": "fr", "name": "", "title": "", "description": "", "home": "[[Accueil]]"}]',
-  'home: a language without one gets the default link of its place; an empty one stays empty, as in normalizeSettings');
+  'home: a language without one gets the default page of its place; an empty one stays empty, as in normalizeSettings');
+select is(cms.normalize_config('{"pages": {"folder": "web"}, "site": {"languages": [{"code": "en"}, {"code": "de"}]}}') #> '{site,languages}',
+  '[{"code": "en", "name": "", "title": "", "description": "", "home": "web/home.md"}, {"code": "de", "name": "", "title": "", "description": "", "home": "web/home.de.md"}]',
+  'home: the default is a vault path in the pages folder, as defaultHome');
+select is(cms.normalize_config('{"site": {"icon": "🚀", "logo": {"name": "N", "alt": 3, "path": "a/l.svg", "wordmark": true}}}') -> 'site' -> 'favicon', '"🚀"',
+  'favicon: version 3''s icon');
+select is(cms.normalize_config('{"site": {"logo": {"name": "N", "alt": 3, "path": "a/l.svg", "wordmark": true}}}') #> '{site,logo}',
+  '{"name": "N", "alt": "", "path": "a/l.svg", "wordmark": true}', 'logo: name, alt, path and wordmark; wrong types replaced');
+select is(cms.normalize_config('{"pages": {"properties": [{"name": "a", "collection": "c", "multiple": true}, {"name": "b", "collection": "c", "type": "list"},
+    {"name": "c", "collection": "c", "type": "many", "multiple": false}]}}') #> '{pages,properties}',
+  '[{"name": "a", "collection": "c", "type": "list"}, {"name": "b", "collection": "c", "type": "list"}, {"name": "c", "collection": "c", "type": "single"}]',
+  'link properties: version 3''s multiple is the type, an unknown type single');
+select is(cms.normalize_config('{"content": {"attachments": "files", "postAttachments": {"on": true, "folder": "/media/"}, "bases": [{"name": "posts", "attachments": "img"}]}}') -> 'content',
+  cms.normalize_config('{}') -> 'content' || '{"postAttachments": {"on": true, "folder": "media"}}'::jsonb
+    || jsonb_build_object('bases', jsonb_set(cms.normalize_config('{}') #> '{content,bases}', '{0,attachments}', '"img"')),
+  'attachments: each base its own folder, the old area folder is gone; post attachments cleaned');
 select is(cms.normalize_config('{"content": {"bases": [{"name": "posts", "names": {"DE": {"title": "Beiträge"}, "en": {"title": "", "description": ""}, " ": {"title": "x"}, "fr": "bad"}}]}}') #> '{content,bases,0,names}',
   '{"de": {"title": "Beiträge", "description": ""}}', 'listing names: codes in lower case, empty ones left out, as listNames');
-select is(array[cms.page_menu(cms.default_config(), 'main/About.md'), cms.page_menu(cms.default_config(), 'footer/Legal/Imprint.md'),
-                cms.page_menu(cms.default_config(), 'Landing.md'), cms.page_menu(cms.default_config(), 'other/x.md'), cms.page_menu(cms.default_config(), 'main.md')],
-  array['main', 'footer', null, null, null], 'page_menu: the menu whose folder a page is in, as pageMenu');
 select is(cms.j_order('null', 7), 0::numeric, 'order: null is 0, as Number(null)');
 select ok(cms.is_folder_note('content/posts/P/P.md') and not cms.is_folder_note('content/posts/P/a.md') and not cms.is_folder_note('P.md'),
   'folder notes: named like their folder');
@@ -183,9 +200,17 @@ select is((select row(area, name, rel)::text from cms.locate((select c from cfg)
 select is((select area from cms.locate((select c from cfg), 'content/news/a.md')), null, 'locate: a folder that is no content base is not processed');
 select is((select area from cms.locate((select c from cfg), 'collections/tags/a.md')), null, 'locate: a folder that is no collection is not processed');
 select is((select area from cms.locate((select c from cfg), 'notes/a.md')), null, 'locate: outside the three folders');
-select is((select area from cms.locate((select c from cfg), 'content/_attachments/a.md')), null, 'locate: not in the content attachments');
+select is((select area from cms.locate((select c from cfg), 'content/posts/_attachments/a.md')), null, 'locate: not in a base''s attachments');
 select is((select area from cms.locate((select c from cfg), 'pages/_attachments/a.md')), null, 'locate: not in the pages attachments');
-select is((select area from cms.locate((select c from cfg), 'collections/_attachments/a.md')), null, 'locate: not in the collections attachments');
+select is((select area from cms.locate((select c from cfg), 'collections/audience/_attachments/a.md')), null, 'locate: not in a collection''s attachments');
+select is((select area from cms.locate((select c from cfg), 'content/_attachments/a.md')), null,
+  'locate: the content folder itself has no attachments folder (and is no base)');
+select is((select post from cms.locate((select c from cfg), 'content/posts/hello/_attachments/a.md')), 'hello',
+  'locate: a post''s attachments folder is a section while Store attachments in folder is off');
+select is((select area from cms.locate(jsonb_set((select c from cfg), '{content,postAttachments}', '{"on": true, "folder": "_attachments"}'),
+  'content/posts/hello/_attachments/a.md')), null, 'locate: not in a multipage post''s own attachments folder');
+select is((select post from cms.locate(jsonb_set((select c from cfg), '{content,postAttachments}', '{"on": true, "folder": "_attachments"}'),
+  'content/posts/hello/part/_attachments/a.md')), 'hello', 'locate: the post attachments folder is the one in the post folder only');
 select is((select area from cms.locate((select c from cfg), 'pages/a.png')), null, 'locate: notes only');
 select is((select area from cms.locate((select c from cfg), 'pages/a (conflict iPhone 2026-11-20 1405).md')), null, 'locate: not a conflict copy');
 select is((select row(area, name)::text from cms.locate(cms.normalize_config('{"pages": {"folder": ""}, "content": {"folder": ""}}'), 'posts/a.md')),

@@ -2,9 +2,7 @@
 title: How-to guides
 description: Short recipes for one task each, from adding an image to building a website that reads your content.
 draft: false
-audience: "[[beginner]]"
 order: 2
-date: 2026-12-19
 ---
 Each guide gets one job done. They assume you have published a post already; if not, start with [[Publish your first post]]. The three guides under First steps need nothing more. Later guides build on earlier ones and assume you know how to use properties and the plugin's settings. The guide under When something does not work is for any time something goes wrong; you don't need the guides before it.
 
@@ -27,6 +25,7 @@ Each guide gets one job done. They assume you have published a post already; if 
 
 ## Grow your site
 
+- [[Build your menus]]
 - [[Rename a note without breaking links]]
 - [[Translate your site]]
 - [[Use the dashboard and complementary plugins]]

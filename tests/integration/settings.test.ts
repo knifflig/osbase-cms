@@ -45,22 +45,23 @@ function find(tab: Tab, name: string): Item {
 async function rich(app: MockApp, plugin: { settings: typeof DEFAULT_SETTINGS }): Promise<void> {
 	const s = plugin.settings;
 	s.features.multipage = true;
-	s.site.languages.push({ code: 'de', name: 'Deutsch', title: '', description: '', home: '[[home.de]]' }, { code: 'fr', name: '', title: '', description: '', home: '' });
+	s.site.languages.push({ code: 'de', name: 'Deutsch', title: '', description: '', home: 'pages/home.de.md' }, { code: 'fr', name: '', title: '', description: '', home: '' });
 	s.content.bases.push({ ...structuredClone(DEFAULT_SETTINGS.content.bases[0]!), name: 'news', folder: '', route: 'news' });
 	s.collections.items.push({ ...structuredClone(DEFAULT_SETTINGS.collections.items[0]!), name: 'places', folder: '', public: true, nested: true, properties: [{ name: 'opened', type: 'date' }] });
-	s.pages.properties.push({ name: 'team', collection: 'gone', multiple: true });
-	await app.note('pages/main/About.md', { title: 'About us' });
-	await app.note('pages/main/Plain.md', {});
+	s.pages.properties.push({ name: 'team', collection: 'gone', type: 'list' });
+	await app.note('pages/About.md', { title: 'About us' });
+	await app.note('pages/Plain.md', {});
 	s.menus[0]!.items.push(
-		{ label: '', target: '[[About]]', order: 10, lang: '' },
-		{ label: '', target: '[[Plain]]', order: 20, lang: 'de' },
-		{ label: '', target: '[[Missing|Shown#h]]', order: 30, lang: '' },
-		{ label: '', target: 'https://x.example', order: 40, lang: '' },
-		{ label: '', target: 'posts', order: 50, lang: '' },
-		{ label: 'Same', target: '', order: 60, lang: '' },
-		{ label: 'Same', target: '', order: 70, lang: '' },
-		{ label: '', target: '', order: 80, lang: '' },
+		{ label: '', target: 'pages/About.md', lang: '', items: [{ label: '', target: 'pages/Plain.md' }, { label: 'Same', target: '' }, { label: 'Same', target: '' }] },
+		{ label: '', target: '[[Plain]]', lang: 'de', items: [] },
+		{ label: '', target: '[[Missing|Shown#h]]', lang: '', items: [] },
+		{ label: '', target: 'https://x.example', lang: '', items: [] },
+		{ label: '', target: 'posts', lang: '', items: [] },
+		{ label: 'Same', target: '', lang: '', items: [] },
+		{ label: 'Same', target: '', lang: '', items: [] },
+		{ label: '', target: '', lang: '', items: [] },
 	);
+	s.site.logo = { name: 'Acme', alt: 'Acme logo', path: 'pages/_attachments/logo.svg', wordmark: true };
 	app.enablePlugin('folder-notes', '1.8.29', { settings: { folderNoteName: 'index', storageLocation: 'parentFolder' } });
 	app.enablePlugin('supabase-jump', '1.2.5', { settings: { vaultId: 'v1', syncConfigFolder: true } });
 }
@@ -79,12 +80,15 @@ describe('definitions', () => {
 		}
 		expect(items.map((i) => (i as { name?: string }).name)).toEqual(expect.arrayContaining(['About us', 'Plain', 'Missing', 'https://x.example', 'posts', 'Same', 'Same (2)', 'New item']));
 		expect(items.find((i) => (i as { name?: string }).name === 'Folder notes settings')?.['desc']).toContain('Change its settings');
-		// menu target suggestions: bases, public collections and notes
-		const suggest = AbstractInputSuggest.created[0] as unknown as { suggest: (q: string) => Array<{ kind: string }>; renderSuggestion: (t: unknown, el: El) => void; selectSuggestion: (t: unknown) => void; inputEl: El };
+		// menu target suggestions: bases, public collections and notes (as vault paths); the first menu item's
+		type Suggest = { suggest: (q: string) => Array<{ kind: string; what?: string; file?: { path: string } }>; renderSuggestion: (t: unknown, el: El) => void; selectSuggestion: (t: unknown) => void; inputEl: El };
+		const suggests = AbstractInputSuggest.created as unknown as Suggest[];
+		const suggest = suggests.find((x) => x.suggest('').some((h) => h.kind === 'named'))!;
 		const hits = suggest.suggest('');
-		expect(hits.map((h) => h.kind)).toEqual(expect.arrayContaining(['base', 'collection', 'note']));
+		expect([...new Set(hits.map((h) => h.what ?? h.kind))]).toEqual(expect.arrayContaining(['content base', 'collection', 'file']));
+		expect(hits.filter((h) => h.kind === 'file').map((h) => h.file?.path)).toEqual(expect.arrayContaining(['pages/About.md']));
 		for (const h of hits) suggest.renderSuggestion(h, new El('div'));
-		suggest.selectSuggestion(hits.find((h) => h.kind === 'note'));
+		suggest.selectSuggestion(hits.find((h) => h.kind === 'file'));
 		suggest.selectSuggestion(hits[0]);
 		await settle();
 		expect(plugin.settings.menus[0]!.items[0]!.target).toBe('posts');
@@ -178,8 +182,8 @@ describe('definitions', () => {
 
 describe('vault and database rows', () => {
 	test.each([
-		[null, 'Not found. Install and set up SupaBase Jump first.'],
-		[{ vaultId: '' }, 'Turned on, but not set up yet. Finish its setup first.'],
+		[null, 'You can use the CMS in this vault right away.'],
+		[{ vaultId: '' }, 'SupaBase Jump is on, but not set up yet.'],
 		[{ vaultId: 'v1', syncConfigFolder: false }, 'Connected vault: v1. Turn on'],
 		[{ vaultId: 'v1', syncConfigFolder: true }, 'Connected vault: v1'],
 	])('the sync row with Jump settings %o', async (jump, text) => {
@@ -190,15 +194,41 @@ describe('vault and database rows', () => {
 		const plugin = new Plugin(app as never, MANIFEST as never);
 		(plugin as unknown as { data: unknown }).data = structuredClone(DEFAULT_SETTINGS);
 		await plugin.onload();
-		expect(String(find(tabOf(plugin), 'Sync plugin')['desc'])).toContain(text);
+		expect(String(find(tabOf(plugin), 'Status')['desc'])).toContain(text);
 		const reg = find(tabOf(plugin), 'Copy registration SQL');
 		expect(value(reg['disabled'])).toBe(jump === null || jump.vaultId === '');
 		(reg['action'] as () => void)();
-		(find(tabOf(plugin), 'Create missing folders')['action'] as () => void)();
+		(find(tabOf(plugin), 'Autosetup')['action'] as () => void)();
 		await settle();
 		const { clipboard } = await import('../setup');
 		expect(clipboard.text === '').toBe(jump === null || jump.vaultId === '');
-		expect(Notice.shown.at(-1)).toMatch(/^Created|^All folders/);
+		expect(Notice.shown.at(-1)).toMatch(/^Created|^Everything/);
+		plugin.unload();
+	});
+
+	test('the Sync plugin page: who SupaBase Jump syncs as, the plugin row, the database steps; never a secret', async () => {
+		const app = new MockApp();
+		app.enablePlugin('supabase-jump', '1.2.5', { settings: { vaultId: 'v1', syncConfigFolder: true, email: 'me@example.test', deviceName: 'Laptop', lastSyncTime: 0, passwordSecret: 'pw', accessTokenSecret: 'tok', supabaseAnonKey: 'key' } });
+		const { default: Plugin } = await import('../../src/main');
+		const { MANIFEST } = await import('../fixtures');
+		const plugin = new Plugin(app as never, MANIFEST as never);
+		(plugin as unknown as { data: unknown }).data = structuredClone(DEFAULT_SETTINGS);
+		await plugin.onload();
+		const tab = tabOf(plugin);
+		const sync = find(tab, 'Sync plugin');
+		// only the badge shows the state: no text value on the right
+		expect(sync['displayValue']).toBeUndefined();
+		const row = (sync['desc'] as unknown as El).children[0]!;
+		expect(row.cls).toBe('supabase-cms-lamp-desc');
+		expect(row.children[0]?.attrs['data-icon']).toBe('badge-check');
+		expect(row.children[0]?.attrs['aria-label']).toBe('SupaBase Jump: connected');
+		// the text in its own column, so it never wraps under the badge
+		expect(row.children[1]?.text).toMatch(/^Use the SupaBase Jump plugin/);
+		expect(find(tab, 'Signed in as')['desc']).toBe('me@example.test');
+		expect(find(tab, 'This device')['desc']).toBe('Laptop');
+		const page = JSON.stringify(all([sync as SettingDefinitionItem]).map((i) => [i['name'], typeof i['desc'] === 'string' ? i['desc'] : '']));
+		for (const secret of ['pw', 'tok', '"key"']) expect(page).not.toContain(secret);
+		expect(all([sync as SettingDefinitionItem]).map((i) => i['name'] ?? i['heading'])).toEqual(expect.arrayContaining(['Status', 'Plugin', 'SupaBase Jump', 'Database', 'Copy setup SQL', 'Copy registration SQL']));
 		plugin.unload();
 	});
 });
@@ -226,7 +256,7 @@ describe('features', () => {
 	test('the Features page comes after Collections and lists every feature; Vault and Optional plugins are gone', async ({ plugin }) => {
 		const tab = tabOf(plugin);
 		const top = tab.getSettingDefinitions().map((i) => (i as { name?: string; heading?: string }).name ?? (i as { heading?: string }).heading);
-		expect(top).toEqual(['Sync plugin', 'Website', 'Pages', 'Content bases', 'Collections', 'Features', 'Logging', 'Database']);
+		expect(top).toEqual(['Sync plugin', 'Website', 'Pages', 'Content bases', 'Collections', 'Features', 'Logging']);
 		const features = find(tab, 'Features');
 		expect(value(features['displayValue'])).toBe('7 of 8 on');
 		const entries = all([features as SettingDefinitionItem]).filter((i) => i['type'] === 'page' && i !== features);
@@ -234,14 +264,14 @@ describe('features', () => {
 		for (const e of entries) expect(value(e['displayValue'] as string)).toMatch(ON);
 		expect(all(tab.getSettingDefinitions()).some((i) => /Breadcrumbs/.test(String(i['name'])))).toBe(false);
 		expect(() => find(tab, 'Optional plugins')).toThrow();
-		for (const page of ['Pages', 'Content bases', 'Collections']) expect(all([find(tab, page) as SettingDefinitionItem]).some((i) => i['name'] === 'Create missing folders')).toBe(true);
+		for (const page of ['Pages', 'Content bases', 'Collections']) expect(all([find(tab, page) as SettingDefinitionItem]).some((i) => i['name'] === 'Autosetup')).toBe(true);
 		expect(all([feature(tab, 'Dashboard') as SettingDefinitionItem]).some((i) => i['name'] === 'Create dashboard')).toBe(true);
 		expect(all([feature(tab, 'Properties') as SettingDefinitionItem]).some((i) => i['name'] === 'Set property types')).toBe(true);
 	});
 
 	test('the entry icon: one state for all plugins, badge-minus when they differ; plugin rows open their page', async ({ app, plugin }) => {
 		const tab = tabOf(plugin);
-		const icon = (name: string) => (value(feature(tab, name)['desc']) as unknown as El).children[0]?.attrs['data-icon'];
+		const icon = (name: string) => (value(feature(tab, name)['desc']) as unknown as El).children[0]?.children[0]?.attrs['data-icon'];
 		expect(icon('Properties')).toBe('badge-plus');
 		expect(icon('Dashboard')).toBe('badge-plus');
 		expect(typeof feature(tab, 'Publishing')['desc']).toBe('string');
@@ -252,18 +282,52 @@ describe('features', () => {
 		app.plugins.enabledPlugins.delete('pretty-properties');
 		app.plugins.enabledPlugins.delete('obsidian-front-matter-title-plugin');
 		expect(icon('Properties')).toBe('badge');
-		expect((value(feature(tab, 'Properties')['desc']) as unknown as El).children[0]?.attrs['aria-label']).toBe('Front Matter Title: installed, not enabled; Pretty Properties: installed, not enabled');
+		expect((value(feature(tab, 'Properties')['desc']) as unknown as El).children[0]?.children[0]?.attrs['aria-label']).toBe('Front Matter Title: installed, not enabled; Pretty Properties: installed, not enabled');
 		// the plugin row: icon before the name, a button by state
 		for (const [id, label] of [['bases-cms', 'Install'], ['pretty-properties', 'Enable']] as const) {
 			const row = new Setting(new El('div'));
 			const def = all(tab.getSettingDefinitions()).find((i) => (i['aliases'] as string[] | undefined)?.includes(id))!;
 			(def['render'] as (s: Setting) => void)(row);
 			expect(row.nameEl.children[0]?.attrs['data-icon']).toBe(id === 'bases-cms' ? 'badge-plus' : 'badge');
-			expect(row.buttons[0]?.text).toBe(label);
-			row.buttons[0]?.click();
+			expect(row.buttons.at(-1)?.text).toBe(label);
+			// no script for Bases CMS's autosetup while it is not installed, nor for a plugin that is off
+			expect([row.buttons[0]?.text, row.buttons[0]?.disabled]).toEqual(['Autosetup', true]);
+			row.buttons.at(-1)?.click();
 		}
 		const { opened } = await import('../setup');
 		expect(opened).toEqual(['obsidian://show-plugin?id=bases-cms', 'obsidian://show-plugin?id=pretty-properties']);
+	});
+
+	test('Autosetup of Front Matter Title: greyed out until it is enabled, then sets it up for the CMS and reloads it', async ({ app, plugin }) => {
+		const tab = tabOf(plugin);
+		const draw = () => {
+			const row = new Setting(new El('div'));
+			const def = all(tab.getSettingDefinitions()).find((i) => (i['aliases'] as string[] | undefined)?.includes('obsidian-front-matter-title-plugin'))!;
+			(def['render'] as (s: Setting) => void)(row);
+			return row.buttons[0]!;
+		};
+		expect(draw().disabled).toBe(true);
+		let stored: unknown = { templates: { common: { main: 'name', fallback: 'fallback_title' } }, features: { explorer: { enabled: false, mode: 'manage' }, alias: { enabled: false } }, keep: 1 };
+		app.enablePlugin('obsidian-front-matter-title-plugin', '4.5.0', { loadData: async () => stored, saveData: async (d: unknown) => void (stored = d) });
+		const button = draw();
+		expect(button.disabled).toBe(false);
+		button.click();
+		await settle();
+		expect(stored).toMatchObject({ templates: { common: { main: 'title', fallback: 'fallback_title' } }, features: { explorer: { enabled: true, mode: 'manage' }, tab: { enabled: true }, alias: { enabled: false } }, keep: 1 });
+		expect(app.plugins.reloads).toEqual(['off:obsidian-front-matter-title-plugin', 'on:obsidian-front-matter-title-plugin']);
+		expect(Notice.shown.at(-1)).toBe('Front Matter Title now shows the title property of your notes.');
+	});
+
+	test('Autosetup of a plugin that refuses: one notice that says what to do', async ({ app, plugin }) => {
+		const tab = tabOf(plugin);
+		app.enablePlugin('obsidian-front-matter-title-plugin', '4.5.0', {});
+		const row = new Setting(new El('div'));
+		const def = all(tab.getSettingDefinitions()).find((i) => (i['aliases'] as string[] | undefined)?.includes('obsidian-front-matter-title-plugin'))!;
+		(def['render'] as (s: Setting) => void)(row);
+		row.buttons[0]!.click();
+		await settle();
+		expect(Notice.shown).toHaveLength(1);
+		expect(Notice.shown[0]).toMatch(/Front Matter Title/);
 	});
 
 	test('Multipage content: off by default; turning it on needs Folder notes enabled', async ({ app, plugin }) => {
@@ -354,14 +418,26 @@ describe('values', () => {
 		expect(plugin.settings.site.languages[0]!.title).toBe(' Spaced ');
 	});
 
-	test('order: numbers only', async ({ plugin }) => {
+	test('a sub-item round-trips through its keys', async ({ plugin }) => {
 		const tab = tabOf(plugin);
-		const key = 'menus.0.items.0.order';
-		if (plugin.settings.menus[0]!.items.length === 0) plugin.settings.menus[0]!.items.push({ target: '[[x]]', label: '', order: 0 } as never);
-		await tab.setControlValue(key, '3');
-		await tab.setControlValue(key, 'abc');
-		await tab.setControlValue(key, ' ');
-		expect(tab.getControlValue(key)).toBe('3');
+		plugin.settings.menus[0]!.items.push({ label: '', target: 'pages/a.md', lang: '', items: [{ label: '', target: '' }] });
+		await tab.setControlValue('menus.0.items.0.items.0.target', 'pages/a/b.md');
+		await tab.setControlValue('menus.0.items.0.items.0.label', ' B ');
+		// labels keep their spaces, like titles
+		expect(plugin.settings.menus[0]!.items[0]!.items).toEqual([{ label: ' B ', target: 'pages/a/b.md' }]);
+		expect(tab.getControlValue('menus.0.items.0.items.0.target')).toBe('pages/a/b.md');
+	});
+
+	test('the logo: name, alternative text, path and wordmark', async ({ plugin }) => {
+		const tab = tabOf(plugin);
+		await tab.setControlValue('site.logo.name', 'Acme');
+		await tab.setControlValue('site.logo.alt', ' Acme logo ');
+		await tab.setControlValue('site.logo.path', 'pages/_attachments/logo.svg');
+		await tab.setControlValue('site.logo.wordmark', true);
+		await tab.setControlValue('site.favicon', 'pages/_attachments/globe-check.svg');
+		expect(plugin.settings.site).toMatchObject({ favicon: 'pages/_attachments/globe-check.svg', logo: { name: 'Acme', alt: ' Acme logo ', path: 'pages/_attachments/logo.svg', wordmark: true } });
+		expect(find(tab, 'Wordmark')['desc']).toBe('Hides the site title next to the logo.');
+		expect(value(find(tab, 'Logo')['displayValue'])).toBe('Acme');
 	});
 
 	test('a language code is stored in lower case and listing names follow it', async ({ plugin }) => {
@@ -423,15 +499,15 @@ describe('folders', () => {
 		expect(Notice.shown).toEqual(['taken already exists; the folder pages and its setting stay as they were.']);
 	});
 
-	test('a menu folder follows its key; a folder that does not exist yet just changes the setting', async ({ app, plugin }) => {
+	test('a base\'s attachments folder follows its setting; a folder that does not exist yet just changes the setting', async ({ app, plugin }) => {
 		const tab = tabOf(plugin);
-		await app.folder('pages/main');
-		await tab.setControlValue('menus.0.key', 'top');
-		await tab.setControlValue('content.attachments', 'files');
+		await app.note('content/posts/_attachments/a.md', {});
+		await tab.setControlValue('content.bases.0.attachments', 'files');
+		await tab.setControlValue('collections.items.0.attachments', 'img');
 		tab.flushMoves.run();
 		await settle();
-		expect(app.vault.getFolderByPath('pages/top')).not.toBeNull();
-		expect(plugin.settings.content.attachments).toBe('files');
+		expect(app.vault.getFileByPath('content/posts/files/a.md')).not.toBeNull();
+		expect(plugin.settings.collections.items[0]!.attachments).toBe('img');
 		expect(Notice.shown).toEqual([]);
 	});
 });

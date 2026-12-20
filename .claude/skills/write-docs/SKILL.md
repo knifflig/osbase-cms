@@ -1,52 +1,100 @@
 ---
 name: write-docs
-description: How this project (the obsidian-supabase-cms plugin) writes and updates its user documentation - a multipage book for beginners to experts, written by a doc-writer agent and checked by two reviewer agents, using Diátaxis, an audience ladder, the humanizer pass and a gate that checks, syncs and copies the result to docs/user-guide. Use this skill whenever someone asks to write, extend, restructure, review or update the plugin's user docs or user guide, add a tutorial, how-to, reference or explanation page, "document this feature for users", fix the docs after a change to the plugin, or touch anything under vault/content/posts/obsidian-supabase-cms or docs/user-guide, even if they do not say "skill" or "Diátaxis". Load obase-cms with it for every CMS fact and for where and how pages are saved. Not for the developer docs (docs/*.md, README.md).
+description: How this project (the obsidian-supabase-cms plugin) writes and updates its documentation - the pages of its own website in the vault, in five sections (Tutorials, How-to guides, Reference, Explanation in Diátaxis, and Architecture as an arc42 spec for developers, contributors and coding agents), written by a doc-writer agent and checked by two reviewer agents, using an audience ladder, the humanizer pass and a gate that checks the vault, the database, and syncs the pages to docs/user-guide. Use this skill whenever someone asks to write, extend, restructure, review or update the docs, the user guide or the architecture docs, add a tutorial, how-to, reference, explanation or architecture page, "document this feature", fix the docs after a change to the plugin, the SQL, the data model, the tests, the environment or the project's rules, or touch anything under vault/pages or docs/user-guide, even if they do not say "skill", "Diátaxis" or "arc42". Load obase-cms with it for every CMS fact and for where and how pages are saved. Not for README.md or the blog's posts.
 ---
 
-# Write the user documentation
+# Write the documentation
 
-This skill is about **how** the docs are written: the reader levels, the Diátaxis types, the agents and
-their loop, the language pass and the gate. It says nothing about what the CMS does or how a page is
-stored. For that, load the **`obase-cms`** skill:
+This skill is about **how** the docs are written: the readers, the five sections, the agents and their
+loop, the language pass and the gate. It says nothing about what the CMS does or how a page is stored.
+For that, load the **`obase-cms`** skill:
 
-- **Where pages go and how they are saved**: `obase-cms` → `references/user-guide.md` (the book's folder
-  in the vault, structure, frontmatter, images, menu entry, a complete example, the check-sync-copy
-  steps).
+- **Where pages go and how they are saved**: `obase-cms` → `references/user-guide.md` (the docs' folders
+  in the vault, structure and addresses, frontmatter, images, the menu, a complete example, the
+  check-sync-copy steps).
 - **Every fact about the CMS** (folders, settings, properties, commands, publishing, issue codes, the
   database views): `obase-cms` and its references, which are checked against the code. Where the code
   disagrees with them, the code wins and the writer reports the mismatch, so `obase-cms` gets fixed.
+- **Every fact in Architecture** (layers, modules, data model, SQL, tests, environment, rules): the code
+  itself (`src/`, `supabase/`, `tests/`, `scripts/`, `CLAUDE.md`, `package.json`, `vitest.config.ts`).
 
 Read this file completely, then the references when a step says so:
 
-- `references/audience-ladder.md`: the three audience levels, the ladder of examples, a typical page
-  plan and the outline template. Read before an outline or when deciding where a new page goes.
+- `references/audience-ladder.md`: the reader levels, the ladder of examples, a typical page plan and
+  the outline template. Read before an outline or when deciding where a new page goes.
 - `references/page-checklist.md`: the checklist every page passes before it is handed back. Writers and
   reviewers use it.
 
+## What the docs are
+
+The docs are the **pages** of SupaBase CMS's own website. The development vault `./vault` is that
+site's CMS: English only, Multipage content off. `vault/pages/home.md` is the docs' landing page
+(`/en`); each section is a folder note in `vault/pages/<Section>/`, its pages beside it. The header
+menu (Settings → Pages → Menus → header) lists the five sections, their pages as sub-items (filled
+with Autodiscover), then Blog: a new page appears there only after Autodiscover on its section's item
+(or adding it as a sub-item by hand). The blog (`vault/content/posts/`) and the footer pages are part of the site,
+not of the docs.
+
+| Section | `order` | Type | Reader |
+|---|---|---|---|
+| Tutorials | 1 | Diátaxis tutorial | beginner |
+| How-to guides | 2 | Diátaxis how-to | beginner → expert |
+| Reference | 3 | Diátaxis reference | intermediate–expert |
+| Explanation | 4 | Diátaxis explanation | expert-leaning, plain |
+| Architecture | 5 | arc42, one page per chapter | developer (contributors, coding agents) |
+
+The vault has no example content. All example usage (Crumb & Co, a baking blog by Mia Baker) exists
+only inside the pages, as code blocks and screenshots.
+
 ## Principles
 
-**One audience at a time, revealed step by step.** The book serves non-technical users, intermediate
-learners and experts. Every page has one `audience` level. Beginners get the least text, the fewest
+**One reader per page, revealed step by step.** The user sections serve non-technical users,
+intermediate learners and experts; Architecture serves developers. Each page has one intended reader,
+recorded in the outline (pages have no `audience` property). Beginners get the least text, the fewest
 steps and no code; each later page reveals more features through a larger, more complete example, up to
 a full site read from a website. Later pages link back instead of repeating. Details:
 `references/audience-ladder.md`.
 
-**Diátaxis, one type per page.** Use the vendored skill `.claude/skills/writing-documentation/` and its
-reference file for the type: tutorials, how-to guides, reference, explanation. Never mix types on a page;
-move the other material to its own page and link it. Tutorials and the first how-tos are beginner,
-reference is intermediate to expert, explanation is expert-leaning but plain.
+**Diátaxis, one type per page** in the four user sections. Use the vendored skill
+`.claude/skills/writing-documentation/` and its reference file for the type: tutorials, how-to guides,
+reference, explanation. Never mix types on a page; move the other material to its own page and link it.
+
+**arc42 for Architecture.** One page per arc42 chapter, in arc42's order: Introduction and goals,
+Constraints, Context and scope, Solution strategy, Building block view, Runtime view, Deployment view,
+Crosscutting concepts, Architecture decisions, Quality requirements, Risks and technical debt, Glossary.
+Each page does its chapter's job and nothing else. It describes the code as it is now; the code wins
+over the page.
 
 **Natural language.** Every page goes through the vendored `.claude/skills/humanizer/` skill before
-review and again in the final pass. Second person, plain, short sentences, international English, no
-marketing words. The page opens with one or two sentences saying what the reader gets.
+review and again in the final pass. Plain, short sentences, international English, no marketing words.
+User pages speak to the reader in the second person; Architecture pages may describe the system in the
+third person. The page opens with one or two sentences saying what the reader gets.
 
 **Facts from the source, never from memory.** Command names, settings, properties, folders, view and
-column names and issue codes come from `obase-cms` (and through it from the code). A page that names
-something the code does not have is wrong, however plausible it sounds. Examples shown to the reader
-are themselves valid CMS notes for the folder they name.
+column names and issue codes come from `obase-cms` (and through it from the code); architecture facts
+from the code. A page that names something the code does not have is wrong, however plausible it
+sounds. Examples shown to the reader are themselves valid CMS notes for the folder they name.
 
 **The pages are CMS notes.** They are saved and structured exactly as `obase-cms` →
-`references/user-guide.md` says; the book is only done when the CMS itself accepts it (the gate).
+`references/user-guide.md` says; the docs are only done when the CMS itself accepts them (the gate).
+
+## The skill owns Architecture
+
+Architecture replaces the former `docs/architecture.md`, `docs/schema.md` and `docs/development.md`.
+Keep it current: when a change touches any of these, update the Architecture pages through the same
+writer/reviewer loop, in the same piece of work as the change.
+
+| The change touches | Update at least |
+|---|---|
+| Layers, folders, modules, what imports what | Building block view, Solution strategy |
+| A flow (sync, `cms.process_file`, `cms.rebuild`, a command) | Runtime view |
+| The data model: tables, views, properties, settings, issue codes | Building block view, Crosscutting concepts, the matching Reference pages |
+| Tests, coverage thresholds | Quality requirements |
+| The development vault or database, scripts, CI, release | Deployment view |
+| Logging, errors, shared rules | Crosscutting concepts |
+| A rule in `CLAUDE.md`, a design decision or its trade-off | Constraints, Architecture decisions |
+| A new risk, a known gap, a workaround | Risks and technical debt |
+| A new term | Glossary |
 
 ## The agents
 
@@ -55,13 +103,13 @@ The orchestrator (the main session) runs the process with three agents defined i
 | Agent | Job |
 |---|---|
 | `doc-writer` | Writes or revises the pages it is given; applies reviewer findings. |
-| `doc-reviewer-audience` | Audience fit, voice and natural language (humanizer patterns). |
-| `doc-reviewer-lean` | Understandability, leanness, one Diátaxis type, correctness against `obase-cms` and the code. |
+| `doc-reviewer-audience` | Fit for the intended reader, voice and natural language (humanizer patterns). |
+| `doc-reviewer-lean` | Understandability, leanness, one Diátaxis type or arc42 chapter, correctness against `obase-cms` and the code. |
 
 Agent files are loaded only at session start. If a type is not available by name, start a
 general-purpose subagent and tell it: "Read `.claude/agents/<name>.md` first and follow it as your
-instructions." Give each run the exact page list (path, title, type, audience, order, what it covers);
-the agents know nothing else.
+instructions." Give each run the exact page list (path, title, type, intended reader, order, what it
+covers); the agents know nothing else.
 
 Reviewers never edit. They reply per page with concrete edits, or "clear".
 
@@ -69,21 +117,22 @@ Reviewers never edit. They reply per page with concrete edits, or "clear".
 
 ### 1. Outline
 
-The orchestrator (or one writer run) maps every page in a table: path, title, Diátaxis type, audience,
-order, what it covers, which features it reveals. Use the template in `references/audience-ladder.md`.
-Check the ladder: each step up adds features and a bigger example; nothing beginner-level needs a later
-page. Check every feature in the outline against `obase-cms`, so no page is planned for something the
-CMS does not do. The orchestrator approves the outline before anything is written.
+The orchestrator (or one writer run) maps every page in a table: path, title, type (Diátaxis type or
+arc42 chapter), intended reader, order, what it covers, which features it reveals. Use the template in
+`references/audience-ladder.md`. Check the ladder: each step up adds features and a bigger example;
+nothing beginner-level needs a later page. Check every feature in the outline against `obase-cms`, so
+no page is planned for something the CMS does not do. The orchestrator approves the outline before
+anything is written.
 
 ### 2. Scaffold
 
-Create the start page, the section pages (folder notes) and a stub for every page with complete frontmatter as
+Create the landing page, the section notes and a stub for every page with complete frontmatter as
 `obase-cms` → `references/user-guide.md` describes, and a one-line body. Then every link resolves from
 the start and the writer runs only fill bodies.
 
 ### 3. Write and review, one section at a time
 
-For each section (Tutorials, How-to guides, Reference, Explanation):
+For each section (Tutorials, How-to guides, Reference, Explanation, Architecture):
 
 1. One `doc-writer` run writes the section's pages and applies the humanizer.
 2. Both reviewers run **in parallel** on those pages.
@@ -97,40 +146,41 @@ Sections can run in parallel when their pages do not link forward into unfinishe
 
 Writers do not invent images. They list each screenshot they need: file name, what it shows, alt text,
 and the page that embeds it. The orchestrator captures them from the development Obsidian (`node
-scripts/dev-vault.mjs status` to check it runs; screenshots through the DevTools port 9333) into the
-book's images folder (see `obase-cms` → `references/user-guide.md`). A beginner step that means a click
-gets a screenshot.
+scripts/dev-vault.mjs status` to check it runs; screenshots through the DevTools port 9333) into
+`vault/pages/_attachments/`. A beginner step that means a click gets a screenshot. If a screenshot needs
+example notes, create them for the capture only and delete them before the gate: the vault keeps no
+example content.
 
 ### 5. Final pass
 
-One writer run over the whole book: links, `order`, the `prev`/`next` chain, consistent terms, the menu
-entry, the humanizer again. Then one review round by both reviewers over the whole book, findings applied.
+One writer run over all docs: links, `order` within each section, consistent terms, the humanizer
+again. Then one review round by both reviewers over all docs, findings applied.
 
 ### 6. Gate
 
 The work is done only when all of these hold, run as `obase-cms` → `references/user-guide.md` section
 "After writing" describes:
 
-1. **Check all content** in the development vault lists no problem in the book folder.
-2. After a sync, `cms_issues` in the development database has no rows for the book folder, and
-   `cms_entries` lists every page with the expected `path`, `parent`, `position`, `prev` and `next`;
-   `cms_menus` lists the book's menu item.
-3. `node scripts/sync-docs.mjs` has copied the book to `docs/user-guide`, and `node scripts/sync-docs.mjs
-   --check` reports that the copies match.
+1. **Check all content** in the development vault lists no problem anywhere in the vault.
+2. After a sync, in the development database: `cms_issues` has no rows at all; `cms_entries` lists every
+   page with the expected `path`, `parent` and `position`; `cms_menus` for `header` lists the five
+   sections (depth 0) with their pages (depth 1), then Blog.
+3. `node scripts/sync-docs.mjs` has copied `vault/pages` to `docs/user-guide`, and `node
+   scripts/sync-docs.mjs --check` reports that the copies match.
 
 Report the gate's results, not just "done". If a step cannot run (Obsidian or the database not
 reachable), say which and why; never report the gate as passed without it.
 
 ## Updating the docs later
 
-When a feature changes or is added:
+When a feature or the code changes:
 
 1. Read what changed in `obase-cms` (or in the code, if the skill is behind: then fix `obase-cms`
    first or report it).
-2. Find the affected pages by type, reference first (properties, commands, settings, views, issue
-   codes), then the how-tos and tutorials that use the feature, then explanation. `obase-cms` →
-   `references/docs/` shows the current pages.
+2. Find the affected pages by type: reference first (properties, commands, settings, views, issue
+   codes), then the how-tos and tutorials that use the feature, then explanation, then Architecture (the
+   table above). `obase-cms` → `references/docs/` shows the current pages.
 3. Add a how-to only if the change creates a real new task; otherwise extend existing pages. Place any
-   new page on the audience ladder and fix `order` and the `prev`/`next` chain around it.
+   new page on the audience ladder and fix `order` in its section around it.
 4. Run the same loop on just those pages: writer, both reviewers in parallel, at most two rounds.
 5. Run the gate, including `node scripts/sync-docs.mjs`.

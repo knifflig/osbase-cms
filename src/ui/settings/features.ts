@@ -7,12 +7,14 @@
  * entry shows the state as its value ("Always on", "On", "Off") and the plugins' state as a Lucide
  * icon at the start of its description.
  */
-import { setIcon, type Setting, type SettingDefinition, type SettingDefinitionItem, type SettingDefinitionPage } from 'obsidian';
+import { Notice, setIcon, type Setting, type SettingDefinition, type SettingDefinitionItem, type SettingDefinitionPage } from 'obsidian';
 import { folderNotesMismatch, lampOf, openPluginPage, pluginCommands, type PluginLamp, pluginState } from '../../adapters/internals';
 import { FEATURES, type Feature, type FeaturePlugin, type OptionalFeature } from '../../core/features';
-import { createDashboard } from '../../features/dashboard/commands';
+import { createDashboard, dashboardNeedsRepair, repairDashboardFile } from '../../features/dashboard/commands';
+import { pluginSetup } from '../../features/setup/plugins';
+import { autosetup } from '../../features/structure/manage';
 import { setTypes } from '../../features/setup/setup';
-import { action } from '../action';
+import { action, runAction } from '../action';
 import type { SupabaseCmsSettingTab } from './tab';
 
 const STATE_NAMES: Record<PluginLamp, string> = { 'badge-plus': 'not installed', badge: 'installed, not enabled', 'badge-check': 'enabled' };
@@ -41,28 +43,51 @@ function entryDesc(tab: SupabaseCmsSettingTab, f: Feature): string | DocumentFra
 	const states = extra.map((p) => ({ p, lamp: lampOf(pluginState(tab.app, p.id)) }));
 	const lamp = featureLamp(states.map((s) => s.lamp));
 	if (lamp === null) return f.desc;
+	return lampDescription(lamp, states.map((s) => `${s.p.name}: ${STATE_NAMES[s.lamp]}`).join('; '), f.desc);
+}
+
+/**
+ * An entry's description that starts with a state badge: the badge and the text sit in two columns
+ * (styles.css, .supabase-cms-lamp-desc), so a long text never wraps under the badge.
+ */
+export function lampDescription(lamp: PluginLamp | 'badge-minus', label: string, text: string): DocumentFragment {
 	return createFragment((frag) => {
-		const icon = frag.createSpan({
-			cls: `supabase-cms-lamp mod-${lamp}`,
-			attr: { 'aria-label': states.map((s) => `${s.p.name}: ${STATE_NAMES[s.lamp]}`).join('; '), role: 'img' },
-		});
+		const row = frag.createDiv({ cls: 'supabase-cms-lamp-desc' });
+		const icon = row.createSpan({ cls: `supabase-cms-lamp mod-${lamp}`, attr: { 'aria-label': label, role: 'img' } });
 		setIcon(icon, lamp);
-		frag.appendText(f.desc);
+		row.createSpan({ text });
 	});
 }
 
-/** A row for a complementary plugin: its state, what it adds, and a button to its page in Obsidian. */
-function pluginRow(tab: SupabaseCmsSettingTab, p: FeaturePlugin): SettingDefinition {
+/**
+ * A row for another plugin: its state as an icon, what it adds, an Autosetup button (greyed out while
+ * it has no script in src/features/setup/plugins.ts or is not enabled) and a button to its page in
+ * Obsidian. Also used for SupaBase Jump on the Sync plugin page.
+ */
+export function pluginRow(tab: SupabaseCmsSettingTab, p: Pick<FeaturePlugin, 'id' | 'name' | 'adds' | 'required'>): SettingDefinition {
 	const state = () => pluginState(tab.app, p.id);
 	const label = () => (state().enabled ? 'Open' : state().installed ? 'Enable' : 'Install');
+	const setup = pluginSetup(p.id);
 	return {
 		name: p.name,
-		desc: `${p.required ? 'Required. ' : ''}${p.adds}`,
+		desc: `${p.required ? 'Required. ' : ''}${p.adds}${setup === null ? '' : ` Autosetup: ${setup.desc}`}`,
 		aliases: [p.id],
 		render: (setting: Setting) => {
 			const icon = setting.nameEl.createSpan({ cls: `supabase-cms-lamp mod-${lampOf(state())}`, attr: { 'aria-label': `${p.name}: ${STATE_NAMES[lampOf(state())]}`, role: 'img' } });
 			setting.nameEl.prepend(icon);
 			setIcon(icon, lampOf(state()));
+			setting.addButton((b) => {
+				b.setButtonText('Autosetup').setDisabled(setup === null || !state().enabled);
+				b.setTooltip(setup === null ? `No autosetup for ${p.name} yet.` : state().enabled ? `Set up ${p.name} for the CMS.` : `Enable ${p.name} first.`);
+				if (setup !== null) {
+					b.onClick(() =>
+						void runAction('setup', `Autosetup ${p.name}`, async () => {
+							new Notice(await setup.run(tab.plugin));
+							tab.update();
+						}),
+					);
+				}
+			});
 			setting.addButton((b) => b.setButtonText(label()).onClick(() => openPluginPage(p.id)));
 		},
 	};
@@ -75,7 +100,19 @@ function ownRows(tab: SupabaseCmsSettingTab, f: Feature): SettingDefinitionItem[
 		case 'properties':
 			return [{ name: 'Set property types', desc: 'Gives every property the right input in Obsidian, such as a date picker or a checkbox, your own properties included.', action: action('setup', 'Set property types', () => setTypes(plugin)) }];
 		case 'dashboard':
-			return [{ name: 'Create dashboard', desc: 'Opens the dashboard, CMS.base at the top of your vault, and creates it if needed. An existing one stays as it is.', action: action('dashboard', 'Create dashboard', () => createDashboard(plugin)) }];
+			return [
+				{ name: 'Create dashboard', desc: 'Opens the dashboard, CMS.base at the top of your vault, and creates it if needed. An existing one stays as it is.', action: action('dashboard', 'Create dashboard', () => createDashboard(plugin)) },
+				{
+					name: 'Autosetup',
+					desc: dashboardNeedsRepair(plugin)
+						? 'CMS.base has views that need Bases CMS, which is not enabled (or tables while it is). Autosetup switches them; your own changes stay.'
+						: 'Repairs the dashboard: its views show as cards while Bases CMS is enabled, as tables otherwise, each with a Draft, Scheduled, Expired or Published status. Your own changes stay.',
+					action: action('dashboard', 'Repair dashboard', async () => {
+						new Notice(await repairDashboardFile(plugin));
+						tab.update();
+					}),
+				},
+			];
 		case 'commands': {
 			const names = pluginCommands(tab.app, plugin.manifest.id);
 			return [{ name: 'In the command palette', desc: names.length === 0 ? 'Type CMS in the command palette.' : names.join(', ') }];
@@ -83,8 +120,28 @@ function ownRows(tab: SupabaseCmsSettingTab, f: Feature): SettingDefinitionItem[
 		case 'multipage': {
 			if (!plugin.settings.features.multipage) return [];
 			const wrong = folderNotesMismatch(tab.app);
-			const desc = wrong === null ? 'Folder notes is not running.' : wrong.length === 0 ? 'Folder notes is set up the way the CMS needs it.' : `Change its settings: ${wrong.join('; ')}.`;
-			return [{ name: 'Folder notes settings', desc }];
+			const desc = wrong === null ? 'Folder notes is not running.' : wrong.length === 0 ? 'Folder notes is set up the way the CMS needs it.' : `Change its settings, or click Autosetup on its row below: ${wrong.join('; ')}.`;
+			const pa = () => plugin.settings.content.postAttachments;
+			return [
+				{ name: 'Folder notes settings', desc },
+				{
+					name: 'Store attachments in folder',
+					desc: "Each multipage post keeps its images and other files in its own folder, inside the post's folder. Turning it on creates the folders.",
+					render: (setting: Setting) => {
+						setting.addToggle((t) =>
+							t.setValue(pa().on).onChange((v) =>
+								void runAction('settings', 'Change setting', async () => {
+									pa().on = v;
+									await plugin.saveSettings();
+									if (v) new Notice(await autosetup(plugin));
+									tab.update();
+								}),
+							),
+						);
+					},
+				},
+				{ name: 'Attachments folder', desc: "The folder's path, relative to each post's folder.", visible: () => pa().on, control: { type: 'text', key: 'content.postAttachments.folder', placeholder: '_attachments' } },
+			];
 		}
 		default:
 			return [];
@@ -120,6 +177,7 @@ function featurePage(tab: SupabaseCmsSettingTab, f: Feature): SettingDefinitionP
 		desc: entryDesc(tab, f),
 		displayValue: () => (f.mandatory ? 'Always on' : isOn(tab, f) ? 'On' : 'Off'),
 		status: () => {
+			if (f.id === 'dashboard' && dashboardNeedsRepair(tab.plugin)) return 'warning';
 			if (f.mandatory || !s().features[f.id]) return null;
 			if (missingRequired(tab, f).length > 0) return 'warning';
 			return f.id === 'multipage' && (folderNotesMismatch(tab.app)?.length ?? 0) > 0 ? 'warning' : null;

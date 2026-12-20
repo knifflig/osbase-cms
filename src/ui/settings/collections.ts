@@ -9,7 +9,7 @@ import { COLLECTION_HINT } from '../../features/structure/commands';
 import { addCollection } from '../../features/structure/manage';
 import { runAction } from '../action';
 import { NameModal } from '../modals/name';
-import { BUILTIN, count, missingFoldersRow, nameRows } from './shared';
+import { BUILTIN, count, autosetupRow, nameRows } from './shared';
 import type { SupabaseCmsSettingTab } from './tab';
 
 const TYPE_NAMES: Record<ValueType, string> = {
@@ -40,6 +40,7 @@ function collectionPage(tab: SupabaseCmsSettingTab, c: Collection, i: number, me
 			{ name: 'Folder', desc: "Where this collection's entries live, inside the collections folder. Changing it moves the folder.", control: { type: 'text', key: `collections.items.${i}.folder` } },
 			{ name: 'Entries get their own pages', desc: 'For example, a page per author that lists their posts.', visible: !isMedia, control: { type: 'toggle', key: `collections.items.${i}.public` } },
 			{ name: 'Address prefix', desc: "The start of each entry page's address, e.g. authors in /authors/jane.", visible: () => !isMedia && live()?.public === true, control: { type: 'text', key: `collections.items.${i}.route` } },
+			{ name: 'Attachments folder', desc: "Where new images and other files of this collection's entries go, inside its folder. Notes here are not published. Changing it moves the folder.", control: { type: 'text', key: `collections.items.${i}.attachments`, placeholder: '_attachments' } },
 			{ name: 'Entries can nest', desc: 'Entries can sit below other entries with the up property, like subcategories.', visible: !isMedia, control: { type: 'toggle', key: `collections.items.${i}.nested` } },
 			...(isMedia ? [] : nameRows(tab, `collections.items.${i}`)),
 			{
@@ -88,8 +89,7 @@ export function collectionsPage(tab: SupabaseCmsSettingTab): SettingDefinitionIt
 		displayValue: () => count(plugin.settings.collections.items.length, 'collection', 'collections'),
 		items: [
 			{ name: 'Folder', desc: 'Where your collections keep their entries, one folder each. Changing it moves the folder.', control: { type: 'folder', key: 'collections.folder', placeholder: 'collections', validate: (v) => (cleanFolder(v) === '' ? 'Choose a folder.' : undefined) } },
-			{ name: 'Attachments folder', desc: "For images and other files of your collections, inside the collections folder. Notes here don't become entries.", control: { type: 'text', key: 'collections.attachments', placeholder: '_attachments' } },
-			missingFoldersRow(tab),
+			autosetupRow(tab),
 			{
 				type: 'list',
 				heading: 'Collections',

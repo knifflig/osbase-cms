@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "site": {
     "url": "",
     "languages": [
@@ -8,12 +8,18 @@
         "name": "English",
         "title": "",
         "description": "",
-        "home": "[[home]]"
+        "home": "pages/home.md"
       }
     ],
     "languagePrefix": "all",
     "links": [],
-    "icon": "",
+    "favicon": "",
+    "logo": {
+      "name": "",
+      "alt": "",
+      "path": "",
+      "wordmark": false
+    },
     "cover": "",
     "coverAlt": ""
   },
@@ -24,7 +30,7 @@
   },
   "menus": [
     {
-      "key": "main",
+      "key": "header",
       "items": []
     },
     {
@@ -34,31 +40,34 @@
   ],
   "content": {
     "folder": "content",
-    "attachments": "_attachments",
     "bases": [
       {
         "name": "posts",
         "names": {},
         "folder": "posts",
         "route": "posts",
+        "attachments": "_attachments",
         "properties": [
           {
             "name": "authors",
             "collection": "authors",
-            "multiple": true
+            "type": "list"
           },
           {
             "name": "category",
             "collection": "categories",
-            "multiple": false
+            "type": "single"
           }
         ]
       }
-    ]
+    ],
+    "postAttachments": {
+      "on": false,
+      "folder": "_attachments"
+    }
   },
   "collections": {
     "folder": "collections",
-    "attachments": "_attachments",
     "items": [
       {
         "name": "authors",
@@ -68,6 +77,7 @@
         "public": true,
         "route": "authors",
         "nested": false,
+        "attachments": "_attachments",
         "properties": [
           {
             "name": "links",
@@ -83,6 +93,7 @@
         "public": true,
         "route": "categories",
         "nested": true,
+        "attachments": "_attachments",
         "properties": [
           {
             "name": "links",
@@ -98,6 +109,7 @@
         "public": false,
         "route": "media",
         "nested": false,
+        "attachments": "_attachments",
         "properties": [
           {
             "name": "links",

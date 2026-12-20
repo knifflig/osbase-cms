@@ -2,11 +2,7 @@
 title: Schedule a post
 description: Publish a post at a set time and hide it again after a date, with the date and expires properties.
 draft: false
-audience: "[[intermediate]]"
 order: 4
-prev: "[[Check your notes for problems]]"
-next: "[[Keep a note for signed-in readers]]"
-date: 2026-12-19
 ---
 Write a post now and let it go online later, or take it offline on a set date. The same works for pages.
 

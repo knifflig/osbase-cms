@@ -2,17 +2,13 @@
 title: Database views
 description: "The cms_ views and functions a website reads from Supabase: the API version, every column, who reads what, file downloads and the owner's functions."
 draft: false
-audience: "[[expert]]"
 order: 4
-prev: "[[Commands]]"
-next: "[[Problem codes]]"
-date: 2026-12-19
 ---
 The setup SQL creates twelve views and the functions `cms_resolve` and `cms_api_version` in the `public` schema. A website reads them through Supabase's Data API. This page lists each view with its columns, what `cms_resolve` returns, who reads what, how files are downloaded, and the two functions for the database owner.
 
 ## API version
 
-The views, their columns, the two public functions and the answers of `cms_resolve` form the website API. `cms_api_version()` returns its version as `MAJOR.MINOR` text, now `1.1`; version 1.1 added the view `cms_logs`. An addition, such as a new column, raises MINOR. A rename, a removal or a changed meaning raises MAJOR. Anyone may call it: `supabase.rpc('cms_api_version')`.
+The views, their columns, the two public functions and the answers of `cms_resolve` form the website API. `cms_api_version()` returns its version as `MAJOR.MINOR` text, now `2.0`. Version 2.0 renamed the column `icon` of `cms_site` to `favicon` and added the logo's columns there. It also builds `cms_menus` from the menu items in the settings alone, with `depth` 0 or 1. An addition, such as a new column, raises MINOR. A rename, a removal or a changed meaning raises MAJOR. Anyone may call it: `supabase.rpc('cms_api_version')`.
 
 TypeScript types for the whole API are in [`supabase/types.ts`](https://github.com/knifflig/obsidian-supabase-cms/blob/main/supabase/types.ts) in the plugin's repository: `Database` for `createClient<Database>()`, and `Row<'cms_entries'>` for one row of a view.
 
@@ -32,8 +28,8 @@ Every view and `cms_resolve` answer with the rights of the reader. There are thr
 | `cms_paths` | address the reader may open: a note's page or a listing | everyone; the rows depend on the reader |
 | `cms_collections` | entry of a collection, with or without its own page; no media notes | everyone; the rows depend on the reader |
 | `cms_links` | link or embed in the text of a row of `cms_entries` | everyone; the rows depend on the reader |
-| `cms_media` | attachment used by content the reader may read, or the site's icon or cover | everyone; the rows depend on the reader |
-| `cms_menus` | menu item, per language | everyone; the rows depend on the reader |
+| `cms_media` | attachment used by content the reader may read, or the site's favicon, logo or cover | everyone; the rows depend on the reader |
+| `cms_menus` | menu item or sub-item, per language | everyone; the rows depend on the reader |
 | `cms_site` | language of the website | everyone |
 | `cms_redirects` | former address | everyone; only redirects to notes the reader may read |
 | `cms_relations` | value of a link property | everyone; the rows depend on the reader |
@@ -159,7 +155,7 @@ The backlinks of an entry are the rows whose `path` is that entry's path.
 
 ## cms_media
 
-One row per attachment that content the reader may read uses, or that the settings make the site's icon or cover. Members also see the files of members-only notes; editors see every attachment of the site.
+One row per attachment that content the reader may read uses, or that the settings make the site's favicon, logo or cover. Members also see the files of members-only notes; editors see every attachment of the site.
 
 | Column | Type | Content |
 |---|---|---|
@@ -190,22 +186,29 @@ If several media notes describe one file, the first by path counts.
 
 ## cms_menus
 
-The menus of **Pages → Menus**, made for each language of **Website → Languages**: one row per item a reader can see. A menu holds the pages of its folder, such as `pages/main/`, and its extra items; home pages are in no menu. The rules are in [[Folders and settings]].
+The menus of **Pages → Menus**, made for each language of **Website → Languages**: one row per item or sub-item a reader can see. A menu holds exactly the items and sub-items listed in the settings, in their order. The rules are in [[Folders and settings]].
 
 | Column | Type | Content |
 |---|---|---|
 | `site` | text | Site key. |
 | `lang` | text | The language this copy of the menu is for. |
-| `menu` | text | The menu's **Key**. |
-| `position` | integer | Number of the item in display order, from 1, per menu and language. Parents come before their sub-pages. |
-| `depth` | integer | 0 for top-level pages and extra items, 1 and 2 for sub-pages. |
-| `parent` | integer | `position` of the item it sits below, or empty. |
-| `label` | text | A page: its title. An extra item: its **Label**; else, for a content base or collection, the title of its listing in the menu's language (from **Names**, else the main language's, else the name); else the label in its target link, else the title of the note it leads to, else the URL. |
-| `path` | text | A page, a note, or a listing such as `/en/posts` (in German `/de/posts`). An extra item for a note leads to the note's translation in the menu's language where there is one. |
-| `url` | text | External URL of an extra item. |
-| `target_lang` | text | The language of the page or listing the item leads to. It differs from `lang` when an extra item's note has no translation in the menu's language. Empty for a URL. |
+| `menu` | text | The menu's **Key**, such as `header` or `footer`. |
+| `position` | integer | Number of the row in display order, from 1, per menu and language. Each item comes before its sub-items. |
+| `depth` | integer | 0 for an item, 1 for a sub-item. |
+| `parent` | integer | For a sub-item: the `position` of its item. Empty for an item. |
+| `label` | text | The **Label**; else, for a content base or collection, the title of its listing in the menu's language (from **Names**, else the main language's, else the name); else the label in its target link, else the title of the note it leads to, else the URL. |
+| `path` | text | The address of the note or listing it leads to, such as `/en/about` or `/en/posts` (in German `/de/posts`). An item for a note leads to the note's translation in the menu's language where there is one. |
+| `url` | text | The URL of an item that leads to another website. |
+| `target_lang` | text | The language of the page or listing the item leads to. It differs from `lang` when the item's note has no translation in the menu's language. Empty for a URL. |
 
-Pages and extra items whose note the reader can't see are left out. A page that is left out takes its sub-pages with it.
+An item or sub-item is left out when its target is empty, does not exist, is a collection whose entries have no pages, or is a note the reader can't see. An item that is left out takes its sub-items with it. The menu header of Crumb & Co, in English:
+
+```sql
+select position, depth, parent, label, path
+from cms_menus
+where site = 'crumb-co' and menu = 'header' and lang = 'en'
+order by position;
+```
 
 ## cms_site
 
@@ -223,7 +226,11 @@ One row for each language of **Website → Languages**. Order the rows by `posit
 | `description` | text | The language's **Description**, else the main language's. |
 | `url` | text | **Address**. The same in every row. |
 | `links` | jsonb | **Links** as a JSON array. The same in every row. |
-| `icon` | text | Storage key or URL of an image icon, else the emoji or icon name. |
+| `favicon` | text | **Favicon**: the storage key or URL of an image, else the emoji or icon name. |
+| `logo` | text | Storage key or URL of the logo's **Path**. |
+| `logo_alt` | text | The logo's **Alternative text**, else the label of its link, else the `alt` of the file's media note. |
+| `logo_name` | text | The logo's **Name**. |
+| `logo_wordmark` | boolean | The logo's **Wordmark**: `true` when the website should hide the site title next to the logo. |
 | `cover` | text | Storage key or URL of **Cover**. |
 | `cover_alt` | text | **Cover alternative text**, else the label of the cover link, else the `alt` of the file's media note. |
 | `home_path` | text | Address of the language's home page, the page its **Home page** links to. Without one the reader may read, the main language's home page. Empty if the reader may read neither. |
@@ -302,7 +309,7 @@ Editors only. One row per log record of the plugin, newest first. The database r
 
 ## Files
 
-Attachments stay in SupaBase Jump's private bucket `vault-attachments`. The setup SQL adds one read policy to it, `CMS: media of published content`: a reader can read an object while a note that reader may read links to it or embeds it, or while it is the site's icon or cover. So the files of members-only notes are for members, and editors read every file of the site. A media note's `file` link does not count. Nothing else in the bucket is readable.
+Attachments stay in SupaBase Jump's private bucket `vault-attachments`. The setup SQL adds one read policy to it, `CMS: media of published content`: a reader can read an object while a note that reader may read links to it or embeds it, or while it is the site's favicon, logo or cover. So the files of members-only notes are for members, and editors read every file of the site. A media note's `file` link does not count. Nothing else in the bucket is readable.
 
 | Use | Request |
 |---|---|

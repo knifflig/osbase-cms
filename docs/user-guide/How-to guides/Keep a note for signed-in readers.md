@@ -1,12 +1,8 @@
 ---
 title: Keep a note for signed-in readers
 description: "Keep a published note for signed-in readers with access: members, and decide who can sign in to read it."
-date: 2026-12-19
 draft: false
-audience: "[[intermediate]]"
 order: 5
-prev: "[[Schedule a post]]"
-next: "[[Add authors, categories and tags]]"
 ---
 Some notes are only for the people you let in, such as the recipe Mia gives her bread class. If you set **access** to `members` on a published note, only readers who have signed in to your website can read it.
 

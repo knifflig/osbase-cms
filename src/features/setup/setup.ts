@@ -25,7 +25,7 @@ export async function copySql(sql: string, what: string): Promise<void> {
 /** The built-in properties and every property the settings register, with their Obsidian types. */
 export function propertyTypes(s: CmsSettings): Array<readonly [string, string]> {
 	const types = new Map<string, string>(PROPERTIES.filter((p) => p.name !== 'tags' && p.name !== 'aliases').map((p) => [p.name, p.type]));
-	for (const p of [...s.pages.properties, ...s.content.bases.flatMap((b) => b.properties)]) types.set(p.name, p.multiple ? 'multitext' : 'text');
+	for (const p of [...s.pages.properties, ...s.content.bases.flatMap((b) => b.properties)]) types.set(p.name, p.type === 'list' ? 'multitext' : 'text');
 	for (const p of s.collections.items.flatMap((c) => c.properties)) types.set(p.name, p.type);
 	return [...types];
 }

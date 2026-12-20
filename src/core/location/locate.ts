@@ -1,7 +1,7 @@
 /** Where a note belongs (same rule as cms.locate in supabase/cms.sql). */
 import { isConflictCopy } from '../rules/slug';
 import type { CmsSettings, Collection, LinkProperty } from '../settings/types';
-import { attachmentsFolder } from './folders';
+import { attachmentsFolder, postAttachmentsFolder } from './folders';
 import { below, join } from './paths';
 
 export type Area = 'page' | 'content' | 'collection';
@@ -23,7 +23,8 @@ export interface Location {
 
 /**
  * The area of a note at `path`, or null if the CMS does not process it: outside the three folders,
- * in a folder of the content or collections folder that is not registered, or in an attachments folder.
+ * in a folder of the content or collections folder that is not registered, or in an attachments folder
+ * (of the pages, a base, a collection or a multipage post).
  * The most specific folder wins, so a base or collection folder may sit inside another area.
  */
 export function locate(path: string, s: CmsSettings): Location | null {
@@ -33,21 +34,26 @@ export function locate(path: string, s: CmsSettings): Location | null {
 	for (const b of s.content.bases) {
 		const folder = join(s.content.folder, b.folder);
 		const rel = below(path, folder);
-		if (rel !== null) candidates.push({ area: 'content', name: b.name, rel, folder, attachments: attachmentsFolder(s, 'content') });
+		if (rel !== null) candidates.push({ area: 'content', name: b.name, rel, folder, attachments: attachmentsFolder(s, 'content', b.name) });
 	}
 	for (const c of s.collections.items) {
 		const folder = join(s.collections.folder, c.folder);
 		const rel = below(path, folder);
-		if (rel !== null) candidates.push({ area: 'collection', name: c.name, rel, folder, attachments: attachmentsFolder(s, 'collection') });
+		if (rel !== null) candidates.push({ area: 'collection', name: c.name, rel, folder, attachments: attachmentsFolder(s, 'collection', c.name) });
 	}
 	const pageRel = s.pages.folder === '' ? null : below(path, s.pages.folder);
-	if (pageRel !== null) candidates.push({ area: 'page', name: 'pages', rel: pageRel, folder: s.pages.folder, attachments: attachmentsFolder(s, 'page') });
+	if (pageRel !== null) candidates.push({ area: 'page', name: 'pages', rel: pageRel, folder: s.pages.folder, attachments: attachmentsFolder(s, 'page', 'pages') });
 	candidates.sort((a, b) => b.folder.length - a.folder.length);
 	const hit = candidates[0];
 	if (hit === undefined) return null;
 	if (hit.attachments !== '' && below(path, hit.attachments) !== null) return null;
 	// without Multipage content a note in a subfolder of a base is a single post
 	const post = hit.area === 'content' && s.features.multipage && hit.rel.includes('/') ? (hit.rel.split('/')[0] ?? null) : null;
+	// a multipage post's own attachments folder
+	if (post !== null) {
+		const own = postAttachmentsFolder(s, hit.name, post);
+		if (own !== '' && below(path, own) !== null) return null;
+	}
 	return { area: hit.area, name: hit.name, rel: hit.rel, post };
 }
 

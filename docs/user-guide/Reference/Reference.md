@@ -2,9 +2,7 @@
 title: Reference
 description: "Exact names and rules of SupaBase CMS: folders, settings, properties, commands, database views and problem codes."
 draft: false
-audience: "[[intermediate]]"
 order: 3
-date: 2026-12-19
 ---
 Look things up here while you work. Each page lists one part of SupaBase CMS completely, with the names exactly as Obsidian and the database show them.
 

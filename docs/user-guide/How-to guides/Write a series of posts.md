@@ -2,11 +2,7 @@
 title: Write a series of posts
 description: Link posts that are meant to be read in order, either as separate posts with previous and next links or as one post with several pages.
 draft: false
-audience: "[[intermediate]]"
 order: 9
-prev: "[[Add a content base]]"
-next: "[[Write a multipage book]]"
-date: 2026-12-19
 ---
 A series is a few posts that readers should follow in order, such as a course in three parts. This guide turns three Crumb & Co posts into the series `Sourdough basics`: `Feed your starter`, `Mix the dough` and `Bake the loaf`.
 

@@ -29,24 +29,22 @@ describe('paths', () => {
 
 describe('folders', () => {
 	it('which keys are folders', () => {
-		for (const k of ['pages.folder', 'content.attachments', 'collections.items.2.folder', 'content.bases.0.folder', 'menus.1.key']) expect(isFolderKey(k)).toBe(true);
-		for (const k of ['site.url', 'content.bases.0.route', 'menus.1.items.0.target']) expect(isFolderKey(k)).toBe(false);
+		for (const k of ['pages.folder', 'pages.attachments', 'collections.items.2.folder', 'collections.items.2.attachments', 'content.bases.0.folder', 'content.bases.0.attachments']) expect(isFolderKey(k)).toBe(true);
+		for (const k of ['site.url', 'content.bases.0.route', 'menus.1.key', 'menus.1.items.0.target', 'content.attachments', 'content.postAttachments.folder']) expect(isFolderKey(k)).toBe(false);
 	});
 
 	it('folderOf', () => {
 		const x = s();
-		expect(folderOf(x, 'menus.0.key')).toBe('pages/main');
-		expect(folderOf(x, 'menus.9.key')).toBe('');
-		x.pages.folder = '';
-		expect(folderOf(x, 'menus.0.key')).toBe('main');
 		expect(folderOf(x, 'content.bases.0.folder')).toBe('content/posts');
+		expect(folderOf(x, 'content.bases.0.attachments')).toBe('content/posts/_attachments');
 		expect(folderOf(x, 'content.bases.9.folder')).toBe('');
 		expect(folderOf(x, 'collections.items.0.folder')).toBe('collections/authors');
-		expect(folderOf(x, 'content.attachments')).toBe('content/_attachments');
-		x.content.attachments = '';
-		expect(folderOf(x, 'content.attachments')).toBe('');
+		expect(folderOf(x, 'collections.items.0.attachments')).toBe('collections/authors/_attachments');
+		expect(folderOf(x, 'pages.attachments')).toBe('pages/_attachments');
+		x.content.bases[0]!.attachments = '';
+		expect(folderOf(x, 'content.bases.0.attachments')).toBe('');
 		x.collections.folder = '';
-		expect(folderOf(x, 'collections.attachments')).toBe('_attachments');
+		expect(folderOf(x, 'collections.items.0.attachments')).toBe('authors/_attachments');
 		expect(folderOf(x, 'content.folder')).toBe('content');
 	});
 });
@@ -62,10 +60,19 @@ describe('renames', () => {
 
 	it('a collection: link properties follow', () => {
 		const x = s();
-		x.pages.properties.push({ name: 'team', collection: 'authors', multiple: true });
+		x.pages.properties.push({ name: 'team', collection: 'authors', type: 'list' });
 		renameCollection(x, 'authors', 'people');
 		expect(x.pages.properties[0]!.collection).toBe('people');
 		expect(x.content.bases[0]!.properties.find((p) => p.name === 'authors')!.collection).toBe('people');
 		expect(x.content.bases[0]!.properties.find((p) => p.name === 'category')!.collection).toBe('categories');
+	});
+});
+
+describe('plugin settings', () => {
+	it('deepMerge: the patch wins, nested objects merge, the rest stays', async () => {
+		const { deepMerge } = await import('../../../src/adapters/internals');
+		expect(deepMerge({ a: 1, b: { c: 1, d: 2 }, e: [1] }, { b: { c: 3 }, e: [2], f: { g: true } })).toEqual({ a: 1, b: { c: 3, d: 2 }, e: [2], f: { g: true } });
+		expect(deepMerge(null, { a: 1 })).toEqual({ a: 1 });
+		expect(deepMerge({ b: 'x' }, { b: { c: 1 } })).toEqual({ b: { c: 1 } });
 	});
 });

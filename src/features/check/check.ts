@@ -5,7 +5,7 @@
  * (public.cms_issues).
  */
 import type { App, TFile } from 'obsidian';
-import { attachmentsFolder, homeFolder } from '../../core/location/folders';
+import { homeFolder, inAttachmentsFolder } from '../../core/location/folders';
 import { linkPropertiesOf, locate } from '../../core/location/locate';
 import { ICON_IMAGE_RE, linkpath, parseLink, propertyValues, unresolvedCode } from '../../core/rules/links';
 import { PROPERTIES } from '../../core/schema/properties';
@@ -88,7 +88,7 @@ export function checkNote(app: App, file: TFile, settings: CmsSettings, alts = m
 	// properties that link to the entries of a collection (the database leaves other values out)
 	for (const prop of linkPropertiesOf(settings, loc)) {
 		const all = values(fm[prop.name]);
-		for (const raw of prop.multiple ? all : all.slice(0, 1)) {
+		for (const raw of prop.type === 'list' ? all : all.slice(0, 1)) {
 			const link = parseLink(raw);
 			const dest = link !== null && 'target' in link ? resolve(link.target) : null;
 			const target = dest === null ? null : locate(dest.path, settings);
@@ -103,12 +103,12 @@ export function checkNote(app: App, file: TFile, settings: CmsSettings, alts = m
 export function checkAll(app: App, settings: CmsSettings): Finding[] {
 	const alts = mediaAlts(app, settings);
 	const roots = [settings.pages.folder, settings.content.folder, settings.collections.folder].filter((r) => r !== '');
-	const attachments = (['page', 'content', 'collection'] as const).map((a) => attachmentsFolder(settings, a)).filter((a) => a !== '');
 	return app.vault
 		.getMarkdownFiles()
 		// processed notes, and notes in one of the three folders that are not (e.g. an unregistered base)
 		.filter((f) => locate(f.path, settings) !== null || roots.some((r) => f.path.startsWith(r + '/')))
-		.filter((f) => !attachments.some((a) => f.path.startsWith(a + '/')))
+		// notes in an attachments folder (of an area, or of a multipage post: locate leaves those out)
+		.filter((f) => !inAttachmentsFolder(settings, f.path))
 		.sort((a, b) => a.path.localeCompare(b.path))
 		.flatMap((f) => {
 			log.trace('Checking {path}.', { path: f.path });

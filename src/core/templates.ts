@@ -42,7 +42,7 @@ export function newFrontmatter(
 		else if (key === 'date') fm[key] = localDateTime(now);
 		else fm[key] = LISTS.has(key) ? [] : null;
 	}
-	for (const p of links) fm[p.name] = p.multiple ? [] : null;
+	for (const p of links) fm[p.name] = p.type === 'list' ? [] : null;
 	for (const p of typed) fm[p.name] = p.type === 'multitext' ? [] : p.type === 'checkbox' ? false : null;
 	return { ...fm, ...values };
 }

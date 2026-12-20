@@ -4,11 +4,14 @@ import { isDefault } from '../../core/settings/defaults';
 import { listTitle, mainLanguage } from '../../core/settings/names';
 import { nameProblem } from '../../core/rules/names';
 import { PROPERTIES } from '../../core/schema/properties';
-import type { LinkProperty } from '../../core/settings/types';
-import { createMissingFolders } from '../../features/structure/manage';
+import type { LinkProperty, LinkType } from '../../core/settings/types';
+import { autosetup } from '../../features/structure/manage';
 import { action } from '../action';
 import { NameModal } from '../modals/name';
 import type { SupabaseCmsSettingTab } from './tab';
+
+/** The choices of a link property's Type. */
+export const LINK_TYPE_NAMES: Record<LinkType, string> = { single: 'Single entry', list: 'List' };
 
 /** Names of the built-in properties: a registered property may not reuse them. */
 export const BUILTIN = PROPERTIES.map((p) => p.name);
@@ -65,12 +68,12 @@ export function linkPropertyList(tab: SupabaseCmsSettingTab, key: string, props:
 		items: props.map((p, j) => ({
 			type: 'page' as const,
 			name: p.name,
-			displayValue: () => (props[j]?.multiple ? `Entries of ${props[j]?.collection ?? ''}` : `Entry of ${props[j]?.collection ?? ''}`),
+			displayValue: () => (props[j]?.type === 'list' ? `List of ${props[j]?.collection ?? ''}` : `Entry of ${props[j]?.collection ?? ''}`),
 			status: () => (tab.plugin.settings.collections.items.some((c) => c.name === props[j]?.collection) ? null : 'warning'),
 			items: [
 				{ name: 'Name', desc: 'The name of the property, as you write it in notes.', control: { type: 'text' as const, key: `${key}.${j}.name`, disabled: def(p.name), validate: (v: string) => nameProblem(v, props.filter((_, k) => k !== j).map((x) => x.name), BUILTIN) ?? undefined } },
 				{ name: 'Collection', desc: 'The collection its links point to. Links to anything else are not published.', control: { type: 'dropdown' as const, key: `${key}.${j}.collection`, options, disabled: def(p.name) } },
-				{ name: 'Several entries', desc: 'Allow several links, such as more than one author.', control: { type: 'toggle' as const, key: `${key}.${j}.multiple`, disabled: def(p.name) } },
+				{ name: 'Type', desc: 'One link, or a list of links such as several authors. Values of another kind are not published.', control: { type: 'dropdown' as const, key: `${key}.${j}.type`, options: LINK_TYPE_NAMES, disabled: def(p.name) } },
 				tab.deleteRow(`the property ${p.name}`, def(p.name), message, () => tab.removeAt(props, j)),
 			],
 		})),
@@ -86,18 +89,18 @@ export function linkPropertyList(tab: SupabaseCmsSettingTab, key: string, props:
 			action: () =>
 				new NameModal(tab.app, 'New property', 'The property name in the notes, e.g. audience.', props.map((p) => p.name), (name) => {
 					const collection = options[name] ?? Object.keys(options)[0] ?? '';
-					props.push({ name, collection, multiple: false });
+					props.push({ name, collection, type: 'single' });
 					tab.changed();
 				}, BUILTIN).open(),
 		},
 	};
 }
 
-/** On Pages, Content bases and Collections: creates every folder the settings name that is missing. */
-export function missingFoldersRow(tab: SupabaseCmsSettingTab): SettingDefinition {
+/** On Pages, Content bases and Collections: creates what the settings name that is missing. */
+export function autosetupRow(tab: SupabaseCmsSettingTab): SettingDefinition {
 	return {
-		name: 'Create missing folders',
-		desc: "Creates the folders these settings need that don't exist yet, and default home pages that are missing. A new footer folder also gets draft footer pages.",
-		action: action('structure', 'Create missing folders', async () => new Notice(await createMissingFolders(tab.plugin))),
+		name: 'Autosetup',
+		desc: "Creates the folders these settings need that don't exist yet, attachments folders included, and missing home pages. While the footer menu is empty, it also creates draft footer pages and lists them there.",
+		action: action('structure', 'Autosetup', async () => new Notice(await autosetup(tab.plugin))),
 	};
 }

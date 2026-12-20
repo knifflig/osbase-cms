@@ -23,14 +23,14 @@ describe('New note in…', () => {
 		expect(app.workspace.opened).toEqual(['content/posts/Hello world.md']);
 	});
 
-	test('a page in a menu, and a second one with the same title gets a number', async ({ app, run, lastModal }) => {
+	test('a page, and a second one with the same title gets a number', async ({ app, run, lastModal }) => {
 		await run('new-note');
-		await choose(lastModal, 'Menu: main', 'About');
+		await choose(lastModal, 'Pages', 'About');
 		await run('new-note');
-		await choose(lastModal, 'Menu: main', 'About');
-		expect(app.vault.getFileByPath('pages/main/About.md')).not.toBeNull();
-		expect(app.vault.getFileByPath('pages/main/About 1.md')).not.toBeNull();
-		expect(app.frontmatter('pages/main/About.md')).toMatchObject({ title: 'About', draft: true, up: null });
+		await choose(lastModal, 'Pages', 'About');
+		expect(app.vault.getFileByPath('pages/About.md')).not.toBeNull();
+		expect(app.vault.getFileByPath('pages/About 1.md')).not.toBeNull();
+		expect(app.frontmatter('pages/About.md')).toMatchObject({ title: 'About', draft: true, up: null });
 	});
 
 	test('a collection entry gets the collection\'s properties', async ({ app, run, lastModal }) => {

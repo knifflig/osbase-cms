@@ -2,10 +2,7 @@
 title: Problem codes
 description: "Every problem code that the Check commands and the database report: its cause, what happens to the note, and how to fix it."
 draft: false
-audience: "[[intermediate]]"
 order: 5
-prev: "[[Database views]]"
-date: 2026-12-19
 ---
 Every problem SupaBase CMS finds has a code. This page lists each code with its cause, its effect on the site and its fix.
 
@@ -27,7 +24,7 @@ The database never rejects a note. A problem leaves something out (a value, a li
 
 | Code | Found by | Cause | Effect | Fix |
 |---|---|---|---|---|
-| `not-processed` | Check | The note is not in the pages folder, the folder of a registered content base or the folder of a registered collection, or it is in an attachments folder. | Not part of the site. | Move the note, or register its folder in the settings. See [[Folders and settings]]. |
+| `not-processed` | Check | The note is not in the pages folder, the folder of a registered content base or the folder of a registered collection, or it is in an attachments folder (of the pages, a content base, a collection or a multipage post). | Not part of the site. | Move the note, or register its folder in the settings. See [[Folders and settings]]. |
 | `not-registered` | Check | A property that is neither built in for this kind of note nor registered for its area or collection. This includes `up` on a content note: content nests by folder. | The property is not published. | Register it as a link property or collection property, or remove it. Content nests by folder, not with `up` ([[Write a multipage book]]). See [[Properties]]. |
 | `missing-title` | both | No `title`. Not reported on media notes. | The file name is the title. | Add a `title`. |
 | `title-length` | both | On a page or content note, `metaTitle`, else `title`, else the file name, is longer than 60 characters. | None; the note is published. | Shorten the title, or set a shorter `metaTitle`. |
@@ -68,12 +65,12 @@ The database also checks the settings file. These problems have `scope` `site` a
 | Code | Cause | Effect | Fix |
 |---|---|---|---|
 | `no-settings` | The settings file is not in the database, or it is not valid JSON. If it is missing, the path is empty. | No note is processed. | In SupaBase Jump, switch on **Sync settings, themes and plugins** and let it sync. If the file is not valid JSON, change any setting of the plugin to save it again. |
-| `broken-link` | An extra menu item's target does not exist. The message names the menu and the item's number in **Extra items**, e.g. `Menu main, item 3: "Bake the loaf" does not exist.` | The item is left out of the menu. | Correct the item's **Target** in the settings. |
-| `broken-link` | A language's **Home page** links a note that does not exist, e.g. `Home page (de): "home.de" does not exist.` | The language has no home page of its own and uses the main language's. For the main language: the site has no home page at all. | Create the note, or correct **Home page** under **Website → Languages**. |
-| `missing-home` | The main language's **Home page** is empty. The settings tab says `Choose the home page.` | The main language has no home page, and the other languages have none to fall back on. | Set **Website → Home page**, e.g. to `[[home]]`. |
-| `bad-home` | A language's **Home page** links a note that is not a page in that language: a post, an entry, or a page with another `lang`. | The language uses the main language's home page; its own address, such as `/de`, redirects there (302). For the main language: the site has no home page at all. | Link a page in the pages folder with that `lang`, such as `pages/home.de.md` with `lang: de`. |
-| `missing-media` | The site's **Icon** or **Cover** leads to no file, or to a note. | The site has no icon or cover image. | Correct the link on the **Website** page of the settings. |
-| `ambiguous-link` | A menu target, home page, icon or cover names a file that exists several times, and none is at the exact path or at the vault root. Links in the settings are read from the vault root. | The file with the shortest path is used. | Write the full path, e.g. `[[pages/main/About]]`. |
+| `broken-link` | A menu item's or sub-item's target does not exist, for example after the note was deleted or renamed outside Obsidian. The message names the menu and the item's number in **Items**, with the sub-item's number after a dot, e.g. `Menu header, item 4.3: "pages/Nope.md" does not exist.` | The item or sub-item is left out of the menu; an item takes its sub-items with it. | Correct the **Target** under **Pages → Menus**. |
+| `broken-link` | A language's **Home page** names a note that does not exist, e.g. `Home page (de): "pages/home.de.md" does not exist.` | The language has no home page of its own and uses the main language's. For the main language: the site has no home page at all. | Create the note, or correct **Home page** under **Website → Languages**. |
+| `missing-home` | The main language's **Home page** is empty. | The main language has no home page, and the other languages have none to fall back on. | Set **Website → Home page**, e.g. to `pages/home.md`. |
+| `bad-home` | A language's **Home page** names a note that is not a page in that language: a post, an entry, or a page with another `lang`. | The language uses the main language's home page; its own address, such as `/de`, redirects there (302). For the main language: the site has no home page at all. | Link a page in the pages folder with that `lang`, such as `pages/home.de.md` with `lang: de`. |
+| `missing-media` | The site's **Favicon**, the logo's **Path** or the **Cover** leads to no file, or to a note. The message names it, e.g. `Site logo: "pages/_attachments/logo.svg" does not exist.` or `Site cover: "pages/About.md" is a note, not an attachment.` | The site has no favicon, logo or cover image. | Correct the field on the **Website** page of the settings, or the **Path** on its **Logo** sub-page. |
+| `ambiguous-link` | A menu target, home page, favicon, logo or cover names a file that exists several times, and none is at the exact path. Paths in the settings are read from the vault root. The message ends with `matches several files; write its path.` | The file with the shortest path is used. | Write the full vault path, e.g. `pages/About.md`. |
 | `error` | Processing the whole site failed. The path is empty. | The site may be out of date. | Sync again. If the problem stays, report the message as a bug on [GitHub](https://github.com/knifflig/obsidian-supabase-cms/issues). |
 
 ## Problems in log files

@@ -2,11 +2,7 @@
 title: Rename a note without breaking links
 description: Rename a note, change its slug or move it, and let old addresses lead visitors to the new one. Add aliases for addresses from an old site.
 draft: false
-audience: "[[intermediate]]"
-order: 12
-prev: "[[Describe images with media notes]]"
-next: "[[Translate your site]]"
-date: 2026-12-19
+order: 13
 ---
 You can rename a note or change its address at any time. The CMS remembers every address a published note has had, and each old address becomes a redirect to the new one. You write no redirect rules yourself.
 
@@ -32,14 +28,20 @@ Change or add **slug**. The note stays the same file, so the old address redirec
 Other changes move the address too, and the old one redirects in the same way:
 
 - a new **up** on a page or on an entry of a nested collection, which puts it below another parent;
-- with **Multipage content** on, moving a post into a multipage post, or a page into another section ([[Write a multipage book]]);
+- moving a page into another section folder, or, with **Multipage content** on, a post into a multipage post ([[Write a multipage book]]);
 - a new **Address prefix** for the content base or collection ([[Add a content base]]);
 - moving the file into another content base, such as from `content/posts` to `content/recipes`;
 - a new **lang**, another main language, or another **Language prefix** in the settings ([[Translate your site]]).
 
-Moving a note into a folder that has a folder note ([[Write a multipage book]]) puts it below that note and changes its address. This works in the pages folder and, with **Multipage content** on, in content bases.
+Moving a page into a folder that has a folder note (a section), or, with **Multipage content** on, a post into a post folder ([[Write a multipage book]]), puts it below that note and changes its address.
 
-Moving a page from one menu's folder to another, such as from `pages/main` to `pages/footer`, only changes its menu: the menu folder is not part of the address. Renaming a menu's **Key** in the settings moves its folder and changes no address either. With **Multipage content** on, moving a file into a folder of a content base that has no start page takes its address away (`missing-start-page`).
+A folder without a folder note adds nothing to the address, because folder names are never part of it. With **Multipage content** on, moving a file into a folder of a content base that has no start page takes its address away (`missing-start-page`).
+
+## Menus and other settings follow
+
+The settings name notes and files by their vault path, such as `pages/About.md`: menu items and sub-items, home pages, favicon, logo and cover. When you rename or move a note or a folder in Obsidian, the plugin updates these paths. A setting written as a link, such as `[[About]]`, stays as it is, and Obsidian still finds the note by its name.
+
+A menu item loses its target only if you delete the note or rename it outside Obsidian. The item is then left out of the menu, and `cms_issues` reports it as `broken-link`, for example `Menu header, item 2: "pages/About.md" does not exist.` Set the item's **Target** to the note's current path, or delete the item ([[Build your menus]]).
 
 ## Add addresses that never existed in the CMS
 

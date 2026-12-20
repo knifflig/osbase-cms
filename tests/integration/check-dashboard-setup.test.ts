@@ -40,7 +40,7 @@ describe('Check', () => {
 		await app.note('pages/About.md', { title: 'About', description: 'x'.repeat(60), draft: false, cover: '[[missing.png]]' });
 		await app.note('content/posts/Guide/Part.md', { title: 'Part', date: '2026-01-01', description: 'x'.repeat(60) });
 		await app.note('content/unregistered/X.md', { title: 'X' });
-		await app.note('content/_attachments/notes.md', { title: 'att' });
+		await app.note('content/posts/_attachments/notes.md', { title: 'att' });
 		await app.note('elsewhere/Y.md', { title: 'Y' });
 		app.metadataCache.unresolvedLinks['pages/About.md'] = { Nowhere: 1 };
 		await run('check-all');
@@ -120,7 +120,7 @@ describe('SQL and property types', () => {
 
 	test('set property types, the registered ones included', async ({ app, run, plugin }) => {
 		plugin.settings.collections.items[0]!.properties.push({ name: 'born', type: 'date' });
-		plugin.settings.pages.properties.push({ name: 'team', collection: 'authors', multiple: true });
+		plugin.settings.pages.properties.push({ name: 'team', collection: 'authors', type: 'list' });
 		await run('set-property-types');
 		expect(app.metadataTypeManager.types).toMatchObject({ draft: 'checkbox', date: 'datetime', born: 'date', team: 'multitext', authors: 'multitext', category: 'text' });
 		expect(app.metadataTypeManager.types['tags']).toBeUndefined();

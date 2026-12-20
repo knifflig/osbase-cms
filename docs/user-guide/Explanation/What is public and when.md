@@ -2,11 +2,7 @@
 title: What is public and when
 description: Why pages and posts start as drafts while entries start live, how dates work without a scheduler, and who reads public, members-only and draft notes.
 draft: false
-audience: "[[intermediate]]"
 order: 2
-prev: "[[How notes become a website]]"
-next: "[[Addresses, links and redirects]]"
-date: 2026-12-19
 ---
 Every note you sync ends up in your database, drafts included. This page explains how the database decides which of them a visitor may see, why pages and collection entries start from opposite defaults, why a post scheduled for next Friday appears on Friday without anything having to run, and how members-only notes and draft previews fit in.
 
@@ -53,9 +49,15 @@ draft: false
 Today we bake.
 ```
 
-Mia wrote it in December and synced it right away. Until 8 January at 07:00, every request for posts leaves it out. From then on, every request includes it. Nobody has to open Obsidian, sync again or start a job. `expires` works the same way in the other direction. A date without a time zone is read in the database's time zone, which on Supabase is UTC unless you changed it. [[Schedule a post]] has the steps.
+Mia wrote it in December and synced it right away. Until 8 January at 07:00 the post is scheduled: it is not a draft, but every request for posts leaves it out. From then on it is published, and every request includes it. Nobody has to open Obsidian, sync again or start a job. `expires` works the same way in the other direction. A date without a time zone is read in the database's time zone, which on Supabase is UTC unless you changed it. [[Schedule a post]] has the steps.
 
 A website that builds its pages ahead of time (a static site) only sees the new post when it builds again. If yours works that way, rebuild it regularly or after a scheduled date.
+
+## Draft, Scheduled, Expired, Published
+
+The dashboard in Obsidian shows this rule in the **status** column of its views of pages and content, so you see where each note stands without asking the database. A note is **Draft** while `draft` is not `false`, **Scheduled** when it is not a draft but its `date` is still to come, **Expired** once its `expires` has passed, and **Published** otherwise. "Bake the loaf" shows Scheduled in December and Published from 8 January, the moment the website starts to show it.
+
+The status reads only the note's own properties, so it can't see the rest of the rule. A post without a `date`, or a note whose address another note has taken, still shows Published. Both are problems: **Check this note** finds a missing date before you sync, and `cms_issues` lists them after it ([[Check your notes for problems]]).
 
 ## One rule, in one place
 
@@ -84,8 +86,8 @@ So there are three kinds of reader: anyone, members and editors. Today each site
 
 ## Visibility spreads to links and menus
 
-Because the rules live in the database, everything that points at a note follows them. A link in a public post to a note that is still a draft has no address in `cms_links`, so your website can show it as plain text. An author set to `draft: true` drops out of the `relations` of every post that names it. The menus are made from the pages the reader may read, so a draft page is not in `cms_menus`, and neither are its sub-pages. A members-only page is in the menus members get and missing from everyone else's. An extra menu item for a note the reader may not read is left out too, and one whose translation is still a draft leads to the original instead. When you publish the page, the link and the menu item appear with it. To take a note back, see [[Unpublish or delete a note]].
+Because the rules live in the database, everything that points at a note follows them. A link in a public post to a note that is still a draft has no address in `cms_links`, so your website can show it as plain text. An author set to `draft: true` drops out of the `relations` of every post that names it. A menu item for a note the reader may not read is left out of `cms_menus`, and its sub-items with it, so a draft page that the header menu already lists stays out of the menu until you publish it. A members-only page is in the menus members get and missing from everyone else's. An item whose translation is still a draft leads to the original instead. When you publish the page, the link and the menu item appear with it. To take a note back, see [[Unpublish or delete a note]].
 
 Home pages follow the same rules. While the German home page is a draft, `cms_site` gives German the English home page as its `home_path`, and `/de` redirects there. Once it is published, `/de` shows it.
 
-The website's title and description in each language, its icon and cover, the titles and descriptions of the lists of posts and collections, and the extra menu items for content bases, collections and URLs come from the plugin's settings and are always public.
+The website's title and description in each language, its favicon, logo and cover, the titles and descriptions of the lists of posts and collections, and the menu items for content bases, collections and URLs come from the plugin's settings and are always public.

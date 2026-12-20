@@ -5,6 +5,7 @@
  */
 import type { App, TFile } from 'obsidian';
 import { imageSize, type ImageSize } from '../../adapters/image';
+import { postAttachmentsFolder } from '../../core/location/folders';
 import { availableFolder, availablePath, createFile, ensureFolder, folderOf, resolveLink, wikilink, writeFrontmatter } from '../../adapters/vault';
 import { NoMediaCollectionError } from '../../core/errors';
 import { homeFolder } from '../../core/location/folders';
@@ -42,13 +43,19 @@ export async function createNote(plugin: SupabaseCmsPlugin, folder: string, titl
  * A multipage post: a folder in the base with a start page of the same name inside it, the layout
  * the Folder notes plugin (folder-notes 1.8.29, "{{folder_name}}" inside the folder) shows as the
  * folder's note. Created here rather than through Folder notes' command, which needs the folder to
- * exist and the plugin to run; the result is the same note either way.
+ * exist and the plugin to run; the result is the same note either way. With "Store attachments in
+ * folder" on, the post also gets its attachments folder.
  */
 export async function createMultipagePost(plugin: SupabaseCmsPlugin, base: string, title: string): Promise<TFile> {
 	const folder = availableFolder(plugin.app, base, safeFileName(title));
 	await ensureFolder(plugin.app, folder);
 	const start = folder.split('/').pop() ?? safeFileName(title);
-	return createNote(plugin, folder, start, () => ({ title }));
+	const note = await createNote(plugin, folder, start, () => ({ title }));
+	// its own attachments folder, while Multipage content's "Store attachments in folder" is on
+	const loc = locate(note.path, plugin.settings);
+	const attachments = loc?.area === 'content' && loc.post !== null ? postAttachmentsFolder(plugin.settings, loc.name, loc.post) : '';
+	if (attachments !== '') await ensureFolder(plugin.app, attachments);
+	return note;
 }
 
 /** The open note, if the CMS processes it. */

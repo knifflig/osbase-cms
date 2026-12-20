@@ -48,6 +48,7 @@
 		"webdriverio": "9.33.1"
 	},
 	"dependencies": {
-		"@logtape/logtape": "2.4.3"
+		"@logtape/logtape": "2.4.3",
+		"monkey-around": "3.0.0"
 	}
 }

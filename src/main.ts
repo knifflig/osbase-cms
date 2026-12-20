@@ -1,10 +1,12 @@
 /**
  * The plugin's lifecycle: logging first, then the settings, then the features. Each part lives in
- * its own folder (docs/architecture.md, "Code layout"): pure rules in src/core, Obsidian and Jump
+ * its own folder (docs: Architecture → Building block view): pure rules in src/core, Obsidian and Jump
  * access in src/adapters, use cases with their commands in src/features, shared UI in src/ui and
  * the logger in src/log.
  */
+import { renameSettingPaths } from './core/settings/paths';
 import { Notice, Plugin } from 'obsidian';
+import { routeAttachments } from './adapters/attachments';
 import { pluginState } from './adapters/internals';
 import { getJumpStatus } from './adapters/jump';
 import { deviceId, vaultLogIO } from './adapters/logfiles';
@@ -14,12 +16,12 @@ import { DEFAULT_SETTINGS } from './core/settings/defaults';
 import { normalizeSettings } from './core/settings/normalize';
 import type { CmsSettings } from './core/settings/types';
 import { registerCheckCommands } from './features/check/commands';
-import { registerDashboardCommands } from './features/dashboard/commands';
+import { DASHBOARD, registerDashboardCommands } from './features/dashboard/commands';
 import { registerLog } from './features/log/commands';
 import { registerNoteCommands } from './features/notes/commands';
 import { registerSetupCommands } from './features/setup/commands';
 import { registerStructureCommands } from './features/structure/commands';
-import { createMissingFolders } from './features/structure/manage';
+import { autosetup } from './features/structure/manage';
 import { logger } from './log/logger';
 import { errorData } from './log/record';
 import { LogRuntime } from './log/runtime';
@@ -33,6 +35,8 @@ const PRUNE_MS = 6 * 60 * 60 * 1000;
 export default class SupabaseCmsPlugin extends Plugin {
 	settings: CmsSettings = structuredClone(DEFAULT_SETTINGS);
 	logs!: LogRuntime;
+	/** CMS.base as last read, for the settings' warning that it needs a repair (null: no dashboard). */
+	dashboardText: string | null = null;
 	private tab: SupabaseCmsSettingTab | null = null;
 
 	async onload(): Promise<void> {
@@ -47,11 +51,20 @@ export default class SupabaseCmsPlugin extends Plugin {
 			this.registerInterval(window.setInterval(() => void this.logs.file.flush(), FLUSH_MS));
 			this.registerInterval(window.setInterval(() => void this.prune(), PRUNE_MS));
 			this.app.workspace.onLayoutReady(() => {
+				void this.readDashboard();
+				this.registerEvent(this.app.vault.on('modify', (f) => f.path === DASHBOARD && void this.readDashboard()));
+				this.registerEvent(this.app.vault.on('create', (f) => f.path === DASHBOARD && void this.readDashboard()));
+				this.registerEvent(this.app.vault.on('delete', (f) => f.path === DASHBOARD && void this.readDashboard()));
+				this.registerEvent(this.app.vault.on('rename', (f, old) => (f.path === DASHBOARD || old === DASHBOARD) && void this.readDashboard()));
+				// vault paths in the settings (menu targets, home pages, favicon, logo, cover) follow a rename
+				this.registerEvent(this.app.vault.on('rename', (f, old) => void this.followRename(old, f.path)));
 				void this.prune();
 				this.checkJump();
 				this.checkFeatures();
 			});
 
+			const unroute = routeAttachments(this.app, () => this.settings);
+			if (unroute !== null) this.register(unroute);
 			registerLog(this);
 			registerSetupCommands(this);
 			registerNoteCommands(this);
@@ -75,7 +88,7 @@ export default class SupabaseCmsPlugin extends Plugin {
 	}
 
 	/**
-	 * Settings of any older version or edited by hand become complete version-3 settings; saved back if
+	 * Settings of any older version or edited by hand become complete version-4 settings; saved back if
 	 * they changed. Unreadable settings: the defaults, and the file stays as it is until the next change.
 	 */
 	async loadSettings(): Promise<void> {
@@ -95,7 +108,7 @@ export default class SupabaseCmsPlugin extends Plugin {
 			await runAction('settings', 'Save settings', () => this.saveSettings());
 		}
 		// first run: create the folders of the default pages, content base and collections
-		if (raw === null) this.app.workspace.onLayoutReady(() => void runAction('structure', 'Create missing folders', () => createMissingFolders(this)));
+		if (raw === null) this.app.workspace.onLayoutReady(() => void runAction('structure', 'Autosetup', () => autosetup(this)));
 	}
 
 	/** data.json changed on disk, e.g. synced from another device. */
@@ -108,6 +121,15 @@ export default class SupabaseCmsPlugin extends Plugin {
 		});
 	}
 
+	/** Updates the settings' vault paths after a rename; saves only if one changed. */
+	async followRename(from: string, to: string): Promise<void> {
+		const changed = renameSettingPaths(this.settings, from, to);
+		if (changed === 0) return;
+		logger('settings').info('Updated {count} paths in the settings after {from} became {to}.', { count: changed, from, to });
+		await this.saveSettings();
+		this.tab?.update();
+	}
+
 	/** Saves the settings and applies the logging part. Throws SettingsError. */
 	async saveSettings(): Promise<void> {
 		try {
@@ -116,6 +138,11 @@ export default class SupabaseCmsPlugin extends Plugin {
 			throw new SettingsError('save', e);
 		}
 		this.logs.apply(this.settings.logging);
+	}
+
+	private async readDashboard(): Promise<void> {
+		const file = this.app.vault.getFileByPath(DASHBOARD);
+		this.dashboardText = file === null ? null : await this.app.vault.cachedRead(file);
 	}
 
 	private async prune(): Promise<void> {
@@ -134,11 +161,12 @@ export default class SupabaseCmsPlugin extends Plugin {
 		}
 	}
 
-	/** Warns once per start if SupaBase Jump is missing or does not sync the settings. */
+	/** Notes once per start whether SupaBase Jump is missing; warns if it is set up halfway. */
 	private checkJump(): void {
 		const jump = getJumpStatus(this.app);
 		const jumpLog = logger('jump');
-		if (!jump.enabled) jumpLog.warning('SupaBase Jump is not enabled; the database gets no notes or settings.');
+		// the CMS works without SupaBase Jump: connecting a database is an upgrade, not a requirement
+		if (!jump.enabled) jumpLog.info('SupaBase Jump is not enabled; the CMS works in this vault only until you connect a database.');
 		else if (jump.vaultId === null) jumpLog.warning('SupaBase Jump has no vault ID yet; finish its setup.');
 		else if (jump.syncConfig === false) jumpLog.warning("SupaBase Jump does not sync settings and plugins; the database can't read the CMS settings.");
 		else jumpLog.debug('SupaBase Jump syncs vault {vault}.', { vault: jump.vaultId });

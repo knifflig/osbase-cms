@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(79);
+select plan(80);
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test');
 
@@ -28,49 +28,52 @@ select 'v1::settings', 'v1', '.obsidian/plugins/supabase-cms/data.json', (f || j
             "languages": [{"code": "en", "name": "English", "title": "Example", "description": "An example site", "home": "[[Home]]"},
                           {"code": "de", "name": "Deutsch", "title": "Beispiel", "description": "", "home": "[[Startseite]]"}],
             "languagePrefix": "others",
-            "links": ["https://social.example/me"], "icon": "🚀", "cover": "[[cover.png]]", "coverAlt": ""}'::jsonb,
-  'pages', '{"folder": "pages", "attachments": "_attachments", "properties": [{"name": "audience", "collection": "audience", "multiple": false}]}'::jsonb,
-  'menus', '[{"key": "main", "items": [
-               {"label": "Blog", "target": "posts", "order": 0, "lang": ""},
-               {"label": "", "target": "[[Secret]]", "order": 10, "lang": ""},
-               {"label": "", "target": "[[Nowhere]]", "order": 10, "lang": ""},
-               {"label": "", "target": "authors", "order": 30, "lang": ""},
-               {"label": "", "target": "audience", "order": 40, "lang": ""},
-               {"label": "RSS", "target": "https://example.com/rss.xml", "order": 100, "lang": ""},
-               {"label": "", "target": "[[Hallo]]", "order": 5, "lang": "de"},
-               {"label": "Heading", "target": "", "order": 50, "lang": ""}]},
+            "links": ["https://social.example/me"], "favicon": "🚀", "cover": "[[cover.png]]", "coverAlt": ""}'::jsonb,
+  'pages', '{"folder": "pages", "attachments": "_attachments", "properties": [{"name": "audience", "collection": "audience", "type": "single"}]}'::jsonb,
+  'menus', '[{"key": "header", "items": [
+               {"label": "Blog", "target": "posts", "lang": "", "items": []},
+               {"label": "", "target": "[[Secret]]", "lang": "", "items": [{"label": "", "target": "pages/About.md"}]},
+               {"label": "", "target": "[[Nowhere]]", "lang": "", "items": []},
+               {"label": "", "target": "pages/Guide.md", "lang": "", "items": [
+                 {"label": "", "target": "pages/Guide/Install.md"}, {"label": "Setup", "target": "[[Configure]]"},
+                 {"label": "", "target": "pages/Nope.md"}, {"label": "", "target": "[[Secret]]"}]},
+               {"label": "", "target": "authors", "lang": "", "items": []},
+               {"label": "", "target": "audience", "lang": "", "items": []},
+               {"label": "RSS", "target": "https://example.com/rss.xml", "lang": "", "items": []},
+               {"label": "", "target": "[[Hallo]]", "lang": "de", "items": []},
+               {"label": "Heading", "target": "", "lang": "", "items": [{"label": "", "target": "pages/About.md"}]}]},
              {"key": "footer", "items": [
-               {"label": "", "target": "[[Secret]]", "order": 10, "lang": ""},
-               {"label": "", "target": "[[About|About us]]", "order": 20, "lang": ""},
-               {"label": "", "target": "[[Nowhere]]", "order": 30, "lang": ""},
-               {"label": "", "target": "[[Hello]]", "order": 40, "lang": ""}]}]'::jsonb,
+               {"label": "", "target": "[[Secret]]", "lang": "", "items": []},
+               {"label": "", "target": "[[About|About us]]", "lang": "", "items": []},
+               {"label": "", "target": "[[Nowhere]]", "lang": "", "items": []},
+               {"label": "", "target": "[[Hello]]", "lang": "", "items": []}]}]'::jsonb,
   'collections', jsonb_set(f -> 'collections', '{items}', (f #> '{collections,items}') || '[{"name": "audience", "folder": "audience",
                    "kind": "entries", "public": false, "route": "audience", "nested": false, "properties": []}]')))::text,
   0, 0, 0, '00000000-0000-0000-0000-0000000000a1'
 from (select pg_read_file('/work/fixtures/settings.json')::jsonb as f) x;
 
--- pages: in the main menu's folder a book (guide with chapters, ordered by next and order), a cycle, a
--- draft; the home pages of both languages at the top of the pages folder (in no menu)
-select pg_temp.put('pages/main/Guide.md', '{"title": "Guide", "draft": false, "audience": "[[guru]]"}');
-select pg_temp.put('pages/main/Guide/Install.md', '{"title": "Install", "up": "[[Guide]]", "next": "[[Configure]]", "draft": false}');
-select pg_temp.put('pages/main/Guide/Configure.md', '{"title": "Configure", "up": "[[Guide]]", "draft": false}');
-select pg_temp.put('pages/main/Guide/Appendix.md', '{"title": "Appendix", "up": "[[Guide]]", "order": 99, "draft": false}');
-select pg_temp.put('pages/main/Guide/Install/Linux.md', '{"title": "Linux", "up": "[[Install]]", "draft": false}');
-select pg_temp.put('pages/main/Loop A.md', '{"title": "A", "up": "[[Loop B]]", "draft": false}');
-select pg_temp.put('pages/main/Loop B.md', '{"title": "B", "up": "[[Loop A]]", "draft": false}');
-select pg_temp.put('pages/main/About.md', '{"title": "About", "draft": false, "audience": ["[[Beginner]]", "[[Expert]]"]}');
+-- pages: a book (guide with chapters, ordered by next and order), a cycle, a draft; the home pages of
+-- both languages
+select pg_temp.put('pages/Guide.md', '{"title": "Guide", "draft": false, "audience": "[[guru]]"}');
+select pg_temp.put('pages/Guide/Install.md', '{"title": "Install", "up": "[[Guide]]", "next": "[[Configure]]", "draft": false}');
+select pg_temp.put('pages/Guide/Configure.md', '{"title": "Configure", "up": "[[Guide]]", "draft": false}');
+select pg_temp.put('pages/Guide/Appendix.md', '{"title": "Appendix", "up": "[[Guide]]", "order": 99, "draft": false}');
+select pg_temp.put('pages/Guide/Install/Linux.md', '{"title": "Linux", "up": "[[Install]]", "draft": false}');
+select pg_temp.put('pages/Loop A.md', '{"title": "A", "up": "[[Loop B]]", "draft": false}');
+select pg_temp.put('pages/Loop B.md', '{"title": "B", "up": "[[Loop A]]", "draft": false}');
+select pg_temp.put('pages/About.md', '{"title": "About", "draft": false, "audience": ["[[Beginner]]", "[[Expert]]"]}');
 select pg_temp.put('pages/Home.md', '{"title": "Welcome", "draft": false}');
-select pg_temp.put('pages/main/Secret.md', '{"title": "Secret"}');
+select pg_temp.put('pages/Secret.md', '{"title": "Secret"}');
 -- pages nested by folder notes: a page without up hangs below the folder note of its folder; up wins
-select pg_temp.put('pages/main/Manual/Manual.md', '{"title": "Manual", "order": 20, "draft": false}');
-select pg_temp.put('pages/main/Manual/Start.md', '{"title": "Start", "draft": false}');
-select pg_temp.put('pages/main/Manual/Deep/Deep.md', '{"title": "Deep", "draft": false}');
-select pg_temp.put('pages/main/Manual/Deep/Deeper.md', '{"title": "Deeper", "draft": false}');
-select pg_temp.put('pages/main/Manual/Deep/Deepest.md', '{"title": "Deepest", "up": "[[Deeper]]", "draft": false}');
-select pg_temp.put('pages/main/Hidden/Hidden.md', '{"title": "Hidden", "menu": false, "draft": false}');
-select pg_temp.put('pages/main/Hidden/Child.md', '{"title": "Child", "draft": false}');
-select pg_temp.put('pages/main/Impressum.md', '{"title": "Impressum", "lang": "de", "draft": false}');
-select pg_temp.put('pages/Startseite.md', '{"title": "Startseite", "lang": "de", "order": 50, "menu": "true", "draft": false}');
+select pg_temp.put('pages/Manual/Manual.md', '{"title": "Manual", "order": 20, "draft": false}');
+select pg_temp.put('pages/Manual/Start.md', '{"title": "Start", "draft": false}');
+select pg_temp.put('pages/Manual/Deep/Deep.md', '{"title": "Deep", "draft": false}');
+select pg_temp.put('pages/Manual/Deep/Deeper.md', '{"title": "Deeper", "draft": false}');
+select pg_temp.put('pages/Manual/Deep/Deepest.md', '{"title": "Deepest", "up": "[[Deeper]]", "draft": false}');
+select pg_temp.put('pages/Hidden/Hidden.md', '{"title": "Hidden", "draft": false}');
+select pg_temp.put('pages/Hidden/Child.md', '{"title": "Child", "draft": false}');
+select pg_temp.put('pages/Impressum.md', '{"title": "Impressum", "lang": "de", "draft": false}');
+select pg_temp.put('pages/Startseite.md', '{"title": "Startseite", "lang": "de", "order": 50, "draft": false}');
 -- collections
 select pg_temp.put('collections/audience/Beginner.md', '{"title": "Beginner"}');
 select pg_temp.put('collections/audience/Intermediate.md', '{"title": "Intermediate"}');
@@ -135,28 +138,25 @@ select is((select relations from public.cms_entries where path = '/guide'), '{}'
 select results_eq($$select path, lang, translations from public.cms_entries where title in ('Hello', 'Hallo') order by path$$,
   $$values ('/de/posts/hallo', 'de', '{"en": "/posts/hello"}'::jsonb), ('/posts/hello', 'en', '{"de": "/de/posts/hallo"}'::jsonb)$$,
   'languages: the main language has no prefix; translations know each other');
-select results_eq($$select lang, name, position, main, title, description, url, links, icon, cover from public.cms_site order by position$$,
+select results_eq($$select lang, name, position, main, title, description, url, links, favicon, cover from public.cms_site order by position$$,
   $$values ('en', 'English', 1, true, 'Example', 'An example site', 'https://example.com', '["https://social.example/me"]'::jsonb, '🚀', null::text),
            ('de', 'Deutsch', 2, false, 'Beispiel', 'An example site', 'https://example.com', '["https://social.example/me"]'::jsonb, '🚀', null)$$,
   'cms_site: one row per language entry, with the main language''s values where a language has none');
-select results_eq($$select position, depth, parent, label, path, url from public.cms_menus where menu = 'main' and lang = 'en' order by position$$,
-  $$values (1, 0, null::integer, 'About', '/about', null::text), (2, 0, null, 'Guide', '/guide', null),
-           (3, 1, 2, 'Configure', '/guide/configure', null), (4, 1, 2, 'Install', '/guide/install', null),
-           (5, 2, 4, 'Linux', '/guide/install/linux', null), (6, 1, 2, 'Appendix', '/guide/appendix', null),
-           (7, 0, null, 'Blog', '/posts', null),
-           (8, 0, null, 'Manual', '/manual', null), (9, 1, 8, 'Deep', '/manual/deep', null), (10, 2, 9, 'Deeper', '/manual/deep/deeper', null),
-           (11, 1, 8, 'Start', '/manual/start', null),
-           (12, 0, null, 'authors', '/authors', null), (13, 0, null, 'RSS', null, 'https://example.com/rss.xml')$$,
-  'menus: the published pages of the menu''s folder as a tree of three levels by order and title, menu: false left out with its subtree; extra items among the top-level pages by order (after pages of the same order): a base or public collection is its listing, a URL; unpublished, missing and non-public targets left out');
+select results_eq($$select position, depth, parent, label, path, url from public.cms_menus where menu = 'header' and lang = 'en' order by position$$,
+  $$values (1, 0, null::integer, 'Blog', '/posts', null::text), (2, 0, null, 'Guide', '/guide', null),
+           (3, 1, 2, 'Install', '/guide/install', null), (4, 1, 2, 'Setup', '/guide/configure', null),
+           (5, 0, null, 'authors', '/authors', null), (6, 0, null, 'RSS', null, 'https://example.com/rss.xml')$$,
+  'menus: exactly the items of the settings in their order, sub-items below their item; a base or public collection is its listing, a URL; unpublished, missing and non-public targets left out, with their sub-items; an item without target too');
 select results_eq($$select position, label, path, target_lang from public.cms_menus where menu = 'footer' and lang = 'en' order by position$$,
   $$values (1, 'About us', '/about', 'en'), (2, 'Hello', '/posts/hello', 'en')$$, 'a menu whose folder has no pages: its items only; an item whose note is not published or does not exist is left out; the link''s label counts');
 select results_eq($$select position, label, path, target_lang from public.cms_menus where menu = 'footer' and lang = 'de' order by position$$,
   $$values (1, 'About us', '/about', 'en'), (2, 'Hallo', '/de/posts/hallo', 'de')$$,
   'an item leads to the translation in the menu''s language; without one to the note, and target_lang says its language');
-select results_eq($$select position, depth, label, path, url from public.cms_menus where menu = 'main' and lang = 'de' order by position$$,
-  $$values (1, 0, 'Impressum', '/de/impressum', null::text), (2, 0, 'Blog', '/de/posts', null),
-           (3, 0, 'Hallo', '/de/posts/hallo', null), (4, 0, 'authors', '/de/authors', null), (5, 0, 'RSS', null, 'https://example.com/rss.xml')$$,
-  'a menu per language: its own pages, the items for every language and its own; listings with the language prefix');
+select results_eq($$select position, depth, label, path, url, target_lang from public.cms_menus where menu = 'header' and lang = 'de' order by position$$,
+  $$values (1, 0, 'Blog', '/de/posts', null::text, 'de'), (2, 0, 'Guide', '/guide', null, 'en'), (3, 1, 'Install', '/guide/install', null, 'en'),
+           (4, 1, 'Setup', '/guide/configure', null, 'en'), (5, 0, 'authors', '/de/authors', null, 'de'),
+           (6, 0, 'RSS', null, 'https://example.com/rss.xml', null), (7, 0, 'Hallo', '/de/posts/hallo', null, 'de')$$,
+  'a menu per language: the items for every language and its own; listings with the language prefix');
 select results_eq($$select tag, entries from public.cms_tags$$, $$values ('db', 1)$$, 'tags with counts');
 select set_eq($$select from_path, to_path from public.cms_redirects$$,
   $$values ('/posts/hi-there', '/posts/hello'), ('/old/hello', '/posts/hello')$$, 'aliases become redirects');
@@ -166,14 +166,15 @@ select is((select count(*) from cms.refs r join cms.entries e using (file_id) wh
 select results_eq($$select route, code from cms.entries e join cms.issues i on i.file_id = e.file_id where e.title = 'Page' and i.code = 'missing-start-page'$$,
   $$values (null::text, 'missing-start-page')$$, 'a note in a post folder without a start page has no address and is reported');
 select set_eq($$select path, code from cms.issues where scope = 'site'$$,
-  $$values ('pages/main/Loop A.md', 'up-cycle'), ('pages/main/Loop B.md', 'up-cycle'),
-           ('content/posts/Hello.md', 'unknown-entry'), ('pages/main/Guide.md', 'unknown-entry'), ('content/posts/Orphan/Page.md', 'missing-start-page'),
+  $$values ('pages/Loop A.md', 'up-cycle'), ('pages/Loop B.md', 'up-cycle'),
+           ('content/posts/Hello.md', 'unknown-entry'), ('pages/Guide.md', 'unknown-entry'), ('content/posts/Orphan/Page.md', 'missing-start-page'),
            ('.obsidian/plugins/supabase-cms/data.json', 'missing-media'), ('.obsidian/plugins/supabase-cms/data.json', 'broken-link')$$,
   'a cycle, values that are no entry of the collection, a missing site cover and a menu item that leads nowhere are reported');
 select set_eq($$select message from cms.issues where code in ('unknown-entry', 'broken-link', 'missing-media')$$,
   array['authors "About" is not an entry of the collection authors; it is left out.',
         'audience "guru" is not an entry of the collection audience; it is left out.',
-        'Site cover: "cover.png" does not exist.', 'Menu main, item 3: "Nowhere" does not exist.', 'Menu footer, item 3: "Nowhere" does not exist.'],
+        'Site cover: "cover.png" does not exist.', 'Menu header, item 3: "Nowhere" does not exist.',
+        'Menu header, item 4.3: "pages/Nope.md" does not exist.', 'Menu footer, item 3: "Nowhere" does not exist.'],
   'the messages name the property, the value and the collection');
 select set_eq($$select code from cms.issues where path = 'content/posts/Undated.md'$$, array['missing-date', 'missing-description'],
   'a post without a date is reported');
@@ -181,20 +182,20 @@ select set_eq($$select code from cms.issues where path = 'content/posts/Undated.
 -- a changed slug and a renamed file both leave a redirect behind
 select pg_temp.put('content/posts/Hello.md', '{"title": "Hello", "slug": "hello-world", "date": "2020-01-01", "draft": false}');
 select is((select to_path from public.cms_redirects where from_path = '/posts/hello'), '/posts/hello-world', 'slug change: the old address redirects');
-select pg_temp.put('pages/main/Guide/Configuration.md', '{"title": "Configure", "up": "[[Guide]]", "draft": false}');  -- same content
-select pg_temp.gone('pages/main/Guide/Configure.md');
+select pg_temp.put('pages/Guide/Configuration.md', '{"title": "Configure", "up": "[[Guide]]", "draft": false}');  -- same content
+select pg_temp.gone('pages/Guide/Configure.md');
 select is((select to_path from public.cms_redirects where from_path = '/guide/configure'), '/guide/configuration',
   'rename (new file first, then the tombstone): the old address redirects to the new file');
-select pg_temp.put('pages/main/Guide/Configuration.md', '{"title": "Configure", "up": "[[Guide]]", "draft": false}', 'edited later');
+select pg_temp.put('pages/Guide/Configuration.md', '{"title": "Configure", "up": "[[Guide]]", "draft": false}', 'edited later');
 select is((select to_path from public.cms_redirects where from_path = '/guide/configure'), '/guide/configuration',
   'and keeps doing so after the moved note is edited');
 select is((select count(*) from public.cms_redirects where from_path = to_path), 0::bigint, 'no redirect to itself');
-select pg_temp.put('pages/main/Guide/Configure.md', '{"title": "Configure again", "up": "[[Guide]]", "draft": false}');
+select pg_temp.put('pages/Guide/Configure.md', '{"title": "Configure again", "up": "[[Guide]]", "draft": false}');
 select is((select count(*) from public.cms_redirects where from_path = '/guide/configure'), 0::bigint,
   'an address in use again redirects no more');
 
 -- a parent that moves takes its children along
-select pg_temp.put('pages/main/Guide.md', '{"title": "Guide", "slug": "docs", "draft": false}');
+select pg_temp.put('pages/Guide.md', '{"title": "Guide", "slug": "docs", "draft": false}');
 select is((select route from cms.entries where title = 'Linux'), '/docs/install/linux', 'children follow their parent''s address');
 select is((select to_path from public.cms_redirects where from_path = '/guide/install/linux'), '/docs/install/linux', 'and redirect from the old one');
 
@@ -220,16 +221,20 @@ select is((select count(*) from cms.route_history where route like '/guide/insta
   'route history keeps old addresses');
 
 -- publishing a page makes it appear in the menus, with what was below it
-select pg_temp.put('pages/main/Secret.md', '{"title": "Secret", "draft": false}');
+select pg_temp.put('pages/Secret.md', '{"title": "Secret", "draft": false}');
 set local role anon;
 select results_eq($$select position, parent, label, path from public.cms_menus where menu = 'footer' and lang = 'en' order by position$$,
   $$values (1, null::integer, 'Secret', '/secret'), (2, null, 'About us', '/about'), (3, null, 'Hello', '/posts/hello-world')$$,
   'a published note brings its menu item back');
-select ok((select bool_or(label = 'Secret') from public.cms_menus where menu = 'main' and lang = 'en'), 'and its page into the menu with pages');
+select results_eq($$select position, depth, parent, label from public.cms_menus where menu = 'header' and lang = 'en' and position <= 3 order by position$$,
+  $$values (1, 0, null::integer, 'Blog'), (2, 0, null, 'Secret'), (3, 1, 2, 'About')$$, 'and in the header with its sub-items');
+select ok(exists (select 1 from public.cms_menus where menu = 'header' and lang = 'en' and depth = 1 and label = 'Secret'), 'also as a sub-item');
 reset role;
 
 -- a members-only page: in the menus for members only
-select pg_temp.put('pages/main/Club.md', '{"title": "Club", "draft": false, "access": "members"}');
+select pg_temp.put('pages/Club.md', '{"title": "Club", "draft": false, "access": "members"}');
+update public.vault_files set content = jsonb_insert(content::jsonb, '{menus,1,items,-1}', '{"label": "", "target": "pages/Club.md", "lang": "", "items": []}', true)::text
+where id = 'v1::settings';
 set local role anon;
 select ok(not exists (select 1 from public.cms_menus where label = 'Club'), 'a members-only page is not in the menus of anon');
 reset role;
@@ -249,7 +254,7 @@ select is((select path from public.cms_entries where lang = 'en' and slug = 'abo
 select is((select path from public.cms_entries where lang = 'de' and slug = 'hallo'), '/de/posts/hallo', 'all: the others keep theirs');
 select results_eq($$select lang, prefix, home_path from public.cms_site order by position$$,
   $$values ('en', '/en', '/en'), ('de', '/de', '/de')$$, 'all: cms_site gives each language its prefix and home page');
-select ok(exists (select 1 from public.cms_menus where menu = 'main' and lang = 'en' and label = 'Blog' and path = '/en/posts'),
+select ok(exists (select 1 from public.cms_menus where menu = 'header' and lang = 'en' and label = 'Blog' and path = '/en/posts'),
   'all: listings in menus have the prefix');
 select is((select to_path from public.cms_redirects where from_path = '/about'), '/en/about', 'switching the prefix leaves redirects behind');
 select set_eq($$select path from public.cms_paths where kind = 'listing'$$,
@@ -271,12 +276,12 @@ select is(public.cms_resolve('site', '/en/posts'), '{"kind": "listing", "lang": 
 select is(public.cms_resolve('site', '/about'), '{"kind": "redirect", "to_path": "/en/about", "status": 301}', 'cms_resolve: an old address');
 select is(public.cms_resolve('site', '/en/club'), '{"kind": "login-required"}', 'cms_resolve: a members-only address for anon');
 reset role;
-select pg_temp.put('pages/main/Club.md', '{"title": "Club", "slug": "members-club", "draft": false, "access": "members"}');
+select pg_temp.put('pages/Club.md', '{"title": "Club", "slug": "members-club", "draft": false, "access": "members"}');
 set local role anon;
 select is(public.cms_resolve('site', '/en/club'), '{"kind": "login-required"}', 'cms_resolve: an old address of a members-only note too');
 select is(public.cms_resolve('site', '/nope'), '{"kind": "not-found"}', 'cms_resolve: nothing');
 select is(public.cms_resolve(null, null), '{"kind": "not-found"}', 'cms_resolve: no input is nothing, no error');
-select is(public.cms_api_version(), '1.1', 'the API has a version');
+select is(public.cms_api_version(), '2.0', 'the API has a version');
 reset role;
 select pg_temp.put('content/posts/Related.md', '{"title": "Related", "date": "2020-01-01", "draft": false, "authors": ["[[Ada]]", "[[About]]"], "category": "[[Databases]]"}');
 set local role anon;
@@ -303,7 +308,7 @@ update public.vault_files set content = (
        jsonb_array_elements(x.c #> '{collections,items}') with ordinality y(v, o) where y.v ->> 'name' = 'authors')
 where id = 'v1::settings';
 set local role anon;
-select results_eq($$select lang, label from public.cms_menus where menu = 'main' and path in ('/en/authors', '/de/authors') order by lang$$,
+select results_eq($$select lang, label from public.cms_menus where menu = 'header' and path in ('/en/authors', '/de/authors') order by lang$$,
   $$values ('de', 'Autoren'), ('en', 'authors')$$,
   'a menu item for a listing without label shows the listing''s title in the menu''s language, else its name');
 reset role;
@@ -341,7 +346,7 @@ select results_eq($$select path from cms_entries where title in ('Part 1', 'Tips
 select is((select count(*)::int from cms.issues where code = 'missing-start-page'), 0, 'Multipage content off: no missing start page');
 select set_eq($$select path, message from cms.issues where code = 'multipage-off'$$,
   $$values ('content/posts/Basics/Part 1.md', 'next needs the feature Multipage content (Settings → Features); it is ignored.'),
-           ('pages/main/Guide/Install.md', 'next needs the feature Multipage content (Settings → Features); it is ignored.')$$,
+           ('pages/Guide/Install.md', 'next needs the feature Multipage content (Settings → Features); it is ignored.')$$,
   'Multipage content off: next, prev and same give multipage-off');
 select is((select prev_id from cms.entries where title = 'Configure'), null, 'Multipage content off: no implied prev');
 

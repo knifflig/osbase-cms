@@ -1,12 +1,8 @@
 ---
 title: Create your own collection
 description: Make a list of your own, such as reader levels, and link posts to its entries.
-date: 2026-12-19
 draft: false
-audience: "[[intermediate]]"
 order: 7
-prev: "[[Add authors, categories and tags]]"
-next: "[[Add a content base]]"
 ---
 Authors and categories are two collections the plugin sets up for you. You can add your own. This guide gives Crumb & Co a collection `audience` with three entries, `beginner`, `intermediate` and `expert`, so each post can say which bakers it is for.
 
@@ -16,12 +12,11 @@ Authors and categories are two collections the plugin sets up for you. You can a
 2. Type `audience` and click **Create**. The plugin creates the folder `collections/audience`.
 3. Click the new collection to open its settings.
 
-![[collection-audience-settings.png|The settings of the collection audience with Entries get their own pages and Entries can nest switched off, an empty title and description, the properties links and skills, and a Delete button]]
-
 A new collection starts with these settings:
 
 - **Entries get their own pages** is off. The website still gets each entry's title and slug wherever a post links to it, and the whole entry from `cms_collections`. Switch it on if every entry should have a page, like an author page; **Address prefix** then sets the start of its address, for example `/en/audience/beginner`.
 - **Entries can nest** is off. Switch it on if entries should sit below each other with `up`, like categories.
+- **Attachments folder** is `_attachments`. Images you add to an entry go into `collections/audience/_attachments`.
 
 ## Give the entries their own fields
 
@@ -29,6 +24,8 @@ Every entry has a **title** and a **description**, and every collection has the 
 
 4. Click **+** next to **Properties**, type `skills` and click **Create**.
 5. Open `skills` and set **Type** to **List**.
+
+![[collection-audience-settings.png|The settings of the collection audience with Entries get their own pages switched off, the Attachments folder _attachments, Entries can nest switched off, an empty title and description, the properties links and skills, both List]]
 
 The types are the ones Obsidian uses: Text, List, Number, Checkbox, Date and Date and time. A value of the wrong type is left out and reported as `bad-value`.
 
@@ -53,11 +50,11 @@ Entries are online as soon as they sync. Note names must be unique in the vault,
 
 7. Open **Settings → SupaBase CMS → Content bases** and click **posts**.
 8. Click **+** next to **Properties**, type `audience` and click **Create**.
-9. Open `audience` and check that **Collection** says `audience`. Leave **Several entries** off, so a post has one audience. Switch it on for a list.
+9. Open `audience` and check that **Collection** says `audience`. Leave **Type** at **Single entry**, so a post has one audience. Choose **List** if a post can have several.
 
-![[posts-property-audience.png|The property audience of the posts base, linked to the collection audience, with Several entries switched off]]
+![[posts-property-audience.png|The property audience of the posts base with the collection audience and the type Single entry]]
 
-10. Run **SupaBase CMS: Set property types**, so Obsidian shows the right editor for each property: `audience` as one value, or as a list if you switched **Several entries** on, and `skills` as a list ([[Use the dashboard and complementary plugins]]).
+10. Run **SupaBase CMS: Set property types**, so Obsidian shows the right editor for each property: `audience` as one value, or as a list if you chose **List**, and `skills` as a list ([[Use the dashboard and complementary plugins]]).
 
 Now a post can name its audience:
 
@@ -83,7 +80,7 @@ New posts get an empty **audience** property from now on.
 
 Only notes in `collections/audience` count. If a post says `audience: guru`, or links to a note somewhere else, the value is left out and **Check this note** reports `unknown-entry`. Create the entry first, then link it.
 
-Your website reads the audience of each post in `relations` and the entries themselves in `cms_collections`; see [[Read your content from a website]].
+Your website reads the audience of each post in the column `relations` of `cms_entries` and the entries themselves in `cms_collections`; see [[Read your content from a website]].
 
 ## Remove a collection or a property
 

@@ -1,6 +1,6 @@
 # obsidian-supabase-cms: instructions for coding agents
 
-An Obsidian plugin (id `supabase-cms`) plus one SQL script that turn a vault synced by SupaBase Jump into a CMS. Read `docs/architecture.md` first; `docs/development.md` has the environment, the tests and the logging levels.
+An Obsidian plugin (id `supabase-cms`) plus one SQL script that turn a vault synced by SupaBase Jump into a CMS. Read the Architecture docs first (an arc42 spec, `docs/user-guide/Architecture/Architecture.md`; source in `vault/pages/Architecture/`, written with the write-docs skill): `Deployment view.md` has the environment, `Quality requirements.md` the tests, `Crosscutting concepts.md` the logging levels.
 
 ## Rules
 
@@ -9,9 +9,9 @@ An Obsidian plugin (id `supabase-cms`) plus one SQL script that turn a vault syn
 - **Use what exists before writing code**: the upstream component first (the official sample plugin, `obsidian-launcher`, Obsidian's own APIs and Bases, Supabase's image and pgTAP), pinned to a version; own code only for what none covers, with a header comment saying what was checked.
 - **Every fix gets a test that fails without it** (vitest unit or integration with the fixtures in `tests/fixtures.ts`, e2e in `tests/e2e`, pgTAP in `supabase/tests`, or a script test in `scripts/tests`). Coverage below the thresholds in `vitest.config.ts` fails `npm test`.
 - **No secrets in the repository or in output.** Credentials come from `.env` (gitignored) or the environment; scripts never print them.
-- **Layers** (`docs/architecture.md`): `src/core` is pure (no `obsidian`, nothing from the other folders); Obsidian's vault calls and unofficial APIs only in `src/adapters`; use cases in `src/features`; UI in `src/ui`. ESLint enforces the core rule.
+- **Layers** (Architecture → Building block view): `src/core` is pure (no `obsidian`, nothing from the other folders); Obsidian's vault calls and unofficial APIs only in `src/adapters`; use cases in `src/features`; UI in `src/ui`. ESLint enforces the core rule.
 - **Errors**: a known source gets a type in `src/core/errors.ts` (code, context, cause, a user message that says what to do); adapters throw them; commands, modals and settings buttons run through `runAction` (`src/ui/action.ts`), the only place that reports errors. No bare `catch {}`, no floating promises.
-- **Logging**: `logger(area)` from `src/log/logger.ts` with the levels in `docs/development.md`; never `console`, never a secret in a message or property.
+- **Logging**: `logger(area)` from `src/log/logger.ts` with the levels in Architecture → Crosscutting concepts; never `console`, never a secret in a message or property.
 - SupaBase Jump has no public API: touch it only in `src/adapters/jump.ts` (plugin) and through `public.vault_files` (SQL). Never alter its tables.
 - The slug, conflict-copy, link and value rules exist twice, in `src/core/rules` / `src/core/schema/validate.ts` and in `supabase/cms.sql`; so do `locate` (`src/core/location/locate.ts`: which folder makes a note a page, content or collection entry) and the settings defaults and normalising (`src/core/settings`, `supabase/fixtures/settings.json`, `supabase/fixtures/logging-cases.json`). Change both together.
 - The CMS settings are the plugin's `data.json`. The database reads them from `public.vault_files` (SupaBase Jump's "Sync settings, themes and plugins"); no settings live in notes.
@@ -19,7 +19,7 @@ An Obsidian plugin (id `supabase-cms`) plus one SQL script that turn a vault syn
 - `cms.process_file` and `cms.rebuild` must never raise; problems become rows in `cms.issues`.
 - Links are resolved in SQL (`cms.rebuild`) and, in the plugin, only through Obsidian's `metadataCache`. No second resolver.
 - The read policy `"CMS: media of published content"` on `storage.objects` is ours: `cms.sql` creates it, `cms.down.sql` drops it. Never touch SupaBase Jump's own storage policy.
-- Property names shared with Pretty Properties and Front Matter Title keep those plugins' meaning (`docs/schema.md`). Features and their complementary plugins are listed once, in `src/core/features.ts`; a mandatory feature never requires a plugin.
+- Property names shared with Pretty Properties and Front Matter Title keep those plugins' meaning (Architecture → Crosscutting concepts). Features and their complementary plugins are listed once, in `src/core/features.ts`; a mandatory feature never requires a plugin.
 
 ## Checks before you say it works
 
@@ -41,5 +41,6 @@ bash scripts/tests/test-setup.sh && bash scripts/tests/test-sync-docs.sh
 
 ## Development vault and database
 
+- `./vault` is the CMS of SupaBase CMS's own website: the docs are its pages (`pages/home.md`, `pages/<Section>/`), the blog its posts. `node scripts/sync-docs.mjs` copies `vault/pages` to `docs/user-guide`.
 - `scripts/setup.sh` sets up `./vault` (real Obsidian with SupaBase Jump and this plugin, synced with the development Supabase). Control it with `node scripts/dev-vault.mjs status|sync|eval` and `scripts/obsidian`.
 - The development Supabase is the `obsidian` Coder workspace of the owner's cluster, reached through the ZeheGBR MCP connector (`supabase_*` tools; check `supabase_get_project_url` first: it must be the `obsidian` workspace). It is for development only: data there may be created and deleted freely.

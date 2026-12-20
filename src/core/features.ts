@@ -3,7 +3,7 @@
  * a lean solution of its own; an **optional** one is off until the user turns it on (its value is
  * `settings.features[id]`). Each feature names its complementary community plugins: a **required**
  * plugin must be enabled to turn an optional feature on; any other one adds options. A mandatory
- * feature never has a required plugin (FeatureOf enforces it, a test checks the list).
+ * feature never has a required plugin (the type MandatoryFeature enforces it, a test checks the list).
  *
  * Own code: Obsidian has no registry of a plugin's features or of plugins that complement each other.
  */

@@ -30,6 +30,8 @@ export type ErrorCode =
 	| 'internal-api'
 	| 'log-write'
 	| 'feature-plugin'
+	| 'menu-discover'
+	| 'plugin-setup'
 	| 'unexpected';
 
 export type ErrorContext = Readonly<Record<string, string | number | boolean | null>>;
@@ -107,6 +109,24 @@ export class FolderError extends CmsError {
 		} as const;
 		super(messages[op][0], messages[op][1], { path, to }, cause);
 		this.code = `folder-${op}`;
+	}
+}
+
+/** Autodiscover needs a menu item whose target is a note in a folder. */
+export class MenuDiscoverError extends CmsError {
+	readonly code = 'menu-discover';
+
+	constructor(target: string) {
+		super(`${target === '' ? 'The item' : target} is not a note in a folder.`, `Autodiscover needs a target that is a note in a folder, such as a section's folder note. ${target === '' ? 'Choose a target first.' : `${target} is not one.`}`, { target });
+	}
+}
+
+/** Another plugin's settings could not be changed by Autosetup. */
+export class PluginSetupError extends CmsError {
+	readonly code = 'plugin-setup';
+
+	constructor(plugin: string, cause?: unknown) {
+		super(`Could not set up ${plugin}.`, `Could not change the settings of ${plugin}. Check that it is installed and enabled, then try again.`, { plugin }, cause);
 	}
 }
 
@@ -197,7 +217,7 @@ export class InternalApiError extends CmsError {
 	}
 }
 
-/** A log file could not be written or removed. Logged to the console only (the file is the broken sink). */
+/** A log file could not be written or removed. Logged as a warning to the other sinks (the file is the broken sink). */
 export class LogWriteError extends CmsError {
 	readonly code = 'log-write';
 

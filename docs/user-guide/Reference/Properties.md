@@ -2,11 +2,7 @@
 title: Properties
 description: Every property SupaBase CMS reads, the built-in ones by kind of note, the link properties to collections and the typed properties of collections.
 draft: false
-audience: "[[intermediate]]"
 order: 2
-prev: "[[Folders and settings]]"
-next: "[[Commands]]"
-date: 2026-12-19
 ---
 This page lists every property SupaBase CMS reads: the built-in properties for each kind of note, and the two kinds of properties you register in the settings.
 
@@ -65,7 +61,7 @@ What else a note needs to be public is in [[What is public and when]]. How to us
 |---|---|---|---|---|
 | `cover` | Text (link) | P, C, E | Image for cards and social media (Pretty Properties cover). | Nothing. |
 | `coverAlt` | Text | P, C, E | Alternative text of the cover. | A label in the `cover` link, else the `alt` of the image's media note; without either, `missing-alt`. |
-| `banner` | Text (link) | P, C, E | Large image at the top of the page (Pretty Properties banner). | Nothing. |
+| `banner` | Text (link) | P, C, E | Wide image at the top of the page (Pretty Properties banner). | Nothing. |
 | `bannerAlt` | Text | P, C, E | Alternative text of the banner. | As `coverAlt`. |
 | `icon` | Text | P, C, E | An emoji, a Lucide icon name, or an image (Pretty Properties icon). It counts as an image when it is a link, a URL, or a file name ending in `png`, `jpg`, `jpeg`, `gif`, `webp`, `avif`, `svg` or `ico`. | Nothing. |
 
@@ -89,12 +85,13 @@ A link in `cover`, `banner`, `ogImage` or an image `icon` must point to an attac
 | `tags` | Tags | P, C, E | Tags, without `#`. The tag lists count pages and content notes. | Nothing. |
 | `order` | Number | P, C, E | Position among notes with the same parent, lowest first. | Sorted as `0`. |
 | `up` | Text (link) | P, E | Parent note. Nests a page below another page, and an entry below an entry of the same collection if **Entries can nest** is on. An `up` to any other note does not nest. Content notes nest by folder instead, so on them `up` is `not-registered`. | Pages: the folder note of the nearest folder above, else top level. Entries: top level. |
-| `menu` | Checkbox | P | `false` leaves the page and its sub-pages out of its menu. | `true`: a published page in a menu's folder, such as `pages/main`, appears in that menu, down to the third level. |
 | `next` | Text (link) | P, C, E | The next note, e.g. the next chapter. Needs **Multipage content**. | Taken from another note's `prev` that points here. |
 | `prev` | Text (link) | P, C, E | The previous note. Needs **Multipage content**. | Taken from another note's `next` that points here. |
 | `same` | List (links) | P, C, E | Related notes. Needs **Multipage content**. | Nothing. |
 
 Notes with the same parent are ordered by `order`, then along the `prev`/`next` chain (with **Multipage content** on), then by title.
+
+No property puts a note in a menu: each menu lists the items in its settings ([[Folders and settings]]). **Autodiscover** reads `order` when it fills a menu item's sub-items from a folder.
 
 ### Media note
 
@@ -111,22 +108,22 @@ These are the properties of notes in the media collection. They have no `draft`:
 
 ## Link properties
 
-A link property links a page or content note to entries of one collection. You register it in the settings, on the **Pages** page or on a content base, with **Name**, **Collection** and **Several entries** (see [[Folders and settings]]).
+A link property links a page or content note to entries of one collection. You register it in the settings, on the **Pages** page or on a content base, with **Name**, **Collection** and **Type** (see [[Folders and settings]]).
 
 | Rule | Detail |
 |---|---|
 | Valid values | Links to notes in the folder of that collection. |
 | Other values | Plain text, a note in another folder, or a missing note: left out, and reported as `unknown-entry`. |
-| **Several entries** off | One link. Only the first value counts. Obsidian type: Text. |
-| **Several entries** on | A list of links. Obsidian type: List. |
+| Type **Single entry** | One link. Only the first value counts. Obsidian type: Text. |
+| Type **List** | A list of links. Obsidian type: List. |
 | On the website | `cms_entries.relations`, and `cms_relations` when both notes have an address; see [[Database views]]. |
 
 The default content base `posts` has two:
 
-| Property | Collection | Several entries |
+| Property | Collection | Type |
 |---|---|---|
-| `authors` | `authors` | on |
-| `category` | `categories` | off |
+| `authors` | `authors` | **List** |
+| `category` | `categories` | **Single entry** |
 
 In a post:
 

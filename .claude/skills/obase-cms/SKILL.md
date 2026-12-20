@@ -1,6 +1,6 @@
 ---
 name: obase-cms
-description: The source of truth for how to use SupaBase CMS (this repo's Obsidian plugin `supabase-cms` plus supabase/cms.sql, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, _attachments), the settings (website and languages, pages, generated menus, content bases, collections, registered properties, defaults), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses and the language prefix, publishing (draft, date, expires) and members-only notes (access), Check all content and the issue codes, debug mode and the plugin's logs (cms_logs), and reading a site from the public cms_* views and cms_resolve (signed-in readers, draft previews). It also says where the user guide lives and how its pages are saved as CMS notes. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with SupaBase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "obase".
+description: The source of truth for how to use SupaBase CMS (this repo's Obsidian plugin `supabase-cms` plus supabase/cms.sql, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, their attachments folders), the settings (Sync plugin and database setup, website with favicon, logo and languages, pages, the header and footer menus with sub-items and Autodiscover, content bases, collections, registered properties, defaults, Autosetup), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses and the language prefix, publishing (draft, date, expires) and members-only notes (access), Check all content and the issue codes, the dashboard CMS.base and the complementary plugins' Autosetup, debug mode and the plugin's logs (cms_logs), and reading a site from the public cms_* views and cms_resolve (signed-in readers, draft previews). It also says where the docs live (the pages of the plugin's own website in the development vault) and how they are saved as CMS pages. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with SupaBase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "obase".
 ---
 
 # SupaBase CMS: how to use it
@@ -16,6 +16,10 @@ code disagree, the code wins, and you fix this skill (and say so). Where to look
 | Question | File |
 |---|---|
 | Settings, defaults, which folder makes a note what | `src/core/settings/` (`DEFAULT_SETTINGS`, `normalizeSettings`), `src/core/location/locate.ts`, `src/core/rules/` (`valueFits`, `nameProblem`) |
+| Attachments folders, where new attachments go | `src/core/location/folders.ts` (`attachmentFolderFor`), `src/adapters/attachments.ts` |
+| Menus, Autodiscover | `src/ui/settings/pages.ts`, `src/core/menus.ts`, `src/features/structure/menus.ts`; `public.cms_menus` in `supabase/cms.sql` |
+| Autosetup (folders, home and footer pages), complementary plugins' Autosetup | `src/features/structure/manage.ts` (`autosetup`), `src/features/setup/plugins.ts` |
+| Dashboard `CMS.base`, Repair dashboard | `src/core/dashboard/base.ts`, `src/features/dashboard/commands.ts` |
 | Built-in properties per kind of note | `src/core/schema/properties.ts` (`PROPERTIES`) |
 | Rules for one note, issue codes | `src/core/schema/validate.ts`, `src/features/check/check.ts` |
 | Command names | `src/features/*/commands.ts` |
@@ -23,7 +27,7 @@ code disagree, the code wins, and you fix this skill (and say so). Where to look
 | New notes' starting properties | `src/core/templates.ts` |
 | Addresses, visibility, views, issues across notes | `supabase/cms.sql` |
 | The website API (views, columns, functions, version), its types | `supabase/tests/050_contract.sql`, `supabase/types.ts` |
-| Example settings | `vault/.obsidian/plugins/supabase-cms/data.json`, `supabase/fixtures/settings.json` (defaults) |
+| A real site's settings, the defaults | `vault/.obsidian/plugins/supabase-cms/data.json` (the plugin's own site), `supabase/fixtures/settings.json` (defaults) |
 | Debug mode, log levels, log files, Copy debug report | `src/core/settings/normalize.ts` (`normalizeLogging`), `src/log/`, `src/ui/settings/logging.ts`; `cms.ingest_log` in `supabase/cms.sql` |
 
 ## The model in one screen
@@ -33,22 +37,22 @@ note is**, and the settings decide which folders count:
 
 ```
 vault/
-├── pages/                    pages: address /en/<slug>; the folder per menu is not in the address
+├── pages/                    pages: address /en/<slug>
 │   ├── home.md               home page of the main language (/en): the setting Website → Home page
 │   ├── home.de.md            home page of another language (/de), if the site has one
-│   ├── main/                 the pages of the menu "main" (About, Guide/Guide.md, ...)
-│   ├── footer/               the pages of the menu "footer" (Contact, Imprint, Privacy policy)
-│   └── _attachments/         images of pages (not pages themselves)
+│   ├── About.md              a page: /en/about
+│   ├── Guide/Guide.md        a section (folder note): /en/guide; Guide/Install.md: /en/guide/install
+│   ├── Contact.md, Imprint.md, Privacy policy.md   draft footer pages made by Autosetup
+│   └── _attachments/         new images of pages go here (notes here are not pages)
 ├── content/                  the content folder: one folder per registered content base
-│   ├── posts/                content base "posts" (the default): address /en/posts/<slug>
-│   │   ├── Hello.md          a single post
-│   │   └── My book/          a multipage post: start page My book.md, pages, sections
-│   └── _attachments/         images of content
-├── collections/              one folder per registered collection
+│   └── posts/                content base "posts" (the default): address /en/posts/<slug>
+│       ├── Hello.md          a single post
+│       ├── My book/          a multipage post: start page My book.md, pages, sections
+│       └── _attachments/     new images of this base's notes
+├── collections/              one folder per registered collection, each with its own _attachments/
 │   ├── authors/              entries; public: own pages at /en/authors/<slug>
 │   ├── categories/           entries; public and nested (subcategories with up)
-│   ├── media/                media notes: alt text, caption, credit and size of an attachment
-│   └── _attachments/         images of entries
+│   └── media/                media notes: alt text, caption, credit and size of an attachment
 └── .obsidian/plugins/supabase-cms/data.json   the settings, synced by Jump, read by the database
 ```
 
@@ -57,9 +61,12 @@ vault/
   content links to (authors, categories, or the owner's own such as `audience`). **Media notes** are the
   entries of the built-in `media` collection.
 - **Only registered folders are processed.** A note outside `pages/`, outside a registered content base
-  or collection, or inside an `_attachments` folder is not part of the site (the plugin reports
-  `not-processed`). With the feature Multipage content on (Settings → Features; needs Folder notes), in a content base a subfolder is a **multipage post** and needs a start page named
-  like the folder (`posts/My book/My book.md`), or its notes get no address (`missing-start-page`).
+  or collection, or inside an attachments folder (of the pages, a base, a collection or a multipage
+  post) is not part of the site (the plugin reports `not-processed`). New attachments of a CMS note go
+  to its area's attachments folder by themselves (`pages/_attachments`, `content/posts/_attachments`,
+  `collections/authors/_attachments`); other notes keep Obsidian's own attachment setting. With the
+  feature Multipage content on (Settings → Features; needs Folder notes), in a content base a
+  subfolder is a **multipage post** and needs a start page named like the folder (`posts/My book/My book.md`), or its notes get no address (`missing-start-page`).
 - **Only registered properties are processed.** The built-in properties of the note's kind, plus the
   properties the settings register; anything else is ignored (`not-registered`).
 - **Entries are notes, links are properties.** To give posts an audience, the owner registers a
@@ -67,13 +74,19 @@ vault/
   the posts base; a post then says `audience: "[[beginner]]"`. A value that is not an entry of that
   collection (`audience: guru`) is left out and reported as `unknown-entry`.
 - **Website and menus are settings**, not notes: URL, languages (each with the site's title,
-  description and home page), icon, cover, links, the listings' titles per language, and menus. Each
-  menu is generated from its folder `pages/<key>/` (a tree; `menu: false` hides a page) plus extra
-  items (a note, a base, a public collection, a URL). Pages directly in `pages/` are in no menu. There
-  is no `slug: index`: the home page is the setting.
-- **Defaults can't be deleted or renamed**: the main language (the first of the languages; `en` (English) by default), menus `main` and `footer`, base `posts`,
+  description and home page), favicon, logo, cover, links, the listings' titles per language, and
+  menus. Settings name notes and files by **vault path** (`pages/home.md`,
+  `pages/_attachments/logo.svg`); a `[[link]]` is still accepted. A menu shows **exactly the items
+  listed** in Settings → Pages → Menus, in list order: each item has a target (a note, a content base,
+  a public collection or a URL), a label, a language and a list of **sub-items**; **Autodiscover** fills
+  the sub-items from the folder of the target note. No folder and no property puts a page in a menu
+  (there are no menu folders and no `menu` property). There is no `slug: index`: the home page is the
+  setting.
+- **Defaults can't be deleted or renamed**: the main language (the first of the languages; `en` (English) by default), menus `header` and `footer`, base `posts`,
   collections `authors`, `categories`, `media`, the base properties `authors`/`category`, the collection
   property `links`.
+- **The CMS works in the vault on its own**: every setting and command works without SupaBase Jump.
+  Connecting a database (Settings → Sync plugin) is the step up to syncing devices and a website.
 - **The database reads the settings** from the synced `data.json`. SupaBase Jump's option "Sync
   settings, themes and plugins" must be on, or nothing is processed (`no-settings`).
 
@@ -92,9 +105,11 @@ ordering: `references/cms-syntax.md`.
 
 ## References: read the one you need
 
-- `references/settings.md`: every setting with its default, how menus are generated, the settings tab
-  (Website, Pages with Menus, Content bases, Collections, Features with their complementary plugins, Logging, Database), registering bases, collections and
-  properties, the commands, the database setup. Read when a task touches configuration or a command.
+- `references/settings.md`: every setting with its default, how menus and Autodiscover work, the
+  settings tab (Sync plugin with the Database steps, Website with Favicon and Logo, Pages with Menus,
+  Content bases, Collections, Features with their complementary plugins and Autosetup, Logging),
+  registering bases, collections and properties, Autosetup, the dashboard, the commands, the database
+  setup. Read when a task touches configuration or a command.
 - `references/cms-syntax.md`: how to write any CMS note: properties per kind, frontmatter rules, links
   and their resolution, link properties, images and media notes, multipage posts, nesting, chapters and order,
   addresses, publishing and dates, languages, redirects, plus complete example notes. Read before you
@@ -103,17 +118,19 @@ ordering: `references/cms-syntax.md`.
   cause and fix. Read when something does not publish or a check reports a problem.
 - `references/website.md`: the `cms_*` views, their columns, the API version, visibility, images
   through Storage, and queries a website runs. Read for anything about reading the content from a website.
-- `references/user-guide.md`: where the user guide (the docs book) lives, how its pages are saved as
-  CMS notes, its structure and a complete example, and the copy into `docs/user-guide`. Read before you
-  write, move or check any page of the user documentation.
-- `references/docs/`: a link to `docs/user-guide`, the repository copy of the user guide. Use it to see
-  what the docs currently tell readers. The vault copy is the one to edit (see `user-guide.md`). Until
-  the guide is rewritten for this model, parts of it may still describe older ones (note types, site and
-  menu notes, menu levels, `up` in content); this skill and the code win over it.
+- `references/user-guide.md`: where the docs live (`vault/pages`: the landing page and the five
+  section folders such as `pages/Tutorials/`), how their pages are saved as CMS pages, structure,
+  addresses and the header menu, a complete example, and the copy into `docs/user-guide`. Read before you write, move or check
+  any docs page.
+- `references/docs/`: a link to `docs/user-guide`, the repository copy of the docs. Use it to see
+  what the docs currently tell readers. The vault copy is the one to edit (see `user-guide.md`). Parts
+  of it may still describe older models (note types, site and menu notes, menu folders such as
+  `pages/main/`, the `menu` property, `up` in content); this skill and the code win over it.
 
 ## Rules that catch most mistakes
 
-1. Put the note in the right folder; there is no other way to say what it is.
+1. Put the note in the right folder; there is no other way to say what it is. To show a page in a
+   menu, list it in the menu's settings (an item or a sub-item; Autodiscover on its section's item).
 2. Frontmatter is flat: text, number, checkbox, date, or a simple list. No nested objects.
 3. Wikilinks in frontmatter are quoted: `next: "[[Queries]]"`. Unquoted `[[x]]` is a YAML list.
 4. Note names are unique in the vault, or links become `ambiguous-link`.
@@ -136,7 +153,11 @@ status|sync|eval '<js>'`. Run a command: `node scripts/dev-vault.mjs eval
 scripts/dev-vault.mjs eval "document.querySelector('.modal')?.innerText"`. Before you query the
 database, check `supabase_get_project_url`: it must be the `obsidian` workspace.
 
-The vault holds an example site (the multipage post `Postgres basics`, pages `home`, `home.de`, `main/About`,
-`main/Guide` with folder notes, the footer pages, the `audience` collection) and the user guide (a multipage post, see
-`references/user-guide.md`). Some example notes have deliberate problems to show the
-checks; do not "fix" them unless asked.
+The vault is the CMS of SupaBase CMS's own website, English only, with Multipage content off: the
+docs as pages (`pages/home.md` and the section folders `pages/Tutorials/` … `pages/Architecture/`,
+see `references/user-guide.md`), the blog in `content/posts/`, the entries `Henry Zehe` (authors) and
+`Releases` (categories), no media notes, and the draft footer pages `pages/Contact.md`,
+`pages/Imprint.md`, `pages/Privacy policy.md`. Its favicon and logo are
+`pages/_attachments/globe-check.svg`. Its settings are `vault/.obsidian/plugins/supabase-cms/data.json`.
+It holds no example content and no deliberate problems: examples live only in the docs' code blocks,
+and **Check all content** should report nothing.

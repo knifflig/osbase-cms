@@ -2,11 +2,7 @@
 title: Publish your first post
 description: Write one post in Obsidian, untick draft, sync it, and find it in your Supabase project as published content.
 draft: false
-audience: "[[beginner]]"
 order: 2
-prev: "[[Set up SupaBase CMS]]"
-next: "[[Add pages and a menu]]"
-date: 2026-12-19
 ---
 In this tutorial you write the first post of Crumb & Co, publish it, and find it in your Supabase project. You need the setup from [[Set up SupaBase CMS]].
 
@@ -38,10 +34,12 @@ draft: false
 Feed your starter once a day with equal parts flour and water. When it has doubled after a few hours, it is ready for baking.
 ```
 
+4. Run **SupaBase CMS: Check this note**. A window opens and says `No problems found.` If it lists a problem instead, it tells you what to change in the note.
+
 ## Find it in Supabase
 
-4. Run the command **SupaBase Jump: Sync now**. SupaBase Jump copies the note into your Supabase project, and the database turns it into website content.
-5. In your Supabase project, open the **Table Editor** and select `cms_entries`. You see a row with the title `Feed your starter`, the path `/en/posts/feed-your-starter` and draft `false`.
+5. Run **SupaBase Jump: Sync now**. SupaBase Jump copies the note into your Supabase project, and the database turns it into website content.
+6. In your Supabase project, open the **Table Editor** and select `cms_entries`. You see a row with the title `Feed your starter`, the path `/en/posts/feed-your-starter` and draft `false`.
 
 The path is the post's address. It starts with the language, `en` for English, and ends with the note's name in lower case, with hyphens instead of spaces. The Table Editor shows your drafts too: a row with draft `false` is published.
 

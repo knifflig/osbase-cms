@@ -17,11 +17,15 @@ export interface TypedProperty {
 	type: ValueType;
 }
 
+/** How many links a link property holds: one entry or a list of entries. */
+export const LINK_TYPES = ['single', 'list'] as const;
+export type LinkType = (typeof LINK_TYPES)[number];
+
 /** A property of pages or of a content base: links to entries of one collection. */
 export interface LinkProperty {
 	name: string;
 	collection: string;
-	multiple: boolean;
+	type: LinkType;
 }
 
 /** The title and description of a content base's or collection's listing in one language. */
@@ -39,6 +43,8 @@ export interface ContentBase {
 	folder: string;
 	/** First URL segment of its notes, e.g. `posts` for /posts/my-post. */
 	route: string;
+	/** Attachments folder inside the base's folder ('' = none). */
+	attachments: string;
 	properties: LinkProperty[];
 }
 
@@ -55,29 +61,41 @@ export interface Collection {
 	route: string;
 	/** Entries can sit below each other (`up`), e.g. categories. */
 	nested: boolean;
+	/** Attachments folder inside the collection's folder ('' = none). */
+	attachments: string;
 	properties: TypedProperty[];
 }
 
-/** An extra entry of a menu, next to the pages it takes from its folder. */
-export interface MenuItem {
+/** An entry below a menu item. */
+export interface MenuSubItem {
 	/** Shown text; empty = the target's title. */
 	label: string;
-	/** A note (wikilink, name or path), a content base or collection (its name) or a URL. */
+	/** A note (vault path, or a wikilink or name), a content base or collection (its name) or a URL. */
 	target: string;
-	/** Position among the top-level pages, compared with their `order` property. */
-	order: number;
-	/** Language code; empty = every language. */
-	lang: string;
 }
 
-/**
- * A menu: the page tree of its folder (pages/<key>/, in each language from its pages) plus extra items.
- * The folder is not part of the pages' addresses.
- */
+/** An entry of a menu, in list order, with its sub-items. */
+export interface MenuItem extends MenuSubItem {
+	/** Language code; empty = every language. */
+	lang: string;
+	items: MenuSubItem[];
+}
+
+/** A menu: exactly the items listed here, nothing is added from folders. */
 export interface Menu {
-	/** Websites ask for a menu by key, e.g. main; also the name of its folder in the pages folder. */
+	/** Websites ask for a menu by key, e.g. header. */
 	key: string;
 	items: MenuItem[];
+}
+
+/** The site's logo, for the header and wherever a custom website needs it. */
+export interface SiteLogo {
+	name: string;
+	alt: string;
+	/** The logo file: a vault path (or a link). */
+	path: string;
+	/** The logo already shows the name: the site title next to it is hidden. */
+	wordmark: boolean;
 }
 
 /** A language of the website. The first of site.languages is the main (default) language. */
@@ -88,8 +106,9 @@ export interface SiteLanguage {
 	title: string;
 	description: string;
 	/**
-	 * The language's home page: a link to a page (by default [[home]] for the main language, [[home.<code>]]
-	 * for the others). Empty: none; the language falls back to the main language's home page.
+	 * The language's home page: a vault path (by default pages/home.md for the main language,
+	 * pages/home.<code>.md for the others) or a link. Empty: none; the language falls back to the main
+	 * language's home page.
 	 */
 	home: string;
 }
@@ -127,7 +146,7 @@ export interface LoggingSettings {
 }
 
 export interface CmsSettings {
-	version: 3;
+	version: 4;
 	site: {
 		url: string;
 		/**
@@ -138,15 +157,22 @@ export interface CmsSettings {
 		/** Which addresses start with their language: every one (/en/…, the default) or all but the main language's. */
 		languagePrefix: LanguagePrefix;
 		links: string[];
-		/** An emoji, a Lucide icon name or an image (vault path or URL). */
-		icon: string;
+		/** The favicon: an image (vault path or URL), an emoji or a Lucide icon name. */
+		favicon: string;
+		logo: SiteLogo;
+		/** The picture for shared links: a vault path. */
 		cover: string;
 		coverAlt: string;
 	};
 	pages: { folder: string; attachments: string; properties: LinkProperty[] };
 	menus: Menu[];
-	content: { folder: string; attachments: string; bases: ContentBase[] };
-	collections: { folder: string; attachments: string; items: Collection[] };
+	content: {
+		folder: string;
+		bases: ContentBase[];
+		/** Multipage content: each post keeps its attachments in this folder inside the post's folder. */
+		postAttachments: { on: boolean; folder: string };
+	};
+	collections: { folder: string; items: Collection[] };
 	logging: LoggingSettings;
 	/** The optional features (src/core/features.ts) that are on. */
 	features: Record<OptionalFeatureId, boolean>;

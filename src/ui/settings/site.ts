@@ -1,26 +1,58 @@
-/** Settings page "Website": address, languages with their home pages and listing names, icon, links. */
-import type { SettingDefinitionItem } from 'obsidian';
+/** Settings page "Website": address, home page, favicon, logo, cover, links, languages with their home pages and listing names. */
+import type { SettingDefinitionItem, TFile } from 'obsidian';
 import { newLanguage } from '../../core/settings/defaults';
 import { codeProblem } from '../../core/rules/names';
 import { ensureLanguageHome } from '../../features/structure/manage';
 import { runAction } from '../action';
 import { NameModal } from '../modals/name';
 import { namesList } from './shared';
+import { isImage, isNote, withPathSuggest } from './suggest';
 import type { SupabaseCmsSettingTab } from './tab';
 
-/** A language's home page: a link to a page; the main language must have one. */
-export function homeRow(tab: SupabaseCmsSettingTab, i: number): SettingDefinitionItem {
+/** A text field for a vault path, with suggestions; `accept` limits them (notes, images). */
+function pathRow(tab: SupabaseCmsSettingTab, name: string, desc: string, key: string, placeholder: string, accept: (f: TFile) => boolean): SettingDefinitionItem {
 	return {
-		name: 'Home page',
-		desc: i === 0
-			? 'The page visitors see first: a link to a page, e.g. [[home]].'
-			: "The page visitors of this language see first: a link to a page in this language. Leave empty to use the main language's home page.",
-		control: {
-			type: 'text',
-			key: `site.languages.${i}.home`,
-			placeholder: i === 0 ? '[[home]]' : '',
-			validate: (v) => (tab.plugin.settings.site.languages[i] === tab.plugin.settings.site.languages[0] && v.trim() === '' ? 'Choose the home page.' : undefined),
+		name,
+		desc,
+		render: (setting) => {
+			setting.addText((text) => {
+				const v = tab.getControlValue(key);
+				text.setValue(typeof v === 'string' ? v : '');
+				text.setPlaceholder(placeholder);
+				withPathSuggest(tab.app, text, (v) => void tab.setControlValue(key, v), () => undefined, accept);
+			});
 		},
+	};
+}
+
+/** A language's home page: a page's vault path (or a link); the main language must have one. */
+export function homeRow(tab: SupabaseCmsSettingTab, i: number): SettingDefinitionItem {
+	return pathRow(
+		tab,
+		'Home page',
+		i === 0
+			? 'The page visitors see first: the vault path of a page, e.g. pages/home.md.'
+			: "The page visitors of this language see first: a page in this language. Leave empty to use the main language's home page.",
+		`site.languages.${i}.home`,
+		i === 0 ? 'pages/home.md' : '',
+		isNote,
+	);
+}
+
+/** The Logo sub-page: name, alternative text, file and whether it is a wordmark. */
+function logoPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
+	const logo = () => tab.plugin.settings.site.logo;
+	return {
+		type: 'page',
+		name: 'Logo',
+		desc: 'Shown in the header of your website, and wherever a custom website needs it.',
+		displayValue: () => (logo().path.trim() === '' ? 'None' : logo().name.trim() || logo().path),
+		items: [
+			{ name: 'Name', desc: 'The name the logo stands for, e.g. your brand.', control: { type: 'text', key: 'site.logo.name' } },
+			{ name: 'Alternative text', desc: 'Describes the logo for people who cannot see it.', control: { type: 'text', key: 'site.logo.alt' } },
+			pathRow(tab, 'Path', 'The logo file in your vault, e.g. an SVG or PNG.', 'site.logo.path', 'pages/_attachments/logo.svg', isImage),
+			{ name: 'Wordmark', desc: 'Hides the site title next to the logo.', control: { type: 'toggle', key: 'site.logo.wordmark' } },
+		],
 	};
 }
 
@@ -37,8 +69,9 @@ export function sitePage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
 		items: [
 			{ name: 'Address', desc: 'The web address of your website.', control: { type: 'text', key: 'site.url', placeholder: 'https://example.com' } },
 			homeRow(tab, 0),
-			{ name: 'Icon', desc: 'The small symbol shown for your website: an emoji, a Lucide icon name or an image.', control: { type: 'text', key: 'site.icon' } },
-			{ name: 'Cover', desc: 'The picture shown when someone shares your website: a link to an image.', control: { type: 'text', key: 'site.cover', placeholder: '[[cover.png]]' } },
+			pathRow(tab, 'Favicon', 'The small symbol browsers show for your website: the vault path of an image (SVG or PNG), an emoji or a Lucide icon name.', 'site.favicon', 'pages/_attachments/favicon.svg', isImage),
+			logoPage(tab),
+			pathRow(tab, 'Cover', 'The picture shown when someone shares your website: the vault path of an image.', 'site.cover', 'pages/_attachments/cover.png', isImage),
 			{ name: 'Cover alternative text', control: { type: 'text', key: 'site.coverAlt' } },
 			{ name: 'Links', desc: 'Your profiles and other websites, one web address per line.', control: { type: 'textarea', key: 'site.links' } },
 			{
@@ -95,7 +128,7 @@ export function sitePage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
 					name: 'Add language',
 					action: () =>
 						new NameModal(tab.app, 'New language', "Its short code, as you write it in a note's lang property, e.g. de.", s.languages.map((l) => l.code), (code) => {
-							const lang = newLanguage(code.trim().toLowerCase());
+							const lang = newLanguage(code.trim().toLowerCase(), plugin.settings.pages.folder);
 							plugin.settings.site.languages.push(lang);
 							void runAction('settings', 'Add language', async () => {
 								await plugin.saveSettings();

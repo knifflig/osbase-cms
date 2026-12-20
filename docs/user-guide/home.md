@@ -1,9 +1,7 @@
 ---
-title: Documentation
+title: SupaBase CMS
 description: Publish your Obsidian notes as a website with SupaBase CMS. Start with the tutorials, then find tasks, details and background.
 draft: false
-audience: "[[beginner]]"
-date: 2026-12-19
 ---
 SupaBase CMS turns the notes in your Obsidian vault into the content of a website. You write posts and pages in Obsidian. The sync plugin SupaBase Jump copies them to your Supabase project, an online database. Your website reads them from there.
 
@@ -13,5 +11,6 @@ SupaBase CMS turns the notes in your Obsidian vault into the content of a websit
 - Want to get one thing done? Pick a task in the [[How-to guides]].
 - Need an exact name or value? Look it up in the [[Reference]].
 - Want to know how it works and why? Read the [[Explanation]].
+- Want to know how SupaBase CMS is built? Read the [[Architecture]].
 
-Each section starts with the simple pages and gets more advanced further down. All examples belong to one site: Crumb & Co, a small baking blog by Mia Baker.
+News about SupaBase CMS is in the blog. All examples in these pages belong to one made-up site: Crumb & Co, a small baking blog by Mia Baker.

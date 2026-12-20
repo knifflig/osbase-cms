@@ -2,13 +2,9 @@
 title: Write a multipage book
 description: Build a handbook as one post with a start page, sections and pages in reading order, with nested addresses and previous and next links.
 draft: false
-audience: "[[intermediate]]"
 order: 10
-prev: "[[Write a series of posts]]"
-next: "[[Describe images with media notes]]"
-date: 2026-12-19
 ---
-A multipage post is one post made of several pages: a start page, optional sections, and pages in a fixed reading order. It lives in a folder of its own. This guide builds the Crumb & Co `Bread handbook`. The documentation you are reading is built the same way. Multipage posts are a feature that is off by default; until you turn it on, subfolders of a content base change nothing and the commands below are missing.
+A multipage post is one post made of several pages: a start page, optional sections, and pages in a fixed reading order. It lives in a folder of its own. This guide builds the Crumb & Co `Bread handbook`. Multipage posts are a feature that is off by default; until you turn it on, subfolders of a content base change nothing and the commands below are missing.
 
 The folders give the book its structure and its addresses:
 
@@ -38,14 +34,15 @@ Multipage content needs the community plugin Folder notes. With it, clicking a f
 2. On the plugin's page that opens, install Folder notes if needed and enable it.
 3. Back on **Multipage content**, switch on **Use multipage content**. If Folder notes is not enabled, an alert says so and the switch stays off.
 
-![[multipage-content-settings.png|The Multipage content page of the SupaBase CMS settings: Use multipage content switched on, the Folder notes settings line, and Folder notes under Complementary plugins, marked Required, with an Open button]]
+![[multipage-content-settings.png|The Multipage content page of the SupaBase CMS settings: Use multipage content switched on, the Folder notes settings line saying Folder notes is not running, Store attachments in folder switched on with the Attachments folder _attachments, and Folder notes under Complementary plugins, marked Required, with the buttons Autosetup and Enable]]
 
-4. If the line **Folder notes settings** asks for changes, set Folder notes' **Folder note name template** to `{{folder_name}}` and **Storage location** to **Inside the folder**.
+4. If the line **Folder notes settings** asks for changes, click **Autosetup** on the Folder notes row. It sets Folder notes up so that each folder note is named like its folder and sits inside it.
+5. If each book should keep its images in its own folder, switch on **Store attachments in folder**. Images you add to a page of the book then go into the book's `_attachments` folder, here `content/posts/Bread handbook/_attachments`, instead of `content/posts/_attachments`. **Attachments folder** sets the name of that folder inside each book.
 
 ## Create the book
 
-5. Run **SupaBase CMS: New multipage post in…**, choose **Content: posts** and type `Bread handbook`. The plugin creates the folder `content/posts/Bread handbook` with the start page `Bread handbook.md` inside it and opens it.
-6. Fill in the start page like any post: a **description** and a short introduction.
+6. Run **SupaBase CMS: New multipage post in…**, choose **Content: posts** and type `Bread handbook`. The plugin creates the folder `content/posts/Bread handbook` with the start page `Bread handbook.md` inside it, and the book's attachments folder if you switched that on. Then it opens the start page.
+7. Fill in the start page like any post: a **description** and a short introduction.
 
 `content/posts/Bread handbook/Bread handbook.md`, with the empty properties left out:
 
@@ -63,15 +60,15 @@ This handbook takes you from flour and water to a baked loaf, one step at a time
 
 There is no command for a new section. Make the folder and its note yourself:
 
-7. In Obsidian's file list, right-click the folder `Bread handbook`, choose **New folder** and name it `Starter`.
-8. Open the start page, run **SupaBase CMS: New page below this one** and type `Starter`. The new note gets the starting properties of a post. Drag it from the book's folder into the folder `Starter`. It is now `Starter/Starter.md`, the section's page.
+8. In Obsidian's file list, right-click the folder `Bread handbook`, choose **New folder** and name it `Starter`.
+9. Open the start page, run **SupaBase CMS: New page below this one** and type `Starter`. The new note gets the starting properties of a post. Drag it from the book's folder into the folder `Starter`. It is now `Starter/Starter.md`, the section's page.
 
 Do the same for `Baking`.
 
 ## Add the pages
 
-9. Open the section page `Starter` and run **New page below this one** for its first page, `Make a starter`. The page goes into the section's folder.
-10. With `Make a starter` open, run **New chapter after this one** and type `Keep it alive`. The new page goes into the same folder.
+10. Open the section page `Starter` and run **New page below this one** for its first page, `Make a starter`. The page goes into the section's folder.
+11. With `Make a starter` open, run **New chapter after this one** and type `Keep it alive`. The new page goes into the same folder.
 
 ![[new-chapter-command.png|The command palette with New chapter after this one selected]]
 
@@ -105,7 +102,7 @@ A starter that lives in the fridge needs feeding once a week.
 
 ## Put the book in the menu
 
-A book is content, so it is not in the page tree of your menus. Add an extra item as in [[Add pages and a menu]], with the start page as its **Target**, here `[[Bread handbook]]`.
+A menu shows only the items you list. Add an item to the header menu as in [[Build your menus]], with the start page as its **Target**, here `content/posts/Bread handbook/Bread handbook.md`. Then click **Autodiscover** on the item: it adds the section pages `Starter` and `Baking` as sub-items.
 
 ## Check the book
 

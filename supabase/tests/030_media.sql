@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(33);
+select plan(34);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -42,13 +42,14 @@ create function pg_temp.downloadable() returns setof text language sql as $$
   from storage.objects o order by 1;
 $$;
 
--- the default settings, with a site cover
+-- the default settings, with a site cover, a favicon and a logo (both as vault paths)
 insert into public.vault_files (id, vault_id, path, content, mtime, ctime, size, user_id)
 select 'v1::settings', 'v1', '.obsidian/plugins/supabase-cms/data.json',
        -- the main language's addresses without prefix, as these tests were written
-       jsonb_set(jsonb_set(pg_read_file('/work/fixtures/settings.json')::jsonb, '{site,cover}', '"[[site.png]]"'),
-                 '{site,languagePrefix}', '"others"')::text,
-       0, 0, 0, '00000000-0000-0000-0000-0000000000a1';
+       jsonb_set(f, '{site}', (f -> 'site') || '{"cover": "[[site.png]]", "languagePrefix": "others", "favicon": "media/fav.png",
+         "logo": {"name": "Site", "alt": "", "path": "media/logo.svg", "wordmark": true}}')::text,
+       0, 0, 0, '00000000-0000-0000-0000-0000000000a1'
+from (select pg_read_file('/work/fixtures/settings.json')::jsonb as f) x;
 
 select pg_temp.attach('media/site.png');
 select pg_temp.attach('media/cat.png');
@@ -56,6 +57,8 @@ select pg_temp.attach('media/draft.png');
 select pg_temp.attach('media/unused.png');
 select pg_temp.attach('media/doc.pdf');
 select pg_temp.attach('media/icon.svg');
+select pg_temp.attach('media/fav.png');
+select pg_temp.attach('media/logo.svg');
 select pg_temp.put('content/posts/Pub.md', E'---\n---\nLook: ![[cat.png|A cat]] and [the doc](../../media/doc.pdf).\n\n```\n![[unused.png]]\n```',
   '{"title": "Pub", "date": "2020-01-01", "draft": false, "cover": "[[cat.png]]", "coverAlt": "Cat", "icon": "[[icon.svg]]"}');
 select pg_temp.put('content/posts/Wip.md', E'![[draft.png]]', '{"title": "Wip", "date": "2020-01-01"}');
@@ -67,7 +70,8 @@ select cms.register_site('v1', 'site');
 
 select results_eq($$select path, mime, kind, bytes from cms.files where not is_note order by path$$,
   $$values ('media/cat.png', 'image/png', 'image', 1234::bigint), ('media/doc.pdf', 'application/pdf', 'document', 1234::bigint),
-           ('media/draft.png', 'image/png', 'image', 1234::bigint), ('media/icon.svg', 'image/svg+xml', 'image', 1234::bigint),
+           ('media/draft.png', 'image/png', 'image', 1234::bigint), ('media/fav.png', 'image/png', 'image', 1234::bigint),
+           ('media/icon.svg', 'image/svg+xml', 'image', 1234::bigint), ('media/logo.svg', 'image/svg+xml', 'image', 1234::bigint),
            ('media/site.png', 'image/png', 'image', 1234::bigint), ('media/unused.png', 'image/png', 'image', 1234::bigint)$$,
   'attachments with their type from the extension (SupaBase Jump uploads everything as text/plain)');
 select is((select count(*) from cms.refs r join cms.entries e using (file_id) where e.slug = 'pub' and r.kind in ('embed', 'link')), 2::bigint,
@@ -76,13 +80,18 @@ select is((select status from cms.refs where kind = 'link' and target = '../../m
 
 -- anon
 set local role anon;
-select results_eq($$select * from pg_temp.downloadable()$$, array['media/cat.png', 'media/doc.pdf', 'media/icon.svg', 'media/site.png'],
-  'anon may download exactly the media of published entries and the site''s cover: not those of drafts, not unused ones');
+select results_eq($$select * from pg_temp.downloadable()$$, array['media/cat.png', 'media/doc.pdf', 'media/fav.png', 'media/icon.svg', 'media/logo.svg', 'media/site.png'],
+  'anon may download exactly the media of published entries and the site''s cover, favicon and logo: not those of drafts, not unused ones');
 select is((select cover from public.cms_site), pg_temp.key('media/site.png'), 'cms_site: the cover from the settings is a storage key');
+select results_eq($$select favicon, logo, logo_name, logo_alt, logo_wordmark from public.cms_site$$,
+  $$values (pg_temp.key('media/fav.png'), pg_temp.key('media/logo.svg'), 'Site', null::text, true)$$,
+  'cms_site: favicon and logo from vault paths are storage keys, with the logo''s name and wordmark');
 select results_eq($$select name, mime, kind, alt, caption, credit, width, height from public.cms_media order by name$$,
   $$values ('cat.png', 'image/png', 'image', 'A cat sitting', 'Our cat', 'Me', 640, 480),
            ('doc.pdf', 'application/pdf', 'document', null, null, null, null::integer, null::integer),
+           ('fav.png', 'image/png', 'image', null, null, null, null::integer, null::integer),
            ('icon.svg', 'image/svg+xml', 'image', null, null, null, null::integer, null::integer),
+           ('logo.svg', 'image/svg+xml', 'image', null, null, null, null::integer, null::integer),
            ('site.png', 'image/png', 'image', null, null, null, null::integer, null::integer)$$,
   'cms_media: published media with the media note''s alt text, caption, credit and size');
 select is((select render from public.cms_media where name = 'cat.png'),
@@ -106,11 +115,11 @@ reset role;
 -- the owner sees everything, another user what anon sees
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000a1');
 set local role authenticated;
-select is((select count(*) from public.cms_media), 6::bigint, 'the owner sees all media');
+select is((select count(*) from public.cms_media), 8::bigint, 'the owner sees all media');
 reset role;
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
 set local role authenticated;
-select is((select count(*) from pg_temp.downloadable()), 4::bigint, 'another user may download what anon may');
+select is((select count(*) from pg_temp.downloadable()), 6::bigint, 'another user may download what anon may');
 reset role;
 
 -- publishing the draft publishes its image

@@ -2,11 +2,7 @@
 title: Read your content from a website
 description: "Build the Crumb & Co website with supabase-js: site, menu, post lists, collections, one page per address, signed-in readers and images."
 draft: false
-audience: "[[expert]]"
-order: 15
-prev: "[[Use the dashboard and complementary plugins]]"
-next: "[[Update or remove the database setup]]"
-date: 2026-12-19
+order: 16
 ---
 This guide reads everything a website needs from Supabase, using the Crumb & Co example site: posts, recipes, authors, nested categories, the `audience` collection and a German translation. The code uses [supabase-js](https://github.com/supabase/supabase-js), so it fits any JavaScript framework or a plain build script.
 
@@ -37,11 +33,11 @@ const LANG = 'en';                                        // the first language 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 ```
 
-The views and functions are a versioned API. `cms_api_version` returns `MAJOR.MINOR`, now `1.1`. New columns or fields raise MINOR; a rename, a removal or a changed meaning raises MAJOR. Check MAJOR when your website builds, so an update of the setup SQL can't break it unnoticed:
+The views and functions are a versioned API. `cms_api_version` returns `MAJOR.MINOR`, now `2.0`. New columns or fields raise MINOR; a rename, a removal or a changed meaning raises MAJOR. Check MAJOR when your website builds, so an update of the setup SQL can't break it unnoticed:
 
 ```js
 const { data: version } = await supabase.rpc('cms_api_version');
-if (!version?.startsWith('1.')) throw new Error(`SupaBase CMS API ${version}, expected 1.x`);
+if (!version?.startsWith('2.')) throw new Error(`SupaBase CMS API ${version}, expected 2.x`);
 ```
 
 For TypeScript, the plugin's repository has the types of every view and function in [`supabase/types.ts`](https://github.com/knifflig/obsidian-supabase-cms/blob/main/supabase/types.ts). Copy the file into your project and create the client with `createClient<Database>(...)`; `Row<'cms_entries'>` is the type of one row.
@@ -55,13 +51,19 @@ Every query below filters on `site`. Lists also filter on `lang`; every note has
 ```js
 const { data: site } = await supabase
   .from('cms_site')
-  .select('title, description, url, links, icon, cover, cover_alt, home_path')
+  .select('title, description, url, links, favicon, logo, logo_alt, logo_name, logo_wordmark, cover, cover_alt, home_path')
   .eq('site', SITE)
   .eq('lang', LANG)
   .maybeSingle();
 ```
 
-`icon` is an emoji, an icon name, or the Storage key or URL of an image; `cover` is a Storage key or a URL (see Images below). `home_path` is the address of the language's home page, the page its **Home page** setting links to: `/en` for English. A language without a published home page of its own gets the main language's.
+These columns come from **Settings → Website**:
+
+- `favicon` is an emoji, a Lucide icon name, or the Storage key or URL of an image.
+- `logo` is the Storage key of the logo file, or its URL. `logo_alt` is its alternative text, `logo_name` the name it stands for. When `logo_wordmark` is true, the logo already shows the name, so leave the site title out next to it.
+- `cover` is a Storage key or a URL, with `cover_alt`.
+
+Anyone can download the favicon, logo and cover files (see Images below). `home_path` is the address of the language's home page, the page its **Home page** setting names: `/en` for English. A language without a published home page of its own gets the main language's.
 
 For a language switcher, load every language in the order of the settings. `name` is the language's **Name**, such as `English` or `Deutsch`; if `name` is empty, show `lang`. `position` is the language's place in the list, and `main` is true for the first one, the main language. `prefix` is how the language's addresses start, such as `/de`, or empty for a main language without a prefix:
 
@@ -77,7 +79,7 @@ Link each language to the translation of the current note (see `translations` be
 
 ## The menus
 
-`cms_menus` has the menus of **Settings → Pages → Menus**, by default `main` and `footer`, made for every language of the site. A menu holds the published pages of that language in its folder, `pages/main/` for `main`, as a tree of up to three levels (`depth` 0 to 2). The home pages sit directly in `pages/`, so they are in no menu; link the home page from your site's name with `home_path`. The extra items sit among the top-level pages by their order. `parent` is the `position` of the item a row hangs below. Each row has a `path`, or a `url` for an extra item that links to another site. `target_lang` is the language of the page the item leads to.
+`cms_menus` has the menus of **Settings → Pages → Menus**, by default `header` and `footer`, made for every language of the site. A menu holds exactly the items listed in the settings, in their order: each item has `depth` 0, each of its sub-items `depth` 1 and, in `parent`, the `position` of its item. Each row has a `path`, or a `url` for an item that links to another site. `target_lang` is the language of the page the item leads to. The home page is in a menu only if you list it; link it from your site's name with `home_path` instead.
 
 ```js
 const { data: items } = await supabase
@@ -85,7 +87,7 @@ const { data: items } = await supabase
   .select('position, depth, parent, label, path, url, target_lang')
   .eq('site', SITE)
   .eq('lang', LANG)
-  .eq('menu', 'main')
+  .eq('menu', 'header')
   .order('position');
 
 function menuTree(items, parent = null) {
@@ -94,14 +96,16 @@ function menuTree(items, parent = null) {
     .map((item) => ({ ...item, children: menuTree(items, item.position) }));
 }
 
-const mainMenu = menuTree(items);
+const headerMenu = menuTree(items);
 // [{ label: 'About', path: '/en/about', children: [] },
+//  { label: 'Baking guide', path: '/en/baking-guide', children: [
+//      { label: 'Tools', path: '/en/baking-guide/tools', children: [] }, ...] },
 //  { label: 'Blog', path: '/en/posts', children: [] }]
 ```
 
 For the footer, use `.eq('menu', 'footer')`.
 
-Pages the reader cannot see are left out, together with the pages below them, and so are extra items for such notes. A page with `menu: false` is left out with its sub-pages. An extra item for a content base leads to its list, such as `/en/posts`, or `/de/posts` in the German menu. An extra item for a note leads to its translation in the menu's language where there is one. Otherwise it leads to the note itself, and `target_lang` differs from `lang`: mark such a link with `hreflang`.
+An item whose note the reader cannot see, or that does not exist, is left out, and so are its sub-items. `cms_issues` names a target that does not exist ([[Build your menus]]). An item for a content base leads to its list, such as `/en/posts`, or `/de/posts` in the German menu. An item for a note leads to its translation in the menu's language where there is one. Otherwise it leads to the note itself, and `target_lang` differs from `lang`: mark such a link with `hreflang`.
 
 ## Lists of posts and recipes
 
@@ -289,7 +293,7 @@ Build each one with `loadPage`. With the anon key, the list holds only what anyo
 
 ## Images
 
-`cover`, `banner`, `og_image` and an image `icon` hold a Storage key, or the URL itself when the property links to a web address. For embeds in the text, `cms_links` has the key in `media`. `cms_media` has one row per file that public content uses; `cms_resolve` returns the rows of one note's files as `media`. To load one file's row yourself:
+`cover`, `banner`, `og_image` and an image `icon` hold a Storage key, or the URL itself when the property links to a web address. So do `favicon`, `logo` and `cover` in `cms_site`. For embeds in the text, `cms_links` has the key in `media`. `cms_media` has one row per file that public content uses; `cms_resolve` returns the rows of one note's files as `media`. To load one file's row yourself:
 
 ```js
 async function loadMedia(key) {

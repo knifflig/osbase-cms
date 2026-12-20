@@ -2,22 +2,18 @@
 title: Add authors, categories and tags
 description: Give posts an author page, sort them into nested categories and label them with tags, so visitors can browse your site.
 draft: false
-audience: "[[intermediate]]"
 order: 6
-prev: "[[Keep a note for signed-in readers]]"
-next: "[[Create your own collection]]"
-date: 2026-12-19
 ---
 Show who wrote a post, sort posts into categories and label them with tags. Authors and categories are collections: folders of notes that your posts link to. Each note in a collection is called an entry, and authors and categories get a page of their own on your site.
 
-Both collections come with the plugin, and so do the properties that link to them. Every content base, `posts` included, has **authors** (several entries of `authors`) and **category** (one entry of `categories`). You find them under **Settings → SupaBase CMS → Content bases → posts → Properties**. They are defaults: you can't delete or rename them, and their collection is fixed.
+Both collections come with the plugin, and so do the properties that link to them. Every content base, `posts` included, has **authors** (a list of entries of `authors`) and **category** (a single entry of `categories`). You find them under **Settings → SupaBase CMS → Content bases → posts → Properties**. They are defaults: you can't delete or rename them, and their collection is fixed.
 
-![[posts-base-settings.png|The settings of the content base posts with Name, Folder, Address prefix, Title and Description, the properties authors, category and audience, and the line Default saying that posts can't be deleted or renamed]]
+![[posts-base-settings.png|The settings of the content base posts with Name, Folder, Address prefix, Attachments folder, Title and Description, the properties authors and category, and the line Default saying that posts can't be deleted or renamed]]
 
 ## Add an author
 
 1. Run **SupaBase CMS: New note in…**, choose **Collection: authors** and type `Mia Baker`. The note goes into `collections/authors`.
-2. Fill in **description**. For a photo, put the image into `collections/_attachments` and link it in **cover**, with its alt text in **coverAlt**. List the author's profiles on other sites in **links**, one address per item.
+2. Fill in **description**. For a photo, drag the image onto the folder `collections/authors/_attachments` in the file list, then link it in **cover**, with its alt text in **coverAlt**. List the author's profiles on other sites in **links**, one address per item.
 
 `collections/authors/Mia Baker.md`:
 

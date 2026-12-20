@@ -4,7 +4,7 @@
  */
 import { DEFAULT_FEATURES, OPTIONAL_FEATURES } from '../features';
 import { cleanFolder } from '../location/paths';
-import { DEFAULT_BASE_PROPERTIES, DEFAULT_COLLECTION_PROPERTIES, DEFAULT_LOGGING, DEFAULT_SETTINGS, defaultHome } from './defaults';
+import { DEFAULT_BASE_PROPERTIES, DEFAULT_COLLECTION_PROPERTIES, DEFAULT_LOGGING, ATTACHMENTS, DEFAULT_SETTINGS, defaultHome, HEADER_MENU } from './defaults';
 import {
 	type CmsSettings,
 	type Collection,
@@ -12,6 +12,8 @@ import {
 	LANGUAGE_PREFIXES,
 	type LanguagePrefix,
 	type LinkProperty,
+	LINK_TYPES,
+	type LinkType,
 	type ListName,
 	LOG_AREAS,
 	LOG_LEVELS,
@@ -20,6 +22,7 @@ import {
 	type LogLevel,
 	type Menu,
 	type MenuItem,
+	type MenuSubItem,
 	type SiteLanguage,
 	type TargetLevel,
 	type TypedProperty,
@@ -76,7 +79,11 @@ function linkProperties(v: unknown): LinkProperty[] {
 	return unique(
 		arr(v)
 			.map(obj)
-			.map((p) => ({ name: name(p['name']), collection: name(p['collection']), multiple: bool(p['multiple'], false) }))
+			.map((p) => {
+				// version 3 had multiple: true | false
+				const type: LinkType = (LINK_TYPES as readonly unknown[]).includes(p['type']) ? (p['type'] as LinkType) : bool(p['multiple'], false) ? 'list' : 'single';
+				return { name: name(p['name']), collection: name(p['collection']), type };
+			})
 			.filter((p) => p.name !== ''),
 		(p) => p.name,
 	);
@@ -106,19 +113,29 @@ function listNames(v: unknown): Record<string, ListName> {
 	return out;
 }
 
+function subItems(v: unknown): MenuSubItem[] {
+	return arr(v)
+		.map(obj)
+		.map((i) => ({ label: str(i['label'], ''), target: str(i['target'], '') }));
+}
+
+/**
+ * A menu's items in list order. Version 3 placed items by an order number: they are sorted by it
+ * (stable; an item without one keeps its place as (index + 1) * 10, as version 2 had no order).
+ */
 function menuItems(v: unknown, lang = ''): MenuItem[] {
 	return arr(v)
 		.map(obj)
 		.map((i, n) => {
 			const order = Number(i['order']);
 			return {
-				label: str(i['label'], ''),
-				target: str(i['target'], ''),
-				// version 2 had no order: keep the old sequence
-				order: Number.isFinite(order) && i['order'] !== undefined && i['order'] !== '' ? order : (n + 1) * 10,
-				lang: name(i['lang'] ?? lang).toLowerCase(),
+				at: Number.isFinite(order) && i['order'] !== undefined && i['order'] !== '' && i['order'] !== null ? order : (n + 1) * 10,
+				item: { label: str(i['label'], ''), target: str(i['target'], ''), lang: name(i['lang'] ?? lang).toLowerCase(), items: subItems(i['items']) },
 			};
-		});
+		})
+		.map((x, n) => ({ ...x, n }))
+		.sort((a, b) => a.at - b.at || a.n - b.n)
+		.map((x) => x.item);
 }
 
 function isLevel(v: unknown): v is LogLevel {
@@ -141,7 +158,7 @@ export function normalizeLogging(raw: unknown): LoggingSettings {
 	};
 }
 
-/** Settings as saved by an older version or edited by hand → complete version-3 settings with every default. */
+/** Settings as saved by an older version or edited by hand → complete version-4 settings with every default. */
 export function normalizeSettings(raw: unknown): CmsSettings {
 	const r = obj(raw);
 	const d = DEFAULT_SETTINGS;
@@ -167,11 +184,15 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 		languages = [old, ...languages.filter((l) => l !== old)];
 	}
 	if (languages.length === 0) languages = [{ ...d.site.languages[0]!, title: str(site['title'], ''), description: str(site['description'], '') }];
-	const langs: SiteLanguage[] = languages.map((l, n) => ({ ...l, home: l.home ?? defaultHome(l.code, n === 0) }));
+	const pagesFolder = cleanFolder(str(pages['folder'], d.pages.folder));
+	const langs: SiteLanguage[] = languages.map((l, n) => ({ ...l, home: l.home ?? defaultHome(l.code, n === 0, pagesFolder) }));
 	const menus = 'menus' in r ? arr(r['menus']).map(obj) : [];
 	const merged = new Map<string, Menu>();
+	// version 3's main menu is the header menu (unless one is already called header)
+	const renameMain = !menus.some((m) => name(m['key']) === HEADER_MENU);
 	for (const m of menus) {
-		const key = name(m['key']);
+		const stored = name(m['key']);
+		const key = stored === 'main' && renameMain ? HEADER_MENU : stored;
 		if (key === '') continue;
 		const items = menuItems(m['items'], name(m['lang']));
 		const old = merged.get(key);
@@ -187,7 +208,9 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 				names: listNames(b['names']),
 				folder: cleanFolder(str(b['folder'], n)),
 				route: cleanFolder(str(b['route'], n.toLowerCase())),
-				properties: withDefaults(linkProperties(b['properties']), DEFAULT_BASE_PROPERTIES, (p, dp) => ({ ...p, collection: dp.collection, multiple: dp.multiple })),
+				// version 3 had one attachments folder for all bases; each base now has its own
+				attachments: cleanFolder(str(b['attachments'], ATTACHMENTS)),
+				properties: withDefaults(linkProperties(b['properties']), DEFAULT_BASE_PROPERTIES, (p, dp) => ({ ...p, collection: dp.collection, type: dp.type })),
 			};
 		})
 		.filter((b) => b.name !== '');
@@ -204,39 +227,43 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 				public: kind === 'media' ? false : bool(c['public'], false),
 				route: cleanFolder(str(c['route'], n.toLowerCase())),
 				nested: bool(c['nested'], false),
+				attachments: cleanFolder(str(c['attachments'], ATTACHMENTS)),
 				properties: withDefaults(typedProperties(c['properties']), DEFAULT_COLLECTION_PROPERTIES, (p, dp) => ({ ...p, type: dp.type })),
 			};
 		})
 		.filter((c) => c.name !== '');
+	const logo = obj(site['logo']);
+	const postAttachments = obj(content['postAttachments']);
 	return {
-		version: 3,
+		version: 4,
 		site: {
 			url: str(site['url'], ''),
 			languages: langs,
 			languagePrefix: (LANGUAGE_PREFIXES as readonly string[]).includes(site['languagePrefix'] as string) ? (site['languagePrefix'] as LanguagePrefix) : 'all',
 			links: arr(site['links']).filter((l): l is string => typeof l === 'string'),
-			icon: str(site['icon'], ''),
+			// version 3 called the favicon icon
+			favicon: str(site['favicon'], str(site['icon'], '')),
+			logo: { name: str(logo['name'], ''), alt: str(logo['alt'], ''), path: str(logo['path'], ''), wordmark: bool(logo['wordmark'], false) },
 			cover: str(site['cover'], ''),
 			coverAlt: str(site['coverAlt'], ''),
 		},
 		pages: {
-			folder: cleanFolder(str(pages['folder'], d.pages.folder)),
+			folder: pagesFolder,
 			attachments: cleanFolder(str(pages['attachments'], d.pages.attachments)),
 			properties: linkProperties(pages['properties']),
 		},
-		menus: withDefaults(
-			[...merged.values()].map((m) => ({ ...m, name: m.key })),
-			d.menus.map((m) => ({ ...m, name: m.key })),
-			(m) => m,
-		).map(({ key, items: i }) => ({ key, items: i })),
+		// the default menus first, header then footer; the others after them in their stored order
+		menus: [
+			...d.menus.map((m) => merged.get(m.key) ?? structuredClone(m)),
+			...[...merged.values()].filter((m) => !d.menus.some((x) => x.key === m.key)),
+		],
 		content: {
 			folder: cleanFolder(str(content['folder'], d.content.folder)),
-			attachments: cleanFolder(str(content['attachments'], d.content.attachments)),
 			bases: unique(withDefaults(bases, d.content.bases, (b) => b), (b) => b.name),
+			postAttachments: { on: bool(postAttachments['on'], false), folder: cleanFolder(str(postAttachments['folder'], d.content.postAttachments.folder)) },
 		},
 		collections: {
 			folder: cleanFolder(str(collections['folder'], d.collections.folder)),
-			attachments: cleanFolder(str(collections['attachments'], d.collections.attachments)),
 			items: unique(withDefaults(items, d.collections.items, (c) => c), (c) => c.name),
 		},
 		logging: normalizeLogging(r['logging']),

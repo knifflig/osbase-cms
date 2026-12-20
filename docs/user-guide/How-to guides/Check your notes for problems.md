@@ -2,11 +2,7 @@
 title: Check your notes for problems
 description: Find notes that will not publish as you expect, such as a missing description or image text or a broken link, and fix them.
 draft: false
-audience: "[[beginner]]"
 order: 3
-prev: "[[Unpublish or delete a note]]"
-next: "[[Schedule a post]]"
-date: 2026-12-19
 ---
 Find and fix what keeps a note from publishing as you expect.
 

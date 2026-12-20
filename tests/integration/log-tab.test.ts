@@ -23,13 +23,14 @@ const dropdowns = (v: LogView): DropdownComponent[] => content(v).children[0]!.c
 describe('Open log', () => {
 	test('opens one tab in the right sidebar, newest first, and resets the counter', async ({ app, plugin, run }) => {
 		logger('notes').warning('Second {path}', { path: 'pages/a.md' });
-		expect(counter(plugin).text).toBe('CMS: 2 ⚠');
+		expect(counter(plugin).text).toBe('CMS: 1 ⚠');
 		await run('open-log');
 		await run('open-log');
 		expect(leaves(app.workspace)).toHaveLength(1);
 		const v = view(app.workspace);
 		expect([v.getViewType(), v.getDisplayText(), v.getIcon()]).toEqual([LOG_VIEW, 'SupaBase CMS log', 'scroll-text']);
-		expect(messages(v)).toEqual(['Second pages/a.md', 'SupaBase Jump is not enabled; the database gets no notes or settings.']);
+		// that SupaBase Jump is missing is an info: not in the tab while debug logging is off
+		expect(messages(v)).toEqual(['Second pages/a.md']);
 		expect([plugin.logs.book.unseen, counter(plugin).shown]).toEqual([0, false]);
 	});
 
@@ -59,11 +60,12 @@ describe('Open log', () => {
 		plugin.settings.logging.debug = true;
 		plugin.logs.apply(plugin.settings.logging);
 		logger('notes').debug('Placed {path}', { path: 'content/posts/a.md', token: 'sk-1' });
+		logger('vault').warning('Watch out');
 		await openLog(plugin);
 		const v = view(app.workspace);
 		const [level, area] = dropdowns(v);
 		level!.select('warning');
-		expect(messages(v)).toEqual(['SupaBase Jump is not enabled; the database gets no notes or settings.']);
+		expect(messages(v)).toEqual(['Watch out']);
 		level!.select('trace');
 		area!.select('notes');
 		expect(messages(v)).toEqual(['Placed content/posts/a.md']);
@@ -76,6 +78,7 @@ describe('Open log', () => {
 	});
 
 	test('Copy puts the shown records on the clipboard; Clear empties the tab', async ({ app, plugin }) => {
+		logger('jump').warning('Watch out');
 		await openLog(plugin);
 		const v = view(app.workspace);
 		button(v, 'Copy').click();
@@ -92,7 +95,7 @@ describe('Open log', () => {
 		await run('copy-debug-report');
 		expect(Notice.shown).toHaveLength(1);
 		expect(plugin.logs.book.all().at(-1)?.message).toBe("Copy debug report failed: Could not copy the debug report.");
-		expect(plugin.logs.book.unseen).toBe(1);
+		expect(plugin.logs.book.unseen).toBe(0);
 		expect(app.workspace.leaves).toHaveLength(0);
 	});
 

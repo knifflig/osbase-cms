@@ -1,11 +1,8 @@
 ---
 title: Turn on debug logging and send a report
 description: When SupaBase CMS does not do what you expect, read its Log tab, record more in debug mode, and copy a debug report for a bug report.
-date: 2026-12-20
 draft: false
-audience: "[[intermediate]]"
-order: 17
-prev: "[[Update or remove the database setup]]"
+order: 18
 ---
 Use this guide when something in SupaBase CMS does not work and the alert the plugin shows does not tell you enough. Look in the Log tab first. If that does not explain it, turn on debug mode, repeat what went wrong, and copy a report you can paste into a bug report.
 
@@ -14,9 +11,9 @@ Use this guide when something in SupaBase CMS does not work and the alert the pl
 1. Run **SupaBase CMS: Open log** from the command palette. On desktop you can also click the counter in the status bar, such as `CMS: 2 ⚠`, which counts new warnings and errors.
 2. Read the latest records in the tab in the right sidebar. A note path in a record opens the note, and **Details** shows more about the record.
 
-![[log-tab.png|The SupaBase CMS log tab with the level and area filters, the copy and trash icons, a Warning that SupaBase Jump is not enabled, and a Debug record with its Details closed]]
+![[log-tab.png|The SupaBase CMS log tab with the level and area filters, the copy and trash icons, and a Warning that the size of pages/_attachments/broken.png could not be read, with its Details closed]]
 
-Often the warning says what to fix, such as `SupaBase Jump is not enabled; the database gets no notes or settings.` The tab is described in [[Commands]].
+Often the warning says what to fix, such as `SupaBase Jump has no vault ID yet; finish its setup.` Some warnings are only for your information, such as an image whose size could not be read. The tab is described in [[Commands]].
 
 ## Turn on debug mode
 

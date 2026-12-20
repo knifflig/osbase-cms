@@ -14,6 +14,8 @@ import { moveFolder } from '../../adapters/vault';
 import { DefaultLockedError, FeaturePluginError } from '../../core/errors';
 import { FEATURES, featureById, type OptionalFeatureId } from '../../core/features';
 import { folderNotesMismatch, pluginState } from '../../adapters/internals';
+import { getJumpStatus, JUMP_ID } from '../../adapters/jump';
+import { dashboardNeedsRepair } from '../../features/dashboard/commands';
 import { cleanFolder } from '../../core/location/paths';
 import type { ListName } from '../../core/settings/types';
 import { logger } from '../../log/logger';
@@ -28,7 +30,7 @@ import { loggingPage } from './logging';
 import { pagesPage } from './pages';
 import { capital } from './shared';
 import { sitePage } from './site';
-import { databaseGroup, syncRow } from './vault';
+import { syncPage } from './vault';
 
 const log = logger('settings');
 
@@ -45,14 +47,16 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 		super(app, plugin);
 		this.plugin = plugin;
 		this.icon = 'database';
+		this.pluginsSeen = this.pluginSignature();
 	}
 
 	/** The plugin states the definitions were made with (see refreshPlugins). */
-	private pluginsSeen = this.pluginSignature();
+	private pluginsSeen = '';
 
 	private pluginSignature(): string {
-		const ids = [...new Set(FEATURES.flatMap((f) => f.complements.map((c) => c.id)))];
-		return JSON.stringify([ids.map((id) => pluginState(this.app, id)), folderNotesMismatch(this.app)]);
+		const ids = [...new Set([JUMP_ID, ...FEATURES.flatMap((f) => f.complements.map((c) => c.id))])];
+		const jump = getJumpStatus(this.app);
+		return JSON.stringify([ids.map((id) => pluginState(this.app, id)), folderNotesMismatch(this.app), jump.vaultId, jump.syncConfig, dashboardNeedsRepair(this.plugin)]);
 	}
 
 	/**
@@ -72,7 +76,7 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 		if (key === 'site.links') return this.plugin.settings.site.links.join('\n');
 		const node = getAt(this.plugin.settings, key);
 		// dropdowns and text fields hold strings
-		if (/\.order$|^logging\.(fileDays|tableDays)$/.test(key)) return String(typeof node === 'number' ? node : 0);
+		if (/^logging\.(fileDays|tableDays)$/.test(key)) return String(typeof node === 'number' ? node : 0);
 		if (/^logging\.areas\./.test(key)) return node ?? '';
 		return node;
 	}
@@ -123,8 +127,6 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 			const old = String(target[last]);
 			target[last] = String(value).trim().toLowerCase();
 			renameLanguage(s, old, String(target[last]));
-		} else if (/\.order$/.test(key)) {
-			if (Number.isFinite(Number(value)) && String(value).trim() !== '') target[last] = Number(value);
 		} else if (/^logging\.(fileDays|tableDays)$/.test(key)) {
 			const n = Number(value);
 			if (Number.isInteger(n) && n >= (last === 'fileDays' ? 1 : 0)) target[last] = n;
@@ -132,7 +134,7 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 			if (value === '') delete target[last];
 			else target[last] = value;
 		} else {
-			target[last] = typeof value === 'string' && !['label', 'title', 'description', 'coverAlt'].includes(String(last)) ? value.trim() : value;
+			target[last] = typeof value === 'string' && !['label', 'title', 'description', 'coverAlt', 'alt'].includes(String(last)) ? value.trim() : value;
 		}
 		await this.plugin.saveSettings();
 		log.debug('Changed the setting {key}.', { key });
@@ -230,6 +232,6 @@ export class SupabaseCmsSettingTab extends PluginSettingTab {
 	// --- definitions ------------------------------------------------------------------------
 
 	getSettingDefinitions(): SettingDefinitionItem[] {
-		return [syncRow(this), sitePage(this), pagesPage(this), contentPage(this), collectionsPage(this), featuresPage(this), loggingPage(this), databaseGroup(this)];
+		return [syncPage(this), sitePage(this), pagesPage(this), contentPage(this), collectionsPage(this), featuresPage(this), loggingPage(this)];
 	}
 }

@@ -3,7 +3,7 @@ import { Notice } from 'obsidian';
 import { action, runAction } from '../../ui/action';
 import { NameModal } from '../../ui/modals/name';
 import type SupabaseCmsPlugin from '../../main';
-import { addCollection, addContentBase, createMissingFolders } from './manage';
+import { addCollection, addContentBase, autosetup } from './manage';
 
 export const BASE_HINT = 'Also the name of its folder and the first part of its addresses.';
 export const COLLECTION_HINT = 'Also the name of its folder. Its entries are the notes in that folder.';
@@ -33,8 +33,8 @@ export function registerStructureCommands(plugin: SupabaseCmsPlugin): void {
 			}).open(),
 	});
 	plugin.addCommand({
-		id: 'create-missing-folders',
-		name: 'Create missing folders',
-		callback: action('structure', 'Create missing folders', async () => new Notice(await createMissingFolders(plugin))),
+		id: 'autosetup',
+		name: 'Autosetup',
+		callback: action('structure', 'Autosetup', async () => new Notice(await autosetup(plugin))),
 	});
 }

@@ -10,13 +10,22 @@
  *  - `app.commands.commands`: the registered commands, to list a plugin's own.
  *  - `obsidian://show-plugin?id=<id>`: Obsidian's own page of a community plugin (the link
  *    community.obsidian.md uses for "Open in Obsidian"); there is no API call that opens it.
+ *  - `app.plugins.disablePlugin(id)` / `enablePlugin(id)`: reload another plugin after its settings
+ *    changed (its own public loadData/saveData write them), so it reads them again.
  */
 import type { App } from 'obsidian';
+import { PluginSetupError } from '../core/errors';
 
 interface PluginsRegistry {
-	manifests?: Record<string, { version?: string }>;
+	manifests?: Record<string, { version?: string; name?: string }>;
 	enabledPlugins?: Set<string>;
 	plugins?: Record<string, unknown>;
+	disablePlugin?: (id: string) => Promise<unknown>;
+	enablePlugin?: (id: string) => Promise<unknown>;
+}
+
+function registryOf(app: App): PluginsRegistry | undefined {
+	return (app as unknown as { plugins?: PluginsRegistry }).plugins;
 }
 
 export interface PluginState {
@@ -26,7 +35,7 @@ export interface PluginState {
 }
 
 export function pluginState(app: App, id: string): PluginState {
-	const registry = (app as unknown as { plugins?: PluginsRegistry }).plugins;
+	const registry = registryOf(app);
 	const manifest = registry?.manifests?.[id];
 	// enabled: turned on and running (disablePlugin unloads a plugin but leaves it in enabledPlugins)
 	const enabled = registry?.enabledPlugins instanceof Set && registry.enabledPlugins.has(id) && registry.plugins?.[id] !== undefined;
@@ -74,4 +83,38 @@ export function pluginCommands(app: App, pluginId: string): string[] {
 		.filter((c) => typeof c.id === 'string' && c.id.startsWith(`${pluginId}:`) && typeof c.name === 'string')
 		.map((c) => (c.name ?? '').replace(/^[^:]*:\s*/, ''))
 		.sort((a, b) => a.localeCompare(b));
+}
+
+type Json = Record<string, unknown>;
+
+function isObject(v: unknown): v is Json {
+	return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** `base` with `patch` merged in: objects merge key by key, anything else in the patch replaces. */
+export function deepMerge(base: unknown, patch: Json): Json {
+	const out: Json = isObject(base) ? { ...base } : {};
+	for (const [k, v] of Object.entries(patch)) out[k] = isObject(v) ? deepMerge(out[k], v) : v;
+	return out;
+}
+
+/**
+ * Changes another plugin's settings: merges `patch` into what its own loadData() returns, saves it with
+ * its saveData(), and reloads the plugin so it reads them. The plugin must be enabled.
+ * Throws PluginSetupError.
+ */
+export async function configurePlugin(app: App, id: string, patch: Json, shownName?: string): Promise<void> {
+	const registry = registryOf(app);
+	const plugin = registry?.plugins?.[id] as { loadData?: () => Promise<unknown>; saveData?: (d: unknown) => Promise<void> } | undefined;
+	const name = shownName ?? registry?.manifests?.[id]?.name ?? id;
+	if (typeof plugin?.loadData !== 'function' || typeof plugin.saveData !== 'function' || typeof registry?.disablePlugin !== 'function' || typeof registry.enablePlugin !== 'function') {
+		throw new PluginSetupError(name);
+	}
+	try {
+		await plugin.saveData(deepMerge(await plugin.loadData(), patch));
+		await registry.disablePlugin.call(registry, id);
+		await registry.enablePlugin.call(registry, id);
+	} catch (e) {
+		throw new PluginSetupError(name, e);
+	}
 }

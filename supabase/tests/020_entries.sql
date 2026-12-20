@@ -36,7 +36,7 @@ create function pg_temp.config() returns jsonb language sql as $$
   select jsonb_set(jsonb_set(f, '{collections,items}', (f #> '{collections,items}') || '[{"name": "audience", "folder": "audience",
            "kind": "entries", "public": false, "route": "audience", "nested": false,
            "properties": [{"name": "level", "type": "number"}, {"name": "since", "type": "date"}]}]'),
-         '{pages,properties}', '[{"name": "audience", "collection": "audience", "multiple": false}]')
+         '{pages,properties}', '[{"name": "audience", "collection": "audience", "type": "single"}]')
   from (select pg_read_file('/work/fixtures/settings.json')::jsonb as f) x;
 $$;
 create function pg_temp.settings(p_content text) returns void language sql as $$

@@ -1,7 +1,7 @@
 /** Content bases, collections, folders and home pages. */
 import { describe } from 'vitest';
 import { ensureFolder, moveFolder } from '../../src/adapters/vault';
-import { createMissingFolders, ensureLanguageHome, madeText } from '../../src/features/structure/manage';
+import { autosetup, ensureLanguageHome, madeText } from '../../src/features/structure/manage';
 import { NameModal } from '../../src/ui/modals/name';
 import { expect, mocked, settle, test } from '../fixtures';
 import { Notice } from '../mocks/obsidian';
@@ -40,27 +40,39 @@ describe('Create content base / collection', () => {
 	});
 });
 
-describe('Create missing folders', () => {
-	test('creates every configured folder, the home page and the footer pages once', async ({ app, run }) => {
-		await run('create-missing-folders');
-		expect(Notice.shown[0]).toMatch(/^Created \d+ folders and the pages pages\/home\.md, pages\/footer\/Contact\.md, pages\/footer\/Imprint\.md, pages\/footer\/Privacy policy\.md\.$/);
-		expect(app.frontmatter('pages/footer/Imprint.md')).toEqual({ title: 'Imprint', description: null, draft: true });
-		await app.vault.adapter.remove('x');
-		await run('create-missing-folders');
-		expect(Notice.shown[1]).toBe('All folders exist.');
+describe('Autosetup', () => {
+	test('creates every configured folder, the home page and the footer pages once, and lists them in the footer', async ({ app, plugin, run }) => {
+		await run('autosetup');
+		expect(Notice.shown[0]).toMatch(/^Created \d+ folders and the pages pages\/home\.md, pages\/Contact\.md, pages\/Imprint\.md, pages\/Privacy policy\.md\.$/);
+		expect(app.frontmatter('pages/Imprint.md')).toEqual({ title: 'Imprint', description: null, draft: true });
+		expect(app.vault.getFolderByPath('content/posts/_attachments')).not.toBeNull();
+		expect(plugin.settings.menus.find((m) => m.key === 'footer')?.items.map((i) => i.target)).toEqual(['pages/Contact.md', 'pages/Imprint.md', 'pages/Privacy policy.md']);
+		await run('autosetup');
+		expect(Notice.shown[1]).toBe('Everything is set up.');
 	});
 
-	test('a footer folder that exists gets no pages; a second language gets its home', async ({ app, plugin }) => {
-		await app.folder('pages/footer');
-		plugin.settings.site.languages.push({ code: 'de', name: 'Deutsch', title: '', description: '', home: '[[home.de]]' });
-		const text = await createMissingFolders(plugin);
+	test('a footer menu with items gets no pages; a second language gets its home', async ({ app, plugin }) => {
+		plugin.settings.menus.find((m) => m.key === 'footer')!.items.push({ label: 'Legal', target: 'https://example.com/legal', lang: '', items: [] });
+		plugin.settings.site.languages.push({ code: 'de', name: 'Deutsch', title: '', description: '', home: 'pages/home.de.md' });
+		const text = await autosetup(plugin);
 		expect(text).toContain('pages/home.de.md');
 		expect(text).not.toContain('Imprint');
+		expect(app.vault.getFileByPath('pages/Imprint.md')).toBeNull();
 		expect(app.frontmatter('pages/home.de.md')).toEqual({ title: 'Home', description: null, lang: 'de', translationOf: '[[home]]', draft: true });
 	});
 
+	test('with Multipage content and Store attachments in folder: every post folder gets its own', async ({ app, plugin }) => {
+		await app.note('content/posts/Book/Book.md', { title: 'Book' });
+		plugin.settings.features.multipage = true;
+		plugin.settings.content.postAttachments = { on: true, folder: 'files' };
+		await autosetup(plugin);
+		expect(app.vault.getFolderByPath('content/posts/Book/files')).not.toBeNull();
+		// not inside the base's own attachments folder
+		expect(app.vault.getFolderByPath('content/posts/_attachments/files')).toBeNull();
+	});
+
 	test('the sentence', () => {
-		expect(madeText(0, [])).toBe('All folders exist.');
+		expect(madeText(0, [])).toBe('Everything is set up.');
 		expect(madeText(1, [])).toBe('Created 1 folder.');
 		expect(madeText(0, ['a.md'])).toBe('Created the page a.md.');
 		expect(madeText(2, ['a.md', 'b.md'])).toBe('Created 2 folders and the pages a.md, b.md.');

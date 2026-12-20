@@ -24,27 +24,58 @@ async function logRecords(): Promise<Array<{ level: string; category: string; me
 	}, LOGS);
 }
 
+/** Opens the plugin's settings window and runs `body` there; closes it again. */
+async function inSettings(body: () => Promise<void>): Promise<void> {
+	await browser.executeObsidian(({ app }) => {
+		const setting = (app as unknown as { setting: { open: () => void; openTabById: (id: string) => void; activeTab?: { update?: () => void } } }).setting;
+		setting.open();
+		setting.openTabById('supabase-cms');
+		// draws the settings as they are now (a test may have changed them in code)
+		setting.activeTab?.update?.();
+	});
+	// since Obsidian 1.13 the settings open in a window of their own
+	const main = await browser.getWindowHandle();
+	const settingsWindow = await browser.waitUntil(async () => (await browser.getWindowHandles()).find((h) => h !== main) ?? false);
+	await browser.switchToWindow(settingsWindow);
+	try {
+		await browser.$('.vertical-tab-content').waitForExist();
+		await body();
+	} finally {
+		await browser.closeWindow();
+		await browser.switchToWindow(main);
+	}
+}
+
 // before any reset: the vault as the plugin left it when it loaded for the first time
 describe('SupaBase CMS, first start', function () {
 	it('first run: settings saved, folders and default pages created', async function () {
-		// the first run creates them once the layout is ready
-		await browser.waitUntil(() => browser.executeObsidian(({ app }) => app.vault.getFileByPath('pages/home.md') !== null));
-		const state = await browser.executeObsidian(({ app, plugins }) => ({
-			folders: ['pages/main', 'pages/footer', 'content/posts', 'collections/authors', 'collections/media'].filter((f) => app.vault.getFolderByPath(f) !== null),
-			home: app.vault.getFileByPath('pages/home.md') !== null,
+		// the first run creates them one after another once the layout is ready: wait for the last step,
+		// the footer menu listing all three pages
+		await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.supabaseCms.settings.menus.find((m) => m.key === 'footer')?.items.length === 3));
+		const folders = ['pages', 'pages/_attachments', 'content/posts', 'content/posts/_attachments', 'collections/authors', 'collections/authors/_attachments', 'collections/media', 'collections/media/_attachments'];
+		const state = await browser.executeObsidian(({ app, plugins }, want) => ({
+			folders: want.filter((f) => app.vault.getFolderByPath(f) !== null),
+			pages: ['pages/home.md', 'pages/Contact.md', 'pages/Imprint.md', 'pages/Privacy policy.md'].filter((f) => app.vault.getFileByPath(f) !== null),
+			menus: plugins.supabaseCms.settings.menus.map((m) => `${m.key}: ${m.items.map((i) => i.target).join(', ')}`),
 			debug: plugins.supabaseCms.settings.logging.debug,
 			foreign: plugins.supabaseCms.logs.foreign,
-		}));
-		expect(state).toEqual({ folders: ['pages/main', 'pages/footer', 'content/posts', 'collections/authors', 'collections/media'], home: true, debug: false, foreign: false });
+		}), folders);
+		expect(state).toEqual({
+			folders,
+			pages: ['pages/home.md', 'pages/Contact.md', 'pages/Imprint.md', 'pages/Privacy policy.md'],
+			menus: ['header: ', 'footer: pages/Contact.md, pages/Imprint.md, pages/Privacy policy.md'],
+			debug: false,
+			foreign: false,
+		});
 	});
 });
 
 describe('SupaBase CMS', function () {
-	// a fresh copy of the vault (the settings stay); the CMS folders come back with Create missing folders
+	// a fresh copy of the vault (the settings stay); the CMS folders come back with Autosetup
 	beforeEach(async function () {
 		await obsidianPage.resetVault();
 		await browser.executeObsidian(() => document.querySelectorAll('.notice').forEach((n) => n.remove()));
-		await browser.executeObsidianCommand('supabase-cms:create-missing-folders');
+		await browser.executeObsidianCommand('supabase-cms:autosetup');
 		// the command reports when it is done: wait for its notice, so it can't show up in a later test
 		await browser
 			.waitUntil(async () => (await browser.executeObsidian(() => document.querySelectorAll('.notice').length)) > 0, { timeout: 3000 })
@@ -95,44 +126,82 @@ describe('SupaBase CMS', function () {
 
 	it('records stream into the Log tab instead of popping up; the status bar counts new warnings', async function () {
 		await browser.executeObsidian(({ app }) => app.workspace.detachLeavesOfType('supabase-cms-log'));
+		// a warning on the side: describing an image whose size can't be read still makes the media note
 		await browser.executeObsidian(async ({ app }) => {
-			// a background warning: SupaBase Jump is not installed in the test vault, so the start warns
-			const plugin = (app as unknown as { plugins: { disablePlugin: (id: string) => Promise<void>; enablePlugin: (id: string) => Promise<void> } }).plugins;
-			await plugin.disablePlugin('supabase-cms');
-			await plugin.enablePlugin('supabase-cms');
+			const file = await app.vault.create('pages/_attachments/broken.png', 'not an image');
+			await app.workspace.getLeaf(true).openFile(file);
 		});
+		await browser.executeObsidianCommand('supabase-cms:new-media-note');
+		await browser.waitUntil(() => browser.executeObsidian(({ app }) => app.vault.getFileByPath('collections/media/broken.md') !== null));
 		const counter = browser.$('.supabase-cms-log-counter');
 		await browser.waitUntil(async () => (await counter.getText()).startsWith('CMS: '));
-		expect((await notices()).filter((n) => n.includes('SupaBase Jump'))).toEqual([]);
+		expect((await notices()).filter((n) => n.includes('Could not read the size'))).toEqual([]);
 		await counter.click();
 		const tab = browser.$('.supabase-cms-log-list');
 		await tab.waitForExist();
-		await expect(tab).toHaveText(expect.stringContaining('SupaBase Jump is not enabled'));
+		await expect(tab).toHaveText(expect.stringContaining('Could not read the size of pages/_attachments/broken.png'));
 		await browser.waitUntil(async () => !(await counter.isDisplayed()));
 		const leaves = await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('supabase-cms-log').length);
 		expect(leaves).toBe(1);
 	});
 
 	it('the settings tab shows its pages, Logging among them', async function () {
-		await browser.executeObsidian(({ app }) => {
-			const setting = (app as unknown as { setting: { open: () => void; openTabById: (id: string) => void } }).setting;
-			setting.open();
-			setting.openTabById('supabase-cms');
-		});
-		// since Obsidian 1.13 the settings open in a window of their own
-		const main = await browser.getWindowHandle();
-		const settingsWindow = await browser.waitUntil(async () => (await browser.getWindowHandles()).find((h) => h !== main) ?? false);
-		await browser.switchToWindow(settingsWindow);
-		try {
+		await inSettings(async () => {
 			const content = browser.$('.vertical-tab-content');
-			await content.waitForExist();
-			for (const name of ['Website', 'Pages', 'Content bases', 'Collections', 'Features', 'Logging']) await expect(content).toHaveText(expect.stringContaining(name));
+			for (const name of ['Sync plugin', 'Website', 'Pages', 'Content bases', 'Collections', 'Features', 'Logging']) await expect(content).toHaveText(expect.stringContaining(name));
 			await browser.$('.setting-item-name=Logging').click();
 			await expect(browser.$('.vertical-tab-content')).toHaveText(expect.stringContaining('Open log'));
-		} finally {
-			await browser.closeWindow();
-			await browser.switchToWindow(main);
-		}
+		});
+	});
+
+	it('without SupaBase Jump the CMS works and the Sync plugin page shows the way to a database', async function () {
+		const created = await browser.executeObsidian(async ({ app }) => {
+			const cmds = (app as unknown as { commands: { executeCommandById: (id: string) => boolean } }).commands;
+			return cmds.executeCommandById('supabase-cms:check-all');
+		});
+		expect(created).toBe(true);
+		await inSettings(async () => {
+			await browser.$('.setting-item-name=Sync plugin').click();
+			const content = browser.$('.vertical-tab-content');
+			await expect(content).toHaveText(expect.stringContaining('You can use the CMS in this vault right away'));
+			for (const name of ['SupaBase Jump', 'Database', 'Copy setup SQL']) await expect(content).toHaveText(expect.stringContaining(name));
+		});
+	});
+
+	it('a new attachment of a page goes to the pages\' attachments folder; of another note, where Obsidian puts it', async function () {
+		const paths = await browser.executeObsidian(async ({ app }) => {
+			const v = app.vault as unknown as { getAvailablePathForAttachments: (name: string, ext: string, file: unknown) => Promise<string> };
+			return [await v.getAvailablePathForAttachments('Pasted image', 'png', app.vault.getFileByPath('pages/home.md')), await v.getAvailablePathForAttachments('Pasted image', 'png', app.vault.getFileByPath('Welcome.md'))];
+		});
+		expect(paths).toEqual(['pages/_attachments/Pasted image.png', 'Pasted image.png']);
+	});
+
+	it('Autodiscover fills a menu item from its folder and asks before it removes an entry', async function () {
+		await browser.executeObsidian(async ({ app, plugins }) => {
+			await app.vault.createFolder('pages/Guide');
+			await app.vault.create('pages/Guide/Guide.md', '---\ntitle: Guide\n---\n');
+			await app.vault.create('pages/Guide/Install.md', '---\ntitle: Install\norder: 1\n---\n');
+			await app.vault.create('pages/Guide/Use.md', '---\ntitle: Use\norder: 2\n---\n');
+			plugins.supabaseCms.settings.menus[0]!.items = [{ label: 'Guide', target: 'pages/Guide/Guide.md', lang: '', items: [{ label: '', target: 'pages/Guide/Gone.md' }] }];
+			await plugins.supabaseCms.saveSettings();
+		});
+		await inSettings(async () => {
+			await browser.$('.setting-item-name=Pages').click();
+			await browser.$('.setting-item-name=header').click();
+			await browser.$('.setting-item-name=Guide').waitForExist();
+			await browser.$('.setting-item-name=Guide').click();
+			await browser.$('button.supabase-cms-discover').click();
+			// the question opens over the settings
+			const modal = browser.$('.modal-container .modal');
+			await modal.waitForExist();
+			await expect(modal).toHaveText(expect.stringContaining('No longer in the folder: pages/Guide/Gone.md'));
+			await browser.$('.modal-container input[type=checkbox]').click();
+			await browser.$('.modal-container button.mod-cta').click();
+			await browser.waitUntil(async () => !(await browser.$('.modal-container .modal').isExisting()), { timeout: 5000 });
+		});
+		await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.supabaseCms.settings.menus[0]!.items[0]!.items.length === 2), { timeout: 5000 });
+		const subs = await browser.executeObsidian(({ plugins }) => plugins.supabaseCms.settings.menus[0]!.items[0]!.items.map((i) => i.target));
+		expect(subs).toEqual(['pages/Guide/Install.md', 'pages/Guide/Use.md']);
 	});
 
 	it('Features: Multipage content needs Folder notes; while off its commands are not offered', async function () {
@@ -178,14 +247,14 @@ describe('SupaBase CMS', function () {
 			plugins.supabaseCms.settings.logging.debug = false;
 			await plugins.supabaseCms.saveSettings();
 		});
-		await browser.executeObsidianCommand('supabase-cms:create-missing-folders');
+		await browser.executeObsidianCommand('supabase-cms:autosetup');
 		expect((await logRecords()).filter((r) => r.level === 'info' || r.level === 'debug')).toEqual([]);
 		await browser.executeObsidian(async ({ plugins }) => {
 			plugins.supabaseCms.settings.logging.debug = true;
 			plugins.supabaseCms.settings.logging.levels.file = 'debug';
 			await plugins.supabaseCms.saveSettings();
 		});
-		await browser.executeObsidianCommand('supabase-cms:create-missing-folders');
+		await browser.executeObsidianCommand('supabase-cms:autosetup');
 		const records = await logRecords();
 		expect(records.some((r) => r.level === 'info' && r.category === 'supabase-cms.structure')).toBe(true);
 		// seq counts up within each plugin session (a restart of the plugin starts a new one)

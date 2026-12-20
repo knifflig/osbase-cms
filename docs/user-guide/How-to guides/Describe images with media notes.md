@@ -2,11 +2,7 @@
 title: Describe images with media notes
 description: Write the alt text, caption and credit of an image once, in a media note, and use them on every page that shows the image.
 draft: false
-audience: "[[intermediate]]"
 order: 11
-prev: "[[Write a multipage book]]"
-next: "[[Rename a note without breaking links]]"
-date: 2026-12-19
 ---
 If one photo appears in several notes, describe it once in a media note. Its alt text, caption and credit then go with the image wherever you embed it. Media notes are the entries of the built-in collection `media`, in `collections/media`.
 

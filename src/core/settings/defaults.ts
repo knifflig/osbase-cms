@@ -4,23 +4,25 @@
  */
 import { DEFAULT_FEATURES } from '../features';
 import { DEFAULT_LANGUAGE, languageName, mainLanguage } from './names';
-import type { CmsSettings, Collection, ContentBase, LinkProperty, LoggingSettings, Menu, SiteLanguage, TypedProperty } from './types';
+import type { CmsSettings, Collection, ContentBase, LinkProperty, LoggingSettings, Menu, MenuItem, SiteLanguage, TypedProperty } from './types';
 
 /** Link properties every content base has. */
 export const DEFAULT_BASE_PROPERTIES: readonly LinkProperty[] = [
-	{ name: 'authors', collection: 'authors', multiple: true },
-	{ name: 'category', collection: 'categories', multiple: false },
+	{ name: 'authors', collection: 'authors', type: 'list' },
+	{ name: 'category', collection: 'categories', type: 'single' },
 ];
 /** Properties every collection has. */
 export const DEFAULT_COLLECTION_PROPERTIES: readonly TypedProperty[] = [{ name: 'links', type: 'multitext' }];
-export const DEFAULT_MENU = 'main';
+export const HEADER_MENU = 'header';
 export const FOOTER_MENU = 'footer';
-/** The menus a fresh install has; they can't be deleted. */
-export const DEFAULT_MENUS = [DEFAULT_MENU, FOOTER_MENU] as const;
-/** The pages the footer menu starts with (in pages/footer/, as drafts). */
+/** The menus a fresh install has, in this order; they can't be deleted. */
+export const DEFAULT_MENUS = [HEADER_MENU, FOOTER_MENU] as const;
+/** The pages Autosetup creates for the footer menu (in the pages folder, as drafts). */
 export const FOOTER_PAGES = ['Contact', 'Imprint', 'Privacy policy'] as const;
 /** The home page of the main language: pages/home.md; of another language: pages/home.<code>.md. */
 export const HOME_NOTE = 'home';
+/** The attachments folder an area, base or collection gets, inside its own folder. */
+export const ATTACHMENTS = '_attachments';
 export const DEFAULT_BASE = 'posts';
 export const DEFAULT_COLLECTIONS = ['authors', 'categories', 'media'] as const;
 
@@ -40,38 +42,55 @@ export const DEBUG_OFF_LEVELS: LoggingSettings['levels'] = { file: 'warning', vi
 
 /** A new content base: the same fields as the default one. */
 export function newBase(name: string): ContentBase {
-	return { name, names: {}, folder: name, route: name.toLowerCase(), properties: structuredClone([...DEFAULT_BASE_PROPERTIES]) };
+	return { name, names: {}, folder: name, route: name.toLowerCase(), attachments: ATTACHMENTS, properties: structuredClone([...DEFAULT_BASE_PROPERTIES]) };
 }
 
 /** A new collection: the same fields as the defaults; only `media` is of kind media. */
 export function newCollection(name: string): Collection {
 	const media = name === 'media';
-	return { name, names: {}, folder: name, kind: media ? 'media' : 'entries', public: false, route: name.toLowerCase(), nested: false, properties: structuredClone([...DEFAULT_COLLECTION_PROPERTIES]) };
+	return { name, names: {}, folder: name, kind: media ? 'media' : 'entries', public: false, route: name.toLowerCase(), nested: false, attachments: ATTACHMENTS, properties: structuredClone([...DEFAULT_COLLECTION_PROPERTIES]) };
 }
 
 export function newMenu(key: string): Menu {
 	return { key, items: [] };
 }
 
-/** The default home page link of a language: [[home]] for the main language, else [[home.<code>]]. */
-export function defaultHome(code: string, main: boolean): string {
-	return main ? `[[${HOME_NOTE}]]` : `[[${HOME_NOTE}.${code}]]`;
+/** A new menu item: no target yet, every language, no sub-items. */
+export function newMenuItem(target = '', label = ''): MenuItem {
+	return { label, target, lang: '', items: [] };
+}
+
+/**
+ * The default home page of a language, a vault path in the default pages folder: pages/home.md for the
+ * main language, else pages/home.<code>.md.
+ */
+export function defaultHome(code: string, main: boolean, pagesFolder = 'pages'): string {
+	const name = main ? HOME_NOTE : `${HOME_NOTE}.${code}`;
+	return pagesFolder === '' ? `${name}.md` : `${pagesFolder}/${name}.md`;
 }
 
 /** A new language (not the main one); its name is the language's own name for itself where the runtime knows it. */
-export function newLanguage(code: string): SiteLanguage {
-	return { code, name: languageName(code), title: '', description: '', home: defaultHome(code, false) };
+export function newLanguage(code: string, pagesFolder = 'pages'): SiteLanguage {
+	return { code, name: languageName(code), title: '', description: '', home: defaultHome(code, false, pagesFolder) };
 }
 
 export const DEFAULT_SETTINGS: CmsSettings = {
-	version: 3,
-	site: { url: '', languages: [{ code: DEFAULT_LANGUAGE, name: 'English', title: '', description: '', home: defaultHome(DEFAULT_LANGUAGE, true) }], languagePrefix: 'all', links: [], icon: '', cover: '', coverAlt: '' },
-	pages: { folder: 'pages', attachments: '_attachments', properties: [] },
+	version: 4,
+	site: {
+		url: '',
+		languages: [{ code: DEFAULT_LANGUAGE, name: 'English', title: '', description: '', home: defaultHome(DEFAULT_LANGUAGE, true) }],
+		languagePrefix: 'all',
+		links: [],
+		favicon: '',
+		logo: { name: '', alt: '', path: '', wordmark: false },
+		cover: '',
+		coverAlt: '',
+	},
+	pages: { folder: 'pages', attachments: ATTACHMENTS, properties: [] },
 	menus: DEFAULT_MENUS.map(newMenu),
-	content: { folder: 'content', attachments: '_attachments', bases: [newBase(DEFAULT_BASE)] },
+	content: { folder: 'content', bases: [newBase(DEFAULT_BASE)], postAttachments: { on: false, folder: ATTACHMENTS } },
 	collections: {
 		folder: 'collections',
-		attachments: '_attachments',
 		items: [
 			{ ...newCollection('authors'), public: true },
 			{ ...newCollection('categories'), public: true, nested: true },

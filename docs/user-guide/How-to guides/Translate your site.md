@@ -1,12 +1,8 @@
 ---
 title: Translate your site
-description: "Publish your site in a second language: add the language, translate the home page and your notes with lang and translationOf, and fill its menus."
+description: "Publish your site in a second language: add the language, translate the home page and your notes with lang and translationOf, and check its menus."
 draft: false
-audience: "[[intermediate]]"
-order: 13
-prev: "[[Rename a note without breaking links]]"
-next: "[[Use the dashboard and complementary plugins]]"
-date: 2026-12-19
+order: 14
 ---
 This guide adds German to the English Crumb & Co site. Every translation is a note of its own, linked to the original with **translationOf**. Every address starts with its language code, so the English About page is at `/en/about` and the German one at `/de/ueber-uns`.
 
@@ -16,11 +12,11 @@ This guide adds German to the English Crumb & Co site. Every translation is a no
 
    The list now shows **Deutsch** below **English**, which is marked `main language`. The plugin filled in the name from the code. It also created the German home page `pages/home.de.md`, a draft (see below).
 
-![[setup-site-settings.png|The Website settings with the address, the home page, icon, cover, links and the dropdown Language prefix, and the list Languages with English, marked en, main language, and Deutsch, marked de]]
+![[setup-site-settings.png|The Website settings with the address, the home page pages/home.md, favicon, logo, cover, links and the dropdown Language prefix, and the list Languages with English, marked en, main language, and Deutsch, marked de]]
 
 2. Click **Deutsch** and check **Name**: the name your website shows in its list of languages (a language switcher). Then fill in **Title** and **Description**: the site's name and description in German.
 
-![[website-language-de.png|The settings of the language Deutsch with the name Deutsch, the code de, the title Crumb & Co, a German description, the home page set to home.de, the list Names, Make main language and Delete the language de]]
+![[website-language-de.png|The settings of the language Deutsch with the name Deutsch, the code de, the title Crumb & Co, a German description, the home page pages/home.de.md, the list Names, Make main language and Delete the language de]]
 
 If you leave **Title** or **Description** empty, the German site uses the main language's.
 
@@ -40,7 +36,7 @@ Drag the other languages into the order a language switcher on your website shou
 
 ## Translate the home page
 
-When you added German, the plugin created `pages/home.de.md` with `lang: de` and `translationOf: "[[home]]"`, and set the language's **Home page** to `[[home.de]]`. Fill it in and untick **draft**:
+When you added German, the plugin created `pages/home.de.md` with `lang: de` and `translationOf: "[[home]]"`, and set the language's **Home page** to `pages/home.de.md`. Fill it in and untick **draft**:
 
 `pages/home.de.md`:
 
@@ -57,14 +53,14 @@ Willkommen bei Crumb & Co.
 
 Its address is `/de`. Until it is published, `/de` sends visitors to the English home page, `/en`, with a temporary redirect.
 
-To use another page as the German home page, set **Home page** on the language's page to a link to it, such as `[[Willkommen]]` (the note `pages/Willkommen.md`). It must be a page with `lang: de`; any other note gives the problem `bad-home`, and German uses the English home page. If you clear **Home page**, German uses the English home page too.
+To use another page as the German home page, set **Home page** on the language's page to its vault path, such as `pages/Willkommen.md`. It must be a page with `lang: de`; any other note gives the problem `bad-home`, and German uses the English home page. If you clear **Home page**, German uses the English home page too. If the German home page is missing, **SupaBase CMS: Autosetup** creates it again as a draft, as long as **Home page** still says `pages/home.de.md`.
 
 ## Translate a page or post
 
-1. Create the German note as usual, with **New note in…**. Give it a German file name, because the file name makes the address: `Über uns.md` becomes `ueber-uns`. A page that belongs in a menu goes into that menu's folder, like the original: `pages/main/Über uns.md`.
+1. Create the German note as usual, with **New note in…**. Give it a German file name, because the file name makes the address: `Über uns.md` becomes `ueber-uns`. A page goes into the same folder as the original, here `pages/Über uns.md`.
 2. Add **lang** and point **translationOf** at the original:
 
-`pages/main/Über uns.md`:
+`pages/Über uns.md`:
 
 ```markdown
 ---
@@ -90,14 +86,16 @@ The list of all posts, `/de/posts`, gets its title and description from the sett
 
 If you leave **Title** empty, the German list uses the English title from **Content bases → posts**, or the name `posts` if that is empty too. If you leave **Description** empty, it uses the English description.
 
-## Fill the German menus
+## Check the German menus
 
-Every menu exists in every language of your site. You don't make a second menu: the German main menu is the menu `main` with the German pages.
+Every menu exists in every language of your site. You don't make a second menu: the German header menu is the menu `header`, made from the same items ([[Build your menus]]).
 
-- **Pages**: the German main menu lists the published pages with `lang: de` in `pages/main`, and the German footer those in `pages/footer`. Order them and leave pages out with **order** and **menu**, as in the main language.
-- **Extra items**: each item has a **Language**. With **Every language**, it appears in this menu in every language. An item for a content base or a public collection leads to its German list there, such as `/de/posts`, and with an empty **Label** shows the list's German title from **Names**. An item for a note leads to the note's German translation when there is one, and to the note itself otherwise.
+- An item with **Language** set to **Every language** appears in every language. If its target is a note, the German menu leads to the note's German translation when there is one, and to the note itself otherwise. Its sub-items do the same.
+- An item for a content base or a public collection leads to its German list, such as `/de/posts`. With an empty **Label** it shows the list's German title from **Names**.
+- A **Label** you type is the same in every language. Leave it empty, so each menu shows the title of the note it leads to.
+- To show an item in one language only, set its **Language**, for example **Deutsch (de)** for a German imprint page.
 
-For example, the main menu has an item with the target `[[Feed your starter]]` and **Every language**. Once `Den Starter füttern.md` has `translationOf: "[[Feed your starter]]"` and is published, the German menu leads to `/de/posts/den-starter-fuettern`. Leave the item's **Label** empty, so each menu shows the title of the note it leads to; a label is the same in every language. To show an item in one language only, set its **Language**.
+For example, the header menu has an item with the target `pages/About.md` and **Every language**. Once `pages/Über uns.md` has `translationOf: "[[About]]"` and is published, the German header menu leads to `/de/ueber-uns` and shows `Über uns`.
 
 ## Check the result
 

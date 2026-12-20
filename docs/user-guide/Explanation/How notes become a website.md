@@ -1,11 +1,8 @@
 ---
 title: How notes become a website
-description: Follow a note from Obsidian into the database, and see how folders make multipage posts and menus, and why the plugin stays offline.
+description: Follow a note from Obsidian into the database, see how folders and settings shape the site and its menus, and why the plugin stays offline.
 draft: false
-audience: "[[intermediate]]"
 order: 1
-next: "[[What is public and when]]"
-date: 2026-12-19
 ---
 When you set `draft: false` on a post and SupaBase Jump syncs it, your website can show it. This page follows that note on its way, together with the settings that tell the database what the note is.
 
@@ -17,13 +14,13 @@ You write the note and its properties in Obsidian. SupaBase Jump, the sync plugi
 
 The setup SQL you ran once has added triggers to `vault_files`. A trigger is a small program that the database runs by itself whenever a row changes. Each time SupaBase Jump writes a file, the triggers read it and turn it into a record the website can use: a post with a title, a date, its links and its author.
 
-The database offers the entries through views, read-only tables such as `cms_entries` and `cms_menus`. Anyone with the project's public key (the anon key) can read them, but they only return what is public; members-only notes and drafts need a signed-in reader ([[What is public and when]]). Your website reads the views and turns the markdown into HTML. SupaBase CMS stops at the views, and the website is yours to build.
+The database offers the entries through views, read-only tables such as `cms_entries` and `cms_menus`. Anyone with the project's public key (the anon key) can read them, but they only return what is public: members-only notes need a signed-in member, and only you, the owner, see drafts ([[What is public and when]]). Your website reads the views and turns the markdown into HTML. SupaBase CMS stops at the views, and the website is yours to build.
 
 The SupaBase CMS plugin sits beside this path. It holds the settings, creates notes with the right properties, checks them and builds a dashboard.
 
 ## The settings travel too
 
-The database has to know which folders hold pages, which hold posts and which hold authors, what the website is called in each language, which page is its home page and which extra items the menus have. It reads all of that from the plugin's settings.
+The database has to know which folders hold pages, which hold posts and which hold authors, what the website is called in each language, which page is its home page and what each menu lists. It reads all of that from the plugin's settings.
 
 The plugin saves its settings in the vault, in `.obsidian/plugins/supabase-cms/data.json`. SupaBase Jump syncs that file like any other, but only when its option **Sync settings, themes and plugins** is on. The database then finds the file in `vault_files` and reads it. Here is part of it, with the default content base:
 
@@ -31,15 +28,15 @@ The plugin saves its settings in the vault, in `.obsidian/plugins/supabase-cms/d
 {
   "content": {
     "folder": "content",
-    "attachments": "_attachments",
     "bases": [
       {
         "name": "posts",
         "folder": "posts",
         "route": "posts",
+        "attachments": "_attachments",
         "properties": [
-          { "name": "authors", "collection": "authors", "multiple": true },
-          { "name": "category", "collection": "categories", "multiple": false }
+          { "name": "authors", "collection": "authors", "type": "list" },
+          { "name": "category", "collection": "categories", "type": "single" }
         ]
       }
     ]
@@ -47,7 +44,7 @@ The plugin saves its settings in the vault, in `.obsidian/plugins/supabase-cms/d
 }
 ```
 
-That part says that notes in `content/posts` are content of the base `posts`, that their English addresses start with `/en/posts`, and that their `authors` and `category` link to entries of two collections.
+That part says that notes in `content/posts` are content of the base `posts`, that their English addresses start with `/en/posts`, that their images go to `content/posts/_attachments`, and that `authors` links to a list of entries of one collection and `category` to a single entry of another.
 
 A change to the settings can change every note: a new address prefix moves every post. So when the settings file changes, the database processes the whole site again. Without the file, or with a file that isn't valid JSON, it processes no note at all and reports the problem `no-settings`. That is why switching on the settings sync is part of [[Set up SupaBase CMS]].
 
@@ -55,7 +52,7 @@ A change to the settings can change every note: a new address prefix moves every
 
 There is no property that says "this is a post". The database places each note by its folder, using the same settings the plugin uses. A note in the pages folder is a page. A note in the folder of a content base is content of that base. A note in the folder of a collection is an entry of that collection, and in the `media` collection a media note.
 
-If one folder the settings name sits inside another, the inner one wins. Some files are never notes of the CMS: files in an attachments folder such as `content/_attachments`, and conflict copies. SupaBase Jump makes a conflict copy when a note changed on two devices at once. Any other note, in a folder the settings don't name, stays in `vault_files` but never becomes part of the website. [[Why only registered properties count]] explains why the CMS works this way.
+If one folder the settings name sits inside another, the inner one wins. Some files are never notes of the CMS: files in an attachments folder such as `content/posts/_attachments`, and conflict copies. SupaBase Jump makes a conflict copy when a note changed on two devices at once. Any other note, in a folder the settings don't name, stays in `vault_files` but never becomes part of the website. [[Why only registered properties count]] explains why the CMS works this way.
 
 ## Folders inside folders
 
@@ -67,15 +64,17 @@ The database treats the whole folder as one post. Every page of it gets an addre
 
 The folder already says where a chapter belongs, so content notes don't use `up`: a second structure could contradict the folders. A post with `up` gets a `not-registered` hint, and you move the note into the right folder instead.
 
-Pages are different. A small site often has a flat pages folder, and `up` lets you nest a Team page below About without moving files. Pages accept both: `up` when you write it, else the folder note of the nearest folder above, so `pages/main/Guide/Install.md` sits below `pages/main/Guide/Guide.md`. In a collection, folders change nothing; nested entries such as subcategories use `up`.
+Pages nest by folder too, without any feature to turn on. A page sits below the folder note of the nearest folder above it, so `pages/Guide/Install.md` sits below `pages/Guide/Guide.md`, and its address follows: `/en/guide/install`. A small site often has a flat pages folder, so pages also accept `up`, which lets you nest a Team page below About without moving files. When a page has `up`, `up` wins. In a collection, folders change nothing; nested entries such as subcategories use `up`.
 
-## Menus are folders of pages
+## Menus are lists in the settings
 
-Each menu has a folder in the pages folder, named like its key: `pages/main/` for the main menu, `pages/footer/` for the footer. The pages in that folder, with their sub-pages, are the menu. So the database builds the menus from the files, and you don't keep a second list up to date by hand. Publish a page in `pages/main` and it appears in the main menu; set `menu: false` and it disappears, with its sub-pages. Drag it to `pages/footer` and it moves to the footer.
+A menu is a list in the settings, under **Pages** → **Menus**. Every site has the menus `header` and `footer`, and you can add your own. Each item has a **Target**, a **Label** and a **Language**, and below it a list of **Sub-items**, one level deep. The target is a note, given by its vault path such as `pages/Recipes/Recipes.md`; the name of a content base or a public collection, for its list of notes (`posts` for all posts); or a URL, such as Mia's shop. When you rename or move the note in Obsidian, the path in the settings follows. An item without a label shows the title of what it leads to. The order of the list is the order of the menu, and you drag an item to move it.
 
-The folder never appears in the address. `pages/main/About.md` lives at `/en/about`, and it keeps that address when you move it to the footer. A page belongs to one menu at most. Pages directly in `pages/`, such as the home pages, are in none. A website usually links its home page from the site's name or logo, so the home page needs no menu item.
+A note appears in a menu only when the menu lists it. Its folder, its properties and publishing it add nothing. So the menu says exactly what the site shows, in the order you chose, and you read it in one place. A page can be in the header, in the footer or in no menu without moving its file. Addresses follow folders and never menus ([[Addresses, links and redirects]]), so changing a menu never changes a URL. The home page is usually in no menu, because a website links it from the site's name or logo.
 
-Some things a menu needs are not pages: the list of all posts, the start page of a book, a link to Mia's shop. These are the **Extra items** in the settings. Each one has an **Order**, so it can sit between the pages. The database makes every menu once per language, from the pages in that language. An extra item for a post leads to its translation in each menu's language, so one item serves every language. [[Folders and settings]] lists the exact rules.
+The cost is that a new page stays out of the menus until you add it. **Autodiscover**, on a menu item, does the typing for you. It fills the item's sub-items from the folder of its target note: the other notes in that folder and the folder notes of its subfolders, by `order` and then title. If that would remove or change sub-items you already have, it asks first; new ones are always added. It runs only when you click it, so a sync never changes a menu on its own.
+
+The database makes every menu once per language, from the items for every language and the items for that one. An item for a note leads to the note's translation in each menu's language, so one item serves every language. An item whose note the reader may not read is left out, with its sub-items ([[What is public and when]]). [[Folders and settings]] lists the exact rules.
 
 ## Why the plugin never goes online
 
@@ -97,7 +96,7 @@ The triggers run inside SupaBase Jump's own write. If they stopped with an error
 
 ## One setup SQL, run again for updates
 
-Everything the database derives from your notes and settings can be made again from them. So there is only one setup SQL. When a new version of the plugin comes out, you run the setup SQL again. It deletes everything it made and builds it again from the synced files. It keeps only two things, because the files can't give them back: which of your synced vaults are websites, and the addresses your published notes had in the past. [[Update or remove the database setup]] has the steps.
+Everything the database derives from your notes and settings can be made again from them. So there is only one setup SQL. When a new version of the plugin comes out, you run the setup SQL again. It deletes everything it made and builds it again from the synced files. It keeps only what the files can't give back: which of your synced vaults are websites, the addresses your published notes had in the past, and the plugin's log records. [[Update or remove the database setup]] has the steps.
 
 ## Where to go next
 

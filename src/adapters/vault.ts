@@ -76,11 +76,11 @@ export async function openFile(app: App, file: TFile): Promise<void> {
 	}
 }
 
-/** folder/name.md, or folder/name 1.md, folder/name 2.md, ... if taken. */
-export function availablePath(app: App, folder: string, name: string): string {
+/** folder/name.md (or another extension), or folder/name 1.md, folder/name 2.md, ... if taken. */
+export function availablePath(app: App, folder: string, name: string, extension = 'md'): string {
 	const base = normalizePath(folder === '' ? name : `${folder}/${name}`);
-	let path = `${base}.md`;
-	for (let i = 1; app.vault.getAbstractFileByPath(path) !== null; i++) path = `${base} ${i}.md`;
+	let path = `${base}.${extension}`;
+	for (let i = 1; app.vault.getAbstractFileByPath(path) !== null; i++) path = `${base} ${i}.${extension}`;
 	return path;
 }
 

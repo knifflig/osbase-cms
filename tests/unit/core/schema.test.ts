@@ -102,10 +102,11 @@ describe('validateNote', () => {
 		expect(validateNote({ title: 'About' }, at('pages/about.md'), settings).map((i) => i.code)).toEqual(['missing-description']);
 	});
 	it('knows the properties of the area: registered link properties, typed collection properties', () => {
-		// content nests by folder, so up is not a content property; menu is a page property only
+		// content nests by folder, so up is not a content property; menus are made in the settings, so menu is no property
 		expect(validateNote({ ...ok, up: '[[Book]]' }, post, settings).map((i) => i.code)).toEqual(['not-registered']);
 		expect(validateNote({ ...ok, menu: false }, post, settings).map((i) => i.code)).toEqual(['not-registered']);
-		expect(validateNote({ ...ok, up: '[[Home]]', menu: false }, at('pages/a.md'), settings)).toEqual([]);
+		expect(validateNote({ ...ok, up: '[[Home]]' }, at('pages/a.md'), settings)).toEqual([]);
+		expect(validateNote({ ...ok, menu: false }, at('pages/a.md'), settings).map((i) => i.code)).toEqual(['not-registered']);
 		expect(validateNote({ ...ok, authors: ['[[Ada]]'], category: '[[News]]' }, post, settings)).toEqual([]);
 		expect(validateNote({ ...ok, authors: ['[[Ada]]'] }, at('pages/a.md'), settings).map((i) => i.code)).toEqual(['not-registered']);
 		expect(validateNote({ title: 'Expert', level: 3, since: '2026-01-01', tags: ['team'] }, at('collections/audience/expert.md'), settings)).toEqual([]);
@@ -141,8 +142,8 @@ describe('schema', () => {
 		expect(new Set(names).size).toBe(names.length);
 		expect(names.every((n) => /^[A-Za-z]+$/.test(n))).toBe(true);
 	});
-	it('documents every property in docs/schema.md', () => {
-		const doc = readFileSync(new URL('../../../docs/schema.md', import.meta.url), 'utf8');
+	it('documents every property on the Architecture page Building block view', () => {
+		const doc = readFileSync(new URL('../../../docs/user-guide/Architecture/Building block view.md', import.meta.url), 'utf8');
 		expect(PROPERTIES.filter((p) => !doc.includes(`| \`${p.name}\` |`)).map((p) => p.name)).toEqual([]);
 	});
 	it('treats an icon file name as an image with the same extensions as cms.add_refs', () => {

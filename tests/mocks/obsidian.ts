@@ -36,8 +36,10 @@ export class TFile extends TAbstractFile {
 }
 
 export class TFolder extends TAbstractFile {
+	/** The vault the folder is in (set by Vault), for its children. */
+	vault: Vault | null = null;
 	get children(): TAbstractFile[] {
-		return [];
+		return this.vault === null ? [] : [...this.vault.entries.values()].filter((f) => f.parent === this);
 	}
 	isRoot(): boolean {
 		return this.path === '/';
@@ -94,9 +96,44 @@ export class Vault {
 	notes = new Map<string, Note>();
 	/** Paths where create fails (characters the platform refuses). */
 	refuse = new Set<string>();
+	private handlers = new Map<string, ((...args: unknown[]) => unknown)[]>();
 
 	constructor() {
-		this.entries.set('/', new TFolder('/'));
+		const root = new TFolder('/');
+		root.vault = this;
+		this.entries.set('/', root);
+	}
+
+	/** Vault events (create, modify, delete, rename), as Obsidian's Events. */
+	on(name: string, cb: (...args: never[]) => unknown): { name: string; cb: unknown } {
+		const list = this.handlers.get(name) ?? [];
+		list.push(cb as (...args: unknown[]) => unknown);
+		this.handlers.set(name, list);
+		return { name, cb };
+	}
+	offref(ref: { name: string; cb: unknown }): void {
+		this.handlers.set(ref.name, (this.handlers.get(ref.name) ?? []).filter((h) => h !== ref.cb));
+	}
+	trigger(name: string, ...args: unknown[]): void {
+		for (const h of this.handlers.get(name) ?? []) h(...args);
+	}
+	async modify(file: TFile, body: string): Promise<void> {
+		this.notes.set(file.path, parseNote(body));
+		this.trigger('modify', file);
+	}
+	async process(file: TFile, fn: (text: string) => string): Promise<string> {
+		const text = fn(await this.read(file));
+		await this.modify(file, text);
+		return text;
+	}
+	async cachedRead(file: TFile): Promise<string> {
+		return this.read(file);
+	}
+	/** Obsidian's own attachment path (internal API): the vault root, as "Default location" vault root. */
+	async getAvailablePathForAttachments(name: string, extension: string, _note: TFile | null): Promise<string> {
+		let path = `${name}.${extension}`;
+		for (let i = 1; this.entries.has(path); i++) path = `${name} ${i}.${extension}`;
+		return path;
 	}
 
 	getAbstractFileByPath(path: string): TAbstractFile | null {
@@ -131,6 +168,7 @@ export class Vault {
 			if (!this.entries.has(sub)) await this.createFolder(sub);
 		}
 		const folder = new TFolder(p);
+		folder.vault = this;
 		folder.parent = this.parentOf(p);
 		this.entries.set(p, folder);
 		return folder;
@@ -143,6 +181,7 @@ export class Vault {
 		file.parent = this.parentOf(p);
 		this.entries.set(p, file);
 		this.notes.set(p, parseNote(body));
+		this.trigger('create', file);
 		return file;
 	}
 	async read(file: TFile): Promise<string> {
@@ -300,7 +339,27 @@ export class App {
 	metadataCache = new MetadataCache(this.vault);
 	fileManager = new FileManager(this.vault);
 	workspace = new Workspace();
-	plugins: { manifests: Record<string, { version?: string }>; enabledPlugins: Set<string>; plugins: Record<string, unknown> } = { manifests: {}, enabledPlugins: new Set(), plugins: {} };
+	plugins: {
+		manifests: Record<string, { version?: string; name?: string }>;
+		enabledPlugins: Set<string>;
+		plugins: Record<string, unknown>;
+		/** Ids in the order they were turned off and on again (Plugins.disablePlugin / enablePlugin). */
+		reloads: string[];
+		disablePlugin: (id: string) => Promise<void>;
+		enablePlugin: (id: string) => Promise<boolean>;
+	} = {
+		manifests: {},
+		enabledPlugins: new Set(),
+		plugins: {},
+		reloads: [],
+		async disablePlugin(id: string) {
+			this.reloads.push(`off:${id}`);
+		},
+		async enablePlugin(id: string) {
+			this.reloads.push(`on:${id}`);
+			return true;
+		},
+	};
 	metadataTypeManager: { types: Record<string, string>; setType?: (name: string, type: string) => void } = {
 		types: {},
 		setType(name: string, type: string) {
@@ -379,6 +438,12 @@ export class El {
 	}
 	addClass(...c: string[]): void {
 		for (const x of c) this.classes.add(x);
+	}
+	removeClass(...c: string[]): void {
+		for (const x of c) this.classes.delete(x);
+	}
+	hasClass(c: string): boolean {
+		return this.classes.has(c);
 	}
 	setAttr(k: string, v: string): void {
 		this.attrs[k] = v;
@@ -463,12 +528,17 @@ export class ButtonComponent {
 	setIcon(): this {
 		return this;
 	}
+	disabled = false;
+	setDisabled(d: boolean): this {
+		this.disabled = d;
+		return this;
+	}
 	onClick(cb: () => unknown): this {
 		this.cb = cb;
 		return this;
 	}
 	click(): void {
-		this.cb?.();
+		if (!this.disabled) this.cb?.();
 	}
 }
 
@@ -620,8 +690,8 @@ export class Modal {
 		this.title = t;
 		return this;
 	}
-	setContent(c: string): this {
-		this.content = c;
+	setContent(c: string | DocumentFragment): this {
+		this.content = c instanceof El ? c.allText().join(' ') : String(c);
 		return this;
 	}
 	onOpen(): void {}
@@ -630,6 +700,11 @@ export class Modal {
 
 export class ConfirmationModal extends Modal {
 	buttons: ButtonComponent[] = [];
+	checkboxes: Array<{ label: string; set: (v: boolean) => void }> = [];
+	addCheckbox(label: string, set: (v: boolean) => void): this {
+		this.checkboxes.push({ label, set });
+		return this;
+	}
 	addButton(cb: (b: ButtonComponent) => void): this {
 		const b = new ButtonComponent();
 		cb(b);

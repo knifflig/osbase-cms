@@ -9,7 +9,7 @@ import { BASE_HINT } from '../../features/structure/commands';
 import { addContentBase } from '../../features/structure/manage';
 import { runAction } from '../action';
 import { NameModal } from '../modals/name';
-import { count, linkPropertyList, missingFoldersRow, nameRows } from './shared';
+import { count, linkPropertyList, autosetupRow, nameRows } from './shared';
 import type { SupabaseCmsSettingTab } from './tab';
 
 const MESSAGE = 'Its folder and notes stay in the vault, but they are no longer published.';
@@ -27,6 +27,7 @@ function basePage(tab: SupabaseCmsSettingTab, b: ContentBase, i: number): Settin
 			{ name: 'Name', control: { type: 'text', key: `content.bases.${i}.name`, disabled: def, validate: (v) => nameProblem(v, taken()) ?? undefined } },
 			{ name: 'Folder', desc: "Where this base's notes live, inside the content folder. Changing it moves the folder.", control: { type: 'text', key: `content.bases.${i}.folder` } },
 			{ name: 'Address prefix', desc: 'The start of every address in this base, e.g. posts in /posts/hello.', control: { type: 'text', key: `content.bases.${i}.route` } },
+			{ name: 'Attachments folder', desc: "Where new images and other files of this base's notes go, inside its folder. Notes here are not published. Changing it moves the folder.", control: { type: 'text', key: `content.bases.${i}.attachments`, placeholder: '_attachments' } },
 			...nameRows(tab, `content.bases.${i}`),
 			linkPropertyList(tab, `content.bases.${i}.properties`, b.properties, 'baseProperty'),
 			tab.deleteRow(`the content base ${b.name}`, def, MESSAGE, () => tab.removeAt(s().content.bases, i)),
@@ -44,8 +45,7 @@ export function contentPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
 		displayValue: () => count(plugin.settings.content.bases.length, 'base', 'bases'),
 		items: [
 			{ name: 'Folder', desc: 'Where your content bases keep their notes, one folder each. Changing it moves the folder.', control: { type: 'folder', key: 'content.folder', placeholder: 'content', validate: (v) => (cleanFolder(v) === '' ? 'Choose a folder.' : undefined) } },
-			{ name: 'Attachments folder', desc: "For images and other files of your content, inside the content folder. Notes here don't become content.", control: { type: 'text', key: 'content.attachments', placeholder: '_attachments' } },
-			missingFoldersRow(tab),
+			autosetupRow(tab),
 			{
 				type: 'list',
 				heading: 'Content bases',

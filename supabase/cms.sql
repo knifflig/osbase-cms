@@ -1,4 +1,4 @@
--- SupaBase CMS: database setup (schema version 3).
+-- SupaBase CMS: database setup (schema version 4).
 --
 -- Turns the files SupaBase Jump syncs into public.vault_files into a content model:
 --   public.vault_files --triggers--> cms.* --> public.cms_* views (read with the anon key)
@@ -57,7 +57,7 @@ create table cms.meta (
   key   text primary key,
   value text not null
 );
-insert into cms.meta (key, value) values ('schema_version', '3');
+insert into cms.meta (key, value) values ('schema_version', '4');
 
 -- Which synced vaults are sites, with their settings. Kept across runs.
 create table if not exists cms.sites (
@@ -155,8 +155,6 @@ create table cms.entries (
   route_base    text,                                 -- first part of the address ('' for pages); null: no own page
   nested        boolean not null default false,       -- may sit below another entry of its base (up, folders)
   post_folder   text,                                 -- content: the folder of the multipage post it is in (vault path)
-  in_menu       boolean not null default true,        -- pages: menu (false keeps it and its subtree out of menus)
-  menu          text,                                 -- pages: the menu whose folder it is in (pages/<key>/); set by cms.rebuild
   lang          text,                                 -- as written; locale below is the effective one
   slug          text not null,
   title         text not null,
@@ -243,19 +241,22 @@ create table cms.site_info (
   description text,
   url         text,
   links       jsonb not null default '[]',
-  icon        text,                                   -- an emoji or icon name; an image icon is a config link
+  favicon     text,                                   -- an emoji or icon name; an image favicon is a config link
   cover_alt   text,
+  logo_name   text,                                   -- site.logo (the same in every language); its file is a config link
+  logo_alt    text,
+  logo_wordmark boolean not null default false,
   primary key (site, lang)
 );
 
 -- The menus of the settings (the items are in cms.config_links). Made by cms.rebuild; the view
--- public.cms_menus makes each of them per language from the pages and these items.
+-- public.cms_menus makes each of them per language from these items.
 create table cms.menus (
   site        text not null references cms.sites (vault_id) on delete cascade,
   site_key    text not null,
   owner       uuid not null,
   menu_no     integer not null,                       -- which menu of the settings, from 1
-  key         text not null,                          -- also its folder in the pages folder, whose pages it shows
+  key         text not null,                          -- websites ask for a menu by key
   primary key (site, menu_no)
 );
 
@@ -272,19 +273,20 @@ create table cms.listings (
   primary key (site, area, base)
 );
 
--- The links in the settings: the extra items of the menus, the site's icon and cover, each language's home page.
+-- The links in the settings: the items and sub-items of the menus, the site's favicon, logo and
+-- cover, each language's home page.
 -- Resolved like links in notes, from the vault root. Made by cms.rebuild.
 create table cms.config_links (
   id          bigint generated always as identity primary key,
   site        text not null references cms.sites (vault_id) on delete cascade,
   site_key    text not null,
   owner       uuid not null,
-  kind        text not null check (kind in ('menu', 'icon', 'cover', 'home')),
+  kind        text not null check (kind in ('menu', 'favicon', 'logo', 'cover', 'home')),
   menu_no     integer,                                -- menu: which menu of the settings, from 1
   menu        text,                                   -- menu: its key
   lang        text,                                   -- menu: the item's language, '' = every language; home: its language
   position    integer not null,                       -- menu: the item, from 1
-  item_order  numeric,                                -- menu: its place among the top-level pages (their order)
+  sub         integer,                                -- menu: the sub-item of that item, from 1; null for the item
   listing     text,                                   -- menu: a content base or public collection: its route
   label       text,
   target      text,
@@ -664,40 +666,46 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- The plugin's DEFAULT_SETTINGS (= supabase/fixtures/settings.json). A fresh install has exactly
--- these defaults, and normalize_config puts them back (in front) when they are missing: the menu main, the
--- content base posts, the link properties authors and category in every base, the collections
--- authors, categories and media, the typed property links in every collection.
+-- these defaults, and normalize_config puts them back when they are missing: the menus header and
+-- footer (always first, in that order), the content base posts, the link properties authors and
+-- category in every base, the collections authors, categories and media, the typed property links in
+-- every collection.
 create function cms.default_config() returns jsonb
 language sql immutable set search_path = '' as $$
   select '{
-    "version": 3,
-    "site": {"url": "", "languages": [{"code": "en", "name": "English", "title": "", "description": "", "home": "[[home]]"}],
+    "version": 4,
+    "site": {"url": "", "languages": [{"code": "en", "name": "English", "title": "", "description": "", "home": "pages/home.md"}],
              "languagePrefix": "all", "links": [],
-             "icon": "", "cover": "", "coverAlt": ""},
+             "favicon": "", "logo": {"name": "", "alt": "", "path": "", "wordmark": false}, "cover": "", "coverAlt": ""},
     "pages": {"folder": "pages", "attachments": "_attachments", "properties": []},
-        "menus": [{"key": "main", "items": []}, {"key": "footer", "items": []}],
-    "content": {"folder": "content", "attachments": "_attachments", "bases": [
-      {"name": "posts", "names": {}, "folder": "posts", "route": "posts", "properties": [
-        {"name": "authors", "collection": "authors", "multiple": true},
-        {"name": "category", "collection": "categories", "multiple": false}]}]},
+    "menus": [{"key": "header", "items": []}, {"key": "footer", "items": []}],
+    "content": {"folder": "content", "bases": [
+      {"name": "posts", "names": {}, "folder": "posts", "route": "posts", "attachments": "_attachments", "properties": [
+        {"name": "authors", "collection": "authors", "type": "list"},
+        {"name": "category", "collection": "categories", "type": "single"}]}],
+      "postAttachments": {"on": false, "folder": "_attachments"}},
     "logging": {"debug": false, "levels": {"file": "debug", "view": "debug", "console": "debug"}, "areas": {},
                 "fileDays": 7, "tableDays": 90},
     "features": {"multipage": false},
-    "collections": {"folder": "collections", "attachments": "_attachments", "items": [
+    "collections": {"folder": "collections", "items": [
       {"name": "authors", "names": {}, "folder": "authors", "kind": "entries", "public": true, "route": "authors", "nested": false,
-       "properties": [{"name": "links", "type": "multitext"}]},
+       "attachments": "_attachments", "properties": [{"name": "links", "type": "multitext"}]},
       {"name": "categories", "names": {}, "folder": "categories", "kind": "entries", "public": true, "route": "categories", "nested": true,
-       "properties": [{"name": "links", "type": "multitext"}]},
+       "attachments": "_attachments", "properties": [{"name": "links", "type": "multitext"}]},
       {"name": "media", "names": {}, "folder": "media", "kind": "media", "public": false, "route": "media", "nested": false,
-       "properties": [{"name": "links", "type": "multitext"}]}]}
+       "attachments": "_attachments", "properties": [{"name": "links", "type": "multitext"}]}]}
   }'::jsonb;
 $$;
 
--- link properties of pages or a content base: {name, collection, multiple}; first of a name wins
+-- link properties of pages or a content base: {name, collection, type: single | list}; version 3's
+-- multiple: true is a list. First of a name wins.
 create function cms.link_properties(v jsonb) returns jsonb
 language sql immutable set search_path = '' as $$
   select cms.j_unique(coalesce(jsonb_agg(jsonb_build_object('name', y.n, 'collection', cms.j_name(y.p -> 'collection'),
-                                               'multiple', cms.j_bool(y.p -> 'multiple', false)) order by y.o), '[]'), 'name')
+                                               'type', case when y.p ->> 'type' in ('single', 'list') and jsonb_typeof(y.p -> 'type') = 'string'
+                                                            then y.p ->> 'type'
+                                                            when cms.j_bool(y.p -> 'multiple', false) then 'list' else 'single' end)
+                                         order by y.o), '[]'), 'name')
   from (select cms.j_obj(x) as p, cms.j_name(cms.j_obj(x) -> 'name') as n, o
         from jsonb_array_elements(cms.j_list(v)) with ordinality t(x, o)) y
   where y.n <> '';
@@ -729,19 +737,11 @@ language sql immutable set search_path = '' as $$
   where y.code <> '' and (y.n ->> 'title' <> '' or y.n ->> 'description' <> '');
 $$;
 
--- The default home page link of a language: [[home]] for the main language, else [[home.<code>]].
--- Mirrors defaultHome in src/core/settings/defaults.ts.
-create function cms.default_home(p_code text, p_main boolean) returns text
+-- The default home page of a language, a vault path in the pages folder: <pages>/home.md for the
+-- main language, else <pages>/home.<code>.md. Mirrors defaultHome in src/core/settings/defaults.ts.
+create function cms.default_home(p_code text, p_main boolean, p_pages text default 'pages') returns text
 language sql immutable set search_path = '' as $$
-  select case when p_main then '[[home]]' else '[[home.' || p_code || ']]' end;
-$$;
-
--- The menu a page belongs to: the first folder of its path below the pages folder (rel), if a menu
--- of the settings c has that key. Mirrors pageMenu in src/core/location/targets.ts.
-create function cms.page_menu(c jsonb, rel text) returns text
-language sql immutable set search_path = '' as $$
-  select m ->> 'key' from jsonb_array_elements(cms.j_list(c -> 'menus')) m
-  where strpos(rel, '/') > 0 and m ->> 'key' = split_part(rel, '/', 1) limit 1;
+  select cms.join_path(coalesce(p_pages, ''), case when p_main then 'home.md' else 'home.' || p_code || '.md' end);
 $$;
 
 -- whether a note is a folder note: named exactly like the folder it is in. Mirrors isFolderNote.
@@ -760,7 +760,7 @@ language sql immutable set search_path = '' as $$
               else '/' || coalesce(p_lang, c #>> '{site,languages,0,code}', 'en') end;
 $$;
 
--- Settings as synced (an older version, or edited by hand) -> complete version-3 settings, every
+-- Settings as synced (an older version, or edited by hand) -> complete version-4 settings, every
 -- field present and of the right type, every default present (a missing one in front of its list). Mirrors
 -- normalizeSettings in src/core/settings/normalize.ts. Null stays null (no settings).
 -- the logging block (normalizeLogging in src/core/settings/normalize.ts): unknown levels fall back,
@@ -799,6 +799,8 @@ declare
   v_menus jsonb;
   v_bases jsonb;
   v_items jsonb;
+  v_pages text := cms.clean_folder(cms.j_str(cms.j_obj(r -> 'pages') -> 'folder', d #>> '{pages,folder}'));
+  v_rename_main boolean;
 begin
   if raw is null then return null; end if;
   -- every language; codes lower case, the first of a code wins. The first language is the main one.
@@ -827,16 +829,21 @@ begin
     v_langs := jsonb_build_array(d #> '{site,languages,0}' || jsonb_build_object(
       'title', cms.j_str(site -> 'title', ''), 'description', cms.j_str(site -> 'description', '')));
   end if;
-  -- a language without home gets the default link of its place
-  select jsonb_agg(l || jsonb_build_object('home', coalesce(l ->> 'home', cms.default_home(l ->> 'code', o = 1))) order by o)
+  -- a language without home gets the default page of its place
+  select jsonb_agg(l || jsonb_build_object('home', coalesce(l ->> 'home', cms.default_home(l ->> 'code', o = 1, v_pages))) order by o)
   into v_langs from jsonb_array_elements(v_langs) with ordinality t(l, o);
 
-  -- menus: {key, items[{label, target, order, lang}]}. Version 2 had a menu per key and
-  -- language ({key, lang, items[{label, target, level}]}): menus with the same key are merged (the
-  -- first one's fields win, the items are appended), an item without lang takes its menu's, an item
-  -- without order keeps its place in its menu ((index + 1) * 10).
+  -- menus: {key, items[{label, target, lang, items[{label, target}]}]}, in list order. Version 3
+  -- placed items by order: they are sorted by it within their menu (an item without one keeps its
+  -- place, (index + 1) * 10), and its menu main is the menu header (unless one is called header).
+  -- Version 2 had a menu per key and language: menus with the same key are merged (the first one's
+  -- fields win, the items are appended), an item without lang takes its menu's.
+  v_rename_main := not exists (select 1 from jsonb_array_elements(cms.j_list(r -> 'menus')) x
+                               where cms.j_name(cms.j_obj(x) -> 'key') = 'header');
   with menus as (
-    select cms.j_obj(x) as m, cms.j_name(cms.j_obj(x) -> 'key') as k, o
+    select cms.j_obj(x) as m,
+           case when cms.j_name(cms.j_obj(x) -> 'key') = 'main' and v_rename_main then 'header'
+                else cms.j_name(cms.j_obj(x) -> 'key') end as k, o
     from jsonb_array_elements(cms.j_list(r -> 'menus')) with ordinality t(x, o)
   ), firsts as (
     select distinct on (k) k, m, o from menus where k <> '' order by k, o
@@ -846,16 +853,23 @@ begin
            'items', (select coalesce(jsonb_agg(jsonb_build_object(
                               'label', cms.j_str(cms.j_obj(i.x) -> 'label', ''),
                               'target', cms.j_str(cms.j_obj(i.x) -> 'target', ''),
-                              'order', cms.j_order(cms.j_obj(i.x) -> 'order', i.io * 10),
                               'lang', lower(case when jsonb_typeof(cms.j_obj(i.x) -> 'lang') is distinct from 'null'
                                                       and cms.j_obj(i.x) ? 'lang'
                                                  then cms.j_name(cms.j_obj(i.x) -> 'lang')
-                                                 else cms.j_name(m.m -> 'lang') end))
-                            order by m.o, i.io), '[]')
+                                                 else cms.j_name(m.m -> 'lang') end),
+                              'items', (select coalesce(jsonb_agg(jsonb_build_object(
+                                                 'label', cms.j_str(cms.j_obj(si.x) -> 'label', ''),
+                                                 'target', cms.j_str(cms.j_obj(si.x) -> 'target', '')) order by si.o), '[]')
+                                        from jsonb_array_elements(cms.j_list(cms.j_obj(i.x) -> 'items')) with ordinality si(x, o)))
+                            order by m.o, cms.j_order(cms.j_obj(i.x) -> 'order', i.io * 10), i.io), '[]')
                      from menus m cross join lateral jsonb_array_elements(cms.j_list(m.m -> 'items')) with ordinality i(x, io)
                      where m.k = f.k)) order by f.o), '[]')
   into v_menus from firsts f;
-  v_menus := cms.j_with_defaults(v_menus, d -> 'menus', 'key', false);
+  -- the default menus first, header then footer; the others after them in their stored order
+  v_menus := (select coalesce(jsonb_agg(coalesce((select x from jsonb_array_elements(v_menus) x where x ->> 'key' = dm ->> 'key' limit 1), dm) order by o), '[]')
+              from jsonb_array_elements(d -> 'menus') with ordinality t(dm, o))
+          || (select coalesce(jsonb_agg(x order by o), '[]') from jsonb_array_elements(v_menus) with ordinality t(x, o)
+              where not exists (select 1 from jsonb_array_elements(d -> 'menus') dm where dm ->> 'key' = x ->> 'key'));
 
   -- content bases: posts is always there (in front if it was missing); in every base the link
   -- properties authors and category, forced to the defaults (in front if they were missing)
@@ -864,6 +878,8 @@ begin
            'names', cms.list_names(y.b -> 'names'),
            'folder', cms.clean_folder(cms.j_str(y.b -> 'folder', y.n)),
            'route', cms.clean_folder(cms.j_str(y.b -> 'route', lower(y.n))),
+           -- version 3 had one attachments folder for all bases; each base now has its own
+           'attachments', cms.clean_folder(cms.j_str(y.b -> 'attachments', '_attachments')),
            'properties', cms.j_with_defaults(cms.link_properties(y.b -> 'properties'), d #> '{content,bases,0,properties}', 'name', true))
          order by y.o), '[]')
   into v_bases
@@ -882,6 +898,7 @@ begin
            'public', case when y.n = 'media' then false else cms.j_bool(y.c -> 'public', false) end,
            'route', cms.clean_folder(cms.j_str(y.c -> 'route', lower(y.n))),
            'nested', cms.j_bool(y.c -> 'nested', false),
+           'attachments', cms.clean_folder(cms.j_str(y.c -> 'attachments', '_attachments')),
            'properties', cms.j_with_defaults(cms.typed_properties(y.c -> 'properties'), d #> '{collections,items,0,properties}', 'name', true))
          order by y.o), '[]')
   into v_items
@@ -891,7 +908,7 @@ begin
   v_items := cms.j_with_defaults(cms.j_unique(v_items, 'name'), d #> '{collections,items}', 'name', false);
 
   return jsonb_build_object(
-    'version', 3,
+    'version', 4,
     'site', jsonb_build_object(
       'url', cms.j_str(site -> 'url', ''),
       'languages', v_langs,
@@ -899,21 +916,28 @@ begin
       'links', (select coalesce(jsonb_agg(x order by o), '[]')
                 from jsonb_array_elements(cms.j_list(site -> 'links')) with ordinality t(x, o)
                 where jsonb_typeof(x) = 'string'),
-      'icon', cms.j_str(site -> 'icon', ''),
+      -- version 3 called the favicon icon
+      'favicon', cms.j_str(site -> 'favicon', cms.j_str(site -> 'icon', '')),
+      'logo', jsonb_build_object(
+        'name', cms.j_str(cms.j_obj(site -> 'logo') -> 'name', ''),
+        'alt', cms.j_str(cms.j_obj(site -> 'logo') -> 'alt', ''),
+        'path', cms.j_str(cms.j_obj(site -> 'logo') -> 'path', ''),
+        'wordmark', cms.j_bool(cms.j_obj(site -> 'logo') -> 'wordmark', false)),
       'cover', cms.j_str(site -> 'cover', ''),
       'coverAlt', cms.j_str(site -> 'coverAlt', '')),
     'pages', jsonb_build_object(
-      'folder', cms.clean_folder(cms.j_str(pages -> 'folder', d #>> '{pages,folder}')),
+      'folder', v_pages,
       'attachments', cms.clean_folder(cms.j_str(pages -> 'attachments', d #>> '{pages,attachments}')),
       'properties', cms.link_properties(pages -> 'properties')),
     'menus', v_menus,
     'content', jsonb_build_object(
       'folder', cms.clean_folder(cms.j_str(content -> 'folder', d #>> '{content,folder}')),
-      'attachments', cms.clean_folder(cms.j_str(content -> 'attachments', d #>> '{content,attachments}')),
-      'bases', v_bases),
+      'bases', v_bases,
+      'postAttachments', jsonb_build_object(
+        'on', cms.j_bool(cms.j_obj(content -> 'postAttachments') -> 'on', false),
+        'folder', cms.clean_folder(cms.j_str(cms.j_obj(content -> 'postAttachments') -> 'folder', d #>> '{content,postAttachments,folder}')))),
     'collections', jsonb_build_object(
       'folder', cms.clean_folder(cms.j_str(colls -> 'folder', d #>> '{collections,folder}')),
-      'attachments', cms.clean_folder(cms.j_str(colls -> 'attachments', d #>> '{collections,attachments}')),
       'items', v_items),
     'logging', cms.normalize_logging(r -> 'logging'),
     -- the optional features (src/core/features.ts): known ids only, each a boolean, default off
@@ -929,7 +953,8 @@ $$;
 -- Where a note belongs, by the (normalised) settings c: area page, content or collection, the name
 -- of its content base or collection (pages for pages), and its path below that folder. Nothing for
 -- a file that is no note of the CMS: not .md, a conflict copy, outside the three folders, in a folder
--- of the content or collections folder that is not registered, or in an attachments folder. The
+-- of the content or collections folder that is not registered, or in an attachments folder (of the
+-- pages, of its base or collection, or of its multipage post). The
 -- longest folder wins. For a content note also post: the folder below the base folder of the
 -- multipage post it is in (the first folder of rel; null for a note directly in the base folder).
 -- Mirrors locate in src/core/location/locate.ts.
@@ -941,11 +966,11 @@ begin
   if c is null or p_path is null or p_path !~* '\.md$' or cms.is_conflict_copy(p_path) then return; end if;
   select x.area, x.name, x.folder, x.attachments into hit from (
     select 'content' as area, b ->> 'name' as name, cms.join_path(c #>> '{content,folder}', b ->> 'folder') as folder,
-           (case when c #>> '{content,attachments}' = '' then '' else cms.join_path(c #>> '{content,folder}', c #>> '{content,attachments}') end) as attachments, 1 as grp, o
+           (case when coalesce(b ->> 'attachments', '') = '' then '' else cms.join_path(cms.join_path(c #>> '{content,folder}', b ->> 'folder'), b ->> 'attachments') end) as attachments, 1 as grp, o
     from jsonb_array_elements(cms.j_list(c #> '{content,bases}')) with ordinality t(b, o)
     union all
     select 'collection', i ->> 'name', cms.join_path(c #>> '{collections,folder}', i ->> 'folder'),
-           (case when c #>> '{collections,attachments}' = '' then '' else cms.join_path(c #>> '{collections,folder}', c #>> '{collections,attachments}') end), 2, o
+           (case when coalesce(i ->> 'attachments', '') = '' then '' else cms.join_path(cms.join_path(c #>> '{collections,folder}', i ->> 'folder'), i ->> 'attachments') end), 2, o
     from jsonb_array_elements(cms.j_list(c #> '{collections,items}')) with ordinality t(i, o)
     union all
     select 'page', 'pages', c #>> '{pages,folder}', (case when c #>> '{pages,attachments}' = '' then '' else cms.join_path(c #>> '{pages,folder}', c #>> '{pages,attachments}') end), 3, 1
@@ -962,6 +987,12 @@ begin
   -- without the feature Multipage content a note in a subfolder of a base is a single post
   post := case when area = 'content' and cms.j_bool(c #> '{features,multipage}', false) and strpos(rel, '/') > 0
                then split_part(rel, '/', 1) end;
+  -- a multipage post's own attachments folder (Multipage content's "Store attachments in folder")
+  if post is not null and cms.j_bool(c #> '{content,postAttachments,on}', false)
+     and coalesce(c #>> '{content,postAttachments,folder}', '') <> ''
+     and cms.below(rel, cms.join_path(post, c #>> '{content,postAttachments,folder}')) is not null then
+    area := null; name := null; rel := null; post := null;
+  end if;
 end $$;
 
 -- a number as JavaScript's Number() reads a property value (decimal notation only)
@@ -1083,14 +1114,14 @@ language sql stable set search_path = '' as $$
 $$;
 
 -- A file is readable while an entry the reader may read links to or embeds it (media notes do not
--- count), or the settings make it the site's icon or cover; an editor reads every file of the site.
+-- count), or the settings make it the site's favicon, logo or cover; an editor reads every file of the site.
 create function cms.is_readable_file(p_file_id text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
     select 1 from cms.refs r join cms.entries e on e.file_id = r.file_id
     where r.target_file = p_file_id and r.kind <> 'file' and cms.entry_is_readable(e)
   ) or exists (
-    select 1 from cms.config_links c where c.target_file = p_file_id and c.kind in ('icon', 'cover')
+    select 1 from cms.config_links c where c.target_file = p_file_id and c.kind in ('favicon', 'logo', 'cover')
   ) or exists (
     select 1 from cms.files f where f.file_id = p_file_id and cms.can_edit(f.site)
   );
@@ -1160,7 +1191,7 @@ begin
 
   -- link properties from the settings: each value links to an entry of a collection
   for p in
-    select x ->> 'name' as name, x ->> 'collection' as collection, coalesce((x ->> 'multiple')::boolean, false) as multiple
+    select x ->> 'name' as name, x ->> 'collection' as collection, x ->> 'type' = 'list' as multiple
     from jsonb_array_elements(coalesce(p_links, '[]')) x
   loop
     insert into cms.refs (site, owner, file_id, kind, property, collection, position, target, heading, label, size, url)
@@ -1459,15 +1490,13 @@ begin
   v_words := coalesce(array_length(regexp_split_to_array(nullif(v_plain, ''), '\s+'), 1), 0);
 
   insert into cms.entries as x
-    (site, site_key, owner, file_id, file_path, area, base, media, route_base, nested, post_folder, in_menu, lang, slug, title, meta_title,
+    (site, site_key, owner, file_id, file_path, area, base, media, route_base, nested, post_folder, lang, slug, title, meta_title,
      description, excerpt, date, updated, expires, draft, access, featured, noindex, canonical, sort_order, tags, aliases,
      cover_alt, banner_alt, icon, body, data, word_count, reading_time, content_hash, created, synced_at)
   values
     (s.vault_id, s.key, s.user_id, f.id, f.path, loc.area, loc.name, v_media, v_route, coalesce(v_nested, false),
      -- the multipage post's folder as a vault path: the base folder, then loc.post
      case when loc.post is not null then left(f.path, length(f.path) - length(loc.rel)) || loc.post end,
-     -- menu: a page is in the generated menus unless it says menu: false
-     loc.area <> 'page' or coalesce(lower(btrim(fm ->> 'menu')), 'true') <> 'false',
      nullif(lower(btrim(fm ->> 'lang')), ''), v_slug, v_title,
      nullif(btrim(fm ->> 'metaTitle'), ''), nullif(btrim(fm ->> 'description'), ''),
      coalesce(nullif(btrim(fm ->> 'excerpt'), ''), cms.excerpt(v_body)),
@@ -1489,7 +1518,7 @@ begin
   on conflict (file_id) do update set
     site_key = excluded.site_key, owner = excluded.owner, file_path = excluded.file_path, area = excluded.area,
     base = excluded.base, media = excluded.media, route_base = excluded.route_base, nested = excluded.nested,
-    post_folder = excluded.post_folder, in_menu = excluded.in_menu,
+    post_folder = excluded.post_folder,
     lang = excluded.lang, slug = excluded.slug, title = excluded.title, meta_title = excluded.meta_title,
     description = excluded.description, excerpt = excluded.excerpt, date = excluded.date,
     updated = excluded.updated, expires = excluded.expires, draft = excluded.draft, access = excluded.access,
@@ -1579,24 +1608,28 @@ begin
         else 'The CMS settings file is not valid JSON, so no note is processed. Change a setting of the plugin to save it again, and let SupaBase Jump sync it.' end);
   else
     -- one row per language of site.languages, in their order; an empty title or description is the main language's
-    insert into cms.site_info (site, site_key, owner, lang, name, position, main, prefix, title, description, url, links, icon, cover_alt)
+    insert into cms.site_info (site, site_key, owner, lang, name, position, main, prefix, title, description, url, links, favicon, cover_alt,
+                               logo_name, logo_alt, logo_wordmark)
     select s.vault_id, s.key, s.user_id, l.x ->> 'code', nullif(btrim(l.x ->> 'name'), ''), l.o::int, l.o = 1,
            cms.lang_prefix(c, l.x ->> 'code'),
            coalesce(nullif(l.x ->> 'title', ''), nullif(m.x ->> 'title', '')),
            coalesce(nullif(l.x ->> 'description', ''), nullif(m.x ->> 'description', '')),
            nullif(btrim(c #>> '{site,url}'), ''), c #> '{site,links}',
-           case when not cms.icon_is_link(c #>> '{site,icon}') then nullif(btrim(c #>> '{site,icon}'), '') end,
-           nullif(btrim(c #>> '{site,coverAlt}'), '')
+           case when not cms.icon_is_link(c #>> '{site,favicon}') then nullif(btrim(c #>> '{site,favicon}'), '') end,
+           nullif(btrim(c #>> '{site,coverAlt}'), ''),
+           nullif(btrim(c #>> '{site,logo,name}'), ''), nullif(btrim(c #>> '{site,logo,alt}'), ''),
+           coalesce((c #>> '{site,logo,wordmark}')::boolean, false)
     from jsonb_array_elements(c #> '{site,languages}') with ordinality l(x, o)
     left join lateral (select y.x from jsonb_array_elements(c #> '{site,languages}') y(x)
                        where y.x ->> 'code' = v_main limit 1) m on true
     on conflict (site, lang) do nothing;
 
+    -- the favicon (an image; an emoji or icon name is in site_info), the logo's file and the cover
     insert into cms.config_links (site, site_key, owner, kind, position, label, target, heading, url)
     select s.vault_id, s.key, s.user_id, k.kind, 1, x.label, x.target, x.heading, x.url
-    from (values ('icon', c #>> '{site,icon}'), ('cover', c #>> '{site,cover}')) k(kind, v)
+    from (values ('favicon', c #>> '{site,favicon}'), ('logo', c #>> '{site,logo,path}'), ('cover', c #>> '{site,cover}')) k(kind, v)
     cross join lateral cms.parse_link(k.v) x
-    where (x.target is not null or x.url is not null) and (k.kind <> 'icon' or cms.icon_is_link(k.v));
+    where (x.target is not null or x.url is not null) and (k.kind <> 'favicon' or cms.icon_is_link(k.v));
 
     -- each language's home page (a note; a URL is ignored)
     insert into cms.config_links (site, site_key, owner, kind, lang, position, target, heading)
@@ -1618,27 +1651,39 @@ begin
     select s.vault_id, s.key, s.user_id, m.o, m.x ->> 'key'
     from jsonb_array_elements(c -> 'menus') with ordinality m(x, o);
 
-    -- the extra items of the menus. A target is a content base (its name: the base's listing), a
-    -- public collection (its name: its listing; a collection that is not public is left out), a URL
-    -- or a note (wikilink, name or path; resolved below). An item without a target is left out.
-    insert into cms.config_links (site, site_key, owner, kind, menu_no, menu, lang, position, item_order, listing,
+    -- the items and sub-items of the menus, in list order. A target is a content base (its name: the
+    -- base's listing), a public collection (its name: its listing; a collection that is not public is
+    -- left out), a URL or a note (vault path, wikilink or name; resolved below). An item without a
+    -- target is left out, and so are its sub-items. A sub-item has its item's language.
+    with entries as (
+      select m.o as menu_no, m.x ->> 'key' as menu, i.x ->> 'lang' as lang, i.o::int as position, null::int as sub,
+             i.x ->> 'label' as label, i.x ->> 'target' as target
+      from jsonb_array_elements(c -> 'menus') with ordinality m(x, o)
+      cross join lateral jsonb_array_elements(m.x -> 'items') with ordinality i(x, o)
+      union all
+      select m.o, m.x ->> 'key', i.x ->> 'lang', i.o::int, si.o::int, si.x ->> 'label', si.x ->> 'target'
+      from jsonb_array_elements(c -> 'menus') with ordinality m(x, o)
+      cross join lateral jsonb_array_elements(m.x -> 'items') with ordinality i(x, o)
+      cross join lateral jsonb_array_elements(cms.j_list(i.x -> 'items')) with ordinality si(x, o)
+      where nullif(btrim(i.x ->> 'target'), '') is not null
+    )
+    insert into cms.config_links (site, site_key, owner, kind, menu_no, menu, lang, position, sub, listing,
                                   label, target, heading, url)
-    select s.vault_id, s.key, s.user_id, 'menu', m.o, m.x ->> 'key', i.x ->> 'lang', i.o, (i.x ->> 'order')::numeric,
+    select s.vault_id, s.key, s.user_id, 'menu', i.menu_no, i.menu, i.lang, i.position, i.sub,
            coalesce(b.route, col.route),
            -- a listing without a label gets its title in the menu's language (public.cms_menus)
-           coalesce(nullif(btrim(i.x ->> 'label'), ''), case when b.name is null and col.name is null then coalesce(l.label, l.url) end),
+           coalesce(nullif(btrim(i.label), ''), case when b.name is null and col.name is null then coalesce(l.label, l.url) end),
            case when b.name is null and col.name is null then l.target end,
            case when b.name is null and col.name is null then l.heading end,
            case when b.name is null and col.name is null then l.url end
-    from jsonb_array_elements(c -> 'menus') with ordinality m(x, o)
-    cross join lateral jsonb_array_elements(m.x -> 'items') with ordinality i(x, o)
+    from entries i
     left join lateral (select y ->> 'name' as name, y ->> 'route' as route from jsonb_array_elements(c #> '{content,bases}') y
-                       where y ->> 'name' = btrim(i.x ->> 'target') limit 1) b on true
+                       where y ->> 'name' = btrim(i.target) limit 1) b on true
     left join lateral (select y ->> 'name' as name, y ->> 'route' as route, (y ->> 'public')::boolean and y ->> 'kind' = 'entries' as public
                        from jsonb_array_elements(c #> '{collections,items}') y
-                       where b.name is null and y ->> 'name' = btrim(i.x ->> 'target') limit 1) col on true
-    left join lateral cms.parse_link(i.x ->> 'target') l on true
-    where nullif(btrim(i.x ->> 'target'), '') is not null
+                       where b.name is null and y ->> 'name' = btrim(i.target) limit 1) col on true
+    left join lateral cms.parse_link(i.target) l on true
+    where nullif(btrim(i.target), '') is not null
       and (col.name is null or col.public)
       and (b.name is not null or col.name is not null or l.target is not null or l.url is not null);
 
@@ -1704,16 +1749,12 @@ begin
                            else cms.folder(e.file_path) end || '/', cms.folder(p.file_path) || '/')
     order by length(cms.folder(p.file_path)) desc, p.id limit 1)
   where e.site = p_site and e.area = 'content' and e.post_id is not null and e.post_id <> e.id;
-  -- pages: the menu whose folder they are in
-  update cms.entries e set menu = cms.page_menu(c, cms.below(e.file_path, v_pages))
-  where e.site = p_site and e.area = 'page';
   -- pages without up: below the folder note of the nearest folder above them (in the pages folder) that
-  -- has one; a menu's own folder is not one (pages/main/main.md is a page of the menu, not its parent)
+  -- has one
   update cms.entries e set parent_id = (
     select p.id from cms.entries p
     where p.site = e.site and p.area = 'page' and p.id <> e.id and cms.is_folder_note(p.file_path)
       and starts_with(cms.folder(p.file_path), case when v_pages = '' then '' else v_pages || '/' end)
-      and cms.page_menu(c, cms.below(p.file_path, v_pages) ) is distinct from cms.base_name(p.file_path)
       and starts_with(case when cms.is_folder_note(e.file_path) then cms.folder(cms.folder(e.file_path))
                            else cms.folder(e.file_path) end || '/', cms.folder(p.file_path) || '/')
     order by length(cms.folder(p.file_path)) desc, p.id limit 1)
@@ -1863,7 +1904,7 @@ begin
   insert into cms.issues (site, owner, file_id, path, scope, code, message)
   select s.vault_id, s.user_id, coalesce(v_settings_id, ''), coalesce(v_settings_path, ''), 'site',
          case when k.status = 'ambiguous' then 'ambiguous-link' when k.kind in ('menu', 'home') then 'broken-link' else 'missing-media' end,
-         case when k.kind = 'menu' then format('Menu %s, item %s: ', k.menu, k.position)
+         case when k.kind = 'menu' then format('Menu %s, item %s: ', k.menu, k.position || coalesce('.' || k.sub, ''))
               when k.kind = 'home' then format('Home page (%s): ', k.lang) else format('Site %s: ', k.kind) end
          || case when k.status = 'ambiguous' then format('"%s" matches several files; write its path.', k.target)
                  else format('"%s" does not exist.', k.target) end
@@ -1872,7 +1913,7 @@ begin
   select s.vault_id, s.user_id, coalesce(v_settings_id, ''), coalesce(v_settings_path, ''), 'site', 'missing-media',
          format('Site %s: "%s" is a note, not an attachment.', k.kind, k.target)
   from cms.config_links k join cms.files f on f.file_id = k.target_file
-  where k.site = p_site and k.kind in ('icon', 'cover') and f.is_note
+  where k.site = p_site and k.kind in ('favicon', 'logo', 'cover') and f.is_note
   -- a home page must be a page in its language; the language then uses the main language's home page
   union all
   select s.vault_id, s.user_id, coalesce(v_settings_id, ''), coalesce(v_settings_path, ''), 'site', 'bad-home',
@@ -2160,46 +2201,25 @@ create view public.cms_media with (security_invoker = on) as
   ) m on true
   where not f.is_note and f.storage_path is not null;
 
--- The menus, made for each language of the site. A menu's pages: the published pages of the language
--- in its folder (pages/<key>/) as a tree (levels 0 to 2; a page with menu: false is left out with its
--- subtree): the top-level pages by order and title, each with its children below it in the same
--- order. Plus the menu's extra items for every language or this one, at level 0, among the
--- top-level pages by their order (after pages of the same order). An extra item that links a note
--- links its translation in the menu's language where there is one, else the note itself (lang then
--- says it is in another language). An item whose note the reader cannot see, or that does not
--- exist, is left out. position counts from 1 per menu and language; parent is the position of the
--- item above; target_lang: the language of the page an item leads to (null for a URL). An item for a
+-- The menus, made for each language of the site, from exactly the items in the settings: each item
+-- (depth 0) with its sub-items (depth 1) below it, in list order. Items for every language or this
+-- one; a sub-item has its item's language. An item that links a note links its translation in the
+-- menu's language where there is one, else the note itself (target_lang then says it is in another
+-- language). An item whose note the reader cannot see, or that does not exist, is left out, and with
+-- it its sub-items. position counts from 1 per menu and language; parent is the position of the item
+-- above; target_lang: the language of the page an item leads to (null for a URL). An item for a
 -- listing without a label shows the listing's title in the menu's language (see public.cms_paths).
 create view public.cms_menus with (security_invoker = on) as
-  with recursive langs as (
-    select m.site, m.site_key, m.menu_no, m.key as menu, i.lang, i.main, i.prefix, mi.lang as main_lang
+  with langs as (
+    select m.site, m.site_key, m.menu_no, m.key as menu, i.lang, i.prefix, mi.lang as main_lang
     from cms.menus m join cms.site_info i on i.site = m.site
     join cms.site_info mi on mi.site = m.site and mi.main
-  ), tree as (
-    select l.site, l.site_key, l.menu_no, l.menu, l.lang, e.id, null::bigint as parent_id, 0 as depth,
-           e.title as label, e.route as path,
-           coalesce(e.sort_order, 0) as ord, e.file_path
-    from langs l join cms.entries e on e.site = l.site and e.area = 'page' and e.locale = l.lang and e.depth = 0
-                                   and e.menu = l.menu
-    where e.in_menu and e.route_ok and cms.entry_is_readable(e)
-    union all
-    select t.site, t.site_key, t.menu_no, t.menu, t.lang, c.id, t.id, t.depth + 1, c.title, c.route,
-           coalesce(c.sort_order, 0), c.file_path
-    from tree t join cms.entries c on c.parent_id = t.id and c.area = 'page' and c.locale = t.lang
-    where t.depth < 2 and c.in_menu and c.route_ok and cms.entry_is_readable(c)
   ), nodes as (
-    select t.site, t.site_key, t.menu_no, t.menu, t.lang, 'e' || t.id as key, 'e' || t.parent_id as parent_key,
-           t.depth, t.label, t.path, null::text as url, t.lang as target_lang,
-           1 as grp, t.ord, 0 as kind, t.label as title, 0 as idx, t.file_path
-    from tree t
-    union all
-    select l.site, l.site_key, l.menu_no, l.menu, l.lang, 'i' || k.id, null, 0,
+    select l.site, l.site_key, l.menu_no, l.menu, l.lang, k.position, k.sub,
            coalesce(k.label, t.title,
-                    nullif(lst.names #>> array[l.lang, 'title'], ''), nullif(lst.names #>> array[l.main_lang, 'title'], ''), lst.base),
-           case when k.listing is not null then l.prefix || '/' || k.listing
-                else t.route end,
-           k.url, case when k.url is null then coalesce(t.locale, l.lang) end,
-           1, k.item_order, 1, null, k.position, null
+                    nullif(lst.names #>> array[l.lang, 'title'], ''), nullif(lst.names #>> array[l.main_lang, 'title'], ''), lst.base) as label,
+           case when k.listing is not null then l.prefix || '/' || k.listing else t.route end as path,
+           k.url, case when k.url is null then coalesce(t.locale, l.lang) end as target_lang
     from langs l
     join cms.config_links k on k.site = l.site and k.kind = 'menu' and k.menu_no = l.menu_no and k.lang in ('', l.lang)
     left join cms.entries n on n.file_id = k.target_file and k.listing is null and k.url is null
@@ -2214,23 +2234,21 @@ create view public.cms_menus with (security_invoker = on) as
       order by x.locale = l.lang desc, x.id = n.id desc limit 1
     ) t on true
     where k.listing is not null or k.url is not null or t.id is not null
-  ), ranked as (
-    select n.*, row_number() over (partition by n.site, n.menu_no, n.lang, n.parent_key
-                                   order by n.grp, n.ord, n.kind, n.title, n.idx, n.file_path) as rn
-    from nodes n
-  ), paths as (
-    select r.*, array[r.rn] as sort_path from ranked r where r.parent_key is null
-    union all
-    select r.*, p.sort_path || r.rn
-    from paths p join ranked r on r.site = p.site and r.menu_no = p.menu_no and r.lang = p.lang and r.parent_key = p.key
+  ), shown as (
+    -- a sub-item only below an item that is shown
+    select n.* from nodes n
+    where n.sub is null
+       or exists (select 1 from nodes p where p.site = n.site and p.menu_no = n.menu_no and p.lang = n.lang
+                                         and p.position = n.position and p.sub is null)
   ), numbered as (
-    select p.*, row_number() over (partition by p.site, p.menu_no, p.lang order by p.sort_path)::integer as position
-    from paths p
+    select s.*, row_number() over (partition by s.site, s.menu_no, s.lang order by s.position, coalesce(s.sub, 0))::integer as pos
+    from shown s
   )
-  select n.site_key as site, n.lang, n.menu, n.position, n.depth, pn.position as parent, n.label, n.path, n.url,
-         n.target_lang
+  select n.site_key as site, n.lang, n.menu, n.pos as position, case when n.sub is null then 0 else 1 end as depth,
+         p.pos as parent, n.label, n.path, n.url, n.target_lang
   from numbered n
-  left join numbered pn on pn.site = n.site and pn.menu_no = n.menu_no and pn.lang = n.lang and pn.key = n.parent_key;
+  left join numbered p on n.sub is not null and p.sub is null and p.site = n.site and p.menu_no = n.menu_no
+                      and p.lang = n.lang and p.position = n.position;
 
 -- a language's own home page as the reader may read it: the page its Home page setting links to, if it
 -- is a page in that language (null: none, or the reader may not read it)
@@ -2247,7 +2265,8 @@ $$;
 -- home page, else the main language's, as far as the reader may read them)
 create view public.cms_site with (security_invoker = on) as
   select i.site_key as site, i.lang, i.name, i.position, i.main, i.prefix, i.title, i.description, i.url, i.links,
-         coalesce(icon.media, i.icon) as icon,
+         coalesce(favicon.media, i.favicon) as favicon,
+         logo.media as logo, coalesce(i.logo_alt, logo.label) as logo_alt, i.logo_name, i.logo_wordmark,
          cover.media as cover, coalesce(i.cover_alt, cover.label) as cover_alt,
          coalesce(cms.home_route(i.site, i.lang), (select cms.home_route(m.site, m.lang) from cms.site_info m
                                                     where m.site = i.site and m.main)) as home_path
@@ -2255,8 +2274,13 @@ create view public.cms_site with (security_invoker = on) as
   left join lateral (
     select coalesce(f.storage_path, k.url) as media, coalesce(k.label, cms.media_alt(f.file_id)) as label
     from cms.config_links k left join cms.files f on f.file_id = k.target_file and not f.is_note
-    where k.site = i.site and k.kind = 'icon'
-  ) icon on true
+    where k.site = i.site and k.kind = 'favicon'
+  ) favicon on true
+  left join lateral (
+    select coalesce(f.storage_path, k.url) as media, coalesce(k.label, cms.media_alt(f.file_id)) as label
+    from cms.config_links k left join cms.files f on f.file_id = k.target_file and not f.is_note
+    where k.site = i.site and k.kind = 'logo'
+  ) logo on true
   left join lateral (
     select coalesce(f.storage_path, k.url) as media, coalesce(k.label, cms.media_alt(f.file_id)) as label
     from cms.config_links k left join cms.files f on f.file_id = k.target_file and not f.is_note
@@ -2352,7 +2376,7 @@ grant execute on function cms.members_only_at(text, text) to anon, authenticated
 -- (a rename, a removal, a new meaning) raises MAJOR. A website checks MAJOR when it builds.
 -- supabase/tests/050_contract.sql pins the API to this version.
 create function public.cms_api_version() returns text
-language sql immutable set search_path = '' as $$ select '1.1' $$;
+language sql immutable set search_path = '' as $$ select '2.0' $$;
 grant execute on function public.cms_api_version() to anon, authenticated;
 
 -- What is at an address, in one call (supabase.rpc('cms_resolve', {p_site, p_path})). The address is

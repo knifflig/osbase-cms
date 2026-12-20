@@ -78,6 +78,20 @@
 	color: var(--text-faint);
 }
 
+/* A description that starts with a badge: two columns, so the text never wraps under the badge. */
+.supabase-cms-lamp-desc {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--size-4-2);
+}
+
+.supabase-cms-lamp-desc .supabase-cms-lamp {
+	flex: none;
+	align-items: center;
+	height: 1lh;
+	margin-inline-end: 0;
+}
+
 .supabase-cms-lamp svg {
 	width: var(--icon-s);
 	height: var(--icon-s);
@@ -93,4 +107,35 @@
 
 .supabase-cms-lamp.mod-badge-minus {
 	color: var(--color-yellow);
+}
+
+/* Autodiscover (src/ui/settings/pages.ts): the folder-search icon turns while it works. */
+.supabase-cms-discover {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+
+.supabase-cms-discover-icon {
+	display: inline-flex;
+}
+
+.supabase-cms-discover.is-busy .supabase-cms-discover-icon {
+	animation: supabase-cms-turn 0.7s linear infinite;
+}
+
+@keyframes supabase-cms-turn {
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.supabase-cms-discover.is-busy .supabase-cms-discover-icon {
+		animation: none;
+		opacity: 0.5;
+	}
 }

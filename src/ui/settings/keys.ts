@@ -2,7 +2,7 @@
  * Control keys of the settings tab are paths into the settings, e.g. `content.bases.0.route`. Pure,
  * so the unit tests check them.
  */
-import { homeFolder } from '../../core/location/folders';
+import { attachmentsFolder, homeFolder } from '../../core/location/folders';
 import type { CmsSettings } from '../../core/settings/types';
 
 export type Path = Array<string | number>;
@@ -42,29 +42,25 @@ export function setAt(root: unknown, key: string, value: unknown): boolean {
 	return true;
 }
 
-/** Keys whose value is (part of) a folder path: changing them moves the folder. A menu's key is its folder's name. */
+/** Keys whose value is (part of) a folder path: changing them moves the folder. */
 export function isFolderKey(key: string): boolean {
-	return /^(pages|content|collections)\.(folder|attachments)$/.test(key) || /^(content\.bases|collections\.items)\.\d+\.folder$/.test(key) || /^menus\.\d+\.key$/.test(key);
+	return /^(pages|content|collections)\.folder$|^pages\.attachments$/.test(key) || /^(content\.bases|collections\.items)\.\d+\.(folder|attachments)$/.test(key);
 }
 
 /** The vault path a folder key stands for, with the current settings ('' if none). */
 export function folderOf(s: CmsSettings, key: string): string {
-	const menu = /^menus\.(\d+)\.key$/.exec(key);
-	if (menu !== null) {
-		const k = s.menus[Number(menu[1])]?.key ?? '';
-		return k === '' ? '' : [s.pages.folder, k].filter((p) => p !== '').join('/');
-	}
-	const m = /^(content\.bases|collections\.items)\.(\d+)\.folder$/.exec(key);
+	const m = /^(content\.bases|collections\.items)\.(\d+)\.(folder|attachments)$/.exec(key);
 	if (m !== null) {
 		const i = Number(m[2]);
-		const name = m[1] === 'content.bases' ? s.content.bases[i]?.name : s.collections.items[i]?.name;
-		return (name === undefined ? null : homeFolder(s, m[1] === 'content.bases' ? 'content' : 'collection', name)) ?? '';
+		const area = m[1] === 'content.bases' ? 'content' : 'collection';
+		const name = area === 'content' ? s.content.bases[i]?.name : s.collections.items[i]?.name;
+		if (name === undefined) return '';
+		// an empty attachments folder means none, not the base's folder: nothing to move to
+		return (m[3] === 'attachments' ? attachmentsFolder(s, area, name) : homeFolder(s, area, name)) ?? '';
 	}
-	const [area, field] = key.split('.') as ['pages' | 'content' | 'collections', 'folder' | 'attachments'];
-	const a = s[area];
-	// an empty attachments folder means none, not the area folder: nothing to move to
-	if (field === 'attachments') return a.attachments === '' ? '' : [a.folder, a.attachments].filter((p) => p !== '').join('/');
-	return a.folder;
+	if (key === 'pages.attachments') return attachmentsFolder(s, 'page', 'pages');
+	const area = key.split('.')[0] as 'pages' | 'content' | 'collections';
+	return s[area].folder;
 }
 
 /** Listing names follow a language whose code changed. */

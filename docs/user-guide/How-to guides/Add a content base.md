@@ -1,12 +1,8 @@
 ---
 title: Add a content base
 description: Add a second kind of content, such as news or recipes, with its own folder and addresses.
-date: 2026-12-19
 draft: false
-audience: "[[intermediate]]"
 order: 8
-prev: "[[Create your own collection]]"
-next: "[[Write a series of posts]]"
 ---
 A content base is a kind of content with its own folder and its own addresses. Every vault starts with one, `posts`. This guide adds `recipes` to Crumb & Co, so recipes live apart from the blog posts and get addresses such as `/en/recipes/overnight-white-loaf`.
 
@@ -16,9 +12,9 @@ A content base is a kind of content with its own folder and its own addresses. E
 2. Type `recipes` and click **Create**. The plugin creates the folder `content/recipes`.
 3. Click **recipes** to open its settings.
 
-![[content-base-recipes-settings.png|The settings of the content base recipes with its name, folder, address prefix, title, description, the properties authors, category and audience, and a Delete button]]
+![[content-base-recipes-settings.png|The settings of the content base recipes with its name, folder, address prefix, attachments folder, title, description, the properties authors and category, and a Delete button]]
 
-**Address prefix** sets the part of each address after the language: `recipes` gives `/en/recipes/<slug>`. Changing **Folder** moves the folder with its notes.
+**Address prefix** sets the part of each address after the language: `recipes` gives `/en/recipes/<slug>`. Changing **Folder** moves the folder with its notes. **Attachments folder** is where images you add to a recipe go, by default `content/recipes/_attachments`.
 
 **Title** and **Description** are the heading and introduction of the list of all recipes, `/en/recipes`, such as `Recipes` and `Tried and tested bakes from the Crumb & Co kitchen.` Without a title, the list is called `recipes`. For other languages, fill them in under **Names** on the language's page in **Website → Languages** ([[Translate your site]]).
 
@@ -26,10 +22,10 @@ A content base is a kind of content with its own folder and its own addresses. E
 
 A link property is a property whose values link to the entries of a collection. Like posts, every new base already has **authors** and **category** ([[Add authors, categories and tags]]).
 
-Add the others the base needs. Crumb & Co's posts have **audience** ([[Create your own collection]]), so recipes get it too:
+Add the others the base needs. In [[Create your own collection]], Crumb & Co's posts got **audience**, so recipes get it too:
 
 4. Click **+** next to **Properties**, type `audience` and click **Create**.
-5. Open `audience`, check that **Collection** says `audience` and leave **Several entries** off. When a collection has the same name as the property, the plugin picks it for you.
+5. Open `audience`, check that **Collection** says `audience` and leave **Type** at **Single entry**. When a collection has the same name as the property, the plugin picks it for you.
 
 ## Write the first recipe
 
@@ -53,7 +49,7 @@ Mix 500 g flour, 350 g water, 10 g salt and 2 g dry yeast.
 
 Recipes follow the same rules as posts: they need a **date** and stay private while **draft** is ticked. With **Multipage content** on, a folder in `content/recipes` with a note of its own name is a recipe of several pages, as for posts ([[Write a multipage book]]).
 
-If you have already created the dashboard ([[Use the dashboard and complementary plugins]]), it has no Recipes view yet. Delete `CMS.base` and run **Create dashboard** again. Your website also has to ask for the new base, with `base` = `recipes` ([[Read your content from a website]]). To link the list of recipes from your menu, add an extra item with the target `recipes` ([[Add pages and a menu]]).
+If you have already created the dashboard ([[Use the dashboard and complementary plugins]]), it has no Recipes view yet. Delete `CMS.base` and run **Create dashboard** again. Your website also has to ask for the new base, with `base` = `recipes` ([[Read your content from a website]]). To link the list of recipes from your menu, add an item with the target `recipes` ([[Build your menus]]).
 
 ## Remove a base
 

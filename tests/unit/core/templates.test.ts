@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dashboardBase } from '../../../src/core/dashboard/base';
+import { dashboardBase, repairDashboard, STATUS, viewType, viewTypes } from '../../../src/core/dashboard/base';
 import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
 import { normalizeSettings } from '../../../src/core/settings/normalize';
 import { insertChapter, localDateTime, newFrontmatter, safeFileName } from '../../../src/core/templates';
@@ -44,6 +44,7 @@ describe('dashboardBase', () => {
 		expect(base).toContain('note.authors');
 		expect(base).toContain('type: table');
 		expect(base).not.toContain('type: cms');
+		expect([viewType(true), viewType(false)]).toEqual(['cms', 'table']);
 	});
 	it('follows the settings', () => {
 		const s = normalizeSettings({ ...structuredClone(DEFAULT_SETTINGS), content: { bases: [{ name: 'news' }, { name: 'docs' }] } });
@@ -59,11 +60,48 @@ describe('dashboardBase', () => {
 		expect(base).not.toContain('file.basename');
 		expect(base).toContain('- "file.inFolder(\\"content/posts\\")"');
 	});
-	it('uses Bases CMS cards with cover, date and draft badge when that plugin is enabled', () => {
+	it('uses Bases CMS cards with cover, date and the status when that plugin is enabled', () => {
 		const base = dashboardBase(DEFAULT_SETTINGS, true);
-		expect(base).toContain('type: cms');
+		expect(viewTypes(base).every((t) => t === 'cms')).toBe(true);
 		expect(base).toContain('imageProperty: note.cover');
-		expect(base).toContain('draftStatusProperty: note.draft');
+		expect(base).toContain('showDraftStatus: false');
+		expect(base).toContain('propertyDisplay1: formula.status');
+		expect(base).not.toContain('draftStatusProperty');
+	});
+	it('every view works both ways: table columns and card options, the status formula once', () => {
+		const table = dashboardBase(DEFAULT_SETTINGS);
+		expect(table.replace(/type: table/g, 'type: cms')).toBe(dashboardBase(DEFAULT_SETTINGS, true));
+		expect(table).toContain(`formulas:\n  status: ${JSON.stringify(STATUS)}`);
+		expect(STATUS).toBe('if(draft != false, "Draft", if(date > now(), "Scheduled", if(expires && expires <= now(), "Expired", "Published")))');
+		// pages and content show the status; collections, Drafts and Scheduled do not
+		const posts = table.slice(table.indexOf('name: Posts'), table.indexOf('name: Pages'));
+		const authors = table.slice(table.indexOf('name: Authors'), table.indexOf('name: Categories'));
+		expect(posts).toContain('- formula.status');
+		expect(authors).not.toContain('formula.status');
+	});
+});
+
+describe('repairDashboard', () => {
+	const user = '\n  - type: table\n    name: Mine\n    order:\n      - note.mine\n  - type: list\n    name: Kept\n';
+	it('switches only the types of table and card views, keeps everything else', () => {
+		const text = dashboardBase(DEFAULT_SETTINGS) + user;
+		const cards = repairDashboard(text, true);
+		expect(viewTypes(cards)).toEqual([...viewTypes(text).slice(0, -2).map(() => 'cms'), 'cms', 'list']);
+		expect(cards).toContain('      - note.mine');
+		expect(repairDashboard(cards, false)).toBe(text);
+		expect(repairDashboard(text, false)).toBe(text);
+	});
+	it('adds the status formula and replaces the draft badge of the earlier dashboard', () => {
+		const old = 'filters:\n  and:\n    - file.ext == "md"\nviews:\n  - type: cms\n    name: Posts\n    showDraftStatus: true\n    draftStatusProperty: note.draft\n    showTags: true\n';
+		const fixed = repairDashboard(old, false);
+		expect(fixed).toContain(`formulas:\n  status: ${JSON.stringify(STATUS)}\nviews:`);
+		expect(fixed).toContain('  - type: table\n');
+		expect(fixed).toContain('    showDraftStatus: false\n    propertyDisplay1: formula.status\n    showTags: true');
+		expect(repairDashboard(fixed, false)).toBe(fixed);
+		// a formulas block of the user's own keeps its formulas
+		expect(repairDashboard('formulas:\n  mine: "1"\nviews:\n', true)).toBe(`formulas:\n  status: ${JSON.stringify(STATUS)}\n  mine: "1"\nviews:\n`);
+		// no views block: the formula goes at the end
+		expect(repairDashboard('filters: {}', true)).toBe(`filters: {}\nformulas:\n  status: ${JSON.stringify(STATUS)}\n`);
 	});
 });
 
@@ -78,5 +116,20 @@ describe('insertChapter', () => {
 	it('changes no other note after the last chapter', () => {
 		expect(insertChapter(null, '[[One]]', '[[New]]', null).following).toBeNull();
 		expect(insertChapter(null, '[[One]]', '[[New]]', '').created.next).toBeNull();
+	});
+	it('repair gives a view without table columns its columns, once, and leaves views that have them', () => {
+		const old = ['views:', '  - type: cms', '    name: Posts', '    showDraftStatus: true', '    draftStatusProperty: note.draft', '  - type: cms', '    name: Authors', '  - type: table', '    name: Mine', '    order:', '      - file.name', ''].join('\n');
+		const fixed = repairDashboard(old, false);
+		expect(fixed).toContain(['  - type: table', '    name: Posts', '    order:', '      - file.name', '      - formula.status', '      - note.title', '      - note.date', '    showDraftStatus: false'].join('\n'));
+		expect(fixed).toContain(['    name: Authors', '    order:', '      - file.name', '      - note.title', '      - note.date', ''].join('\n'));
+		expect(fixed).toContain(['    name: Mine', '    order:', '      - file.name', ''].join('\n'));
+		expect(repairDashboard(fixed, false)).toBe(fixed);
+	});
+	it('repair replaces the status formula the plugin wrote before, and keeps one the user wrote', () => {
+		const old = 'formulas:\n  status: "if(draft != false, \\"Draft\\", if(date > now(), \\"Scheduled\\", \\"Published\\"))"\nviews:\n';
+		expect(repairDashboard(old, false)).toContain(`  status: ${JSON.stringify(STATUS)}`);
+		expect(STATUS).toContain('"Expired"');
+		const own = 'formulas:\n  status: "if(draft, \\"Mine\\", \\"Out\\")"\nviews:\n';
+		expect(repairDashboard(own, false)).toBe(own);
 	});
 });

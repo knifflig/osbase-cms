@@ -7,7 +7,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 select plan(16);
 
-select is(public.cms_api_version(), '1.1', 'the API version this file pins');
+select is(public.cms_api_version(), '2.0', 'the API version this file pins');
 
 select set_eq($$select table_name::text from information_schema.views where table_schema = 'public' and table_name like 'cms\_%'$$,
   array['cms_collections', 'cms_entries', 'cms_issues', 'cms_links', 'cms_logs', 'cms_media', 'cms_menus', 'cms_paths', 'cms_redirects',
@@ -37,7 +37,7 @@ select columns_are('public', 'cms_paths', array['site', 'lang', 'path', 'kind', 
 select columns_are('public', 'cms_redirects', array['site', 'from_path', 'to_path', 'status', 'lang'], 'cms_redirects');
 select columns_are('public', 'cms_relations', array['site', 'lang', 'source', 'property', 'position', 'target'], 'cms_relations');
 select columns_are('public', 'cms_site', array['site', 'lang', 'name', 'position', 'main', 'prefix', 'title', 'description', 'url',
-  'links', 'icon', 'cover', 'cover_alt', 'home_path'], 'cms_site');
+  'links', 'favicon', 'logo', 'logo_alt', 'logo_name', 'logo_wordmark', 'cover', 'cover_alt', 'home_path'], 'cms_site');
 select columns_are('public', 'cms_tags', array['site', 'lang', 'tag', 'entries'], 'cms_tags');
 
 -- the answers of cms_resolve that need no data

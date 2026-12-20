@@ -12,6 +12,7 @@ const COMMANDS = [
 	'set-property-types',
 	'copy-debug-report',
 	'open-log',
+	'repair-dashboard',
 	'new-note',
 	'new-multipage-post',
 	'new-child-page',
@@ -19,7 +20,7 @@ const COMMANDS = [
 	'new-media-note',
 	'create-content-base',
 	'create-collection',
-	'create-missing-folders',
+	'autosetup',
 	'check-note',
 	'check-all',
 	'create-dashboard',
@@ -43,10 +44,12 @@ describe('onload', () => {
 
 	test('first run: saves the defaults and creates the folders and default pages', async ({ app }) => {
 		const plugin = await load(app, null);
-		expect((plugin as unknown as { data: unknown }).data).toEqual(DEFAULT_SETTINGS);
-		for (const f of ['pages', 'pages/main', 'pages/footer', 'content/posts', 'collections/authors', 'collections/media']) expect(app.vault.getFolderByPath(f)).not.toBeNull();
+		const footer = ['Contact', 'Imprint', 'Privacy policy'].map((t) => ({ label: '', target: `pages/${t}.md`, lang: '', items: [] }));
+		expect((plugin as unknown as { data: unknown }).data).toEqual({ ...DEFAULT_SETTINGS, menus: [{ key: 'header', items: [] }, { key: 'footer', items: footer }] });
+		for (const f of ['pages', 'pages/_attachments', 'content/posts', 'content/posts/_attachments', 'collections/authors', 'collections/media/_attachments']) expect(app.vault.getFolderByPath(f)).not.toBeNull();
+		expect(app.vault.getFolderByPath('pages/main')).toBeNull();
 		expect(app.vault.getFileByPath('pages/home.md')).not.toBeNull();
-		expect(app.vault.getFileByPath('pages/footer/Imprint.md')).not.toBeNull();
+		expect(app.vault.getFileByPath('pages/Imprint.md')).not.toBeNull();
 		plugin.unload();
 	});
 
@@ -115,13 +118,16 @@ describe('features', () => {
 });
 
 describe('SupaBase Jump', () => {
-	test('missing: one warning in the log file and the Log tab, no popup, the counter shows it', async ({ plugin, fileLog }) => {
-		const warnings = (await fileLog()).filter((r) => r.category === 'supabase-cms.jump');
-		expect(warnings.map((r) => [r.level, r.message])).toEqual([['warning', 'SupaBase Jump is not enabled; the database gets no notes or settings.']]);
-		expect(plugin.logs.book.all().map((r) => r.message)).toEqual(['SupaBase Jump is not enabled; the database gets no notes or settings.']);
+	test('missing: the CMS works without it; an info, no warning, no popup, no counter', async ({ plugin, fileLog }) => {
+		// an info: in the debug report's recent records, not in the log file or the Log tab while debug logging is off
+		expect((await fileLog()).filter((r) => r.category === 'supabase-cms.jump')).toEqual([]);
+		expect(plugin.logs.book.all()).toEqual([]);
+		expect(plugin.logs.recent().filter((r) => r.category === 'supabase-cms.jump').map((r) => [r.level, r.message])).toEqual([
+			['info', 'SupaBase Jump is not enabled; the CMS works in this vault only until you connect a database.'],
+		]);
 		expect(Notice.shown).toEqual([]);
 		const counter = (plugin as unknown as { statusBar: Array<{ text: string; shown: boolean }> }).statusBar[0];
-		expect([counter?.text, counter?.shown]).toEqual(['CMS: 1 ⚠', true]);
+		expect(counter?.shown).toBe(false);
 	});
 
 	test.each([

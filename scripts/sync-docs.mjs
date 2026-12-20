@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Copies the user guide from the example vault into the repository: the notes of
-// vault/content/posts/obsidian-supabase-cms to docs/user-guide, its images from
-// vault/content/_attachments/obsidian-supabase-cms to docs/user-guide/_attachments.
+// Copies the docs from the vault into the repository: the vault's pages folder (vault/pages: the
+// home page, the sections in pages/<Section>, the footer pages and the images in pages/_attachments)
+// to docs/user-guide.
 // The two copies are separate instances: the vault is the one the doc writer edits, this script
 // replaces the repository copy with it (files gone from the vault go from docs/user-guide too).
 // The obase-cms skill reads docs/user-guide through its references/docs link.
@@ -11,10 +11,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const sources = [
-	[path.join(root, 'vault/content/posts/obsidian-supabase-cms'), path.join(root, 'docs/user-guide')],
-	[path.join(root, 'vault/content/_attachments/obsidian-supabase-cms'), path.join(root, 'docs/user-guide/_attachments')],
-];
+const sources = [[path.join(root, 'vault/pages'), path.join(root, 'docs/user-guide')]];
+
+/** Removes the folders below `dir` that have no files left (after notes moved away); keeps `dir`. */
+function pruneEmpty(dir) {
+	if (!fs.existsSync(dir)) return 0;
+	let removed = 0;
+	for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+		if (!e.isDirectory() || e.name.startsWith('.')) continue;
+		const p = path.join(dir, e.name);
+		removed += pruneEmpty(p);
+		if (fs.readdirSync(p).length === 0) {
+			fs.rmdirSync(p);
+			removed++;
+		}
+	}
+	return removed;
+}
 
 function files(dir, base = dir) {
 	if (!fs.existsSync(dir)) return [];
@@ -33,9 +46,7 @@ for (const [from, to] of sources) {
 		process.exit(1);
 	}
 	const want = new Set(files(from));
-	const isAttachments = to.endsWith('_attachments');
-	// the attachments folder is a sub-folder of the guide: leave it out of the note side
-	const have = files(to).filter((f) => isAttachments || !f.startsWith('_attachments' + path.sep));
+	const have = files(to);
 	for (const f of have) {
 		if (want.has(f)) continue;
 		differs++;
@@ -53,6 +64,7 @@ for (const [from, to] of sources) {
 			fs.copyFileSync(src, dst);
 		}
 	}
+	if (!check) pruneEmpty(to);
 }
 console.log(check ? (differs === 0 ? 'sync-docs: docs/user-guide matches the vault' : `sync-docs: ${differs} differences`) : `sync-docs: ${differs} files updated`);
 process.exit(check && differs > 0 ? 1 : 0);

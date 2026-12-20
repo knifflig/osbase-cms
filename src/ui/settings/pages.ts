@@ -1,54 +1,19 @@
-/** Settings page "Pages": the pages folder, its link properties and the menus with their extra items. */
-import { AbstractInputSuggest, type App, type SettingDefinitionItem, type SettingDefinitionPage, type TFile } from 'obsidian';
+/** Settings page "Pages": the pages folder, its link properties and the menus with their items and sub-items. */
+import { Notice, setIcon, type SettingDefinitionItem, type SettingDefinitionPage } from 'obsidian';
 import { linkedNote } from '../../adapters/vault';
-import { ensureFolder } from '../../adapters/vault';
 import { cleanFolder } from '../../core/location/paths';
-import { isDefault, newMenu } from '../../core/settings/defaults';
+import { isDefault, newMenu, newMenuItem } from '../../core/settings/defaults';
 import { nameProblem } from '../../core/rules/names';
-import type { Menu } from '../../core/settings/types';
-import type SupabaseCmsPlugin from '../../main';
+import type { Menu, MenuItem } from '../../core/settings/types';
+import { autodiscover } from '../../features/structure/menus';
 import { runAction } from '../action';
+import { chooseDiscovery } from '../modals/discover';
 import { NameModal } from '../modals/name';
-import { count, linkPropertyList, missingFoldersRow } from './shared';
+import { autosetupRow, count, linkPropertyList } from './shared';
+import { isNote, withPathSuggest } from './suggest';
 import type { SupabaseCmsSettingTab } from './tab';
 
-/** A menu target: a note, or a content base or collection by name. */
-type Target = { kind: 'note'; file: TFile } | { kind: 'base' | 'collection'; name: string };
-
-/** Suggests menu targets: content bases, collections and notes. */
-class TargetSuggest extends AbstractInputSuggest<Target> {
-	constructor(app: App, private plugin: SupabaseCmsPlugin, private input: HTMLInputElement, private choose: (value: string) => void) {
-		super(app, input);
-	}
-
-	protected getSuggestions(query: string): Target[] {
-		const q = query.toLowerCase();
-		const s = this.plugin.settings;
-		const named: Target[] = [
-			...s.content.bases.map((b) => ({ kind: 'base' as const, name: b.name })),
-			...s.collections.items.filter((c) => c.public).map((c) => ({ kind: 'collection' as const, name: c.name })),
-		].filter((t) => t.name.toLowerCase().includes(q));
-		const notes: Target[] = this.app.vault
-			.getMarkdownFiles()
-			.filter((f) => f.path.toLowerCase().includes(q))
-			.slice(0, 50)
-			.map((file) => ({ kind: 'note', file }));
-		return [...named, ...notes];
-	}
-
-	renderSuggestion(t: Target, el: HTMLElement): void {
-		el.setText(t.kind === 'note' ? t.file.path : `${t.name} (${t.kind === 'base' ? 'content base' : 'collection'})`);
-	}
-
-	selectSuggestion(t: Target): void {
-		const value = t.kind === 'note' ? `[[${this.app.metadataCache.fileToLinktext(t.file, '', true)}]]` : t.name;
-		this.input.value = value;
-		this.choose(value);
-		this.close();
-	}
-}
-
-/** Shown name of an extra menu item: its label, else the target's title, else the target itself. */
+/** Shown name of a menu item: its label, else the target's title, else the target itself. */
 export function itemTitle(tab: SupabaseCmsSettingTab, target: string, label: string): string {
 	if (label.trim() !== '') return label.trim();
 	const t = target.trim();
@@ -68,75 +33,150 @@ function languageOptions(tab: SupabaseCmsSettingTab): Record<string, string> {
 	return options;
 }
 
-function menuPage(tab: SupabaseCmsSettingTab, m: Menu, i: number): SettingDefinitionPage {
-	const plugin = tab.plugin;
-	const live = () => plugin.settings.menus[i];
-	const def = isDefault(plugin.settings, 'menu', m.key);
-	const items = m.items;
-	// sibling pages need distinct names: number repeated titles
+/** Content bases and public collections a menu item can lead to (their listing page). */
+function namedTargets(tab: SupabaseCmsSettingTab): Array<{ name: string; what: string }> {
+	const s = tab.plugin.settings;
+	return [...s.content.bases.map((b) => ({ name: b.name, what: 'content base' })), ...s.collections.items.filter((c) => c.public).map((c) => ({ name: c.name, what: 'collection' }))];
+}
+
+/** A Target row: a text field that suggests notes (writing their vault path), bases and collections. */
+function targetRow(tab: SupabaseCmsSettingTab, key: string, current: () => string, desc: string): SettingDefinitionItem {
+	return {
+		name: 'Target',
+		desc,
+		render: (setting) => {
+			setting.addText((text) => {
+				text.setValue(current());
+				text.setPlaceholder('A note, a base, a collection or a URL');
+				withPathSuggest(tab.app, text, (v) => void tab.setControlValue(key, v), () => tab.update(), isNote, () => namedTargets(tab));
+			});
+		},
+	};
+}
+
+/** Sibling pages need distinct names: number repeated titles. */
+function distinct(titles: string[]): string[] {
 	const seen = new Map<string, number>();
-	const names = items.map((item) => {
-		const t = itemTitle(tab, item.target, item.label);
+	return titles.map((t) => {
 		const n = (seen.get(t) ?? 0) + 1;
 		seen.set(t, n);
 		return n === 1 ? t : `${t} (${n})`;
 	});
+}
+
+/** The Autodiscover button: fills the sub-items from the target's folder; its icon turns while it works. */
+function autodiscoverRow(tab: SupabaseCmsSettingTab, item: () => MenuItem | undefined): SettingDefinitionItem {
+	return {
+		name: 'Autodiscover',
+		desc: "Fills the sub-items from the folder of the target note: its notes and its subfolders' folder notes, by their order property. Asks first before it would remove or change entries you have.",
+		render: (setting) => {
+			setting.addButton((b) => {
+				b.buttonEl.empty();
+				b.buttonEl.addClass('supabase-cms-discover');
+				b.buttonEl.setAttr('aria-label', 'Autodiscover sub-items');
+				setIcon(b.buttonEl.createSpan({ cls: 'supabase-cms-discover-icon' }), 'folder-search');
+				b.buttonEl.createSpan({ text: 'Autodiscover' });
+				b.onClick(() => {
+					const it = item();
+					if (it === undefined || b.buttonEl.hasClass('is-busy')) return;
+					b.buttonEl.addClass('is-busy');
+					// the icon turns at least one round, so a quick run is still seen
+					const shown = new Promise<void>((r) => window.setTimeout(r, 700));
+					void runAction('structure', 'Autodiscover', async () => {
+						const result = await autodiscover(tab.app, tab.plugin.settings, it, (d) => chooseDiscovery(tab.app, d));
+						await shown;
+						if (result === 'changed') tab.changed();
+						else if (result === 'unchanged') new Notice('The sub-items are up to date.');
+					}).finally(() => b.buttonEl.removeClass('is-busy'));
+				});
+			});
+		},
+	};
+}
+
+function itemPage(tab: SupabaseCmsSettingTab, m: Menu, i: number, item: MenuItem, j: number, name: string): SettingDefinitionPage {
+	const live = () => tab.plugin.settings.menus[i]?.items[j];
+	const subs = item.items;
+	const subNames = distinct(subs.map((x) => itemTitle(tab, x.target, x.label)));
+	return {
+		type: 'page',
+		name,
+		displayValue: () => {
+			const x = live();
+			if (x === undefined) return '';
+			const n = x.items.length === 0 ? '' : count(x.items.length, 'sub-item', 'sub-items');
+			return [n, x.lang].filter((p) => p !== '').join(', ');
+		},
+		items: [
+			targetRow(tab, `menus.${i}.items.${j}.target`, () => live()?.target ?? '', 'Where the item leads: a note (its vault path), a content base, a collection or a web address. Start typing to choose.'),
+			{ name: 'Label', desc: 'The text in the menu. Leave empty to use the title of what it leads to.', control: { type: 'text', key: `menus.${i}.items.${j}.label` } },
+			{ name: 'Language', desc: 'Show the item in this language only.', control: { type: 'dropdown', key: `menus.${i}.items.${j}.lang`, options: languageOptions(tab) } },
+			autodiscoverRow(tab, live),
+			{
+				type: 'list',
+				heading: 'Sub-items',
+				emptyState: 'No sub-items. Add them one by one, or let Autodiscover fill them from the folder.',
+				items: subs.map((sub, k) => ({
+					type: 'page' as const,
+					name: subNames[k] ?? String(k + 1),
+					items: [
+						targetRow(tab, `menus.${i}.items.${j}.items.${k}.target`, () => live()?.items[k]?.target ?? '', 'Where the sub-item leads: a note (its vault path), a content base, a collection or a web address.'),
+						{ name: 'Label', desc: 'The text in the menu. Leave empty to use the title of what it leads to.', control: { type: 'text' as const, key: `menus.${i}.items.${j}.items.${k}.label` } },
+						tab.deleteRow('this sub-item', false, `Remove ${subNames[k] ?? 'the sub-item'} from ${name}.`, () => tab.removeAt(live()?.items ?? [], k)),
+					],
+				})),
+				onDelete: tab.listDelete(
+					(k) => subNames[k] ?? 'the sub-item',
+					() => false,
+					(k) => `Remove ${subNames[k] ?? 'the sub-item'} from ${name}.`,
+					(k) => tab.removeAt(live()?.items ?? [], k),
+				),
+				onReorder: (a, b) => tab.move(live()?.items ?? [], a, b),
+				addItem: {
+					name: 'Add sub-item',
+					action: () => {
+						live()?.items.push({ label: '', target: '' });
+						tab.changed();
+					},
+				},
+			},
+			tab.deleteRow('this item', false, `Remove ${name} and its sub-items from the menu ${m.key}.`, () => tab.removeAt(tab.plugin.settings.menus[i]?.items ?? [], j)),
+		],
+	};
+}
+
+function menuPage(tab: SupabaseCmsSettingTab, m: Menu, i: number): SettingDefinitionPage {
+	const plugin = tab.plugin;
+	const live = () => plugin.settings.menus[i];
+	const def = isDefault(plugin.settings, 'menu', m.key);
+	const names = distinct(m.items.map((item) => itemTitle(tab, item.target, item.label)));
 	return {
 		type: 'page',
 		name: m.key,
-		displayValue: () => `Pages and ${count(live()?.items.length ?? 0, 'extra item', 'extra items')}`,
+		displayValue: () => count(live()?.items.length ?? 0, 'item', 'items'),
 		items: [
 			{
 				name: 'Key',
-				desc: 'The name your website uses to show this menu. The menu lists the pages in the folder of this name, except pages with menu: false and their sub-pages. Changing it moves the folder.',
+				desc: 'The name your website uses to show this menu.',
 				control: { type: 'text', key: `menus.${i}.key`, disabled: def, validate: (v) => nameProblem(v, plugin.settings.menus.filter((_, k) => k !== i).map((x) => x.key)) ?? undefined },
 			},
 			{
 				type: 'list',
-				heading: 'Extra items',
-				emptyState: 'No extra items.',
-				items: items.map((item, j) => ({
-					type: 'page' as const,
-					name: names[j] ?? String(j + 1),
-					displayValue: () => {
-						const x = live()?.items[j];
-						return x === undefined ? '' : `Order ${x.order}${x.lang === '' ? '' : `, ${x.lang}`}`;
-					},
-					items: [
-						{
-							name: 'Target',
-							desc: 'Where the item leads: a note, a content base, a collection or a web address. Start typing to choose.',
-							render: (setting) => {
-								setting.addText((text) => {
-									text.setValue(live()?.items[j]?.target ?? '');
-									text.setPlaceholder('A note, a base, a collection or a URL');
-									const save = (v: string) => void tab.setControlValue(`menus.${i}.items.${j}.target`, v);
-									text.onChange(save);
-									new TargetSuggest(tab.app, plugin, text.inputEl, (v) => {
-										save(v);
-										tab.update();
-									});
-								});
-							},
-						},
-						{ name: 'Label', desc: 'The text in the menu. Leave empty to use the title of what it leads to.', control: { type: 'text' as const, key: `menus.${i}.items.${j}.label` } },
-						{ name: 'Order', desc: "Where the item sits among the menu's top pages, compared with their order property.", control: { type: 'text' as const, key: `menus.${i}.items.${j}.order`, validate: (v: string) => (Number.isFinite(Number(v)) && v.trim() !== '' ? undefined : 'Enter a number.') } },
-						{ name: 'Language', desc: 'Show the item in this language only.', control: { type: 'dropdown' as const, key: `menus.${i}.items.${j}.lang`, options: languageOptions(tab) } },
-						tab.deleteRow('this item', false, `Remove ${names[j] ?? 'the item'} from the menu ${m.key}.`, () => tab.removeAt(live()?.items ?? [], j)),
-					],
-				})),
+				heading: 'Items',
+				desc: 'The menu shows exactly these items, in this order. Drag to reorder.',
+				emptyState: 'No items.',
+				items: m.items.map((item, j) => itemPage(tab, m, i, item, j, names[j] ?? String(j + 1))),
 				onDelete: tab.listDelete(
 					(j) => names[j] ?? 'the item',
 					() => false,
-					(j) => `Remove ${names[j] ?? 'the item'} from the menu ${m.key}.`,
+					(j) => `Remove ${names[j] ?? 'the item'} and its sub-items from the menu ${m.key}.`,
 					(j) => tab.removeAt(live()?.items ?? [], j),
 				),
 				onReorder: (a, b) => tab.move(live()?.items ?? [], a, b),
 				addItem: {
 					name: 'Add item',
 					action: () => {
-						const list = live()?.items ?? [];
-						list.push({ label: '', target: '', order: (Math.max(0, ...list.map((x) => x.order)) || 0) + 10, lang: '' });
+						live()?.items.push(newMenuItem());
 						tab.changed();
 					},
 				},
@@ -155,9 +195,9 @@ export function pagesPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
 		desc: 'Single pages such as Home and About, and the menus visitors use to find them.',
 		displayValue: () => plugin.settings.pages.folder,
 		items: [
-			{ name: 'Folder', desc: 'Notes in this folder become pages; each menu has its own folder in it. Changing it moves the folder.', control: { type: 'folder', key: 'pages.folder', placeholder: 'pages', validate: (v) => (cleanFolder(v) === '' ? 'Choose a folder.' : undefined) } },
-			{ name: 'Attachments folder', desc: "For images and other files of your pages, inside the pages folder. Notes here don't become pages.", control: { type: 'text', key: 'pages.attachments', placeholder: '_attachments' } },
-			missingFoldersRow(tab),
+			{ name: 'Folder', desc: 'Notes in this folder become pages. Changing it moves the folder.', control: { type: 'folder', key: 'pages.folder', placeholder: 'pages', validate: (v) => (cleanFolder(v) === '' ? 'Choose a folder.' : undefined) } },
+			{ name: 'Attachments folder', desc: "Where new images and other files of your pages go, inside the pages folder. Notes here don't become pages. Changing it moves the folder.", control: { type: 'text', key: 'pages.attachments', placeholder: '_attachments' } },
+			autosetupRow(tab),
 			linkPropertyList(tab, 'pages.properties', s.pages.properties, null),
 			{
 				type: 'list',
@@ -170,17 +210,12 @@ export function pagesPage(tab: SupabaseCmsSettingTab): SettingDefinitionItem {
 					() => 'Your website can no longer show this menu.',
 					(i) => tab.removeAt(plugin.settings.menus, i),
 				),
-				onReorder: (a, b) => tab.move(plugin.settings.menus, a, b),
 				addItem: {
 					name: 'Add menu',
 					action: () =>
-						new NameModal(tab.app, 'New menu', 'The name your website uses to show the menu, e.g. sidebar. Its pages go in a folder of that name.', s.menus.map((m) => m.key), (key) => {
+						new NameModal(tab.app, 'New menu', 'The name your website uses to show the menu, e.g. sidebar.', s.menus.map((m) => m.key), (key) => {
 							plugin.settings.menus.push(newMenu(key));
-							void runAction('settings', 'Add menu', async () => {
-								await plugin.saveSettings();
-								await ensureFolder(tab.app, [plugin.settings.pages.folder, key].filter((p) => p !== '').join('/'));
-								tab.update();
-							});
+							tab.changed();
 						}).open(),
 				},
 			},

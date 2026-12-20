@@ -4,7 +4,7 @@
 
 Unofficial: not made by or affiliated with Supabase or Obsidian.
 
-[User guide](docs/user-guide/obsidian-supabase-cms.md) · [Quick start](#quick-start) · [Report a bug](https://github.com/knifflig/obsidian-supabase-cms/issues)
+[User guide](docs/user-guide/home.md) · [Quick start](#quick-start) · [Report a bug](https://github.com/knifflig/obsidian-supabase-cms/issues)
 
 ![The posts of a baking blog in an Obsidian dashboard, with title, date, draft checkbox, tags, author, category and audience for each post](https://raw.githubusercontent.com/knifflig/obsidian-supabase-cms/main/docs/user-guide/_attachments/dashboard-posts-view.png)
 
@@ -60,12 +60,13 @@ It worked when the first line of the plugin's settings says `Connected vault:` w
 
 ## Learn more
 
-The [user guide](docs/user-guide/obsidian-supabase-cms.md) follows one example site, a small baking blog, from setup to a finished site.
+The [user guide](docs/user-guide/home.md) follows one example site, a small baking blog, from setup to a finished site.
 
 - [Tutorials](docs/user-guide/Tutorials/Tutorials.md): three short lessons that set everything up.
 - [How-to guides](docs/user-guide/How-to%20guides/How-to%20guides.md): one task each, such as scheduling a post or translating your site.
 - [Reference](docs/user-guide/Reference/Reference.md): every command, setting, property and problem message.
 - [Explanation](docs/user-guide/Explanation/Explanation.md): how your notes become a website, and what is public when.
+- [Architecture](docs/user-guide/Architecture/Architecture.md): how SupaBase CMS is built, for developers.
 
 ## Works well with
 
@@ -98,9 +99,9 @@ Found a bug or have an idea? [Open an issue](https://github.com/knifflig/obsidia
 
 ## For website builders and developers
 
-- [docs/schema.md](docs/schema.md): the settings, properties, problem codes and what the database offers a website.
-- [docs/architecture.md](docs/architecture.md): how the plugin and the database are built, and why.
-- [docs/development.md](docs/development.md): the development environment, tests and logging.
+- [Architecture](docs/user-guide/Architecture/Architecture.md): how the plugin and the database are built, and why, as an arc42 spec.
+- [Building block view](docs/user-guide/Architecture/Building%20block%20view.md): the settings, properties and what the database offers a website.
+- [Deployment view](docs/user-guide/Architecture/Deployment%20view.md) and [Quality requirements](docs/user-guide/Architecture/Quality%20requirements.md): the development environment and the tests.
 - [Read your content from a website](docs/user-guide/How-to%20guides/Read%20your%20content%20from%20a%20website.md): the views and queries a website uses, with typed results in [supabase/types.ts](supabase/types.ts).
 
 ## License and credits

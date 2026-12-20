@@ -68,7 +68,7 @@ export const PROPERTIES: readonly PropertyDef[] = [
 	// images
 	{ name: 'cover', type: 'text', link: 'media', for: PUBLISHED, description: 'Card and social image (Pretty Properties cover).' },
 	{ name: 'coverAlt', type: 'text', for: PUBLISHED, description: 'Alternative text of the cover.' },
-	{ name: 'banner', type: 'text', link: 'media', for: PUBLISHED, description: 'Hero image at the top of the page (Pretty Properties banner).' },
+	{ name: 'banner', type: 'text', link: 'media', for: PUBLISHED, description: 'A wide image at the top of the page (Pretty Properties banner).' },
 	{ name: 'bannerAlt', type: 'text', for: PUBLISHED, description: 'Alternative text of the banner.' },
 	{ name: 'icon', type: 'text', for: PUBLISHED, description: 'Icon: an emoji, a Lucide icon name or an image (Pretty Properties icon).' },
 	// SEO
@@ -79,8 +79,7 @@ export const PROPERTIES: readonly PropertyDef[] = [
 	// order and navigation
 	{ name: 'tags', type: 'tags', for: PUBLISHED, description: 'Tags. The tag lists (cms_tags) count pages and content notes.' },
 	{ name: 'order', type: 'number', for: PUBLISHED, description: 'Position among siblings (lowest first).' },
-	{ name: 'up', type: 'text', link: 'note', for: ['page', 'entry'], description: 'Parent note: nests pages and entries of nested collections Content notes nest by folder instead.' },
-	{ name: 'menu', type: 'checkbox', for: ['page'], description: 'false keeps the page and its sub-pages out of the generated menus. Default: true.' },
+	{ name: 'up', type: 'text', link: 'note', for: ['page', 'entry'], description: 'Parent note: nests pages and entries of nested collections. Content notes nest by folder instead.' },
 	{ name: 'next', type: 'text', link: 'note', for: PUBLISHED, description: 'Next note, e.g. the next chapter (Multipage content).' },
 	{ name: 'prev', type: 'text', link: 'note', for: PUBLISHED, description: 'Previous note (Multipage content).' },
 	{ name: 'same', type: 'multitext', link: 'note', for: PUBLISHED, description: 'Related notes (Multipage content).' },
@@ -100,7 +99,7 @@ export function propertiesFor(kind: NoteKind): PropertyDef[] {
 /** Properties written by Obsidian or the optional plugins; never reported as unregistered. */
 export const FOREIGN_PROPERTIES: readonly string[] = ['cssclasses', 'cover_shape', 'cover_position', 'banner_position', 'publish', 'permalink'];
 
-/** Attachments by extension: MIME type and kind. The same table is in cms.media_type (cms.sql). */
+/** Attachments by extension: MIME type and kind. The same table is in cms.media_types (cms.sql). */
 export const MEDIA_TYPES: Readonly<Record<string, readonly [string, 'image' | 'video' | 'audio' | 'document' | 'other']>> = {
 	png: ['image/png', 'image'],
 	jpg: ['image/jpeg', 'image'],

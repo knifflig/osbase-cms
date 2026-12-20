@@ -2,10 +2,7 @@
 title: Why only registered properties count
 description: Why SupaBase CMS publishes only registered folders, properties and collection entries, and why its settings live in the plugin instead of in notes.
 draft: false
-audience: "[[expert]]"
 order: 5
-prev: "[[Images and privacy]]"
-date: 2026-12-19
 ---
 SupaBase CMS publishes only what its settings name: the folders of the pages, content bases and collections, the built-in properties, and the properties you register. This page explains why it doesn't guess the rest, why a link property only accepts entries of its collection, and why all of this is configured in the plugin's settings and not in notes.
 
@@ -21,7 +18,7 @@ The same goes for content bases and collections you delete in the settings. Thei
 
 ## Entries are notes, links are properties
 
-A link property, such as `authors` or `category` on posts, accepts only entries of one collection. Take the `audience` collection from [[What is public and when]], with its notes in `collections/audience`. Mia registers a link property `audience` on the posts base. A post then reads, in `content/posts/Feed your starter.md`:
+A link property, such as `authors` or `category` on posts, accepts only entries of one collection. Take the `audience` collection from [[Create your own collection]], with its notes in `collections/audience`. Mia registers a link property `audience` on the posts base. A post then reads, in `content/posts/Feed your starter.md`:
 
 ```markdown
 ---
@@ -67,4 +64,4 @@ The cost is that every settings change reprocesses the whole site, which takes l
 
 ## Defaults that stay
 
-A few entries of the settings can't be deleted or renamed: the main language, the menus `main` and `footer`, the content base `posts`, the link properties `authors` and `category` of every content base, the collections `authors`, `categories` and `media`, and the property `links` of every collection. Websites and themes can rely on them in every vault: a `main` menu to ask for, posts with authors and a category, a media collection for alternative text. If you don't need one, leave it empty: a post without `authors` is still a valid post. [[Folders and settings]] lists every setting.
+A few entries of the settings can't be deleted or renamed: the main language, the menus `header` and `footer`, the content base `posts`, the link properties `authors` and `category` of every content base, the collections `authors`, `categories` and `media`, and the property `links` of every collection. Websites and themes can rely on them in every vault: a `header` and a `footer` menu to ask for, posts with authors and a category, a media collection for alternative text. If you don't need one, leave it empty: a post without `authors` is still a valid post, and an empty menu has no rows in `cms_menus`. [[Folders and settings]] lists every setting.
