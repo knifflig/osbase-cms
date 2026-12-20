@@ -1,0 +1,439 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@plugin "@tailwindcss/typography";
+@import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* Design tokens: the one place a site restyles first (PRODUCT.md, "global first"; DESIGN.md describes the
+   system). The look: a Swiss grid handbook pared down for reading: one grotesk, near-black ink on white,
+   greys between, one signal blue for the current item, focus and link hover, hairline rules instead of
+   boxes and shadows, small radii. Change the values here; components only read the names.
+
+   Every colour is a light-dark() pair:
+   - without a choice, the page follows the system (color-scheme: light dark), with or without JS;
+   - next-themes (components/theme-provider.tsx) sets <html data-theme="light|dark"> before the first
+     paint: the system's side, or the visitor's choice from the theme toggle, which pins one side. */
+
+/* Tailwind's dark: variant follows the same rule as the tokens */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* ── Colour ─────────────────────────────────────────────────────────────── */
+  --ground: light-dark(oklch(1 0 0), oklch(0.165 0 0));
+  --ink: light-dark(oklch(0.2 0 0), oklch(0.95 0 0));
+  /* secondary text: 7:1 on the ground (WCAG AAA) */
+  --ink-muted: light-dark(oklch(0.45 0 0), oklch(0.75 0 0));
+  /* the one accent: current item, focus, link hover; never a fill behind text */
+  --signal: light-dark(oklch(0.5 0.24 265), oklch(0.74 0.15 265));
+  /* hairline rules and the one step of raised surface (code, cards' image well, hover) */
+  --rule: light-dark(oklch(0.9 0 0), oklch(1 0 0 / 13%));
+  --raised: light-dark(oklch(0.97 0 0), oklch(0.21 0 0));
+
+  /* shadcn/ui's names, mapped onto the palette above */
+  --background: var(--ground);
+  --foreground: var(--ink);
+  --card: var(--ground);
+  --card-foreground: var(--ink);
+  --popover: light-dark(oklch(1 0 0), oklch(0.2 0 0));
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--ground);
+  --secondary: var(--raised);
+  --secondary-foreground: var(--ink);
+  --muted: var(--raised);
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--raised);
+  --accent-foreground: var(--ink);
+  --destructive: light-dark(oklch(0.55 0.22 27), oklch(0.7 0.19 22));
+  --border: var(--rule);
+  --input: var(--rule);
+  --ring: var(--signal);
+  /* keyboard focus: a solid outline with at least 3:1 against the ground (WCAG 2.4.13 AAA) */
+  --focus: var(--signal);
+  --link: var(--ink);
+  /* ==highlighted text== */
+  --highlight: light-dark(oklch(0.93 0.12 95), oklch(0.45 0.1 95));
+  --link-hover: var(--signal);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+
+  /* ── Type ───────────────────────────────────────────────────────────────── */
+  /* faces: self-hosted from npm (@fontsource-variable/*, imported above); swap the import and the names */
+  --font-body: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-body);
+  --font-code: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  /* a fluid scale: each step grows with the viewport between 360 and 1440 px */
+  --step--1: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);
+  --step-0: clamp(1rem, 0.96rem + 0.19vw, 1.125rem);
+  --step-1: clamp(1.125rem, 1.05rem + 0.37vw, 1.375rem);
+  --step-2: clamp(1.375rem, 1.25rem + 0.56vw, 1.75rem);
+  --step-3: clamp(1.75rem, 1.52rem + 1.02vw, 2.5rem);
+  --step-4: clamp(2.25rem, 1.83rem + 1.85vw, 3.5rem);
+  --step-5: clamp(2.5rem, 1.83rem + 2.96vw, 4.75rem);
+  /* the reading column: about 70 characters of body text a line */
+  --measure: 62ch;
+
+  /* ── Space and layout ───────────────────────────────────────────────────── */
+  /* the page: 12 columns up to --width-page, --gutter at the sides */
+  --width-page: 90rem;
+  --gutter: clamp(1rem, 0.4rem + 2.7vw, 3rem);
+  --grid-gap: clamp(1rem, 0.8rem + 0.9vw, 1.5rem);
+  --space-section: clamp(3rem, 2rem + 4.4vw, 6rem);
+  --header-height: 4rem;
+
+  /* ── Shape, depth, motion ───────────────────────────────────────────────── */
+  --radius: 0.375rem;
+  --hairline: 1px;
+  /* only floating layers (menus, sheets, dialogs) cast a shadow */
+  --shadow-float: 0 8px 24px -6px oklch(0 0 0 / 18%), 0 2px 6px -2px oklch(0 0 0 / 10%);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 120ms;
+  --duration-base: 220ms;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: var(--font-body);
+  --font-heading: var(--font-display);
+  --font-mono: var(--font-code);
+  --text-sm: var(--step--1);
+  --text-base: var(--step-0);
+  --text-lg: var(--step-1);
+  --text-xl: var(--step-2);
+  --text-2xl: var(--step-3);
+  --text-3xl: var(--step-4);
+  --text-display: var(--step-5);
+  --text-display--line-height: 1.02;
+  --text-display--letter-spacing: -0.035em;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-focus: var(--focus);
+  --color-signal: var(--signal);
+  --color-rule: var(--rule);
+  --color-raised: var(--raised);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --shadow-float: var(--shadow-float);
+  --container-measure: var(--measure);
+  --container-page: var(--width-page);
+  --ease-out: var(--ease-out);
+}
+
+/* The page grid: 12 columns inside --width-page with --gutter at the sides. Children place themselves
+   with col-span-* / col-start-* (Tailwind); a child spans the full width until it sets a span. */
+@utility page-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--grid-gap);
+  width: 100%;
+  max-width: var(--width-page);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+  & > * {
+    grid-column: 1 / -1;
+  }
+}
+/* A page's title and description in a fixed space, so the body starts at the same height on every page
+   of a kind: --fit-lines lines at --fit-size. Longer text shrinks to fit, by an estimate from its length
+   (--chars, set by components/site/fit-text.tsx; a character about 0.55em wide, a line 85 % full) and
+   the width of the nearest @container; below --fit-min it takes more room instead. */
+@utility fit-text {
+  font-size: clamp(
+    min(var(--fit-min), var(--fit-size)),
+    calc(var(--fit-lines) * 100cqi * 0.85 / (var(--chars) * 0.55)),
+    var(--fit-size)
+  );
+  line-height: var(--fit-leading);
+  min-height: calc(var(--fit-lines) * var(--fit-leading) * var(--fit-size));
+}
+/* the same width without the grid */
+@utility page-width {
+  width: 100%;
+  max-width: var(--width-page);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    @apply font-sans;
+    font-size-adjust: from-font;
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: calc(var(--header-height) + 1rem);
+  }
+  body {
+    @apply bg-background text-base text-foreground;
+    line-height: 1.6;
+    caret-color: var(--signal);
+    accent-color: var(--signal);
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+  /* no single word alone on the last line of a paragraph */
+  p {
+    text-wrap: pretty;
+  }
+  /* figures that line up in columns (tables, counters); not for dates in running text */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--signal) 22%, transparent);
+  }
+  a {
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: from-font;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* One focus style everywhere: a solid 2px outline in --focus (at least 3:1 against the ground, WCAG
+   2.4.13). Unlayered on purpose: it wins over every layer, so it also replaces the half-transparent ring
+   and `outline-none` of the shadcn/ui components (today's and any added later), without editing them;
+   per-component focus utilities therefore have no effect, only --focus or another unlayered rule does.
+   Elements focused only by script (tabindex="-1" and no widget role: the skip link's target, a revealed
+   list item) get none; arrow-key items of menus, tabs and lists (tabindex="-1" with a role) keep it.
+   A wrapper that draws a ring for a focused child (has-[:focus-visible], input-group, item) still does. */
+:focus-visible:not(
+  [tabindex="-1"]:not(
+    [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"],
+    [role="option"],
+    [role="tab"],
+    [role="treeitem"],
+    [role="radio"],
+    [role="gridcell"]
+  )
+) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* Without JavaScript, every item of a ShowMore list shows and its button does not */
+:root.js [data-more],
+:root:not(.js) .js-only {
+  display: none;
+}
+
+/* The reading column (markdown bodies, lib/markdown): the typography plugin's colours and sizes read the
+   tokens, so a restyle reaches every body. */
+.prose {
+  --tw-prose-body: var(--ink);
+  --tw-prose-headings: var(--ink);
+  --tw-prose-lead: var(--ink-muted);
+  --tw-prose-links: var(--link);
+  --tw-prose-bold: var(--ink);
+  --tw-prose-counters: var(--ink-muted);
+  --tw-prose-bullets: var(--ink-muted);
+  --tw-prose-hr: var(--rule);
+  --tw-prose-quotes: var(--ink);
+  --tw-prose-quote-borders: var(--rule);
+  --tw-prose-captions: var(--ink-muted);
+  --tw-prose-kbd: var(--ink);
+  --tw-prose-code: var(--ink);
+  --tw-prose-pre-code: inherit;
+  --tw-prose-pre-bg: var(--raised);
+  --tw-prose-th-borders: var(--rule);
+  --tw-prose-td-borders: var(--rule);
+  font-size: var(--step-0);
+  line-height: 1.7;
+  max-width: var(--measure);
+  & :where(h2) {
+    font-size: var(--step-2);
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+    margin-top: 2.2em;
+    margin-bottom: 0.7em;
+  }
+  & :where(h3) {
+    font-size: var(--step-1);
+    font-weight: 650;
+    line-height: 1.3;
+    margin-top: 1.8em;
+    margin-bottom: 0.5em;
+  }
+  & :where(a) {
+    font-weight: inherit;
+    text-decoration-color: color-mix(in oklch, var(--ink) 35%, transparent);
+    transition: color var(--duration-fast) var(--ease-out);
+  }
+  & :where(a:hover) {
+    color: var(--link-hover);
+    text-decoration-color: currentColor;
+  }
+  & :where(code):not(:where(pre code)) {
+    font-size: 0.875em;
+    font-weight: 450;
+    background: var(--raised);
+    border-radius: var(--radius-sm);
+    padding: 0.1em 0.35em;
+  }
+  & :where(code):not(:where(pre code))::before,
+  & :where(code):not(:where(pre code))::after {
+    content: none;
+  }
+  & :where(pre) {
+    font-size: 0.875em;
+    line-height: 1.6;
+    border-radius: var(--radius);
+    border: var(--hairline) solid var(--rule);
+  }
+  & :where(img, video) {
+    border-radius: var(--radius);
+  }
+  & :where(blockquote) {
+    font-style: normal;
+    font-weight: 450;
+  }
+  & :where(blockquote p:first-of-type)::before,
+  & :where(blockquote p:last-of-type)::after {
+    content: none;
+  }
+  & :where(table) {
+    font-size: var(--step--1);
+  }
+  & :where(.footnotes) {
+    margin-top: 3em;
+    padding-top: 1.5em;
+    border-top: var(--hairline) solid var(--rule);
+    font-size: var(--step--1);
+    color: var(--ink-muted);
+  }
+  & :where(.footnotes h2) {
+    font-size: var(--step--1);
+    margin-top: 0;
+    color: var(--ink-muted);
+  }
+  & :where(sup a) {
+    text-decoration: none;
+    color: var(--signal);
+    font-weight: 600;
+  }
+}
+
+/* The consent manager (only loaded when a site enables something that needs consent) uses the tokens */
+#cc-main {
+  --cc-font-family: var(--font-body);
+  --cc-bg: var(--popover);
+  --cc-primary-color: var(--popover-foreground);
+  --cc-secondary-color: var(--muted-foreground);
+  --cc-btn-primary-bg: var(--primary);
+  --cc-btn-primary-color: var(--primary-foreground);
+  --cc-btn-primary-border-color: var(--primary);
+  --cc-btn-primary-hover-bg: var(--primary);
+  --cc-btn-primary-hover-color: var(--primary-foreground);
+  --cc-btn-primary-hover-border-color: var(--primary);
+  --cc-btn-secondary-bg: var(--primary);
+  --cc-btn-secondary-color: var(--primary-foreground);
+  --cc-btn-secondary-border-color: var(--primary);
+  --cc-btn-secondary-hover-bg: var(--primary);
+  --cc-btn-secondary-hover-color: var(--primary-foreground);
+  --cc-btn-secondary-hover-border-color: var(--primary);
+  --cc-separator-border-color: var(--border);
+  --cc-toggle-on-bg: var(--primary);
+  --cc-cookie-category-block-bg: var(--muted);
+  --cc-cookie-category-block-border: var(--border);
+  --cc-modal-border-radius: var(--radius);
+  --cc-btn-border-radius: calc(var(--radius) * 0.8);
+}
+
+/* CMS bodies (lib/markdown): Shiki's two themes follow the colour scheme; callouts; highlights */
+.shiki,
+.shiki span {
+  color: light-dark(var(--shiki-light), var(--shiki-dark));
+  background-color: light-dark(var(--shiki-light-bg), var(--shiki-dark-bg));
+}
+.shiki {
+  overflow-x: auto;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius);
+}
+/* a callout is a raised box on a hairline (the OpenAI "key takeaways" box), never a side bar */
+.callout {
+  margin-block: 1.75rem;
+  padding: 1rem 1.25rem;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--raised);
+  & > :last-child {
+    margin-bottom: 0;
+  }
+}
+.callout-title {
+  margin: 0 0 0.4em;
+  font-weight: 650;
+}
+details.callout > summary {
+  cursor: pointer;
+}
+mark {
+  background: var(--highlight);
+  color: inherit;
+}

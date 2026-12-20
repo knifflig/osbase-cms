@@ -1,0 +1,490 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-20T01:57:25+00:00",
+  "title": "Design System: obase CMS starter",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "--ground: light-dark(oklch(1 0 0), oklch(0.165 0 0))",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.25 0 0)",
+          "oklch(0.35 0 0)",
+          "oklch(0.45 0 0)",
+          "oklch(0.6 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.87 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "ground-dark": {
+        "role": "neutral",
+        "displayName": "Ground (dark)",
+        "canonical": "--ground dark side",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.25 0 0)",
+          "oklch(0.35 0 0)",
+          "oklch(0.45 0 0)",
+          "oklch(0.6 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.87 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "--ink: light-dark(oklch(0.2 0 0), oklch(0.95 0 0))",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.25 0 0)",
+          "oklch(0.35 0 0)",
+          "oklch(0.45 0 0)",
+          "oklch(0.6 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.87 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Ink (dark)",
+        "canonical": "--ink dark side",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.25 0 0)",
+          "oklch(0.35 0 0)",
+          "oklch(0.45 0 0)",
+          "oklch(0.6 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.87 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted ink",
+        "canonical": "--ink-muted: light-dark(oklch(0.45 0 0), oklch(0.75 0 0))",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.25 0 0)",
+          "oklch(0.35 0 0)",
+          "oklch(0.45 0 0)",
+          "oklch(0.6 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.87 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "ink-muted-dark": {
+        "role": "neutral",
+        "displayName": "Muted ink (dark)",
+        "canonical": "--ink-muted dark side",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.25 0 0)",
+          "oklch(0.35 0 0)",
+          "oklch(0.45 0 0)",
+          "oklch(0.6 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.87 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "signal": {
+        "role": "primary",
+        "displayName": "Signal blue",
+        "canonical": "--signal: light-dark(oklch(0.5 0.24 265), oklch(0.74 0.15 265))",
+        "tonalRamp": [
+          "oklch(0.15 0.08 265)",
+          "oklch(0.25 0.12 265)",
+          "oklch(0.35 0.16 265)",
+          "oklch(0.45 0.2 265)",
+          "oklch(0.6 0.22 265)",
+          "oklch(0.75 0.16 265)",
+          "oklch(0.87 0.112 265)",
+          "oklch(0.95 0.08 265)"
+        ]
+      },
+      "signal-dark": {
+        "role": "primary",
+        "displayName": "Signal blue (dark)",
+        "canonical": "--signal dark side",
+        "tonalRamp": [
+          "oklch(0.15 0.08 265)",
+          "oklch(0.25 0.12 265)",
+          "oklch(0.35 0.16 265)",
+          "oklch(0.45 0.2 265)",
+          "oklch(0.6 0.22 265)",
+          "oklch(0.75 0.16 265)",
+          "oklch(0.87 0.112 265)",
+          "oklch(0.95 0.08 265)"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "--rule: light-dark(oklch(0.9 0 0), oklch(1 0 0 / 13%))",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.25 0 0)",
+          "oklch(0.35 0 0)",
+          "oklch(0.45 0 0)",
+          "oklch(0.6 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.87 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "rule-dark": {
+        "role": "neutral",
+        "displayName": "Rule (dark)",
+        "canonical": "--rule dark side",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.25 0 0)",
+          "oklch(0.35 0 0)",
+          "oklch(0.45 0 0)",
+          "oklch(0.6 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.87 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Raised",
+        "canonical": "--raised: light-dark(oklch(0.97 0 0), oklch(0.21 0 0))",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.25 0 0)",
+          "oklch(0.35 0 0)",
+          "oklch(0.45 0 0)",
+          "oklch(0.6 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.87 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "raised-dark": {
+        "role": "neutral",
+        "displayName": "Raised (dark)",
+        "canonical": "--raised dark side",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.25 0 0)",
+          "oklch(0.35 0 0)",
+          "oklch(0.45 0 0)",
+          "oklch(0.6 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.87 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "popover-dark": {
+        "role": "neutral",
+        "displayName": "Popover (dark)",
+        "canonical": "--popover: light-dark(oklch(1 0 0), oklch(0.2 0 0))",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.25 0 0)",
+          "oklch(0.35 0 0)",
+          "oklch(0.45 0 0)",
+          "oklch(0.6 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.87 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "destructive": {
+        "role": "error",
+        "displayName": "Destructive",
+        "canonical": "--destructive: light-dark(oklch(0.55 0.22 27), oklch(0.7 0.19 22))",
+        "tonalRamp": [
+          "oklch(0.15 0.073 27)",
+          "oklch(0.25 0.11 27)",
+          "oklch(0.35 0.147 27)",
+          "oklch(0.45 0.183 27)",
+          "oklch(0.6 0.202 27)",
+          "oklch(0.75 0.147 27)",
+          "oklch(0.87 0.103 27)",
+          "oklch(0.95 0.073 27)"
+        ]
+      },
+      "destructive-dark": {
+        "role": "error",
+        "displayName": "Destructive (dark)",
+        "canonical": "--destructive dark side",
+        "tonalRamp": [
+          "oklch(0.15 0.073 27)",
+          "oklch(0.25 0.11 27)",
+          "oklch(0.35 0.147 27)",
+          "oklch(0.45 0.183 27)",
+          "oklch(0.6 0.202 27)",
+          "oklch(0.75 0.147 27)",
+          "oklch(0.87 0.103 27)",
+          "oklch(0.95 0.073 27)"
+        ]
+      },
+      "highlight": {
+        "role": "supporting",
+        "displayName": "Highlight",
+        "canonical": "--highlight: light-dark(oklch(0.93 0.12 95), oklch(0.45 0.1 95))",
+        "tonalRamp": [
+          "oklch(0.15 0.04 95)",
+          "oklch(0.25 0.06 95)",
+          "oklch(0.35 0.08 95)",
+          "oklch(0.45 0.1 95)",
+          "oklch(0.6 0.11 95)",
+          "oklch(0.75 0.08 95)",
+          "oklch(0.87 0.056 95)",
+          "oklch(0.95 0.04 95)"
+        ]
+      },
+      "highlight-dark": {
+        "role": "supporting",
+        "displayName": "Highlight (dark)",
+        "canonical": "--highlight dark side",
+        "tonalRamp": [
+          "oklch(0.15 0.04 95)",
+          "oklch(0.25 0.06 95)",
+          "oklch(0.35 0.08 95)",
+          "oklch(0.45 0.1 95)",
+          "oklch(0.6 0.11 95)",
+          "oklch(0.75 0.08 95)",
+          "oklch(0.87 0.056 95)",
+          "oklch(0.95 0.04 95)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Home titles only, in a fixed two-line space (PageHeader size=display, --step-5, shrinking to --step-3)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Post, page, book page and overview titles, in a fixed two-line space (FitTitle; --step-3, shrinking to --step-1)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings below the body (text-2xl, --step-3)."
+      },
+      "prose-h2": {
+        "displayName": "Prose h2",
+        "purpose": "h2 inside markdown bodies (.prose, --step-2); h3 is --step-1 at the same weight."
+      },
+      "card-title": {
+        "displayName": "Card title",
+        "purpose": "Post card headings (text-lg, --step-1)."
+      },
+      "lede": {
+        "displayName": "Lede",
+        "purpose": "Description under a title, muted, at the measure, in a fixed three-line space (FitDescription; --step-1, shrinking to --step-0)."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text at --measure; line-height 1.6 on the page, 1.7 in .prose."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Meta lines, nav items, tabs, contents lists, footer links (text-sm, --step--1)."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Inline code and code blocks (JetBrains Mono)."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-float",
+        "value": "0 8px 24px -6px oklch(0 0 0 / 18%), 0 2px 6px -2px oklch(0 0 0 / 10%)",
+        "purpose": "Floating layers only (menus, sheets, dialogs). Defined in globals.css; the shadcn primitives currently use Tailwind's shadow, shadow-md and shadow-lg with ring-1 ring-foreground/10."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Prose link colour transition."
+      },
+      {
+        "name": "duration-fast",
+        "value": "120ms",
+        "purpose": "Colour, opacity and chevron transitions on links, tabs, nav items and the copy button."
+      },
+      {
+        "name": "duration-base",
+        "value": "220ms",
+        "purpose": "Defined; not used by components yet."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0.01ms",
+        "purpose": "prefers-reduced-motion: reduce sets every animation and transition to 0.01ms."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "40rem"
+      },
+      {
+        "name": "md",
+        "value": "48rem"
+      },
+      {
+        "name": "lg",
+        "value": "64rem"
+      },
+      {
+        "name": "xl",
+        "value": "80rem"
+      }
+    ],
+    "focus": {
+      "value": "outline: 2px solid var(--focus); outline-offset: 2px",
+      "purpose": "One focus style for every focusable element (one unlayered :focus-visible rule)."
+    },
+    "themes": {
+      "mechanism": "light-dark() pairs with color-scheme: light dark; <html data-theme=light|dark> pins one side; an inline script restores it before first paint."
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "shadcn Button, default variant: ink fill, ground text.",
+      "html": "<button class=\"ds-btn\">Save</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;height:2rem;padding:0 .625rem;border:1px solid transparent;border-radius:.375rem;background:var(--ink, #161616);color:var(--ground, #ffffff);font:500 .875rem/1 var(--font-body, 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif);cursor:pointer;transition:background-color 120ms}.ds-btn:hover{background:color-mix(in oklch,var(--ink, #161616) 80%,transparent)}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid var(--signal, #1d4ce9);outline-offset:2px}"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "shadcn Button, outline variant at size lg: the Show more button.",
+      "html": "<button class=\"ds-btn-outline\">Show more</button>",
+      "css": ".ds-btn-outline{display:inline-flex;align-items:center;height:2.25rem;padding:0 .625rem;border:1px solid var(--rule, #dedede);border-radius:.375rem;background:var(--ground, #ffffff);color:var(--ink, #161616);font:500 .875rem/1 var(--font-body, 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif);cursor:pointer;transition:background-color 120ms}.ds-btn-outline:hover{background:var(--raised, #f5f5f5)}.ds-btn-outline:active{transform:translateY(1px)}.ds-btn-outline:focus-visible{outline:2px solid var(--signal, #1d4ce9);outline-offset:2px}"
+    },
+    {
+      "name": "Header Nav",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Header bar items; the current page carries a 2px signal underline on the header hairline.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item\" href=\"#\">Guide</a><a class=\"ds-nav-item\" aria-current=\"page\" href=\"#\">Blog</a><a class=\"ds-nav-item\" href=\"#\">About</a></nav>",
+      "css": ".ds-nav{display:flex;gap:.25rem;height:4rem;align-items:center;border-bottom:1px solid var(--rule, #dedede);font-family:var(--font-body, 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif)}.ds-nav-item{display:inline-flex;align-items:center;height:2.25rem;padding:0 .75rem;border-radius:.3rem;font-size:.875rem;color:var(--ink-muted, #555555);text-decoration:none;transition:color 120ms}.ds-nav-item:hover{color:var(--ink, #161616)}.ds-nav-item[aria-current=page]{color:var(--ink, #161616);text-decoration:underline;text-decoration-color:var(--signal, #1d4ce9);text-decoration-thickness:2px;text-underline-offset:1.15em}.ds-nav-item:focus-visible{outline:2px solid var(--signal, #1d4ce9);outline-offset:2px}"
+    },
+    {
+      "name": "Category Tabs",
+      "kind": "nav",
+      "refersTo": "nav-item-current",
+      "description": "Category pages as link tabs on a hairline; the current one has a 2px signal bottom border.",
+      "html": "<ul class=\"ds-tabs\"><li><a class=\"ds-tab\" aria-current=\"page\" href=\"#\">All posts</a></li><li><a class=\"ds-tab\" href=\"#\">Databases</a></li></ul>",
+      "css": ".ds-tabs{display:flex;gap:1.5rem;margin:0;padding:0;list-style:none;border-bottom:1px solid var(--rule, #dedede);font:400 .875rem/1.4 var(--font-body, 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif)}.ds-tab{display:block;margin-bottom:-1px;padding:.75rem 0;border-bottom:2px solid transparent;color:var(--ink-muted, #555555);text-decoration:none;transition:color 120ms}.ds-tab:hover{color:var(--ink, #161616)}.ds-tab[aria-current=page]{border-color:var(--signal, #1d4ce9);color:var(--ink, #161616);font-weight:500}.ds-tab:focus-visible{outline:2px solid var(--signal, #1d4ce9);outline-offset:2px}"
+    },
+    {
+      "name": "Post Card",
+      "kind": "card",
+      "refersTo": "card-image-well",
+      "description": "Cover frame, meta line, title as the one link covering the card, description. Not a box.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-card-img\"></div><p class=\"ds-card-meta\"><span>Databases</span><span>December 14, 2026</span></p><h3 class=\"ds-card-title\"><a href=\"#\">First draft name</a></h3><p class=\"ds-card-desc\">This post is renamed after publishing, so its old address must redirect.</p></article>",
+      "css": ".ds-card{position:relative;display:flex;flex-direction:column;gap:.5rem;max-width:22rem;font-family:var(--font-body, 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif);color:var(--ink, #161616)}.ds-card-img{aspect-ratio:3/2;border-radius:.375rem;background:var(--raised, #f5f5f5);margin-bottom:.5rem}.ds-card-meta{display:flex;gap:.75rem;margin:0;font-size:.875rem;color:var(--ink-muted, #555555)}.ds-card-title{margin:0;font-size:1.25rem;font-weight:600;line-height:1.375;letter-spacing:-.025em}.ds-card-title a{color:inherit;text-decoration:none;transition:color 120ms}.ds-card-title a::after{content:'';position:absolute;inset:0}.ds-card:hover .ds-card-title a{color:var(--signal, #1d4ce9)}.ds-card-desc{margin:0;color:var(--ink-muted, #555555);line-height:1.6}.ds-card-title a:focus-visible{outline:2px solid var(--signal, #1d4ce9);outline-offset:2px}"
+    },
+    {
+      "name": "On This Page",
+      "kind": "nav",
+      "refersTo": "nav-item-current",
+      "description": "Contents of the page on a start-side hairline; the section in view gets a signal border.",
+      "html": "<nav class=\"ds-toc\"><p class=\"ds-toc-label\">On this page</p><ol><li><a href=\"#\">Install</a></li><li><a href=\"#\" aria-current=\"true\">Configure</a></li><li class=\"ds-toc-h3\"><a href=\"#\">Keys</a></li></ol></nav>",
+      "css": ".ds-toc{font:400 .875rem/1.4 var(--font-body, 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif);color:var(--ink, #161616)}.ds-toc-label{margin:0 0 .75rem;font-weight:500}.ds-toc ol{margin:0;padding:0;list-style:none;border-inline-start:1px solid var(--rule, #dedede);display:grid;gap:.5rem}.ds-toc a{display:block;margin-inline-start:-1px;padding-inline-start:.75rem;border-inline-start:1px solid transparent;color:var(--ink-muted, #555555);text-decoration:none;transition:color 120ms}.ds-toc-h3 a{padding-inline-start:1.5rem}.ds-toc a:hover{color:var(--ink, #161616)}.ds-toc a[aria-current=true]{border-color:var(--signal, #1d4ce9);color:var(--ink, #161616)}.ds-toc a:focus-visible{outline:2px solid var(--signal, #1d4ce9);outline-offset:2px}"
+    },
+    {
+      "name": "Callout",
+      "kind": "custom",
+      "refersTo": "callout",
+      "description": "An Obsidian callout: raised box on a hairline.",
+      "html": "<aside class=\"ds-callout\"><p class=\"ds-callout-title\">Note</p><p>Sync the vault before you build.</p></aside>",
+      "css": ".ds-callout{padding:1rem 1.25rem;border:1px solid var(--rule, #dedede);border-radius:.375rem;background:var(--raised, #f5f5f5);font:400 1rem/1.7 var(--font-body, 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif);color:var(--ink, #161616)}.ds-callout p{margin:0}.ds-callout-title{margin-bottom:.4em!important;font-weight:650}"
+    },
+    {
+      "name": "Disclosure",
+      "kind": "custom",
+      "refersTo": "nav-item",
+      "description": "Native details between two hairlines; the folded side column below lg.",
+      "html": "<details class=\"ds-disc\"><summary>On this page<svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m6 9 6 6 6-6\"/></svg></summary><div>Install, Configure, Keys</div></details>",
+      "css": ".ds-disc{border-block:1px solid var(--rule, #dedede);font:400 .875rem/1.4 var(--font-body, 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif);color:var(--ink, #161616)}.ds-disc summary{display:flex;justify-content:space-between;align-items:center;padding:.75rem 0;font-weight:500;cursor:pointer;list-style:none}.ds-disc summary::-webkit-details-marker{display:none}.ds-disc svg{color:var(--ink-muted, #555555);transition:transform 120ms}.ds-disc[open] svg{transform:rotate(180deg)}.ds-disc div{padding-bottom:1rem}.ds-disc summary:focus-visible{outline:2px solid var(--signal, #1d4ce9);outline-offset:2px}"
+    },
+    {
+      "name": "Tag Badge",
+      "kind": "chip",
+      "refersTo": "badge-tag",
+      "description": "shadcn Badge, secondary variant, for an entry's tags (not links).",
+      "html": "<span class=\"ds-badge\">#postgres</span>",
+      "css": ".ds-badge{display:inline-flex;align-items:center;height:1.25rem;padding:.125rem .5rem;border-radius:.975rem;background:var(--raised, #f5f5f5);color:var(--ink, #161616);font:500 .75rem/1 var(--font-body, 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif);white-space:nowrap}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Grid Handbook",
+    "overview": "The template is a Swiss grid handbook pared down for reading. One grotesk sets every line of text on a quiet 12-column grid; titles sit flush left at display size and everything else aligns to the same columns. Near-black ink on a white ground (and the reverse in dark), greys between, and one signal blue that marks where the reader is. Hairline rules separate what boxes and shadows would separate elsewhere.\n\nThe look is neutral on purpose. A derived site changes the tokens in `app/globals.css` (colours, faces, the type scale, the radius, the grid's widths) and every component follows, because components read token names, never values. This file describes those tokens by role first, then the values this template ships with. It rejects the blog default of a centred title over a cover image inside a card-shaped page.\n\nThe quality bar for craft is OpenAI's post and news pages (PRODUCT.md); the structure of the post page and the overview follows them, the look does not.",
+    "keyCharacteristics": [
+      "Every colour is a `light-dark()` pair; the page follows the system scheme, and the theme toggle pins one side with `data-theme` on `<html>`.",
+      "One family for all text, a mono only for code.",
+      "A fluid type scale of seven steps (`--step--1` to `--step-5`) that grows between 360 and 1440 px.",
+      "A 12-column page grid (`page-grid`) inside 90rem with fluid gutters; titles and bodies start at column 3 from `lg` up.",
+      "Hairline rules, small radii, no shadows on the page itself."
+    ],
+    "rules": [
+      {
+        "name": "The One Signal Rule",
+        "body": "Signal blue marks the current item, focus and hover, and nothing else. It is never a solid fill behind text; the selection tint is its only tinted surface.",
+        "section": "colors"
+      },
+      {
+        "name": "The Mapped Names Rule",
+        "body": "shadcn's names (`--background`, `--primary`, `--muted`, ...) point at the palette above. Restyle the palette tokens; change a shadcn name only to give it a different role.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Family Rule",
+        "body": "One grotesk carries headings, body and interface; weight and size make the hierarchy. The mono appears only inside code.",
+        "section": "typography"
+      },
+      {
+        "name": "The Measure Rule",
+        "body": "Running text never exceeds `--measure` (62ch); ledes and descriptions use the same cap.",
+        "section": "typography"
+      },
+      {
+        "name": "The Shared Columns Rule",
+        "body": "Titles, ledes, bodies and footers start on the same grid lines; nothing is centred on the page except the \"Show more\" button.",
+        "section": "layout"
+      },
+      {
+        "name": "The Hairline Rule",
+        "body": "Where another site would draw a box or a shadow, this one draws a 1px rule: under the header, above the footer, between tabs and content, around disclosures, above the pager and the author box.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** restyle through the tokens in `app/globals.css` first: palette, `--font-*`, `--step-*`, `--radius`, `--gutter`, `--grid-gap`, `--width-page`, `--measure`.",
+      "**Do** give every new colour a `light-dark()` pair and map shadcn's names onto it instead of writing values in components.",
+      "**Do** mark the current item with signal blue (text, a 2px underline or a 1px start border) and `aria-current`.",
+      "**Do** separate blocks with a 1px `--rule` hairline and `--space-section`.",
+      "**Do** place titles and bodies on the page grid (`page-grid`, columns 3–9 for reading from `lg`) and cap running text at `--measure`.",
+      "**Do** keep transitions to colour, opacity and the disclosure chevron, at `--duration-fast` (120ms); reduced motion turns them off.",
+      "**Do** keep one focus style: a 2px solid `--focus` outline with a 2px offset. It is one unlayered rule in `app/globals.css` that also replaces the rings of `components/ui`; elements focused only by script (`tabindex=\"-1\"`) get none."
+    ],
+    "donts": [
+      "**Don't** use signal blue as a fill behind text, as a background for buttons or badges, or for decoration.",
+      "**Don't** centre titles or put a title over a cover image.",
+      "**Don't** wrap cards or sections in bordered boxes or give them shadows; only floating layers cast a shadow.",
+      "**Don't** add a label or kicker above a post title; the post's facts belong in the side column, and a card's meta line carries only real data (category or book, date).",
+      "**Don't** add a second sans or a display face beside the grotesk without changing `--font-display` for all headings.",
+      "**Don't** give callouts a coloured side bar; a callout is a raised box on a hairline. (Blockquotes keep the typography plugin's start border in `--rule`.)"
+    ]
+  }
+}

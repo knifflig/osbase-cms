@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# The Coder CLI for this project's dev stack (https://coder.zehe-gbr.de), with a configuration of its own
+# in .setup-state/coder: a login here never touches your global Coder login, keyring or other deployments.
+#   scripts/coder login                  sign in once in the browser (local machine), or
+#   CODER_SESSION_TOKEN=... (env/.env)   a token (Claude Code cloud sessions, CI)
+#   scripts/coder ssh obsidian -- ...    any coder command
+# scripts/setup.sh picks the binary (the one on PATH if it matches the server, else a pinned download).
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+
+if [ -f "$root/.env" ] && [ -z "${CODER_SESSION_TOKEN:-}" ]; then
+  token=$(sed -n 's/^CODER_SESSION_TOKEN=//p' "$root/.env" | tail -1)
+  [ -z "$token" ] || export CODER_SESSION_TOKEN="$token"
+fi
+export CODER_CONFIG_DIR="$root/.setup-state/coder"
+export CODER_USE_KEYRING=false
+export CODER_URL="${CODER_URL:-https://coder.zehe-gbr.de}"
+mkdir -p "$CODER_CONFIG_DIR"
+
+bin=$(cat "$root/.setup-state/coder-bin" 2> /dev/null || true)
+[ -n "$bin" ] && [ -x "$bin" ] || bin=$(command -v coder || true)
+[ -n "$bin" ] || { echo "coder: the Coder CLI is missing, run scripts/setup.sh" >&2; exit 1; }
+exec "$bin" "$@"

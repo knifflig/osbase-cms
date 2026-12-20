@@ -1,0 +1,89 @@
+"use client";
+
+import NextLink from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  NavigationMenu,
+  NavigationMenuContent,
+  NavigationMenuItem,
+  NavigationMenuLink,
+  NavigationMenuList,
+  NavigationMenuTrigger,
+  navigationMenuTriggerStyle,
+} from "@/components/ui/navigation-menu";
+import { currentSection, type MenuItem } from "@/lib/cms/menu";
+import { cn } from "@/lib/utils";
+
+// ReUI's navigation menu (@reui/c-navigation-menu-1): items in the trigger style, quiet until hovered; the
+// item of the section the page is in (data-here) underlined in the signal colour, at the bar's bottom edge
+const item = cn(
+  navigationMenuTriggerStyle(),
+  "font-normal whitespace-nowrap text-muted-foreground hover:text-foreground data-popup-open:text-foreground data-here:text-foreground data-here:underline data-here:decoration-signal data-here:decoration-2 data-here:underline-offset-[1.15em]",
+);
+
+// The main menu in the header bar (lg and up). An item with children opens a panel with the item itself
+// (a trigger is a button, so its page is the panel's first link) and its children (keyboard: Enter/Space
+// opens, arrows move, Escape closes; Base UI's navigation menu). The top-level item whose section the page
+// is in stays marked on every page below it (aria-current "page" on its own page, "true" below it).
+export function DesktopNav({ items, label }: { items: MenuItem[]; label: string }) {
+  const pathname = usePathname();
+  type Current = "page" | "true" | undefined;
+  const here = (href: string): Current => (href === pathname ? "page" : undefined);
+  const section = currentSection(items, pathname);
+  // the top-level item of the page's section: underlined (data-here), aria-current "page" or "true"
+  const current = (n: number, i: MenuItem): Current => (n === section ? (here(i.href) ?? "true") : undefined);
+  const marked = (n: number) => (n === section ? "" : undefined);
+  // Base UI renders the link through `render`: a Next.js link for site pages, a plain one for others. The
+  // rendered element's aria-current wins over Base UI's, so the section's mark goes there.
+  const target = (i: MenuItem, mark: Current = here(i.href)) =>
+    i.external ? <a href={i.href} /> : <NextLink href={i.href} hrefLang={i.hrefLang} aria-current={mark} />;
+  return (
+    <NavigationMenu aria-label={label} align="start">
+      <NavigationMenuList className="gap-1">
+        {items.map((i, n) =>
+          i.children.length ? (
+            <NavigationMenuItem key={i.href + i.label}>
+              <NavigationMenuTrigger className={item} data-here={marked(n)} aria-current={current(n, i)}>
+                {i.label}
+              </NavigationMenuTrigger>
+              <NavigationMenuContent className="w-80 p-2">
+                <ul className="grid gap-0.5">
+                  {[{ ...i, children: [] }, ...i.children].map((c, n) => (
+                    <li key={c.href + c.label}>
+                      <NavigationMenuLink
+                        render={target(c)}
+                        className={cn("block rounded-md px-3 py-2", n === 0 && "font-medium")}
+                      >
+                        {c.label}
+                      </NavigationMenuLink>
+                      {c.children.length > 0 && (
+                        <ul className="ms-3 border-s ps-2">
+                          {c.children.map((g) => (
+                            <li key={g.href + g.label}>
+                              <NavigationMenuLink
+                                render={target(g)}
+                                className="block rounded-md px-3 py-1.5 text-muted-foreground"
+                              >
+                                {g.label}
+                              </NavigationMenuLink>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </NavigationMenuContent>
+            </NavigationMenuItem>
+          ) : (
+            <NavigationMenuItem key={i.href + i.label}>
+              <NavigationMenuLink render={target(i, current(n, i))} className={item} data-here={marked(n)}>
+                {i.label}
+              </NavigationMenuLink>
+            </NavigationMenuItem>
+          ),
+        )}
+      </NavigationMenuList>
+    </NavigationMenu>
+  );
+}
