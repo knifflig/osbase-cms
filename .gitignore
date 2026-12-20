@@ -1,0 +1,14 @@
+# Secret or local: SupaBase Jump's settings hold the login and its sync state is per device; workspace
+# and trash are per device; the supabase-cms plugin files are copies of the build; logs are local;
+# conflict copies are SupaBase Jump's.
+.obsidian/plugins/supabase-jump/data.json
+.obsidian/plugins/supabase-jump/sync-state-*.json
+.obsidian/workspace*.json
+.trash/
+.obsidian/plugins/supabase-cms/main.js
+.obsidian/plugins/supabase-cms/styles.css
+.obsidian/plugins/supabase-cms/manifest.json
+.obsidian/plugins/supabase-cms/.hotreload
+.obsidian/plugins/supabase-cms/logs/
+*(conflict *
+.DS_Store

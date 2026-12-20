@@ -1,0 +1,241 @@
+filters:
+  and:
+    - file.ext == "md"
+formulas:
+  status: if(draft != false, "Draft", if(date > now(), "Scheduled", if(expires && expires <= now(), "Expired", "Published")))
+views:
+  - type: cms
+    name: Journal
+    filters:
+      and:
+        - file.folder == "content/posts" || file.folder == "content/posts/" + file.basename
+        - note.lang != "de"
+    order:
+      - file.name
+      - formula.status
+      - title
+      - date
+      - tags
+      - authors
+      - category
+    sort:
+      - property: date
+        direction: DESC
+    titleProperty: note.title
+    descriptionProperty: note.description
+    imageFormat: cover
+    imageProperty: note.cover
+    fallbackToEmbeds: if-empty
+    showDate: true
+    dateProperty: note.date
+    showDraftStatus: false
+    propertyDisplay1: formula.status
+    showTags: true
+    tagsProperty: note.tags
+  - type: cms
+    name: Recipes
+    filters:
+      and:
+        - file.folder == "content/recipes" || file.folder == "content/recipes/" + file.basename
+    order:
+      - file.name
+      - formula.status
+      - title
+      - date
+      - tags
+      - authors
+      - category
+      - difficulty
+    sort:
+      - property: date
+        direction: DESC
+    titleProperty: note.title
+    descriptionProperty: note.description
+    imageFormat: cover
+    imageProperty: note.cover
+    fallbackToEmbeds: if-empty
+    showDate: true
+    dateProperty: note.date
+    showDraftStatus: false
+    propertyDisplay1: formula.status
+    showTags: true
+    tagsProperty: note.tags
+  - type: cms
+    name: Pages
+    filters:
+      and:
+        - file.inFolder("pages")
+    order:
+      - file.name
+      - formula.status
+      - title
+      - up
+      - order
+    sort:
+      - property: file.path
+        direction: ASC
+    titleProperty: note.title
+    descriptionProperty: note.description
+    imageFormat: cover
+    imageProperty: note.cover
+    fallbackToEmbeds: if-empty
+    showDate: true
+    dateProperty: note.date
+    showDraftStatus: false
+    propertyDisplay1: formula.status
+    showTags: true
+    tagsProperty: note.tags
+  - type: cms
+    name: Drafts
+    filters:
+      and:
+        - (file.inFolder("pages") || file.inFolder("content/posts") || file.inFolder("content/recipes")) && draft != false
+    order:
+      - file.name
+      - formula.status
+      - title
+      - file.folder
+      - file.mtime
+    sort:
+      - property: file.mtime
+        direction: DESC
+    titleProperty: note.title
+    descriptionProperty: note.description
+    imageFormat: cover
+    imageProperty: note.cover
+    fallbackToEmbeds: if-empty
+    showDate: true
+    dateProperty: note.date
+    showDraftStatus: false
+    propertyDisplay1: formula.status
+    showTags: true
+    tagsProperty: note.tags
+  - type: cms
+    name: Scheduled
+    filters:
+      and:
+        - (file.inFolder("pages") || file.inFolder("content/posts") || file.inFolder("content/recipes")) && draft == false && date > now()
+    order:
+      - file.name
+      - formula.status
+      - title
+      - date
+    sort:
+      - property: date
+        direction: ASC
+    titleProperty: note.title
+    descriptionProperty: note.description
+    imageFormat: cover
+    imageProperty: note.cover
+    fallbackToEmbeds: if-empty
+    showDate: true
+    dateProperty: note.date
+    showDraftStatus: false
+    propertyDisplay1: formula.status
+    showTags: true
+    tagsProperty: note.tags
+  - type: cms
+    name: Authors
+    filters:
+      and:
+        - file.inFolder("collections/authors")
+    order:
+      - file.name
+      - title
+      - description
+      - links
+      - role
+    sort:
+      - property: title
+        direction: ASC
+    titleProperty: note.title
+    descriptionProperty: note.description
+    imageFormat: cover
+    imageProperty: note.cover
+    fallbackToEmbeds: if-empty
+    showDate: true
+    dateProperty: note.date
+    showDraftStatus: false
+    showTags: true
+    tagsProperty: note.tags
+  - type: cms
+    name: Categories
+    filters:
+      and:
+        - file.inFolder("collections/categories")
+    order:
+      - file.name
+      - title
+      - description
+      - up
+      - links
+    sort:
+      - property: title
+        direction: ASC
+    titleProperty: note.title
+    descriptionProperty: note.description
+    imageFormat: cover
+    imageProperty: note.cover
+    fallbackToEmbeds: if-empty
+    showDate: true
+    dateProperty: note.date
+    showDraftStatus: false
+    showTags: true
+    tagsProperty: note.tags
+  - type: cms
+    name: Media
+    filters:
+      and:
+        - file.inFolder("collections/media")
+    order:
+      - file.name
+      - note.file
+      - alt
+      - caption
+      - width
+      - height
+    sort:
+      - property: file.name
+        direction: ASC
+    titleProperty: note.caption
+    descriptionProperty: note.alt
+    imageFormat: cover
+    imageProperty: note.file
+    fallbackToEmbeds: if-empty
+    showDate: true
+    dateProperty: note.date
+    showDraftStatus: false
+    showTags: true
+    tagsProperty: note.tags
+  - type: cms
+    name: Audience
+    filters:
+      and:
+        - file.inFolder("collections/audience")
+    order:
+      - file.name
+      - title
+      - description
+      - links
+    sort:
+      - property: title
+        direction: ASC
+    titleProperty: note.title
+    descriptionProperty: note.description
+    imageFormat: none
+    showDate: true
+    dateProperty: note.date
+    showDraftStatus: false
+    showTags: true
+    tagsProperty: note.tags
+  - type: cms
+    name: Deutsch
+    filters:
+      and:
+        - note.lang == "de"
+    titleProperty: note.title
+    descriptionProperty: note.description
+    imageFormat: cover
+    imageProperty: note.cover
+    fallbackToEmbeds: if-empty
+    propertyDisplay1: formula.status

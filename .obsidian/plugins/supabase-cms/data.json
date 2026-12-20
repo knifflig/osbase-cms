@@ -1,0 +1,271 @@
+{
+  "version": 4,
+  "site": {
+    "url": "https://crumb.example",
+    "languages": [
+      {
+        "code": "en",
+        "name": "English",
+        "title": "Crumb & Co",
+        "description": "A small neighbourhood bakery. Sourdough, pastry and the recipes we bake every day, written down by Mia and Tom.",
+        "home": "pages/home.md"
+      },
+      {
+        "code": "de",
+        "name": "Deutsch",
+        "title": "Crumb & Co",
+        "description": "Eine kleine Bäckerei im Viertel. Sauerteig, Gebäck und die Rezepte, die wir jeden Tag backen, aufgeschrieben von Mia und Tom.",
+        "home": "pages/home.de.md"
+      }
+    ],
+    "languagePrefix": "all",
+    "links": [],
+    "favicon": "",
+    "logo": {
+      "name": "",
+      "alt": "",
+      "path": "",
+      "wordmark": false
+    },
+    "cover": "pages/_attachments/home-bakery.jpg",
+    "coverAlt": "The counter of Crumb & Co with shelves full of fresh loaves"
+  },
+  "pages": {
+    "folder": "pages",
+    "attachments": "_attachments",
+    "properties": []
+  },
+  "menus": [
+    {
+      "key": "header",
+      "items": [
+        {
+          "label": "",
+          "target": "pages/About.md",
+          "lang": "",
+          "items": []
+        },
+        {
+          "label": "",
+          "target": "pages/Baking guide/Baking guide.md",
+          "lang": "",
+          "items": [
+            {
+              "label": "",
+              "target": "pages/Baking guide/Tools.md"
+            },
+            {
+              "label": "",
+              "target": "pages/Baking guide/Flours.md"
+            },
+            {
+              "label": "",
+              "target": "pages/Baking guide/Ovens.md"
+            }
+          ]
+        },
+        {
+          "label": "",
+          "target": "posts",
+          "lang": "",
+          "items": []
+        },
+        {
+          "label": "",
+          "target": "recipes",
+          "lang": "",
+          "items": []
+        }
+      ]
+    },
+    {
+      "key": "footer",
+      "items": [
+        {
+          "label": "",
+          "target": "pages/Contact.md",
+          "lang": "",
+          "items": []
+        },
+        {
+          "label": "",
+          "target": "pages/Imprint.md",
+          "lang": "",
+          "items": []
+        },
+        {
+          "label": "",
+          "target": "pages/Privacy policy.md",
+          "lang": "",
+          "items": []
+        }
+      ]
+    }
+  ],
+  "content": {
+    "folder": "content",
+    "bases": [
+      {
+        "name": "posts",
+        "names": {
+          "en": {
+            "title": "Journal",
+            "description": "News from the bakery: what came out of the oven this week, new loaves and the odd mishap."
+          },
+          "de": {
+            "title": "Journal",
+            "description": "Neues aus der Backstube: was diese Woche aus dem Ofen kam, neue Brote und die eine oder andere Panne."
+          }
+        },
+        "folder": "posts",
+        "route": "journal",
+        "attachments": "_attachments",
+        "properties": [
+          {
+            "name": "authors",
+            "collection": "authors",
+            "type": "list"
+          },
+          {
+            "name": "category",
+            "collection": "categories",
+            "type": "single"
+          }
+        ]
+      },
+      {
+        "name": "recipes",
+        "names": {
+          "en": {
+            "title": "Recipes",
+            "description": "The recipes behind our counter, written for a home oven. Each one says how hard it is."
+          },
+          "de": {
+            "title": "Rezepte",
+            "description": "Die Rezepte hinter unserer Theke, für den Ofen zu Hause geschrieben. Bei jedem steht, wie schwer es ist."
+          }
+        },
+        "folder": "recipes",
+        "route": "recipes",
+        "attachments": "_attachments",
+        "properties": [
+          {
+            "name": "authors",
+            "collection": "authors",
+            "type": "list"
+          },
+          {
+            "name": "category",
+            "collection": "categories",
+            "type": "single"
+          },
+          {
+            "name": "difficulty",
+            "collection": "audience",
+            "type": "single"
+          }
+        ]
+      }
+    ],
+    "postAttachments": {
+      "on": false,
+      "folder": "_attachments"
+    }
+  },
+  "collections": {
+    "folder": "collections",
+    "items": [
+      {
+        "name": "authors",
+        "names": {
+          "en": {
+            "title": "Our bakers",
+            "description": "The two people who get up at four so the shelves are full by seven."
+          },
+          "de": {
+            "title": "Unsere Bäcker",
+            "description": "Die beiden, die um vier aufstehen, damit die Regale um sieben voll sind."
+          }
+        },
+        "folder": "authors",
+        "kind": "entries",
+        "public": true,
+        "route": "authors",
+        "nested": false,
+        "attachments": "_attachments",
+        "properties": [
+          {
+            "name": "links",
+            "type": "multitext"
+          },
+          {
+            "name": "role",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "name": "categories",
+        "names": {},
+        "folder": "categories",
+        "kind": "entries",
+        "public": true,
+        "route": "categories",
+        "nested": true,
+        "attachments": "_attachments",
+        "properties": [
+          {
+            "name": "links",
+            "type": "multitext"
+          }
+        ]
+      },
+      {
+        "name": "media",
+        "names": {},
+        "folder": "media",
+        "kind": "media",
+        "public": false,
+        "route": "media",
+        "nested": false,
+        "attachments": "_attachments",
+        "properties": [
+          {
+            "name": "links",
+            "type": "multitext"
+          }
+        ]
+      },
+      {
+        "name": "audience",
+        "names": {},
+        "folder": "audience",
+        "kind": "entries",
+        "public": false,
+        "route": "audience",
+        "nested": false,
+        "attachments": "_attachments",
+        "properties": [
+          {
+            "name": "links",
+            "type": "multitext"
+          }
+        ]
+      }
+    ]
+  },
+  "logging": {
+    "debug": false,
+    "levels": {
+      "file": "debug",
+      "view": "debug",
+      "console": "debug"
+    },
+    "areas": {},
+    "fileDays": 7,
+    "tableDays": 90
+  },
+  "features": {
+    "multipage": true
+  }
+}
