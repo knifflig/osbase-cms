@@ -187,12 +187,12 @@ Faces are swapped by changing the two imports at the top of `app/globals.css` an
 
 The scale is `--step--1` to `--step-5`, mapped onto Tailwind's `text-sm` to `text-3xl` and `text-display`, so `text-lg` and the rest follow a restyle.
 
-- **Display** (600, `--step-5`, line-height 1.05, -0.035em): home titles only (`PageHeader` at `size="display"`), shrinking to `--step-3` when long.
-- **Headline** (600, `--step-3`, line-height 1.2, tight tracking): post, page, book page and overview titles (`FitTitle`, `PageHeader` at `size="page"`), shrinking to `--step-1` when long.
+- **Display** (600, `--step-5`, line-height 1.05, -0.035em): home titles only (`PageHeader` at `size="display"`), in a box of two rows of `--step-3`, shrinking to `--step-3` when long.
+- **Headline** (600, `--step-3`, line-height 1.15, tight tracking): post, page, book page and overview titles (`FitTitle`, `PageHeader` at `size="page"`), in a box of two rows of `--step-1`, shrinking to `--step-1` when long.
 - **Title** (600, `--step-3`, tight tracking): section headings below the body ("Keep reading", "Latest").
 - **Prose h2 / h3** (650, `--step-2` / `--step-1`, line-height 1.25 / 1.3): headings inside markdown bodies.
 - **Card title** (600, `--step-1`, line-height 1.375, tight tracking): post cards.
-- **Lede** (400, `--step-1`, line-height 1.5, muted ink): the description under a title (`FitDescription`), at `--measure`, shrinking to `--step-0` (body size) when long.
+- **Lede** (400, `--step-1`, line-height 1.35, muted ink): the description under a title (`FitDescription`), at `--measure`, in a box of three rows of `--step--1`; a long one shrinks to `--step--1`.
 - **Body** (400, `--step-0`, line-height 1.6 on the page and 1.7 in `.prose`, at most `--measure` = 62ch).
 - **Label** (400 or 500, `--step--1`): meta lines, nav items, tabs, contents lists, footer links.
 
@@ -202,7 +202,7 @@ The scale is `--step--1` to `--step-5`, mapped onto Tailwind's `text-sm` to `tex
 
 **The Measure Rule.** Running text never exceeds `--measure` (62ch); ledes and descriptions use the same cap.
 
-**The Fixed Title Space Rule.** A title always gets two lines of its size and a description three lines, whether the text is shorter or missing, so the body starts at the same height on every page of a kind and the overview's tabs stay put between categories. A longer text shrinks to fit (the `fit-text` utility estimates its size from the text's length and its container's width); only below its smallest size does it take more room.
+**The Fixed Title Space Rule.** A title and a description each get a box of their own, whatever the text's length and whether it is there at all, so the body starts at the same height on every page of a kind and the overview's tabs stay put between categories. A text starts as one row at full size and shrinks to fill two rows, then three, in the same box (`fit-rows`, estimated from the text's length and its container's width). A title's box holds two rows of its smallest size; a title too long even for that takes more room and is never cut. A description's box holds three rows of label text; past them it is cut with an ellipsis.
 
 ## Layout
 
@@ -213,7 +213,7 @@ The scale is `--step--1` to `--step-5`, mapped onto Tailwind's `text-sm` to `tex
 - **Content column:** from `lg`, every page's title, lede and content start at column 3 (homes and overviews too, so nothing jumps between pages); card grids, tabs and sections below a title run on 3–12 (`ContentColumn`), reading text stops at 9. Columns 1–2 hold only a post's facts, a page's contents and a book's tree.
 - **Overview:** title in the content column, category tabs on a hairline, then every post as the same card in a grid of 1, 2 or 3 columns (`sm`, `lg`) with "Show more". A card stays one column wide however few posts there are, so six fill two rows on a 16:9 screen.
 - **Footer:** one bar at `page-width`, 1.5rem above and below: the site title, the footer menu inline, and at the end the site's links as icons, the developer aids, the template link and the privacy settings. It wraps on narrow screens.
-- **Vertical rhythm:** `--space-section` between major blocks (the title block's top at 0.5 of it, its bottom at 0.375, the footer's margin), hairline plus 2.5–3rem before a section heading, 3rem between card rows.
+- **Vertical rhythm:** `--space-section` between major blocks (the footer's margin), hairline plus 2.5–3rem before a section heading; a title block is compact: `--space-title` (1.5rem) above the title, 0.5rem to the description's box, 1rem below it; 3rem between card rows.
 - **Header:** sticky, `--header-height` (4rem) tall; `scroll-padding-top` keeps anchors clear of it.
 
 **The Upper Third Rule.** A page's title block stays short, so on a 16:9 screen the side column's "On this page" starts in the upper third to two fifths of the viewport, never mid-screen.
@@ -244,6 +244,7 @@ The page is flat. Separation comes from hairline rules (`--hairline`, 1px of `--
 Quiet and sticky. The CMS's logo (1.75rem tall, at its own ratio) and the site title (600, `--step-0`) at the start; a wordmark logo stands alone, its alternative text naming the site; the main menu after it, languages and the theme toggle at the end, a hairline below. Below `lg` the bar keeps the title and a menu button that opens a sheet with the same items as a tree. From `lg` up the same button replaces the menu whenever its items do not fit beside the title and the controls (a long CMS menu); the languages and the theme toggle stay in the bar, and the sheet repeats them. The full menu shows until the page's JavaScript has run; without JavaScript it scrolls sideways inside the bar.
 
 - **Nav item:** ReUI's navigation menu (shadcn's trigger style): muted label text, 2.25rem tall, `rounded-lg`, a muted fill and ink on hover. The item of the current section (its page and every page below it, its sub-items' pages included) is ink with a 2px signal underline that lands on the header's hairline (`aria-current` "page" on its own page, "true" below it).
+- **Link to another site:** a menu item with a URL (header, mobile menu, footer) ends in Lucide's `arrow-up-right` at 0.9em after a 0.25rem gap, in the label's colour (mirrored in right-to-left languages). It opens in a new tab, and screen readers hear "(another site, opens in a new tab)" after the label.
 - **Submenu:** a Base UI navigation menu panel (20rem), fixed under its item while the page scrolls, listing the parent item first, then its children.
 - **Theme toggle:** ReUI's theme toggle on next-themes: one 2rem outline icon button whose sun and moon turn into each other; it switches to the other side and is labelled with it. Until the first click the page follows the system.
 - **Languages:** plain links; the current language is ink and 500, the others muted.

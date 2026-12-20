@@ -94,6 +94,8 @@
   --gutter: clamp(1rem, 0.4rem + 2.7vw, 3rem);
   --grid-gap: clamp(1rem, 0.8rem + 0.9vw, 1.5rem);
   --space-section: clamp(3rem, 2rem + 4.4vw, 6rem);
+  /* above a page's title (a book page's breadcrumbs fill it) */
+  --space-title: 1.5rem;
   --header-height: 4rem;
 
   /* ── Shape, depth, motion ───────────────────────────────────────────────── */
@@ -180,18 +182,26 @@
     grid-column: 1 / -1;
   }
 }
-/* A page's title and description in a fixed space, so the body starts at the same height on every page
-   of a kind: --fit-lines lines at --fit-size. Longer text shrinks to fit, by an estimate from its length
-   (--chars, set by components/site/fit-text.tsx; a character about 0.55em wide, a line 85 % full) and
-   the width of the nearest @container; below --fit-min it takes more room instead. */
-@utility fit-text {
+/* A page's title or description in a fixed box (--fit-box), so the body starts at the same height on
+   every page of a kind: one row at --fit-size; a longer text shrinks so it fills two rows, then three, in
+   the same box, never below --fit-min. The size is estimated from the text's length (--chars, set by
+   components/site/fit-text.tsx; a character about 0.55em wide, a line 80 % full) and the width of the
+   nearest @container: for each row count the size that fills it is capped by the box, and the largest
+   that fits wins. A text that still does not fit takes more room (a title) or is cut (a description,
+   with line-clamp-3). */
+@utility fit-rows {
+  --fit-row: calc(100cqi * 0.8 / (var(--chars) * 0.55));
   font-size: clamp(
     min(var(--fit-min), var(--fit-size)),
-    calc(var(--fit-lines) * 100cqi * 0.85 / (var(--chars) * 0.55)),
+    max(
+      min(var(--fit-row), var(--fit-box) / var(--fit-leading)),
+      min(2 * var(--fit-row), var(--fit-box) / (2 * var(--fit-leading))),
+      min(3 * var(--fit-row), var(--fit-box) / (3 * var(--fit-leading)))
+    ),
     var(--fit-size)
   );
   line-height: var(--fit-leading);
-  min-height: calc(var(--fit-lines) * var(--fit-leading) * var(--fit-size));
+  min-height: var(--fit-box);
 }
 /* the same width without the grid */
 @utility page-width {

@@ -12,6 +12,6 @@ import { MenuTree } from "@/components/site/menu-tree";
 export async function Nav({ lang, vertical = false }: { lang: string; vertical?: boolean }) {
   const [t, rows] = await Promise.all([getTranslations("Shell"), menu(lang, HEADER_MENU)]);
   const items = menuTree(rows, toUrl);
-  if (!vertical) return <DesktopNav items={items} label={t("mainNav")} />;
-  return <MenuTree items={items} label={t("mainNav")} />;
+  if (!vertical) return <DesktopNav items={items} label={t("mainNav")} external={t("externalLink")} />;
+  return <MenuTree items={items} label={t("mainNav")} external={t("externalLink")} />;
 }

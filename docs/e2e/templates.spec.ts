@@ -110,11 +110,10 @@ test.describe("on a wide screen, from page to page", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
   const titleBox = (p: Page) => p.locator("main h1").first().boundingBox();
   /** The bottom of the description's space: where the body begins. */
-  const headerEnd = (p: Page) =>
-    p
-      .locator("main h1")
-      .first()
-      .evaluate((h) => h.parentElement!.nextElementSibling!.getBoundingClientRect().bottom);
+  const headerEnd = async (p: Page) => {
+    const box = (await p.locator('main [data-slot="description"]').first().boundingBox())!;
+    return box.y + box.height;
+  };
 
   test("every page's title starts at the same place, homes and overviews too", async ({ page }) => {
     const paths = [
@@ -150,6 +149,26 @@ test.describe("on a wide screen, from page to page", () => {
       expect(new Set(ends.values()).size, JSON.stringify([...ends])).toBe(1);
     }
     test.skip(!compared, "no two posts or pages to compare");
+  });
+
+  test("a description keeps its box: longer text shrinks into three rows at most", async ({ page }) => {
+    const about = inLang.find((e) => e.area === "page" && e.description && url(e.path) !== home());
+    test.skip(!about, "no page with a description");
+    await page.goto(url(about!.path));
+    const box = page.locator('main [data-slot="description"]').first();
+    const before = (await box.boundingBox())!;
+    for (const n of [60, 200, 600]) {
+      const rows = await box.locator("p").evaluate((p, n) => {
+        p.textContent = "word ".repeat(n / 5);
+        p.style.setProperty("--chars", String(n));
+        const style = getComputedStyle(p);
+        return p.getBoundingClientRect().height / parseFloat(style.lineHeight);
+      }, n);
+      const after = (await box.boundingBox())!;
+      expect(after.height, `${n} characters`).toBeCloseTo(before.height, 0);
+      // the box holds at most three rows of the shrunk text
+      expect(rows, `${n} characters`).toBeLessThanOrEqual(3.05);
+    }
   });
 
   test("the header's item stays marked on every page of its section", async ({ page }) => {
@@ -208,7 +227,7 @@ test("the footer is one quiet bar with the template's link", async ({ page }) =>
   if (process.env.FLAG_TEMPLATE_LINK === "false") await expect(star).toHaveCount(0);
   else await expect(star).toHaveAccessibleName(/star.*obase-cms-starter/i);
   // the site's links elsewhere are icons named by their host; a GitHub one only without the star button
-  const others = footer.locator('a[href^="http"]:not([href*="knifflig/obase-cms-starter"])');
+  const others = footer.locator('a[href^="http"]:not([href*="knifflig/obase-cms-starter"]):not(nav a)');
   for (const link of await others.all()) await expect(link).toHaveAccessibleName(/^[a-z0-9.-]+\.[a-z]+$/);
   if (process.env.FLAG_TEMPLATE_LINK !== "false")
     await expect(others.and(footer.locator('a[href*="github.com"]'))).toHaveCount(0);
@@ -222,6 +241,26 @@ test("the footer links the home page and the footer menu", async ({ page }) => {
   test.skip(!items.length, "no footer menu");
   const nav = footer.getByRole("navigation", { name: /footer|fußzeile/i });
   for (const item of items) await expect(nav.locator(`a[href="${url(item.path!)}"]`).first()).toBeVisible();
+});
+
+test("a menu item that leads to another site opens a new tab, shows an arrow and says so", async ({
+  page,
+}) => {
+  const items = menus.filter((m) => m.lang === defaultLocale && m.url);
+  test.skip(!items.length, "no menu item with a URL");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(home());
+  for (const item of items) {
+    const where = item.menu === "footer" ? page.getByRole("contentinfo") : page.getByRole("banner");
+    const link = where.locator(`a[href="${item.url}"]`).first();
+    // sub-items sit in a closed panel; a header that runs out of room moves its items into the menu button
+    if (item.menu !== "footer" && (item.depth > 0 || !(await link.isVisible()))) continue;
+    await expect(link).toBeVisible();
+    await expect(link.locator("svg")).toBeVisible();
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", /noopener/);
+    await expect(link).toHaveAccessibleName(new RegExp(`^${RegExp.escape(item.label)}\\s*\\(.+\\)$`));
+  }
 });
 
 test("a post ends with other posts to keep reading, never itself", async ({ page }) => {
