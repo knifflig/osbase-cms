@@ -1,4 +1,6 @@
 {
+	// No Node types (types: []) and the Disposable lib: the community scanner lints src without
+	// @types/node, and LogTape's getConsoleSink returns Sink & Disposable.
 	"compilerOptions": {
 		"inlineSourceMap": true,
 		"inlineSources": true,
@@ -13,7 +15,8 @@
 		"skipLibCheck": true,
 		"forceConsistentCasingInFileNames": true,
 		"allowSyntheticDefaultImports": true,
-		"lib": ["ES2021", "DOM"]
+		"lib": ["ES2021", "DOM", "ESNext.Disposable"],
+		"types": []
 	},
 	"include": ["src/**/*.ts"]
 }

@@ -1,4 +1,4 @@
-# <div align="center">oBase CMS</div>
+# <div align="center">SupaBase CMS</div>
 
 <div align="center">
 Write in Obsidian. Publish on your site. Your notes become the pages, posts and menus of your website, stored in your own Supabase project.

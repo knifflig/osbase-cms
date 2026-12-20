@@ -142,7 +142,7 @@ describe('Copy debug report', () => {
 		getLogger(['supabase-cms', 'notes']).warning('Something with {apiKey}', { apiKey: 'sk-123', path: 'a.md' });
 		await run('copy-debug-report');
 		expect(clipboard.text).toContain('# oBase CMS debug report');
-		expect(clipboard.text).toContain('plugin: 1.0.0');
+		expect(clipboard.text).toContain('plugin: 1.0.1');
 		expect(clipboard.text).toContain('jump: 1.2.5, enabled true, vault id set, sync settings true');
 		expect(clipboard.text).toContain('WARNING supabase-cms.notes');
 		expect(clipboard.text).toContain('"apiKey":"[redacted]"');

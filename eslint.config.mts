@@ -34,7 +34,8 @@ export default defineConfig(
 				projectService: {
 					allowDefaultProject: ['eslint.config.mts', 'manifest.json'],
 				},
-				tsconfigRootDir: import.meta.dirname,
+				// tsconfig.json has no Node types (like the registry's scanner), so this file uses the DOM's URL
+				tsconfigRootDir: decodeURIComponent(new URL('.', import.meta.url).pathname),
 				extraFileExtensions: ['.json'],
 			},
 		},
