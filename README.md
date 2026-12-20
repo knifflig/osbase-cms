@@ -51,17 +51,21 @@ You need a Supabase project (the free plan is enough to start) and Obsidian 1.13
 
 ### 2. Install the plugin
 
-oBase CMS is not in Obsidian's list of community plugins yet. Until it is, install it with BRAT, a plugin that installs other plugins from GitHub:
+In Obsidian, oBase CMS is listed as **SupaBase CMS**: that is the name you search for, and the name you see in the settings and the command palette.
+
+Open **Settings → Community plugins → Browse**, search for `SupaBase CMS`, then install and enable it.
+
+If it isn't listed yet, install it with BRAT, a plugin that installs other plugins from GitHub:
 
 1. In Obsidian, open **Settings → Community plugins → Browse**, then install and enable BRAT.
 2. In BRAT's settings, click **Add beta plugin**, paste `https://github.com/knifflig/obsidian-supabase-cms` and confirm.
-3. Turn on oBase CMS under **Community plugins**.
+3. Turn on SupaBase CMS under **Community plugins**.
 
 You can also install it by hand: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/knifflig/obsidian-supabase-cms/releases), put them in `<your vault>/.obsidian/plugins/supabase-cms/`, then restart Obsidian.
 
 ### 3. Set up your database
 
-1. Open **Settings → oBase CMS → Sync plugin**. Under **Database**, click **Copy setup SQL**.
+1. Open **Settings → SupaBase CMS → Sync plugin**. Under **Database**, click **Copy setup SQL**.
 2. In your Supabase project, open the **SQL Editor**, paste and click **Run**.
 3. Run **SupaBase Jump: Sync now** from the command palette. Then click **Copy registration SQL** and run it in the SQL Editor too.
 
@@ -90,7 +94,7 @@ Under **Website**, give your site a title and sync again. It worked when **Sync 
 
 ### Works well with
 
-These plugins are optional. **Settings → oBase CMS → Features** shows which ones you have.
+These plugins are optional. **Settings → SupaBase CMS → Features** shows which ones you have.
 
 - [Pretty Properties](https://github.com/anareaty/pretty-properties) shows a note's cover, banner and icon at the top of the note.
 - [Front Matter Title](https://github.com/snezhig/obsidian-front-matter-title) shows each note's title instead of its file name.
@@ -134,7 +138,7 @@ Click **Copy removal SQL** in the plugin's settings and run it in the SQL Editor
 
 ## Development
 
-oBase CMS is version 0.1 and in development: expect changes before 1.0.
+oBase CMS is at version 1.0 and follows semantic versioning: a breaking change to the settings, the properties or the public `cms_*` views gets a new major version. The database setup carries its own schema version in `supabase/cms.sql`, and **Copy setup SQL** always gives you the one that matches the plugin.
 
 ```bash
 npm install

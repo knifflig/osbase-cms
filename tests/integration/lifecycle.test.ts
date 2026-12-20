@@ -85,7 +85,7 @@ describe('onload', () => {
 				throw new Error('boom');
 			};
 		});
-		expect(Notice.shown).toEqual(['oBase CMS could not start. Details are in the log; try reloading the plugin.']);
+		expect(Notice.shown).toEqual(['SupaBase CMS could not start. Details are in the log; try reloading the plugin.']);
 		expect(plugin.logs.recent().find((r) => r.level === 'fatal')?.message).toBe('oBase CMS could not start: boom');
 		plugin.unload();
 	});

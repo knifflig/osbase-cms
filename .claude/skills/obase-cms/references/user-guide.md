@@ -181,11 +181,11 @@ In this tutorial you write the first post of Crumb & Co and publish it.
 
 ## Write the post
 
-1. Open the command palette and run **oBase CMS: New note in…**. Choose **Content: posts**, type
+1. Open the command palette and run **SupaBase CMS: New note in…**. Choose **Content: posts**, type
    the title `Feed your starter` and press Enter.
 2. Fill in **description** with one or two sentences.
 
-![[post-new-note-command.png|The command palette with oBase CMS: New note in… selected]]
+![[post-new-note-command.png|The command palette with SupaBase CMS: New note in… selected]]
 
 Your note in `content/posts/Feed your starter.md` now reads like this:
 

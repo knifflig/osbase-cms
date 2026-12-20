@@ -10,6 +10,10 @@ SupaBase Jump syncs every file to `public.vault_files` in Supabase; triggers fro
 turn the files into entries; a website reads them from the public `cms_*` views with the anon key.
 The plugin `supabase-cms` holds the settings, writes new notes and checks them.
 
+In Obsidian the plugin is listed as **SupaBase CMS** (the `name` in `manifest.json`, because the community
+registry rejects names that start with "ob"): the settings tab, the command palette prefix and the log
+tab use that name; the brand everywhere else is oBase CMS.
+
 This skill describes the CMS **as the code has it now**. The code is the truth: when this skill and the
 code disagree, the code wins, and you fix this skill (and say so). Where to look:
 

@@ -276,7 +276,7 @@ date, list) for every CMS property.
 
 ## 5. Commands
 
-Command palette names (prefix **oBase CMS:**):
+Command palette names (prefix **SupaBase CMS:**):
 
 | Command | Does | Available |
 |---|---|---|

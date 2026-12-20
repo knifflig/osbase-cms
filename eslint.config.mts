@@ -41,6 +41,11 @@ export default defineConfig(
 	},
 	...obsidianmd.configs.recommended,
 	{
+		// the registry's checks on manifest.json, the id included (turned on for the first submission)
+		files: ['manifest.json'],
+		rules: { 'obsidianmd/validate-manifest': ['error', { checkId: true }] },
+	},
+	{
 		files: ['src/**/*.ts'],
 		rules: {
 			'obsidianmd/ui/sentence-case': ['warn', { acronyms: ['SQL', 'URL', 'ID'] }],

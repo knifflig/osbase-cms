@@ -15,6 +15,14 @@ jobs:
         steps:
             - uses: actions/checkout@v6
 
+            # Obsidian finds a release by the version in manifest.json: the tag must be exactly that, without a "v"
+            - name: Tag matches manifest.json
+              run: |
+                  tag="${GITHUB_REF#refs/tags/}"
+                  version="$(jq -r .version manifest.json)"
+                  [ "$tag" = "$version" ] || { echo "Tag $tag does not match manifest.json version $version"; exit 1; }
+                  jq -e --arg v "$version" 'has($v)' versions.json >/dev/null || { echo "versions.json has no entry for $version"; exit 1; }
+
             - name: Use Node.js
               uses: actions/setup-node@v6
               with:
