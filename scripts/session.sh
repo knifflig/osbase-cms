@@ -20,7 +20,7 @@
 #   --apply-sql --yes  apply this checkout's latest supabase/versions/cms.vN.sql to the stack (affects every session on it;
 #                    registered sites are kept)
 #
-# Steps of `up`: dependencies and build, the vault seeded from the pinned commit MOCKUPS_REF of the
+# Steps of `up`: dependencies and build (the plugin and the website app in app/), the vault seeded from the pinned commit MOCKUPS_REF of the
 # orphan branch mockups, Obsidian with SupaBase Jump, BRAT and this plugin (from source) on a DevTools
 # port of its own, the upload to vault id crumb-<id>, cms.register_site, the web app on its own port.
 set -euo pipefail
@@ -137,6 +137,8 @@ if [ -z "$missing" ] && ! _coder_ok; then missing="CODER_SESSION_TOKEN (not acce
 [ -z "$missing" ] || export DEV_NO_SYNC=1
 
 ensure_deps || exit 1
+# the website app's build (app/dist): a development build of the plugin serves it on "Open website"
+ensure_app || say "the website app's build failed (see $state/app-build.log); Open website needs app/dist"
 
 # --- the vault: seeded from the pinned commit of the orphan branch mockups
 vault_dir=$here/mockups

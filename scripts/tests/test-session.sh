@@ -20,6 +20,7 @@ cp "$root/scripts/session.sh" "$root/scripts/cleanup.sh" "$repo/scripts/"
 cp "$root/scripts/lib/env.sh" "$root/scripts/lib/deps.sh" "$repo/scripts/lib/"
 echo 'select 1;' > "$repo/supabase/versions/cms.v5.sql"
 echo '{}' > "$repo/package-lock.json"
+mkdir -p "$repo/app" && echo '{}' > "$repo/app/package.json" && echo '{}' > "$repo/app/package-lock.json"
 git -C "$repo" init -q -b feature/x
 git -C "$repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m base
 # the seed: an orphan commit with one note
@@ -63,7 +64,7 @@ exec "$real_node" "\$@"
 EOF
 cat > "$tmp/bin/npm" << EOF
 #!/usr/bin/env bash
-echo "npm \$*" >> "$calls"
+echo "npm \$* in \$(basename "\$PWD")" >> "$calls"
 [ "\$1" != ci ] || mkdir -p node_modules
 EOF
 cat > "$tmp/bin/curl" << EOF
@@ -101,6 +102,8 @@ grep -q "^curl" "$calls" && fail "without access nothing reaches the stack"
 id=$(node -p "require('$repo/.setup-state/session.json').id")
 case $id in feature-x-????) ;; *) fail "session id from the branch: $id" ;; esac
 grep -q "port=9450 id=crumb-$id" "$calls" || fail "first DevTools port and vault id crumb-<id>"
+grep -q "npm ci --no-audit --no-fund in app" "$calls" || fail "the website app's dependencies are installed"
+grep -q "npm run build in app" "$calls" || fail "the website app is built (Open website serves app/dist)"
 
 # 2. a rerun keeps the session and the vault's files
 echo changed > "$repo/mockups/note.md"
