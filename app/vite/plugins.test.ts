@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { BOOT_BUDGET, compileBoot } from './boot-inline';
 import { compileTree } from './precompile-messages';
-import { productionModules, sourcesCss } from './tailwind-sources';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { productionModules, SOURCES_FILE, sourcesCss, tailwindSources } from './tailwind-sources';
 
 describe('the boot script', () => {
 	it('compiles to one classic script within its budget', async () => {
@@ -29,4 +30,17 @@ describe('Tailwind sources', () => {
 		expect(rel).not.toContain('src/components/ui/card.tsx');
 		expect(sourcesCss(modules.slice(0, 1))).toMatch(/^\/\* generated[^\n]*\n@source "\.\.\/\.\.\/index\.html";\n@source "\.\.\/[^"]+";\n$/);
 	}, 60_000);
+
+	it('is not rewritten by a test run (check:bundle reads the last build\'s list)', () => {
+		const before = readFileSync(SOURCES_FILE, 'utf8');
+		const marker = '/* the last build */\n';
+		try {
+			writeFileSync(SOURCES_FILE, marker);
+			const plugin = tailwindSources() as unknown as { configResolved: (config: { command: string }) => void };
+			plugin.configResolved({ command: 'serve' });
+			expect(readFileSync(SOURCES_FILE, 'utf8')).toBe(marker);
+		} finally {
+			writeFileSync(SOURCES_FILE, before);
+		}
+	});
 });

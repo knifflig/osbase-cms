@@ -8,7 +8,9 @@
 // - build: a quick production bundle of src/main.tsx (Vite's own build, no output written, CSS left out)
 //   gives the modules that survive tree shaking, with import.meta.env.DEV false, so the gallery and all
 //   only it imports are not in it; their files become the @source lines
-// - dev server and tests: all of src, so the gallery (/_ui) shows every component with its classes
+// - dev server: all of src, so the gallery (/_ui) shows every component with its classes
+// - tests (Vitest, which leaves CSS out): nothing is written, so a test run never replaces the list of
+//   the last build, which npm run check:bundle reads
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -84,8 +86,8 @@ export function tailwindSources(): Plugin {
 		enforce: 'pre',
 		configResolved(config) {
 			command = config.command;
-			// the dev server and tests: everything in src
-			if (command === 'serve') write(sourcesCss([SRC]));
+			// the dev server: everything in src; tests keep the last build's list
+			if (command === 'serve' && !process.env.VITEST) write(sourcesCss([SRC]));
 		},
 		async buildStart() {
 			if (command === 'build') write(sourcesCss(await productionModules()));
