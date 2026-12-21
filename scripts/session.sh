@@ -15,6 +15,8 @@
 #   --id ID          the session id (default: <branch slug>-<4 hex>, kept in .setup-state/session.json)
 #   --reseed         seed the vault again from MOCKUPS_REF (the session's server copy is purged first)
 #   --no-site        no web app in the workspace
+#   --redeploy       rebuild the web app even when it runs and docs/ is unchanged (also gives it a new
+#                    FLAGS_SECRET); a rerun otherwise keeps a running, unchanged web app
 #   --apply-sql --yes  apply this checkout's supabase/cms.sql to the stack (affects every session on it;
 #                    registered sites are kept)
 #
@@ -29,7 +31,7 @@ die() { say "$*"; exit 1; }
 
 cmd=up
 case ${1:-} in up | info | site-key) cmd=$1; shift ;; esac
-stack="" dir="" branch="" id="" reseed=0 site=1 apply_sql=0 yes=0
+stack="" dir="" branch="" id="" reseed=0 site=1 redeploy=0 apply_sql=0 yes=0
 while [ $# -gt 0 ]; do
   case $1 in
     --stack) stack=${2:?}; shift 2 ;;
@@ -38,6 +40,7 @@ while [ $# -gt 0 ]; do
     --id) id=${2:?}; shift 2 ;;
     --reseed) reseed=1; shift ;;
     --no-site) site=0; shift ;;
+    --redeploy) redeploy=1; shift ;;
     --apply-sql) apply_sql=1; shift ;;
     --yes) yes=1; shift ;;
     *) die "unknown option $1 (see the head of scripts/session.sh)" ;;
@@ -60,6 +63,7 @@ if [ -n "$dir" ] && [ "$(cd "$dir" 2> /dev/null && pwd || true)" != "$here" ]; t
   [ -z "$id" ] || opts+=(--id "$id")
   [ "$reseed" = 0 ] || opts+=(--reseed)
   [ "$site" = 1 ] || opts+=(--no-site)
+  [ "$redeploy" = 0 ] || opts+=(--redeploy)
   [ "$apply_sql" = 0 ] || opts+=(--apply-sql)
   [ "$yes" = 0 ] || opts+=(--yes)
   exec "$dir/scripts/session.sh" "$cmd" "${opts[@]}"
@@ -205,9 +209,19 @@ put_env CMS_SITE "$vault_id"
 if [ "$site" = 1 ]; then
   export DEVSTACK_SESSION=$id CMS_SITE=$vault_id
   ensure_docs || say "the website's setup failed (see $state/docs-setup.log)"
-  if (cd docs && scripts/devstack.sh deploy --server > "../$state/site-deploy.log" 2>&1); then
+  # what a deploy ships: the files devstack.sh deploy_server copies, and the CMS site
+  tree=$(
+    cd docs
+    git ls-files -co --exclude-standard -z | while IFS= read -r -d '' f; do if [ -f "$f" ]; then sha256sum "$f"; fi; done
+    echo "CMS_SITE=$CMS_SITE"
+  )
+  tree=$(sha256sum <<< "$tree" | cut -c1-64)
+  if [ "$redeploy" = 0 ] && [ "$tree" = "$(json_get siteTree)" ] &&
+    (cd docs && scripts/devstack.sh status 2> /dev/null) | grep -q '^running'; then
+    say "web app: unchanged, $(json_get siteUrl)"
+  elif (cd docs && scripts/devstack.sh deploy --server > "../$state/site-deploy.log" 2>&1); then
     url=$(cd docs && scripts/devstack.sh url)
-    save siteUrl="$url"
+    save siteUrl="$url" siteTree="$tree"
     say "web app: $url"
   else
     say "the web app did not deploy (see $state/site-deploy.log)"

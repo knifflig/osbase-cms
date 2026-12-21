@@ -85,6 +85,7 @@ cat > "$repo/docs/scripts/devstack.sh" << EOF
 #!/usr/bin/env bash
 echo "devstack \$* session=\${DEVSTACK_SESSION:-} site=\${CMS_SITE:-}" >> "$calls"
 [ "\$1" != url ] || echo "https://3100--main--ws-dev--me.example"
+[ "\$1" != status ] || cat "$tmp/site-status" 2> /dev/null || echo "not running"
 EOF
 chmod +x "$tmp/bin/"* "$repo/docs/scripts/"*
 git -C "$repo" add -A && git -C "$repo" -c user.email=t@t -c user.name=t commit -q -m scripts
@@ -135,6 +136,29 @@ grep -q "devstack deploy --server session=$id site=crumb-$id" "$calls" || fail "
 grep -q "CMS_SITE=crumb-$id" "$repo/docs/.env.local" || fail "docs/.env.local names the session's site"
 [ "$(stat -c %a "$repo/docs/.env.local")" = 600 ] || fail "docs/.env.local is private"
 echo "$out" | grep -qE "s3cret|anon-k" && fail "no secret in the output"
+
+# 4b. a rerun keeps a running, unchanged web app; a change, a stopped site or --redeploy deploys it
+echo "running (pid 1), http://localhost:3100 answers 200" > "$tmp/site-status"
+deploys() { grep -c "devstack deploy" "$calls" || true; }
+: > "$calls"
+out=$(run "${creds[@]}" T_CODER=tok bash scripts/session.sh)
+[ "$(deploys)" = 0 ] || fail "an unchanged, running web app is not deployed again"
+echo "$out" | grep -q "web app: unchanged" || fail "the rerun says the web app is unchanged"
+echo "changed" >> "$repo/docs/README.md"
+: > "$calls"
+run "${creds[@]}" T_CODER=tok bash scripts/session.sh > /dev/null
+[ "$(deploys)" = 1 ] || fail "a change in docs/ deploys the web app again"
+echo "not running" > "$tmp/site-status"
+: > "$calls"
+run "${creds[@]}" T_CODER=tok bash scripts/session.sh > /dev/null
+[ "$(deploys)" = 1 ] || fail "a stopped web app is deployed again"
+echo "running (pid 1), http://localhost:3100 answers 200" > "$tmp/site-status"
+: > "$calls"
+run "${creds[@]}" T_CODER=tok bash scripts/session.sh --redeploy > /dev/null
+[ "$(deploys)" = 1 ] || fail "--redeploy deploys the web app"
+: > "$calls"
+run "${creds[@]}" T_CODER=tok bash scripts/session.sh > /dev/null
+[ "$(deploys)" = 0 ] || fail "after --redeploy a rerun keeps the web app"
 
 # 5. cleanup: exactly this session, then nothing
 : > "$calls"

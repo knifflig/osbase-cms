@@ -38,7 +38,7 @@ The dev stack is the Coder workspace `osbase-cms-dev` (template `dev-stack`; `DE
 | `scripts/devstack.sh url` / `status` / `logs` / `stop` | The site's address (owner only, needs a Coder login in the browser), state, log, stop.             |
 | `scripts/devstack.sh remove`                           | With `DEVSTACK_SESSION`: stop and delete the session's site, free its port.                        |
 
-With `DEVSTACK_SESSION=<id>` every command works on that development session's own site (`~/sessions/<id>/` in the workspace, a port of its own from `SITE_PORTS`, default 3100-3199, kept in `~/sessions/ports`), so the sites of several branches run side by side. The parent repository's `scripts/session.sh` sets it.
+With `DEVSTACK_SESSION=<id>` every command works on that development session's own site (`~/sessions/<id>/` in the workspace, a port of its own from `SITE_PORTS`, default 3100-3199, kept in `~/sessions/ports`), so the sites of several branches run side by side. The parent repository's `scripts/session.sh` sets it. It deploys again only when `docs/` changed or the site is not running (`--redeploy` forces it).
 
 `deploy` runs `functions` first, because the workspace's loader refills `~/.functions` (the edge runtime's folder) on restart and sync. The runtime needs a `main` router and the workspace has none, so `functions` installs `scripts/devstack/functions-main.ts` as one. It checks JWTs for every function except `cms-media`, which gets no secrets.
 
