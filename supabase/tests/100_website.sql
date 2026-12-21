@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(72);
+select plan(74);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -300,7 +300,22 @@ select set_has($$select file_path, path, lang from public.cms_note_paths('web')$
 select is((select count(*) from public.cms_note_paths('web') where file_path not like 'pages/%' and file_path not like 'content/%'),
   0::bigint, 'cms_note_paths: only notes with an address');
 select is((select count(*) from public.cms_note_paths('nowhere')), 0::bigint, 'cms_note_paths: an unknown site has no rows');
+select is((select count(*) from public.cms_note_paths('w1')), 0::bigint, 'cms_note_paths: the vault id is not the site key: no rows');
 reset role;
+-- a collection with its own pages (authors, public) and one without (audience, not public)
+select pg_temp.settings(jsonb_set(pg_temp.config(), '{collections,items}', (pg_temp.config() #> '{collections,items}') ||
+  '[{"name": "audience", "folder": "audience", "kind": "entries", "public": false, "route": "audience", "nested": false, "properties": []}]'));
+select pg_temp.put('collections/authors/Ada.md', '{"title": "Ada", "draft": false}');
+select pg_temp.put('collections/audience/Beginner.md', '{"title": "Beginner", "draft": false}');
+select pg_temp.sign_in('00000000-0000-0000-0000-0000000000a1');
+set local role authenticated;
+select results_eq($$select file_path from public.cms_note_paths('web') where file_path like 'collections/%'$$,
+  $$values ('collections/authors/Ada.md')$$,
+  'cms_note_paths: a collection entry with its own page is listed, one without (route_base null) is not');
+reset role;
+select pg_temp.sign_out();
+update public.vault_files set deleted = true where path in ('collections/authors/Ada.md', 'collections/audience/Beginner.md');
+select pg_temp.settings(pg_temp.config());
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
 set local role authenticated;
 select is((select count(*) from public.cms_note_paths('web')), 0::bigint, 'cms_note_paths: a member who is not an editor gets none');
