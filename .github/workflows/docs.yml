@@ -3,13 +3,16 @@ name: Website
 # Builds the project website (docs/, a subtree of obase-cms-starter) from the published content in
 # Supabase, not from files in this repository, and publishes it on GitHub Pages. The repository
 # variables name the CMS: DOCS_SUPABASE_URL, DOCS_SUPABASE_PUBLISHABLE_KEY (the public key) and
-# DOCS_CMS_SITE. Content changes in Supabase need a manual run (Actions → Website → Run workflow).
+# DOCS_CMS_SITE. Run by hand only (Actions → Website → Run workflow); the field "branch" names the
+# branch to build and publish (default main).
 
 on:
     workflow_dispatch:
-    push:
-        branches: [main]
-        paths: ['docs/**', '.github/workflows/docs.yml']
+        inputs:
+            branch:
+                description: Branch to build and publish
+                type: string
+                default: main
 
 permissions:
     contents: read
@@ -36,6 +39,7 @@ jobs:
         steps:
             - uses: actions/checkout@v6
               with:
+                  ref: ${{ inputs.branch || 'main' }}
                   fetch-tags: true # the footer shows the latest release tag
             - uses: actions/setup-node@v6
               with:
@@ -43,6 +47,12 @@ jobs:
                   cache: 'npm'
                   cache-dependency-path: docs/package-lock.json
             - run: npm ci
+            # fails fast, with one line, when the Supabase is down (a stopped Coder workspace) or the key is wrong
+            - name: Supabase reachable
+              env:
+                  NEXT_PUBLIC_SUPABASE_URL: ${{ vars.DOCS_SUPABASE_URL }}
+                  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.DOCS_SUPABASE_PUBLISHABLE_KEY }}
+              run: npm run check:connection
             - name: Build from Supabase
               env:
                   NEXT_PUBLIC_SUPABASE_URL: ${{ vars.DOCS_SUPABASE_URL }}

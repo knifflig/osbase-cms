@@ -1,5 +1,6 @@
 import { toUrl } from "@/lib/cms/paths";
 import type { EntryRow, PathRow } from "@/lib/cms/types";
+import { absoluteUrl } from "@/lib/site/base-path";
 
 type Item = { url: string; alternates: Record<string, string> };
 
@@ -16,7 +17,7 @@ export function sitemapItems(
   entries: Pick<EntryRow, "path" | "lang" | "translations" | "noindex">[],
   defaultLocale: string,
 ): Item[] {
-  const abs = (path: string) => new URL(toUrl(path), siteUrl).toString();
+  const abs = (path: string) => absoluteUrl(toUrl(path), siteUrl);
   const byPath = new Map(entries.map((e) => [e.path, e]));
   return paths
     .filter((p) => p.access === "public" && !byPath.get(p.path)?.noindex)

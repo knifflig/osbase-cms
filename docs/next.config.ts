@@ -6,6 +6,7 @@ import createNextIntlPlugin from "next-intl/plugin";
 import "./env"; // validates the environment at build time
 import { loadSiteSettings } from "./lib/cms/languages";
 import { probeMedia } from "./lib/cms/media-probe";
+import { basePathOf } from "./lib/site/base-path";
 
 // One code base, two ways to run it (docs/architecture.md):
 //   SITE_MODE=static (default) -> `next build` writes a static site to out/, hosted anywhere.
@@ -31,9 +32,12 @@ export default async function config(phase: string): Promise<NextConfig> {
   if (phase === PHASE_PRODUCTION_BUILD)
     rmSync(join(process.cwd(), ".next/cache/fetch-cache"), { recursive: true, force: true });
   const [site, mediaBase] = await Promise.all([loadSiteSettings(), probeMedia()]);
+  // a site URL with a path (https://owner.github.io/repo) puts the site under that path (lib/site/base-path.ts)
+  const basePath = basePathOf(site.siteUrl);
 
   const nextConfig: NextConfig = {
     output: server ? undefined : "export",
+    ...(basePath && { basePath }),
     cacheComponents: server,
     partialPrefetching: server,
     pageExtensions: server
@@ -50,6 +54,7 @@ export default async function config(phase: string): Promise<NextConfig> {
     },
     env: {
       SITE_MODE: mode,
+      CMS_BASE_PATH: basePath,
       CMS_LOCALES: site.locales.join(","),
       CMS_DEFAULT_LOCALE: site.defaultLocale,
       CMS_SITE_URL: site.siteUrl ?? "",

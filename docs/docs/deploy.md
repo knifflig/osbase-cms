@@ -14,6 +14,8 @@ What the host serves:
 - `/` is `out/index.html`: an instant redirect (meta refresh) to the default language, with links to every language. The build also writes a redirect page for each old address from the CMS (`cms_redirects`) and for each language without a home page of its own (to the home the CMS names for it). `out/_redirects` lists them with their HTTP status, 301 for old addresses and 302 for language homes, for hosts that read that file (Netlify, Cloudflare Pages). On those hosts, add the line `/ /<default-language>/ 301` to it yourself.
 - Addresses that do not exist: the host should serve `out/404.html`. Configure it as the error page if your host does not do this itself.
 
+A site under a path of its host, such as a GitHub Pages project site, gets that path from its URL in the CMS: with `https://<owner>.github.io/<repository>` there, links, assets, redirect pages, `_redirects`, the sitemap and `robots.txt` carry `/<repository>`. The path is read at build time, like the languages: changing it takes a new build.
+
 ## Server
 
 ```bash

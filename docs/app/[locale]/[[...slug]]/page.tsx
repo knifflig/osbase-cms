@@ -11,6 +11,7 @@ import { resolve, siteFor, staticParams } from "@/lib/cms/queries";
 import { mediaUrl } from "@/lib/cms/media-url";
 import { alternates, siteUrl } from "@/lib/i18n/alternates";
 import { requireLocale } from "@/lib/i18n/locale";
+import { withBase } from "@/lib/site/base-path";
 
 // Every CMS address: /<lang>/<slug…> asks cms_resolve what is there (an entry, a listing, a redirect)
 // and renders it. A static build writes every address in cms_paths and cms_redirects; server mode
@@ -92,8 +93,8 @@ export default async function CmsPage({ params }: PageProps<"/[locale]/[[...slug
       if (process.env.SITE_MODE === "server") (permanent ? permanentRedirect : redirect)(target);
       return (
         <>
-          <meta httpEquiv="refresh" content={`0;url=${target}`} />
-          {permanent && <link rel="canonical" href={target} />}
+          <meta httpEquiv="refresh" content={`0;url=${withBase(target)}`} />
+          {permanent && <link rel="canonical" href={withBase(target)} />}
           <p className="page-width py-(--space-section)">
             <NextLink href={target} className="underline">
               {target}
@@ -127,7 +128,7 @@ async function WebSiteJsonLd({ lang }: { lang: string }) {
     name: site.title ?? undefined,
     description: site.description ?? undefined,
     inLanguage: lang,
-    ...(base && { url: new URL(toUrl(`/${lang}`), base).toString() }),
+    ...(base && { url: new URL(toUrl(`/${lang}`).slice(1), base).toString() }),
   };
   return <JsonLd data={{ "@context": "https://schema.org", ...website }} />;
 }

@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to osBase CMS will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.3] - 2026-12-21
+
+Initial public release. osBase CMS is a realtime website editor, right in your Obsidian vault. Write your pages, blog posts, menus and authors as notes and mark each one as Draft, Scheduled or Published. SupaBase Jump copies them to your own Supabase project, and your website reads them from there when a visitor opens a page, so a fixed typo or a new post shows up as soon as Obsidian has synced.
+
+You need Obsidian 1.13.2 or newer (desktop or mobile), [SupaBase Jump](https://github.com/brianstm/obsidian-supabase-jump) with **Sync settings, themes and plugins** turned on, a Supabase project (the free plan is enough) and a website that reads your content. [Start](https://knifflig.github.io/osbase-cms/en/start) sets everything up in three short lessons.
+
+### Added
+
+- Pages, posts and header and footer menus, from the folders `pages` and `content`
+- Drafts, publish dates in the future and end dates
+- Collections such as authors and categories, which your website can list and filter by
+- Covers with alternative text, captions and credits, with image sizes filled in for you
+- More than one language, each with its own addresses and home page
+- Old addresses that lead to the new one when you rename or move a note
+- Courses and series: one post with several chapters, each on its own page
+- Notes for signed-in members only
+- **Check this note** and **Check all content**, which say what keeps a note offline and how to fix it
+- A dashboard, `CMS.base`, with every note and its status. With Bases CMS it shows cards
+- **Autosetup**, which creates the folders, home page and footer pages you are missing
+- **Show setup SQL** and **Show removal SQL**: one script sets up the database, the other removes it and leaves your notes alone
+- The example vault Crumb & Co on the branch [`mockups`](https://github.com/knifflig/osbase-cms/tree/mockups), a small bakery that shows every feature
+- The plugin makes no network requests and collects no data. Your content stays in your vault and your own Supabase project

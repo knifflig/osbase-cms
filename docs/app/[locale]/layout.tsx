@@ -15,6 +15,7 @@ import { mediaUrl } from "@/lib/cms/media-url";
 import { mediaFor, siteFor } from "@/lib/cms/queries";
 import { faviconHref } from "@/lib/site/favicon";
 import { siteUrl } from "@/lib/i18n/alternates";
+import { withBase } from "@/lib/site/base-path";
 import { clientMessages } from "@/lib/i18n/client-messages";
 import { textDirection } from "@/lib/i18n/direction";
 import "../globals.css";
@@ -38,7 +39,8 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: siteUrl(),
     title: { default: name, template: `%s · ${name}` },
     description: site.description ?? undefined,
-    icons: { icon: icon ?? "/favicon.ico" },
+    // relative URLs are joined onto metadataBase, which has the base path; without it, add it here
+    icons: { icon: icon ?? (siteUrl() ? "/favicon.ico" : withBase("/favicon.ico")) },
   };
 }
 

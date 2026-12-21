@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { ConnectionStatus } from "@/components/connection-status";
 import { localePath } from "@/lib/i18n/paths";
+import { withBase } from "@/lib/site/base-path";
 import { routing } from "@/i18n/routing";
 
 // A developer page outside the language tree (/status/), in the default language.
@@ -21,7 +22,7 @@ export default async function StatusPage() {
         <ConnectionStatus detailed />
       </Suspense>
       <p>
-        <a href={localePath(routing.defaultLocale)} className="underline">
+        <a href={withBase(localePath(routing.defaultLocale))} className="underline">
           {t("Status.back")}
         </a>
       </p>

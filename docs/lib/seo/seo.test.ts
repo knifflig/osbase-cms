@@ -59,3 +59,22 @@ describe("sitemap.xml", () => {
     expect(sitemapXml(items)).toContain('hreflang="de" href="https://example.org/de/b/"');
   });
 });
+
+describe("under a base path", () => {
+  it("robots.txt names the site's own paths and the sitemap under the base path", () => {
+    const txt = robotsTxt("https://knifflig.github.io/osbase-cms");
+    expect(txt).toContain("Allow: /osbase-cms/");
+    expect(txt).toContain("Disallow: /osbase-cms/status/");
+    expect(txt).toContain("Sitemap: https://knifflig.github.io/osbase-cms/sitemap.xml");
+  });
+
+  it("sitemap URLs keep the base path", () => {
+    const [item] = sitemapItems(
+      "https://knifflig.github.io/osbase-cms",
+      [path({ path: "/en/docs" })],
+      [],
+      "en",
+    );
+    expect(item.url).toBe("https://knifflig.github.io/osbase-cms/en/docs/");
+  });
+});
