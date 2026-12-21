@@ -861,7 +861,7 @@ language sql immutable set search_path = '' as $$
                                                then cms.j_obj(r -> 'levels') -> t else d #> array['levels', t] end)
                from unnest(array['file', 'view', 'console']) t),
     'areas', (select coalesce(jsonb_object_agg(a, cms.j_obj(r -> 'areas') -> a), '{}')
-              from unnest(array['settings', 'notes', 'structure', 'check', 'dashboard', 'setup', 'vault', 'jump', 'log']) a
+              from unnest(array['settings', 'notes', 'structure', 'check', 'dashboard', 'setup', 'vault', 'jump', 'log', 'website']) a
               where jsonb_typeof(cms.j_obj(r -> 'areas') -> a) = 'string'
                 and cms.j_obj(r -> 'areas') ->> a in ('trace', 'debug', 'info', 'warning', 'error', 'fatal')),
     'fileDays', case when jsonb_typeof(r -> 'fileDays') = 'number' and (r ->> 'fileDays')::numeric % 1 = 0 and (r ->> 'fileDays')::numeric >= 1
