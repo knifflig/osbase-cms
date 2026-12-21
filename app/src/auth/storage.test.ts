@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sessionKey } from '@/boot/start';
 import { config } from '@/test/cms';
-import { authStorage, arm, disarm } from './storage';
+import { authStorage, arm, disarm, hasAuthReturn, pendingAuthReturn, takeAuthReturn } from './storage';
 
 afterEach(() => {
 	localStorage.clear();
@@ -12,7 +12,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-const win = { localStorage, location: window.location } as Window;
+const win = { localStorage } as Window;
 
 describe('the session storage', () => {
 	it('writes nothing before a sign-in', () => {
@@ -32,10 +32,21 @@ describe('the session storage', () => {
 		void storage.removeItem(sessionKey(config.supabaseUrl));
 		expect(localStorage.length).toBe(0);
 	});
-	it('writes the session a sign-in link brings back', () => {
-		window.history.replaceState(null, '', '/en/post#access_token=x&refresh_token=y&type=magiclink');
+	it('takes a sign-in link answer out of the address and then writes the session it brings', () => {
+		window.history.replaceState(null, '', '/en/post?x=1#access_token=x&refresh_token=y&type=magiclink');
+		takeAuthReturn(window);
+		expect(window.location.pathname + window.location.search + window.location.hash).toBe('/en/post?x=1');
+		expect(hasAuthReturn()).toBe(true);
 		void authStorage(config.supabaseUrl, win).setItem(sessionKey(config.supabaseUrl), '{}');
 		expect(localStorage.length).toBe(1);
+		expect(Object.fromEntries(pendingAuthReturn() ?? [])).toEqual({ access_token: 'x', refresh_token: 'y', type: 'magiclink' });
+		expect(pendingAuthReturn()).toBeNull();
+	});
+	it('leaves any other fragment alone', () => {
+		window.history.replaceState(null, '', '/#/en/post#top');
+		takeAuthReturn(window);
+		expect(window.location.hash).toBe('#/en/post#top');
+		expect(hasAuthReturn()).toBe(false);
 	});
 	it('keeps supabase-js from storing anything for an anonymous visitor (auth, realtime)', async () => {
 		vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }));

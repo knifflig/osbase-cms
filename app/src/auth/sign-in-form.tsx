@@ -1,12 +1,11 @@
 'use no memo';
-// The sign-in form (shadcn's Input, Label and Button; the flow is supabase-js auth, src/auth/session.ts):
+// The sign-in form (shadcn's Input and Button; the flow is supabase-js auth, src/auth/session.ts):
 // e-mail with a password or with a magic link, a password reset link, and one button per OAuth provider
 // the stack turned on. A new password after a reset link: NewPasswordForm.
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { oauthProviders, sendMagicLink, sendPasswordReset, setNewPassword, signInWithPassword, signInWithProvider } from './session';
 
 type Mode = 'password' | 'link' | 'reset';
@@ -31,7 +30,10 @@ function Field({ label, children }: { label: string; children: (id: string) => R
 	const id = useId();
 	return (
 		<div className="grid gap-2">
-			<Label htmlFor={id}>{label}</Label>
+			{/* a plain label: shadcn's Label carries peer-* classes for controls this form does not have */}
+			<label htmlFor={id} className="text-sm leading-none font-medium">
+				{label}
+			</label>
 			{children(id)}
 		</div>
 	);

@@ -6,7 +6,7 @@
 import type { AuthChangeEvent, Session, SupabaseClient } from '@supabase/supabase-js';
 import { cms, getSupabase } from '@/cms/client';
 import { auth, type Reader } from './state';
-import { arm } from './storage';
+import { arm, pendingAuthReturn } from './storage';
 
 let wired: Promise<SupabaseClient> | undefined;
 
@@ -27,14 +27,28 @@ export function onAuthChange(event: AuthChangeEvent, session: Session | null): v
 
 /** supabase-js with its auth events wired to the app (once). */
 export function connectAuth(): Promise<SupabaseClient> {
-	wired ??= getSupabase().then((supabase) => {
+	wired ??= getSupabase().then(async (supabase) => {
 		// the callback must not await supabase calls (auth-js holds its lock while it runs)
 		supabase.auth.onAuthStateChange((event, session) => {
 			if (event !== 'INITIAL_SESSION' || session) onAuthChange(event, session);
 		});
+		await completeSignIn(supabase, pendingAuthReturn());
 		return supabase;
 	});
 	return wired;
+}
+
+/**
+ * The answer of a sign-in link, taken from the address at boot (src/auth/storage.ts takeAuthReturn, so
+ * the router never sees it): its tokens become the session; a password reset link opens the new-password
+ * form. An error answer (an expired link) leaves the reader signed out.
+ */
+export async function completeSignIn(supabase: SupabaseClient, answer: URLSearchParams | null): Promise<void> {
+	const access_token = answer?.get('access_token');
+	const refresh_token = answer?.get('refresh_token');
+	if (!access_token || !refresh_token) return;
+	const { error } = await supabase.auth.setSession({ access_token, refresh_token });
+	if (!error && answer?.get('type') === 'recovery') auth.set({ recovery: true });
 }
 
 /** The address a sign-in link or OAuth leads back to: this page, without a fragment. */

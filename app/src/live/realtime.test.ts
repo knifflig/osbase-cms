@@ -4,7 +4,8 @@ import { initCms } from '@/cms/client';
 import { createPages } from '@/cms/pages';
 import { config, crumbShell, ok } from '@/test/cms';
 import { onListingChange } from './bus';
-import { connect } from './realtime';
+import { CHANGE_EVENT, editorTopic, publicTopic } from '@/cms/contract';
+import { connect, topics } from './realtime';
 import { startLive } from './start';
 
 type Handler = (message: { payload: unknown }) => void;
@@ -100,6 +101,9 @@ describe('live updates', () => {
 		window.dispatchEvent(new Event('focus'));
 		expect(invalidate).toHaveBeenCalledWith(['/en/journal']);
 		stop();
+	});
+	it('use the contract topics and event', () => {
+		expect([topics.event, topics.public('s'), topics.editor('s')]).toEqual([CHANGE_EVENT, publicTopic('s'), editorTopic('s')]);
 	});
 	it('stay off when the site turned live updates off', () => {
 		const cms = initCms(config, crumbShell({ live: false }));

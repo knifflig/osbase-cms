@@ -1,9 +1,10 @@
 import type { Session } from '@supabase/supabase-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sessionKey } from '@/boot/start';
 import { initCms } from '@/cms/client';
 import { createPages } from '@/cms/pages';
 import { config, crumbShell, json, ok } from '@/test/cms';
-import { oauthProviders, onAuthChange } from './session';
+import { completeSignIn, oauthProviders, onAuthChange } from './session';
 import { auth, storedReader } from './state';
 
 const session = (email: string) => ({ user: { email } }) as unknown as Session;
@@ -39,6 +40,16 @@ describe('the session', () => {
 		onAuthChange('PASSWORD_RECOVERY', session('mia@crumb.example'));
 		expect(auth.get(() => null).recovery).toBe(true);
 	});
+	it('turns a sign-in link answer into the session; a reset link opens the new-password form', async () => {
+		const setSession = vi.fn(async () => ({ error: null }));
+		const supabase = { auth: { setSession } } as unknown as Parameters<typeof completeSignIn>[0];
+		await completeSignIn(supabase, new URLSearchParams('access_token=a&refresh_token=r&type=recovery'));
+		expect(setSession).toHaveBeenCalledWith({ access_token: 'a', refresh_token: 'r' });
+		expect(auth.get(() => null).recovery).toBe(true);
+		await completeSignIn(supabase, new URLSearchParams('error_description=expired'));
+		await completeSignIn(supabase, null);
+		expect(setSession).toHaveBeenCalledTimes(1);
+	});
 	it('lists the OAuth providers the stack turned on', async () => {
 		setup();
 		const fetchFn = vi.fn(async () => json({ external: { github: true, google: false, email: true, phone: false, anonymous_users: true, apple: true } }));
@@ -47,7 +58,7 @@ describe('the session', () => {
 		expect(await oauthProviders((async () => json({}, 500)) as unknown as typeof fetch)).toEqual([]);
 	});
 	it('reads the reader of a stored session (a refresh token, even with an expired access token)', () => {
-		const key = 'sb-cms-auth-token';
+		const key = sessionKey(config.supabaseUrl);
 		localStorage.setItem(key, JSON.stringify({ access_token: 'a', refresh_token: 'r', expires_at: 1, user: { email: 'tom@crumb.example' } }));
 		expect(storedReader(config.supabaseUrl)).toEqual({ email: 'tom@crumb.example' });
 		localStorage.setItem(key, 'not json');

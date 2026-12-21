@@ -8,9 +8,15 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { cmsPath } from '@/boot/start';
 import { getSupabase, type Cms } from '@/cms/client';
-import { CHANGE_EVENT, editorTopic, publicTopic } from '@/cms/contract';
 import { emitListingChange } from './bus';
 import { asChange, createChangeQueue, touchesMenus, type Batch } from './changes';
+
+/**
+ * The contract's topics and event (src/cms/contract.ts publicTopic, editorTopic, topics.event), written
+ * out again: importing them would keep them in the first page's chunk, where the contract module lives.
+ * realtime.test.ts checks both agree.
+ */
+export const topics = { event: 'changed', public: (site: string) => `cms:${site}`, editor: (site: string) => `cms-edit:${site}` };
 
 const DROPPED = new Set(['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED']);
 
@@ -34,7 +40,7 @@ export function connect(cms: Cms, win: Window = window, supabaseOf: () => Promis
 	const join = (supabase: SupabaseClient, topic: string, onStatus?: (status: string) => void) =>
 		supabase
 			.channel(topic, { config: { private: true } })
-			.on('broadcast', { event: CHANGE_EVENT }, ({ payload }) => {
+			.on('broadcast', { event: topics.event }, ({ payload }) => {
 				const change = asChange(payload);
 				if (change) queue.push(change);
 			})
@@ -43,7 +49,7 @@ export function connect(cms: Cms, win: Window = window, supabaseOf: () => Promis
 	// the editors' topic follows the session (supabase-js's own auth events, also for a stored session)
 	const syncEditor = (signedIn: boolean) => {
 		if (!client || stopped) return;
-		if (signedIn && !editor) editor = join(client, editorTopic(site));
+		if (signedIn && !editor) editor = join(client, topics.editor(site));
 		else if (!signedIn && editor) {
 			void client.removeChannel(editor).catch(() => undefined);
 			editor = null;
@@ -63,7 +69,7 @@ export function connect(cms: Cms, win: Window = window, supabaseOf: () => Promis
 		(supabase) => {
 			if (stopped) return;
 			client = supabase;
-			pub = join(supabase, publicTopic(site), (status) => {
+			pub = join(supabase, topics.public(site), (status) => {
 				if (stopped) return;
 				if (status === 'SUBSCRIBED') connected = true;
 				else if (DROPPED.has(status)) {

@@ -23,13 +23,21 @@ export const LIBRARY = ['src/components/ui/', 'src/components/reui/', 'src/hooks
 const GALLERY = 'src/gallery/';
 const EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx'];
 
-/** Hosts an app module may name: XML namespaces (SVG), which are identifiers, not requests. */
-export const ALLOWED_HOSTS = ['www.w3.org'];
+/**
+ * Hosts an app module may name: identifiers, not requests: XML namespaces (SVG) and the JSON-LD
+ * vocabulary (`"@context": "https://schema.org"`, src/seo/json-ld.ts).
+ */
+export const ALLOWED_HOSTS = ['www.w3.org', 'schema.org'];
 /**
  * The only built modules that may write web storage: supabase-js keeps a signed-in reader's session
  * (src/cms/client.ts, storageKey). The auth package adds its own module here when it needs one.
  */
-export const STORAGE_WRITERS = ['node_modules/@supabase/auth-js/'];
+export const STORAGE_WRITERS = [
+	'node_modules/@supabase/auth-js/',
+	// supabase-js's storage (auth.storage): it passes auth-js's writes on, and refuses them until the
+	// reader starts to sign in or already has a session (the privacy rule; src/auth/storage.test.ts)
+	'src/auth/storage.ts',
+];
 
 const isLibrary = (file) => LIBRARY.some((dir) => file.startsWith(dir));
 const isTest = (file) => /\.test\.[jt]sx?$/.test(file);

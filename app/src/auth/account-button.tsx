@@ -8,7 +8,7 @@ import { useTranslations } from 'use-intl';
 import { cms } from '@/cms/client';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { auth, storedReader } from './state';
-import { AUTH_RETURN } from './storage';
+import { hasAuthReturn } from './storage';
 
 const AccountDialog = lazy(() => import('./account-dialog'));
 
@@ -22,7 +22,7 @@ export default function AccountButton() {
 	const { reader, recovery } = useAuth();
 	const [open, setOpen] = useState(false);
 	useEffect(() => {
-		if (reader || AUTH_RETURN.test(location.href)) import('./session').then((m) => m.connectAuth()).catch(() => undefined);
+		if (reader || hasAuthReturn()) import('./session').then((m) => m.connectAuth()).catch(() => undefined);
 		// once, after the first paint; later sign-ins load it themselves
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);

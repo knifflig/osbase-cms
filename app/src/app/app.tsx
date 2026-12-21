@@ -9,7 +9,6 @@
 // its own goes to the home it borrows before asking the CMS.
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
 import { IntlProvider, useTranslations } from 'use-intl';
-import { PreviewBanner } from '@/auth/preview-banner';
 import { injectTheme } from '@/boot/start';
 import type { Cms } from '@/cms/client';
 import type { Resolved } from '@/cms/schemas';
@@ -31,6 +30,8 @@ import { SiteHeader } from './shell/site-header';
 
 // the component gallery (/_ui) exists only in development: production builds drop it and all it imports
 // what a page shows when it cannot be shown: only loaded when that happens
+// the banner over an editor's draft or a shared draft (src/auth/preview-banner.tsx)
+const PreviewBanner = lazy(() => import('@/auth/preview-banner'));
 const Problem = lazy(() => import('./fatal').then((m) => ({ default: m.Problem })));
 
 const MAX_REDIRECTS = 10;
@@ -111,7 +112,11 @@ function Site({ cms, prefetcher }: { cms: Cms; prefetcher: Prefetcher }) {
 			<SiteHeader shell={shell} lang={lang} path={path} languages={languages} />
 			<main id="main" tabIndex={-1} aria-busy={busy || undefined} className="min-h-[60vh] outline-none">
 				{busy && <Progress />}
-				<PreviewBanner page={page} />
+				{page?.kind === 'entry' && (!page.entry.published || 'shared' in page) && (
+					<Suspense>
+						<PreviewBanner page={page} />
+					</Suspense>
+				)}
 				{Gallery && path === '/_ui' ? (
 					<Suspense>
 						<Gallery />

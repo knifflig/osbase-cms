@@ -7,6 +7,7 @@
 import type { Config } from '@/boot/config';
 import type { Answer } from '@/boot/start';
 import { rpc } from '@/cms/rest';
+import { takeAuthReturn } from './storage';
 
 const PARAM = /([?&])share=([^&#]*)&?/;
 
@@ -44,8 +45,12 @@ export function sharedRequest(config: Config, token: string, resolve: (path: str
 	};
 }
 
-/** At boot, for an address with ?share=: the token taken out of it, and the page request that uses it. */
+/**
+ * At boot, for an address with ?share= or a sign-in link's answer (src/app/init.ts, before the router reads
+ * the address): both leave the address; a share token gives the page request that uses it.
+ */
 export function takeShare(win: Window, config: Config): { request: (path: string) => Promise<Answer> } | null {
+	takeAuthReturn(win);
 	const token = takeShareToken(win, config.router === 'hash');
 	return token ? { request: sharedRequest(config, token) } : null;
 }

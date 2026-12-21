@@ -11,7 +11,7 @@ export function previewOf(page: Resolved | null): 'shared' | 'unpublished' | nul
 	return page.entry.published ? null : 'unpublished';
 }
 
-export function PreviewBanner({ page }: { page: Resolved | null }) {
+export default function PreviewBanner({ page }: { page: Resolved | null }) {
 	const t = useTranslations('Preview');
 	const kind = previewOf(page);
 	if (!kind) return null;

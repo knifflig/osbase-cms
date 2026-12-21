@@ -2,7 +2,6 @@
 // and live updates reach it through cms() and getSupabase() instead of passing it down.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Config } from '@/boot/config';
-import { sessionKey } from '@/boot/start';
 import type { Shell } from './contract';
 import { createPages, type Pages } from './pages';
 import { loadShell } from './shell';
@@ -56,12 +55,8 @@ export function cms(): Cms {
  */
 export function getSupabase(): Promise<SupabaseClient> {
 	const { config } = cms();
-	supabase ??= Promise.all([import('@supabase/supabase-js'), import('@/auth/storage')]).then(([{ createClient }, { authStorage }]) =>
-		// the boot script reads the session supabase-js stores here (src/boot/start.ts, sessionKey); the
-		// storage writes nothing before someone signs in (src/auth/storage.ts)
-		createClient(config.supabaseUrl, config.key, {
-			auth: { persistSession: true, autoRefreshToken: true, storageKey: sessionKey(config.supabaseUrl), storage: authStorage(config.supabaseUrl) },
-		}),
-	);
+	// its own chunk with supabase-js: the session key the boot script reads, a storage that writes nothing
+	// before someone signs in (src/auth/supabase.ts)
+	supabase ??= import('@/auth/supabase').then(({ createSupabase }) => createSupabase(config));
 	return supabase;
 }
