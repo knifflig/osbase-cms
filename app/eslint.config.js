@@ -8,7 +8,7 @@ import tseslint from 'typescript-eslint';
 const VENDORED = ['src/components/ui/**', 'src/components/reui/**', 'src/hooks/**'];
 
 export default tseslint.config(
-	{ ignores: ['dist', 'e2e/.site', 'node_modules', 'src/generated'] },
+	{ ignores: ['dist', 'dist-sub', 'e2e/.site', 'test-results', 'playwright-report', 'node_modules', 'src/generated'] },
 	js.configs.recommended,
 	...tseslint.configs.strict,
 	reactHooks.configs.flat.recommended,
@@ -28,7 +28,7 @@ export default tseslint.config(
 			],
 		},
 	},
-	{ files: ['scripts/**', 'vite.config.ts', 'vite/**', '.size-limit.js'], languageOptions: { globals: { ...globals.node } } },
+	{ files: ['scripts/**', 'vite.config.ts', 'vite/**', '.size-limit.js', 'e2e/**', 'playwright.config.ts'], languageOptions: { globals: { ...globals.node } } },
 	{
 		files: VENDORED,
 		linterOptions: { reportUnusedDisableDirectives: 'off' },

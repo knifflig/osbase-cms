@@ -1,15 +1,21 @@
-// Playwright against `vite preview` of a copy of the build with its own config.json (scripts/e2e-site.mjs, into the
-// gitignored e2e/.site) and the session's dev stack: E2E_SUPABASE_URL, E2E_SUPABASE_KEY, E2E_CMS_SITE.
+// End-to-end tests of the built app against a real CMS (npm run test:e2e: build, e2e/prepare.mjs, then
+// these): `vite preview` serves the build at / and, as a static host would under a sub path, at
+// /sub/path/ (dist-sub, the same build with <base href="/sub/path/">). Every spec runs in both projects;
+// specs navigate with relative addresses ('en/journal'), so they work under either base.
 import { defineConfig, devices } from '@playwright/test';
-
-const port = Number(process.env.E2E_PORT ?? 4173);
 
 export default defineConfig({
 	testDir: 'e2e',
-	globalSetup: './e2e/global-setup.ts',
 	fullyParallel: true,
 	retries: process.env.CI ? 1 : 0,
-	use: { baseURL: `http://localhost:${port}`, trace: 'retain-on-failure' },
-	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-	webServer: { command: `node scripts/e2e-site.mjs && npx vite preview --outDir e2e/.site --port ${port} --strictPort`, url: `http://localhost:${port}`, reuseExistingServer: !process.env.CI },
+	reporter: process.env.CI ? 'github' : 'list',
+	use: { ...devices['Desktop Chrome'], trace: 'retain-on-failure' },
+	projects: [
+		{ name: 'root', use: { baseURL: 'http://localhost:4191/' } },
+		{ name: 'sub path', use: { baseURL: 'http://localhost:4192/sub/path/' } },
+	],
+	webServer: [
+		{ command: 'npx vite preview --port 4191 --strictPort --bypass-lock', url: 'http://localhost:4191/', reuseExistingServer: !process.env.CI },
+		{ command: 'npx vite preview --outDir dist-sub --base /sub/path/ --port 4192 --strictPort --bypass-lock', url: 'http://localhost:4192/sub/path/', reuseExistingServer: !process.env.CI },
+	],
 });

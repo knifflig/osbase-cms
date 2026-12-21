@@ -16,7 +16,8 @@
 		"test:watch": "vitest",
 		"ui:sync": "node scripts/ui-sync.mjs",
 		"check:bundle": "node scripts/check-bundle.mjs",
-		"size": "size-limit"
+		"size": "size-limit",
+		"test:e2e": "npm run build && node e2e/prepare.mjs && playwright test"
 	},
 	"engines": {
 		"node": ">=22.12.0"
