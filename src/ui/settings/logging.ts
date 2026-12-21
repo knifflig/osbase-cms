@@ -4,7 +4,7 @@
  */
 import type { SettingDefinitionItem, SettingGroupItem } from 'obsidian';
 import { DEBUG_OFF_LEVELS } from '../../core/settings/defaults';
-import { LOG_AREAS, LOG_LEVELS, type LogTarget } from '../../core/settings/types';
+import { LOG_AREAS, LOG_LEVELS, type LogArea, type LogTarget } from '../../core/settings/types';
 import { openLog } from '../../features/log/commands';
 import { showDebugReport } from '../../features/setup/commands';
 import { action } from '../action';
@@ -16,7 +16,8 @@ const TARGETS: ReadonlyArray<readonly [LogTarget, string, string]> = [
 	['view', 'Log tab', 'A tab in the right sidebar; open it with Open log. Failed actions still show an alert.'],
 	['console', 'Developer console', 'For developers: View → Toggle developer tools.'],
 ];
-const AREA_NAMES: Record<string, string> = {
+/** A name for every area: typed by LogArea, so a new area without a name does not compile. */
+const AREA_NAMES: Record<LogArea, string> = {
 	settings: 'Settings',
 	notes: 'New notes',
 	structure: 'Folders, bases and collections',
@@ -26,6 +27,7 @@ const AREA_NAMES: Record<string, string> = {
 	vault: 'Vault access',
 	jump: 'SupaBase Jump',
 	log: 'Logging itself',
+	website: 'Website preview',
 };
 
 function describeOff(): string {
@@ -61,7 +63,7 @@ export function loggingPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 				heading: 'Areas',
 				visible: debug,
 				items: LOG_AREAS.map((area): SettingGroupItem => ({
-					name: AREA_NAMES[area] ?? area,
+					name: AREA_NAMES[area],
 					desc: 'How much to record from this part of the plugin. Default: the levels above.',
 					control: { type: 'dropdown', key: `logging.areas.${area}`, options: { '': 'Default', ...Object.fromEntries(LOG_LEVELS.map((l) => [l, LEVEL_NAMES[l] ?? l])) } },
 				})),
