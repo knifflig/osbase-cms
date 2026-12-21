@@ -258,6 +258,14 @@ export type Database = {
         Args: { apikey?: string; lang: string; site: string }
         Returns: unknown
       }
+      cms_note_paths: {
+        Args: { p_site: string }
+        Returns: {
+          file_path: string
+          lang: string
+          path: string
+        }[]
+      }
       cms_resolve: { Args: { p_path: string; p_site: string }; Returns: Json }
       cms_share: {
         Args: { p_email: string; p_expires_at?: string; p_path: string; p_site: string }

@@ -21,6 +21,7 @@ select set_eq($$select p.proname || '(' || pg_get_function_identity_arguments(p.
         'cms_shared(p_token text, p_path text) jsonb',
         'cms_shares(p_site text) TABLE(id uuid, path text, title text, email text, link boolean, created_at timestamp with time zone, expires_at timestamp with time zone)',
         'cms_unshare(p_id uuid) boolean', 'cms_shell(p_site text) jsonb',
+        'cms_note_paths(p_site text) TABLE(file_path text, path text, lang text)',
         'cms_sitemap(site text, apikey text) "*/*"', 'cms_feed(site text, lang text, apikey text) "*/*"'],
   'the functions of the API');
 

@@ -72,6 +72,7 @@ drop function if exists public.cms_shares(text);
 drop function if exists public.cms_shared(text, text);
 drop function if exists public.cms_api_version();
 drop function if exists public.cms_shell(text);
+drop function if exists public.cms_note_paths(text);
 drop function if exists public.cms_sitemap(text, text);
 drop function if exists public.cms_feed(text, text, text);
 do $$ begin
@@ -2959,6 +2960,23 @@ create view public.cms_paths with (security_invoker = on) as
   from cms.listings l join cms.site_info i on i.site = l.site
   join cms.site_info m on m.site = l.site and m.main;
 grant select on public.cms_paths to anon, authenticated;
+
+-- For the site's editors (cms.can_edit): every note of the site that has an address, with its file in
+-- the vault (supabase.rpc('cms_note_paths', {p_site})). Pages, content entries and the entries of a
+-- collection with their own page, drafts included, as cms_paths has them; lang is the note's language.
+-- Lets the plugin's website preview follow the open note and a website go back from a page to its
+-- note. Anyone else, and an unknown site: no rows. Never raises.
+create function public.cms_note_paths(p_site text)
+returns table (file_path text, path text, lang text)
+language sql stable security definer set search_path = '' as $$
+  select e.file_path, e.route, e.locale
+  from cms.sites s
+  join cms.entries e on e.site = s.vault_id
+  where s.key = p_site and cms.can_edit(s.vault_id) and e.route_base is not null and e.route_ok
+  order by e.file_path, e.route;
+$$;
+revoke all on function public.cms_note_paths(text) from public, anon, authenticated;
+grant execute on function public.cms_note_paths(text) to anon, authenticated;
 
 -- whether a published members-only entry has this address, or had it (an old address or an alias):
 -- lets cms_resolve tell a reader who is not a member to sign in. Says nothing else about the entry.

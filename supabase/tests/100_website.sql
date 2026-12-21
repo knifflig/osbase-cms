@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(66);
+select plan(72);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -289,6 +289,28 @@ select ok(to_regclass('pg_temp.cms_changed') is not null and not exists (select 
 delete from realtime.messages;
 select cms.reprocess('w1');
 select is(pg_temp.sent('cms:web'), '[{"all": true}]', 'a rebuild notes no single change: it sends that everything changed');
+
+-- cms_note_paths: from a note to its address, for the site's editors only
+select pg_temp.sign_in('00000000-0000-0000-0000-0000000000a1');
+set local role authenticated;
+select set_has($$select file_path, path, lang from public.cms_note_paths('web')$$,
+  $$values ('pages/About.md', '/en/about', 'en'), ('content/posts/Hello.md', '/en/posts/hello', 'en'),
+           ('pages/Ueber.md', '/de/ueber', 'de'), ('pages/Draft.md', '/en/draft', 'en')$$,
+  'cms_note_paths: the editor gets the address of a page, a content entry, a German note and a draft');
+select is((select count(*) from public.cms_note_paths('web') where file_path not like 'pages/%' and file_path not like 'content/%'),
+  0::bigint, 'cms_note_paths: only notes with an address');
+select is((select count(*) from public.cms_note_paths('nowhere')), 0::bigint, 'cms_note_paths: an unknown site has no rows');
+reset role;
+select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
+set local role authenticated;
+select is((select count(*) from public.cms_note_paths('web')), 0::bigint, 'cms_note_paths: a member who is not an editor gets none');
+reset role;
+select pg_temp.sign_out();
+set local role anon;
+select is((select count(*) from public.cms_note_paths('web')), 0::bigint, 'cms_note_paths: anyone not signed in gets none');
+select lives_ok($$select * from public.cms_note_paths('nowhere') union all select * from public.cms_note_paths(null)$$,
+  'cms_note_paths: an unknown site is no error');
+reset role;
 
 -- live off: nothing is sent, also not when the settings change
 delete from realtime.messages;
