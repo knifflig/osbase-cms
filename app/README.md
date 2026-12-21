@@ -97,8 +97,8 @@ An anonymous visitor gets no cookies and nothing in web storage, and the app mak
 
 | What | Limit | Checked by |
 |---|---|---|
-| JavaScript of the first page: the entry chunk and its static imports | 90 KB gzipped | `npm run size` (`.size-limit.js`) |
-| CSS of the first page | 20 KB gzipped | `npm run size` |
+| JavaScript of the first page: the entry chunk and its static imports | 87 KB gzipped | `npm run size` (`.size-limit.js`) |
+| CSS of the first page | 19 KB gzipped | `npm run size` |
 | The markdown chunk (an entry's body: the markdown pipeline and its renderer), which loads beside the first page | 60 KB gzipped | `npm run size` |
 | The inline boot script in `index.html` | 2,400 bytes, 1,536 gzipped | `npm run build` (`vite/boot-inline.ts`) |
 | supabase-js | not in the first page | `npm run check:bundle` |
