@@ -1,4 +1,8 @@
 'use no memo';
+// 'use no memo' (here and in the shell components on the first page: src/app/shell/*, the header's
+// src/components/site/* parts) keeps the React Compiler out of these files. They render rarely and hold
+// little state, so its memoisation gains nothing there, while its output costs about 3.4 kB gzip of the
+// first page's 90 kB budget (.size-limit.js). Views and lazy chunks keep the compiler.
 // The app shell: header, the main area with the view of the resolved page, footer. Navigation renders a
 // cached page at once (revalidated in the background, src/cms/pages.ts); an uncached one keeps the last
 // page on screen, marked busy, until it arrives. A redirect navigates; an address without a home page of

@@ -1,6 +1,8 @@
 // Light or dark: the system's side until the reader picks one with the theme toggle; the pick pins
 // <html data-theme> (src/styles.css reads it) for this visit only. Nothing is stored: the privacy rule
 // allows no storage for anonymous visitors, so the next visit follows the system again.
+// Own code: next-themes was checked; it keeps the pick in localStorage (not allowed here) and is made for
+// Next.js' server rendering, which this app does not have.
 import { useSyncExternalStore } from 'react';
 
 type Scheme = 'light' | 'dark';

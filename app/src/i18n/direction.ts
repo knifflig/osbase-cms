@@ -8,7 +8,13 @@ type WithTextInfo = Intl.Locale & {
 };
 
 export function textDirection(locale: string): 'ltr' | 'rtl' {
-  const l = new Intl.Locale(locale) as WithTextInfo;
+  let l: WithTextInfo;
+  try {
+    l = new Intl.Locale(locale);
+  } catch {
+    // not a language tag (a bad `lang` from the CMS): left to right
+    return 'ltr';
+  }
   const direction = l.getTextInfo?.().direction ?? l.textInfo?.direction;
   if (direction === 'rtl' || direction === 'ltr') return direction;
   return rtlLanguages.has(l.language) ? 'rtl' : 'ltr';
