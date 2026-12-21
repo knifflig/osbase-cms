@@ -3,8 +3,12 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+// Code that comes from the shadcn and ReUI registries (npm run ui:sync), kept as the registries ship it
+// so a later sync shows only real changes: checked by TypeScript, but not held to this app's own style.
+const VENDORED = ['src/components/ui/**', 'src/components/reui/**', 'src/hooks/**'];
+
 export default tseslint.config(
-	{ ignores: ['dist', 'node_modules'] },
+	{ ignores: ['dist', 'node_modules', 'src/generated'] },
 	js.configs.recommended,
 	...tseslint.configs.strict,
 	reactHooks.configs.flat.recommended,
@@ -12,8 +16,38 @@ export default tseslint.config(
 		languageOptions: { globals: { ...globals.browser } },
 		rules: {
 			'no-console': 'error',
-			// direct imports only: barrel files would pull unused components into the build
-			'no-restricted-imports': ['error', { patterns: [{ group: ['@/components/ui', '@/components/ui/index'], message: 'Import the component file itself.' }] }],
+			// direct imports only: a barrel file would pull unused components into the build
+			'no-restricted-imports': [
+				'error',
+				{
+					paths: ['@/components/ui', '@/components/ui/index', '@/components/reui', '@/components/reui/index'].map((name) => ({
+						name,
+						message: 'Import the component file itself.',
+					})),
+				},
+			],
+		},
+	},
+	{ files: ['scripts/**', 'vite.config.ts', 'vite/**', '.size-limit.js'], languageOptions: { globals: { ...globals.node } } },
+	{
+		files: VENDORED,
+		linterOptions: { reportUnusedDisableDirectives: 'off' },
+		rules: {
+			'no-console': 'off',
+			'no-control-regex': 'off',
+			'no-irregular-whitespace': 'off',
+			'no-useless-assignment': 'off',
+			'@typescript-eslint/no-explicit-any': 'off',
+			'@typescript-eslint/no-non-null-assertion': 'off',
+			'@typescript-eslint/no-unused-vars': 'off',
+			'@typescript-eslint/no-invalid-void-type': 'off',
+			'react-hooks/exhaustive-deps': 'off',
+			'react-hooks/refs': 'off',
+			'react-hooks/set-state-in-effect': 'off',
+			'react-hooks/purity': 'off',
+			'react-hooks/immutability': 'off',
+			'react-hooks/incompatible-library': 'off',
+			'react-hooks/preserve-manual-memoization': 'off',
 		},
 	},
 );
