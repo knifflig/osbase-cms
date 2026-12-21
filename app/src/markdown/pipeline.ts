@@ -11,6 +11,7 @@ import remarkParse from 'remark-parse';
 import remarkRehype from 'remark-rehype';
 import { unified } from 'unified';
 import type { LinkRow } from '@/cms/schemas';
+import { stripComments } from './comments';
 import { remarkCmsObsidian } from './obsidian';
 
 export type MarkdownLabels = { footnotes: string; backToContent: string };
@@ -23,5 +24,6 @@ export function parse(body: string, links: readonly LinkRow[], labels: MarkdownL
 		.use(remarkCmsObsidian, { links: [...links] })
 		.use(remarkRehype, { footnoteLabel: labels.footnotes, footnoteBackLabel: labels.backToContent })
 		.use(rehypeSlug);
-	return processor.runSync(processor.parse(body), body) as Hast;
+	const markdown = stripComments(body);
+	return processor.runSync(processor.parse(markdown), markdown) as Hast;
 }

@@ -9,8 +9,9 @@ import { RouterContext } from '@/router/context';
 import { createRouter } from '@/router/router';
 import { cmsFetch, config, crumbShell } from '@/test/cms';
 import en from '@/messages/en.json';
-import { MarkdownBody } from './body';
+import { MarkdownBody, urlKind } from './body';
 import { headingsOf } from './headings';
+import { stripComments } from './comments';
 import { parseWikilink } from './obsidian';
 import { parse } from './pipeline';
 
@@ -45,6 +46,7 @@ const body = [
 	'<img src=x onerror="alert(1)">',
 	'`[[Not a link]]` and ![remote](https://tracker.example/pixel.png)',
 	'| a | b |\n|---|---|\n| [[Focaccia\\|bread]] | 2 |',
+	'[click](javascript:alert(1)) and [vb](vbscript:x) and ![pixel](data:image/png;base64,AAAA)',
 ].join('\n\n');
 
 const html = (tree: Hast) => JSON.stringify(tree);
@@ -72,6 +74,54 @@ describe('the markdown pipeline', () => {
 		expect(json).toContain('[[Not a link]]');
 		expect(json).toContain('Inline footnote');
 		expect(headingsOf(tree)).toEqual([{ depth: 2, text: 'Setup', id: 'setup' }]);
+	});
+
+	it('runs the inline pass over callout titles and bodies', () => {
+		const json = html(parse('> [!note] Title [[Focaccia]] ==hot==\n> Body [[Secret]]', [row({ target: 'Focaccia', path: '/en/recipes/focaccia' })], labels));
+		expect(json).toContain('"href":"/en/recipes/focaccia"');
+		expect(json).toContain('"tagName":"mark"');
+		expect(json).not.toContain('[[');
+	});
+
+	it('drops comments that span emphasis, links, lines and paragraphs, and keeps code', () => {
+		const strip = (md: string) => html(parse(md, [], labels));
+		expect(strip('> [!note] Title %%secret%%\n> Body')).not.toContain('secret');
+		const spanning = strip('A %%secret **bold** [link](https://x.example) note%% B');
+		expect(spanning).not.toMatch(/secret|bold|link|note/);
+		expect(spanning).toContain('A ');
+		const draft = strip('%%draft%% Intro.\n\nPublic paragraph.\n\nSee 50%%');
+		expect(draft).toContain('Intro.');
+		expect(draft).toContain('Public paragraph.');
+		expect(draft).not.toContain('draft');
+		expect(stripComments('a %%x\n\ny%% b')).toBe('a \n\n b');
+		expect(stripComments('`%%code%%` and\n```\n%%fenced%%\n```\n%%gone%%')).toBe('`%%code%%` and\n```\n%%fenced%%\n```\n');
+		expect(stripComments('keep %% unclosed\nto the end')).toBe('keep \n');
+	});
+
+	it('gives inline footnotes ids no note footnote has', () => {
+		const json = html(parse('One[^inline-1] two^[inline note]\n\n[^inline-1]: own note', [], labels));
+		expect(json).toContain('own note');
+		expect(json).toContain('inline note');
+		expect(json).toContain('inline-2');
+	});
+
+	it('parses a long run of brackets in linear time', () => {
+		const start = performance.now();
+		parse(`${'[['.repeat(40_000)} ${'^['.repeat(40_000)}`, [], labels);
+		expect(performance.now() - start).toBeLessThan(1500);
+	});
+
+	it('lets only web, mail, phone, relative and site addresses be links', () => {
+		expect(urlKind('/en/x')).toBe('site');
+		expect(urlKind('#setup')).toBe('site');
+		expect(urlKind('https://x.example')).toBe('web');
+		expect(urlKind('mailto:a@x.example')).toBe('web');
+		expect(urlKind('tel:+49')).toBe('web');
+		expect(urlKind('notes.html')).toBe('web');
+		expect(urlKind('javascript:alert(1)')).toBeNull();
+		expect(urlKind('java\tscript:alert(1)')).toBeNull();
+		expect(urlKind('data:text/html,x')).toBeNull();
+		expect(urlKind('vbscript:x')).toBeNull();
 	});
 });
 
@@ -136,6 +186,9 @@ describe('the markdown body', () => {
 		expect(prose?.querySelector('img[src*="tracker"]')).toBeNull();
 		expect(prose?.querySelector('a[href="https://tracker.example/pixel.png"]')).not.toBeNull();
 		expect(prose?.querySelector('script')).toBeNull();
+		// other schemes are text: no link, no image
+		expect(prose?.textContent).toContain('click');
+		expect(prose?.querySelector('a[href^="javascript"], a[href^="vbscript"], a[href^="data"], img[src^="data"]')).toBeNull();
 		expect(prose?.querySelector('mark')?.textContent).toBe('a highlight');
 		expect(prose?.querySelector('[data-footnotes], section.footnotes')?.textContent).toContain('Inline footnote');
 	});

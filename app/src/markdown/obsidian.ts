@@ -7,7 +7,7 @@
 // browser build), five times the markdown chunk's whole budget (60 KB gzip). Smaller upstream plugins
 // each cover one piece (remark-wiki-link, @r4ai/remark-callout) with node shapes of their own. So this
 // transform works on the tree remark-parse and remark-gfm already made: CommonMark leaves `[[Note]]`,
-// `![[file]]`, `==mark==`, `%%comment%%` and `^[note]` as plain text (an undefined reference is text),
+// `![[file]]`, `==mark==` and `^[note]` as plain text (an undefined reference is text),
 // so they are found in text nodes, never in code. What the starter's pipeline does and this does not:
 // syntax split by emphasis inside it (`==**bold**==`), and math (`$x$` stays text; the starter showed
 // it as code).
@@ -15,7 +15,8 @@
 //   [[Note]], [[Note#Heading|label]], [text](note.md) -> a link to the note's CMS address (text only
 //     when the reader may not read it); ![[image.png|alt]] -> a <cms-media> element for the media
 //     renderer (src/markdown/body.tsx); callouts -> <aside>/<details>; ==highlight== -> <mark>;
-//     %%comments%% are dropped; ^[inline footnotes] -> numbered footnotes.
+//     ^[inline footnotes] -> numbered footnotes. %%comments%% are gone before parsing
+//     (src/markdown/comments.ts).
 // Links are matched by target and heading, in body order, the way the CMS extracted them.
 import GithubSlugger from 'github-slugger';
 import type { Blockquote, Link as MdLink, Nodes, Paragraph, Parent, PhrasingContent, Root, RootContent, Text } from 'mdast';
@@ -40,8 +41,8 @@ export function parseWikilink(inner: string): { path: string; heading: string | 
 	return { path, heading, alias };
 }
 
-// ![[x]] / [[x]], ==x==, ^[x], %%x%%
-const INLINE = /(!?)\[\[([^\]\n]+?)\]\]|==([^=\n]+?)==|\^\[([^\]\n]+?)\]|%%[\s\S]*?%%/g;
+// ![[x]] / [[x]], ==x==, ^[x]; no bracket inside, so a scan stops at the next one (linear on `[[[[…`)
+const INLINE = /(!?)\[\[([^\][\n]+)\]\]|==([^=\n]+)==|\^\[([^\][\n]+)\]/g;
 // Obsidian's size suffix of an embed: ![[photo.jpg|300]] or |300x200 is a size, not alt text
 const SIZE = /^\d+(x\d+)?$/;
 
@@ -51,7 +52,18 @@ export function remarkCmsObsidian({ links }: Options) {
 	return (tree: Root) => {
 		const unused = [...links].sort((a, b) => a.position - b.position);
 		const definitions: RootContent[] = [];
+		// ids of ^[inline] footnotes: never one the note already uses for a [^label] of its own
+		const taken = new Set<string>();
+		visit(tree as Nodes, (n: Nodes) => {
+			if (n.type === 'footnoteDefinition' || n.type === 'footnoteReference') taken.add(n.identifier.toLowerCase());
+		});
 		let inline = 0;
+		const nextId = () => {
+			let id: string;
+			do id = `inline-${++inline}`;
+			while (taken.has(id));
+			return id;
+		};
 		const take = (kind: 'link' | 'embed', target: string, heading: string | null) => {
 			const norm = (s: string | null) => (s ?? '').trim().toLowerCase();
 			const i = unused.findIndex((l) => l.kind === kind && norm(l.target) === norm(target) && norm(l.heading) === norm(heading));
@@ -88,18 +100,21 @@ export function remarkCmsObsidian({ links }: Options) {
 				if (match[2] !== undefined) out.push(wikilink(match[1] === '!', match[2]));
 				else if (match[3] !== undefined) out.push({ type: 'emphasis', data: { hName: 'mark' }, children: [text(match[3])] } as unknown as PhrasingContent);
 				else if (match[4] !== undefined) {
-					const id = `inline-${++inline}`;
+					const id = nextId();
 					definitions.push({ type: 'footnoteDefinition', identifier: id, label: id, children: [{ type: 'paragraph', children: [text(match[4])] }] });
 					out.push({ type: 'footnoteReference', identifier: id, label: id });
 				}
-				// a %%comment%% leaves nothing
 			}
 			if (!found) return null;
 			if (at < value.length) out.push(text(value.slice(at)));
 			return out;
 		};
 
-		dropBlockComments(tree);
+		// callouts first, so their titles and bodies get the inline pass below like any other text
+		visit(tree as Nodes, 'blockquote', (node: Blockquote) => {
+			const callout = toCallout(node);
+			if (callout) Object.assign(node, callout);
+		});
 		visit(tree as Nodes, (node: Nodes, index: number | undefined, parent: Parent | undefined): VisitorResult => {
 			if (!parent || index === undefined) return;
 			const replace = (...nodes: RootContent[]): VisitorResult => {
@@ -107,11 +122,6 @@ export function remarkCmsObsidian({ links }: Options) {
 				return [SKIP, index + nodes.length] as [typeof SKIP, number];
 			};
 			switch (node.type) {
-				case 'blockquote': {
-					const callout = toCallout(node);
-					if (callout) parent.children.splice(index, 1, callout as (typeof parent.children)[number]);
-					return;
-				}
 				case 'text': {
 					if (parent.type === 'link' || parent.type === 'linkReference') return;
 					const nodes = expand(node.value);
@@ -134,23 +144,6 @@ export function remarkCmsObsidian({ links }: Options) {
 		unwrapMedia(tree);
 		tree.children.push(...definitions);
 	};
-}
-
-/** Paragraphs from one starting with %% to one ending with %% (a block comment) are dropped. */
-function dropBlockComments(tree: Root): void {
-	const first = (node: RootContent) => (node.type === 'paragraph' && node.children[0]?.type === 'text' ? node.children[0].value : null);
-	const last = (node: RootContent) => {
-		const end = node.type === 'paragraph' ? node.children.at(-1) : undefined;
-		return end?.type === 'text' ? end.value : null;
-	};
-	for (let i = 0; i < tree.children.length; i++) {
-		const start = first(tree.children[i] as RootContent);
-		if (!start?.startsWith('%%') || (start.length > 2 && /%%\s*$/.test(start.slice(2)) && last(tree.children[i] as RootContent)?.trimEnd().endsWith('%%'))) continue;
-		const end = tree.children.findIndex((n, j) => j > i && !!last(n)?.trimEnd().endsWith('%%'));
-		if (end === -1) continue;
-		tree.children.splice(i, end - i + 1);
-		i--;
-	}
 }
 
 // [!type] with an optional fold sign (+ open, - closed), at the start of a blockquote's first line

@@ -27,6 +27,19 @@ export function isOwnHost(url: string, origins: readonly string[]): boolean {
 	}
 }
 
+/**
+ * How a URL from a note may be used: `site` (a CMS address or an anchor of this page), `web` (http(s),
+ * mailto:, tel:, or relative), or null for any other scheme (data:, javascript:, vbscript:, …), which is
+ * shown as text. Control characters and spaces are ignored, as browsers ignore them in a scheme.
+ */
+export function urlKind(url: string): 'site' | 'web' | null {
+	// eslint-disable-next-line no-control-regex -- control characters are exactly what is removed
+	const clean = url.replace(/[\u0000-\u0020]/g, '');
+	if ((clean.startsWith('/') && !clean.startsWith('//')) || clean.startsWith('#')) return 'site';
+	if (/^(https?|mailto|tel):/i.test(clean) || clean.startsWith('//')) return 'web';
+	return /^[a-z][a-z0-9+.-]*:/i.test(clean) ? null : 'web';
+}
+
 const textOf = (node: ElementContent): string => (node.type === 'text' ? node.value : node.type === 'element' ? node.children.map(textOf).join('') : '');
 
 /** The text and fence language of a <pre><code class="language-x">. */
@@ -51,7 +64,9 @@ export function MarkdownBody({ tree, media }: { tree: Hast; media: ReadonlyMap<s
 	const components = {
 		a: ({ href = '', children, ...rest }: ComponentProps<'a'> & { node?: Element }) => {
 			const props = withoutNode(rest);
-			if (href.startsWith('/'))
+			const kind = urlKind(href);
+			if (!kind) return <span>{children}</span>;
+			if (kind === 'site' && href.startsWith('/'))
 				return (
 					<a href={router.href(href)} {...props}>
 						{children}
@@ -65,15 +80,19 @@ export function MarkdownBody({ tree, media }: { tree: Hast; media: ReadonlyMap<s
 				</a>
 			);
 		},
-		img: ({ src, alt = '' }: ComponentProps<'img'>) =>
-			typeof src === 'string' && isOwnHost(src, origins) ? (
-				<img src={src} alt={alt} loading="lazy" decoding="async" className="h-auto max-w-full rounded-lg" />
-			) : (
-				<a href={typeof src === 'string' ? src : undefined} rel="noopener">
-					{t('Entry.imageUnavailable', { alt: alt || (typeof src === 'string' ? src : '') })}
+		img: ({ src, alt = '' }: ComponentProps<'img'>) => {
+			const url = typeof src === 'string' ? src : '';
+			if (url && urlKind(url) && isOwnHost(url, origins)) return <img src={url} alt={alt} loading="lazy" decoding="async" className="h-auto max-w-full rounded-lg" />;
+			const label = t('Entry.imageUnavailable', { alt: alt || (/^data:/i.test(url) ? '' : url) });
+			// only a web address becomes a link (data: and other schemes stay text)
+			if (!/^(https?:)?\/\//i.test(url)) return <span>{label}</span>;
+			return (
+				<a href={url} rel="noopener">
+					{label}
 					<span className="sr-only"> {t('Entry.external')}</span>
 				</a>
-			),
+			);
+		},
 		pre: (rest: ComponentProps<'pre'> & { node?: Element }) => {
 			const { code, lang } = codeOf(rest.node);
 			const props = withoutNode(rest);
