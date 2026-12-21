@@ -14,7 +14,7 @@
 
 ![On the left, the journal of the example bakery Crumb & Co as cards in Obsidian, with cover photo, date, description, tags, status and authors. On the right, the same posts on the bakery's website.](assets/vault-and-website.png)
 
-Write your pages, blog posts, menus and authors as notes, and mark each one as Draft, Scheduled or Published. SupaBase Jump copies them to your own Supabase project, and osBase CMS keeps them in order there.
+Write your pages, blog posts, menus and authors as notes, and mark each one as Draft, Scheduled or Published. [**SupaBase Jump**](https://community.obsidian.md/plugins/supabase-jump) copies them to your own Supabase project, and osBase CMS keeps them in order there.
 
 With most tools that publish from Obsidian, editing a note doesn't change your website yet. Someone first has to publish the whole site again, often in steps made for developers, and until then visitors see the old version. osBase CMS skips that step. Your notes wait in a database, and your website reads them when a visitor opens a page. Fix a typo or schedule a post, and the site shows it as soon as Obsidian has synced.
 
