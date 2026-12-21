@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { initCms } from '@/cms/client';
 import { cmsFetch, config, crumbShell, json } from '@/test/cms';
-import { clearQueries, entries, inList, mediaFor, NO_ENTRIES } from './data';
+import { clearQueries, entries, inList, mediaFor, NO_ENTRIES, resetQueries } from './data';
 
 afterEach(() => {
 	vi.unstubAllGlobals();
-	clearQueries();
+	vi.useRealTimers();
+	resetQueries();
+	window.history.replaceState(null, '');
 });
 
 describe('the views\' reads', () => {
@@ -46,6 +48,55 @@ describe('the views\' reads', () => {
 		fail = false;
 		await expect(mediaFor(['a/b.jpg'])).resolves.toEqual(new Map());
 		expect(calls).toHaveLength(2);
+	});
+});
+
+describe('stale while revalidating', () => {
+	function media() {
+		let n = 0;
+		const { fetch, calls } = cmsFetch([(url) => (url.pathname.endsWith('/cms_media') ? json([{ key: `k${++n}`, name: null, mime: null, kind: 'image', alt: null, caption: null, credit: null, width: null, height: null, download: null, render: null, version: null }]) : undefined)]);
+		vi.stubGlobal('fetch', fetch);
+		initCms(config, crumbShell());
+		return calls;
+	}
+
+	it('keeps an answer for the whole navigation, however old', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		const calls = media();
+		window.history.replaceState({ key: 'a' }, '');
+		const first = mediaFor(['x/a.jpg']);
+		await first;
+		vi.setSystemTime(Date.now() + 120_000);
+		expect(mediaFor(['x/a.jpg'])).toBe(first);
+		expect(calls).toHaveLength(1);
+	});
+
+	it('revalidates an old answer on the next navigation, and swaps it only once settled', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		const calls = media();
+		window.history.replaceState({ key: 'a' }, '');
+		const first = mediaFor(['x/a.jpg']);
+		expect([...(await first).keys()]).toEqual(['k1']);
+		vi.setSystemTime(Date.now() + 120_000);
+		window.history.replaceState({ key: 'b' }, '');
+		// the old answer at once, the new one asked in the background
+		expect(mediaFor(['x/a.jpg'])).toBe(first);
+		expect(calls).toHaveLength(2);
+		await vi.waitFor(() => expect(mediaFor(['x/a.jpg'])).not.toBe(first));
+		const next = mediaFor(['x/a.jpg']) as Promise<Map<string, unknown>> & { status?: string };
+		// settled before it is handed out: use() reads it without suspending
+		expect(next.status).toBe('fulfilled');
+		expect([...(await next).keys()]).toEqual(['k2']);
+	});
+
+	it('asks again after clearQueries, keeping the answer until the new one is in', async () => {
+		const calls = media();
+		const first = mediaFor(['x/a.jpg']);
+		await first;
+		clearQueries();
+		expect(mediaFor(['x/a.jpg'])).toBe(first);
+		expect(calls).toHaveLength(2);
+		await vi.waitFor(() => expect(mediaFor(['x/a.jpg'])).not.toBe(first));
 	});
 });
 

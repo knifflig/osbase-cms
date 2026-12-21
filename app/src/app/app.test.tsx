@@ -21,13 +21,13 @@ afterEach(() => {
 	document.body.innerHTML = '';
 });
 
-async function mount(path: string, extra: Record<string, unknown> = {}) {
-	vi.stubGlobal('fetch', cmsFetch().fetch);
+async function mount(path: string, { shell = crumbShell(), routes = [] as Parameters<typeof cmsFetch>[0], extra = {} as Record<string, unknown> } = {}) {
+	vi.stubGlobal('fetch', cmsFetch(routes).fetch);
 	window.history.replaceState(null, '', path);
 	const answers = { ...(crumb.resolve as Record<string, unknown>), ...extra };
 	const request = vi.fn(async (p: string) => ok(answers[p] ?? { kind: 'not-found' }));
 	const pages = createPages(config, { request });
-	const cms = initCms(config, crumbShell(), pages);
+	const cms = initCms(config, shell, pages);
 	const router = createRouter(window);
 	stops.push(router.start());
 	const prefetcher = startPrefetch(window, router, { prefetch: (p) => pages.prefetch(p), viewport: false });
@@ -45,7 +45,8 @@ const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g
 describe('the app shell', () => {
 	it('renders the header, the menus and the resolved page from the CMS', async () => {
 		const { element } = await mount('/en/journal/sourdough-course/mix-the-dough');
-		await vi.waitFor(() => expect(text(element.querySelector('h1'))).toBe('Mix the dough'));
+		// the first test loads the views' and the markdown chunks
+		await vi.waitFor(() => expect(text(element.querySelector('h1'))).toBe('Mix the dough'), { timeout: 5000 });
 		expect(text(element.querySelector('header a'))).toContain('Crumb & Co');
 		const nav = [...element.querySelectorAll('header nav a')].map((a) => text(a));
 		expect(nav).toEqual(expect.arrayContaining(['About us', 'Journal', 'Recipes']));
@@ -55,6 +56,16 @@ describe('the app shell', () => {
 		expect(document.documentElement.lang).toBe('en');
 		expect(document.title).toContain('Mix the dough');
 	});
+	it('keeps the page when the site logo cannot load', async () => {
+		const shell = crumbShell();
+		for (const site of shell.sites) site.logo = 'u/site/attachments/logo.png';
+		const failing = (url: URL) => (url.pathname.endsWith('/cms_media') ? new Response('{}', { status: 500 }) : undefined);
+		const { element } = await mount('/en/journal/sourdough-course/mix-the-dough', { shell, routes: [failing] });
+		await vi.waitFor(() => expect(text(element.querySelector('h1'))).toBe('Mix the dough'));
+		expect(text(element.querySelector('header a'))).toContain('Crumb & Co');
+		expect(element.querySelector('header img')).toBeNull();
+	});
+
 	it('navigates on a click without a reload and renders the next page', async () => {
 		const { element } = await mount('/en/journal/sourdough-course/mix-the-dough');
 		await vi.waitFor(() => expect(text(element.querySelector('h1'))).toBe('Mix the dough'));
@@ -79,8 +90,10 @@ describe('the app shell', () => {
 	});
 	it('follows redirects, and stops with a message when they go round in a circle', async () => {
 		const { element } = await mount('/en/a', {
-			'/en/a': { kind: 'redirect', to_path: '/en/b', status: 301 },
-			'/en/b': { kind: 'redirect', to_path: '/en/a', status: 301 },
+			extra: {
+				'/en/a': { kind: 'redirect', to_path: '/en/b', status: 301 },
+				'/en/b': { kind: 'redirect', to_path: '/en/a', status: 301 },
+			},
 		});
 		await vi.waitFor(() => expect(text(element.querySelector('[role=alert] p'))).toContain('redirects in a circle'));
 	});

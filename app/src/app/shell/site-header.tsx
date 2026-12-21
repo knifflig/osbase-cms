@@ -15,6 +15,7 @@ import { HEADER_MENU, menuTree } from '@/cms/menu';
 import { homePath, siteFor } from '@/cms/site';
 import { textDirection } from '@/i18n/direction';
 import { useRouter } from '@/router/context';
+import { ErrorBoundary } from '../error-boundary';
 import { SiteLogo } from '@/views/registry';
 
 // sign-in: its own chunk, so the first page's JavaScript stays within its budget
@@ -32,9 +33,12 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 			<HeaderBar className="group/bar page-width flex h-(--header-height) items-center gap-6">
 				<a href={router.href(homePath(shell, lang))} className="flex shrink-0 items-center gap-2.5 rounded-md text-lg font-semibold whitespace-nowrap">
 					{site?.logo && (
-						<Suspense>
-							<SiteLogo site={site} />
-						</Suspense>
+						// a logo that cannot load leaves its place empty, never the page
+						<ErrorBoundary fallback={() => null}>
+							<Suspense>
+								<SiteLogo site={site} />
+							</Suspense>
+						</ErrorBoundary>
 					)}
 					{!wordmark && <span>{title}</span>}
 				</a>

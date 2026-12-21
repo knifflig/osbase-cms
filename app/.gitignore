@@ -2,7 +2,7 @@ node_modules
 dist
 tsconfig.tsbuildinfo
 public/config.json
-dist-sub
+dist-e2e
 test-results
 playwright-report
 e2e/.site

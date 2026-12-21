@@ -76,4 +76,44 @@ describe('media signing', () => {
 		await tick();
 		expect(signer.get('u/site/a.jpg')).toBeNull();
 	});
+
+	it('signs again when an expired URL is read, keeping the old one until the new one arrives', async () => {
+		const { calls, fetch } = storage();
+		let now = 0;
+		const signer = createSigner({ supabaseUrl: 'https://cms.example', key: 'k', fetch, expiresIn: 3600, now: () => now });
+		signer.request([row('a.jpg')]);
+		await tick();
+		now = 3600_000;
+		expect(signer.get('u/site/a.jpg')).toContain('token=t');
+		await tick();
+		expect(calls).toHaveLength(2);
+		signer.get('u/site/a.jpg');
+		await tick();
+		expect(calls).toHaveLength(2);
+	});
+
+	it('forgets every URL on clear(), drops answers sent before it, and signs again for the new reader', async () => {
+		let reader: string | null = 'reader';
+		let release: (() => void) | undefined;
+		const { calls, fetch: answer } = storage();
+		const slow = (async (input: RequestInfo | URL, init?: RequestInit) => {
+			if (reader) await new Promise<void>((r) => (release = r));
+			return answer(input, init);
+		}) as typeof fetch;
+		const signer = createSigner({ supabaseUrl: 'https://cms.example', key: 'k', token: () => reader, fetch: slow });
+		const listener = vi.fn();
+		signer.subscribe(listener);
+		signer.request([row('a.jpg')]);
+		await tick();
+		reader = null;
+		signer.clear();
+		expect(listener).toHaveBeenCalled();
+		release?.();
+		await tick();
+		expect(signer.get('u/site/a.jpg')).toBeUndefined();
+		await tick();
+		await tick();
+		expect(calls.map((c) => c.auth)).toEqual(['Bearer reader', 'Bearer k']);
+		expect(signer.get('u/site/a.jpg')).toContain('token=t');
+	});
 });

@@ -2,7 +2,6 @@
 // and the newest posts below the home page; ported from the starter's
 // docs/components/cms/language-home.tsx.
 import ArrowRightIcon from 'lucide-react/icons/arrow-right';
-import { use } from 'react';
 import { useTranslations } from 'use-intl';
 import { CmsLink } from '@/components/site/cms-link';
 import { ContentColumn } from '@/components/site/content-column';
@@ -12,7 +11,7 @@ import type { Shell } from '@/cms/contract';
 import { siteFor } from '@/cms/site';
 import { useCards } from './cards-hook';
 import { Extra } from './extra';
-import { derived, entries, NO_ENTRIES, paths } from './data';
+import { derived, entries, NO_ENTRIES, paths, useQuery } from './data';
 import { listingTitle, newestFirst } from './queries';
 
 export function LanguageHome({ shell, lang }: { shell: Shell; lang: string }) {
@@ -41,7 +40,7 @@ function latest(lang: string) {
 // with `browse`, links to every list of the language below. In the content column.
 export function LatestPosts({ lang, browse = false }: { lang: string; browse?: boolean }) {
 	const t = useTranslations('Listing');
-	const { listings, blog, posts } = use(latest(lang));
+	const { listings, blog, posts } = useQuery(latest(lang));
 	const cards = useCards(posts);
 	return (
 		<ContentColumn className="mt-(--space-section) space-y-12">

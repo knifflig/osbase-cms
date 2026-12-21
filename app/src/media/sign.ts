@@ -3,7 +3,8 @@
 // endpoint, POST /storage/v1/object/sign/<bucket> with { expiresIn, paths }, signs every file of a page
 // in one request; anon may sign the media of published content (the CMS's storage policy, verified on
 // the dev stack). Signed URLs are kept in memory for this visit only (privacy: nothing is stored) and
-// signed again shortly before they expire. A file in a public bucket needs no signature.
+// signed again shortly before they expire (also when only read again after expiring), and forgotten when
+// the reader changes (clear()). A file in a public bucket needs no signature.
 import type { MediaRow } from '@/cms/schemas';
 
 export type Signable = Pick<MediaRow, 'key' | 'download'>;
@@ -35,6 +36,10 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 	const signed = new Map<string, Signed>();
 	const queued = new Map<string, Signable>();
 	const pending = new Set<string>();
+	// every file asked for, to sign it again when its URL expires
+	const known = new Map<string, Signable>();
+	// a clear() drops the answers of requests sent before it
+	let generation = 0;
 	const listeners = new Set<() => void>();
 	let scheduled = false;
 	// a minute's margin, so a URL never expires between rendering and loading
@@ -45,6 +50,7 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 	};
 
 	async function signBucket(bucket: string, rows: { key: string; path: string }[]): Promise<void> {
+		const asked = generation;
 		const until = now() + expiresIn * 1000;
 		const auth = token() ?? key;
 		let answer: unknown;
@@ -59,6 +65,7 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 			// no answer: the images show their alt text; the next page asks again
 			answer = null;
 		}
+		if (asked !== generation) return;
 		const byPath = new Map<string, string | null>();
 		if (Array.isArray(answer)) {
 			for (const item of answer as { path?: unknown; signedURL?: unknown }[]) {
@@ -95,26 +102,40 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 		notify();
 	}
 
+	/**
+	 * Asks for URLs of these files. Every request of the same task goes into one batch (one POST per
+	 * bucket); files already signed, or on their way, are not asked again.
+	 */
+	function request(rows: readonly (Signable | undefined | null)[]): void {
+		for (const row of rows) {
+			if (row) known.set(row.key, row);
+			if (!row || queued.has(row.key) || pending.has(row.key) || valid(signed.get(row.key))) continue;
+			queued.set(row.key, row);
+		}
+		if (queued.size && !scheduled) {
+			scheduled = true;
+			queueMicrotask(() => void flush());
+		}
+	}
+
 	return {
-		/**
-		 * Asks for URLs of these files. Every request of the same task goes into one batch (one POST per
-		 * bucket); files already signed, or on their way, are not asked again.
-		 */
-		request(rows: readonly (Signable | undefined | null)[]): void {
-			for (const row of rows) {
-				if (!row || queued.has(row.key) || pending.has(row.key) || valid(signed.get(row.key))) continue;
-				queued.set(row.key, row);
-			}
-			if (queued.size && !scheduled) {
-				scheduled = true;
-				queueMicrotask(() => void flush());
-			}
-		},
+		request,
 		/** The URL of a file: a string, null when it cannot be loaded, undefined while it is being signed. */
 		get(key: string): string | null | undefined {
-			// an expired URL stays until its new one arrives (request() signs it again)
+			// an expired URL stays until its new one arrives; a file read again after expiring or after
+			// clear() is asked for here (request() skips files already on their way)
 			const s = signed.get(key);
+			const row = known.get(key);
+			if (row && !valid(s)) request([row]);
 			return s ? s.url : undefined;
+		},
+		/** Forgets every signed URL (the reader signed in or out): files are signed again for the new reader. */
+		clear(): void {
+			generation += 1;
+			signed.clear();
+			queued.clear();
+			pending.clear();
+			notify();
 		},
 		subscribe(listener: () => void): () => void {
 			listeners.add(listener);

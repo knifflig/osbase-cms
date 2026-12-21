@@ -9,7 +9,7 @@ import { loadMessages } from '@/i18n/messages';
 import { startPrefetch } from '@/router/prefetch';
 import { createRouter } from '@/router/router';
 import { cmsFetch, config, crumb, crumbShell, json, ok } from '@/test/cms';
-import { clearQueries } from './data';
+import { resetQueries } from './data';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -31,7 +31,7 @@ afterEach(() => {
 	for (const stop of stops) stop();
 	stops = [];
 	vi.unstubAllGlobals();
-	clearQueries();
+	resetQueries();
 	document.body.innerHTML = '';
 });
 

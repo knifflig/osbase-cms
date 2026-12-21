@@ -1,10 +1,9 @@
 // The site's logo in the header (cms_site.logo): a URL as it is, or a cms_media key, read and signed
 // like every CMS image (src/media). In the views' chunk, so the first page's JavaScript does not carry
 // it; the header shows the site's title until it arrives (and beside it, unless the logo is a wordmark).
-import { use } from 'react';
 import type { Shell } from '@/cms/contract';
 import { useMediaUrl } from '@/media/signer';
-import { mediaFor } from '@/views/data';
+import { mediaFor, useQuery } from '@/views/data';
 
 type Site = Shell['sites'][number];
 
@@ -23,8 +22,8 @@ export function SiteLogo({ site }: { site: Site }) {
 }
 
 function MediaLogo({ logo, alt, className }: { logo: string; alt: string; className: string }) {
-	const row = use(mediaFor([logo])).get(logo);
+	const row = useQuery(mediaFor([logo])).get(logo);
 	const url = useMediaUrl(row);
 	if (!url) return null;
-	return <img src={url} alt={alt} {...(row?.width && row.height ? { width: row.width, height: row.height } : {})} fetchPriority="high" className={className} />;
+	return <img src={url} alt={alt} {...(row?.width && row.height ? { width: row.width, height: row.height } : {})} className={className} />;
 }

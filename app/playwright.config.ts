@@ -1,21 +1,29 @@
 // End-to-end tests of the built app against a real CMS (npm run test:e2e: build, e2e/prepare.mjs, then
-// these): `vite preview` serves the build at / and, as a static host would under a sub path, at
-// /sub/path/ (dist-sub, the same build with <base href="/sub/path/">). Every spec runs in both projects;
-// specs navigate with relative addresses ('en/journal'), so they work under either base.
+// these): `vite preview` serves the test copy of the build (dist-e2e/root) at / and, as a static host would
+// under a sub path, at /sub/path/ (dist-e2e/sub, with <base href="/sub/path/">). Every spec runs in both
+// projects; specs navigate with relative addresses ('en/journal'), so they work under either base. Ports
+// from E2E_PORT (and the next one), default 4191; a server already on them is never reused (it could serve
+// another build), and --bypass-lock (Vite 8: "disable process locks") lets them run beside a dev server.
 import { defineConfig, devices } from '@playwright/test';
+
+const port = Number(process.env.E2E_PORT ?? 4191);
+const preview = (outDir: string, base: string, p: number) => ({
+	command: `npx vite preview --outDir ${outDir} --base ${base} --port ${p} --strictPort --bypass-lock`,
+	url: `http://localhost:${p}${base}`,
+	reuseExistingServer: false,
+});
 
 export default defineConfig({
 	testDir: 'e2e',
+	// e2e/*.test.ts are vitest tests of the e2e scripts
+	testMatch: '**/*.spec.ts',
 	fullyParallel: true,
 	retries: process.env.CI ? 1 : 0,
 	reporter: process.env.CI ? 'github' : 'list',
 	use: { ...devices['Desktop Chrome'], trace: 'retain-on-failure' },
 	projects: [
-		{ name: 'root', use: { baseURL: 'http://localhost:4191/' } },
-		{ name: 'sub path', use: { baseURL: 'http://localhost:4192/sub/path/' } },
+		{ name: 'root', use: { baseURL: `http://localhost:${port}/` } },
+		{ name: 'sub path', use: { baseURL: `http://localhost:${port + 1}/sub/path/` } },
 	],
-	webServer: [
-		{ command: 'npx vite preview --port 4191 --strictPort --bypass-lock', url: 'http://localhost:4191/', reuseExistingServer: !process.env.CI },
-		{ command: 'npx vite preview --outDir dist-sub --base /sub/path/ --port 4192 --strictPort --bypass-lock', url: 'http://localhost:4192/sub/path/', reuseExistingServer: !process.env.CI },
-	],
+	webServer: [preview('dist-e2e/root', '/', port), preview('dist-e2e/sub', '/sub/path/', port + 1)],
 });

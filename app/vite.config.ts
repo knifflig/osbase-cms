@@ -22,6 +22,6 @@ export default defineConfig({
 		setupFiles: ['src/test/setup.ts'],
 		// use-intl runs through Vite in tests too, so its formatter is the precompiled-message one
 		server: { deps: { inline: ['use-intl'] } },
-		include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts', 'vite/**/*.test.ts'],
+		include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts', 'vite/**/*.test.ts', 'e2e/**/*.test.ts'],
 	},
 });

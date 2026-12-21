@@ -3,7 +3,7 @@
 // posts) or of a public collection (its entries, in the collection's order), with the title and
 // description the CMS settings give it. Posts show 12 at a time ("Show more"), with the categories as
 // tabs above; a collection 24 at a time. The header shows at once; the cards follow.
-import { Suspense, use } from 'react';
+import { Suspense } from 'react';
 import { useTranslations } from 'use-intl';
 import { CategoryTabs } from '@/components/site/category-tabs';
 import { ContentColumn } from '@/components/site/content-column';
@@ -11,7 +11,7 @@ import { PageHeader } from '@/components/site/page-header';
 import { PostGrid } from '@/components/site/post-grid';
 import { useCards } from './cards-hook';
 import { categoryTabs } from './categories';
-import { derived, entries } from './data';
+import { derived, entries, useQuery } from './data';
 import { listingTitle, newestFirst } from './queries';
 import type { ViewProps } from './types';
 
@@ -26,8 +26,8 @@ export default function ListingView({ page, location }: ViewProps<'listing'>) {
 
 function Posts({ base, lang, path }: { base: string; lang: string; path: string }) {
 	const t = useTranslations('Listing');
-	const posts = use(derived(`posts?${lang}\n${base}`, async () => (await entries({ area: 'content', base, lang, depth: 0 })).sort(newestFirst)));
-	const tabs = use(categoryTabs(base, lang));
+	const posts = useQuery(derived(`posts?${lang}\n${base}`, async () => (await entries({ area: 'content', base, lang, depth: 0 })).sort(newestFirst)));
+	const tabs = useQuery(categoryTabs(base, lang));
 	const cards = useCards(posts);
 	return (
 		<ContentColumn className="space-y-10">
@@ -39,7 +39,7 @@ function Posts({ base, lang, path }: { base: string; lang: string; path: string 
 
 function Collection({ name, lang }: { name: string; lang: string }) {
 	const t = useTranslations('Listing');
-	const items = use(derived(`collection?${lang}\n${name}`, async () => (await entries({ area: 'collection', base: name, lang })).sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.title.localeCompare(b.title))));
+	const items = useQuery(derived(`collection?${lang}\n${name}`, async () => (await entries({ area: 'collection', base: name, lang })).sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.title.localeCompare(b.title))));
 	const cards = useCards(items);
 	return <ContentColumn>{cards.length ? <PostGrid cards={cards} step={24} /> : <p className="text-muted-foreground">{t('empty')}</p>}</ContentColumn>;
 }

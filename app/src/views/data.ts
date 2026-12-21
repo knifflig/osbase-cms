@@ -1,39 +1,110 @@
 // The CMS reads the views need besides cms_resolve (the starter's docs/lib/cms/queries.ts and
 // supabase.ts read them on the server; here the browser reads the same views with plain fetch, through
 // src/cms/rest.ts, so a signed-in reader's token counts). Each answer is one promise, kept in memory for
-// this visit (privacy: nothing is stored) and for `fresh` ms, so React's use() gets the same promise on
-// every render, and so pages that share a query (a blog's posts) ask once.
+// this visit (privacy: nothing is stored), so use() gets the same promise on every render and pages that
+// share a query (a blog's posts) ask once. Stale while revalidating: an answer older than FRESH is asked
+// again on the next navigation that uses it (or at once after clearQueries), and the settled promise
+// stays until the new one has settled; then the components that read it (useQuery) render again, with no
+// suspending in between.
+import { use, useSyncExternalStore } from 'react';
 import { cms } from '@/cms/client';
 import { bodyOf, select } from '@/cms/rest';
 import { entryRow, mediaRow, parseRows, type MediaRow } from '@/cms/schemas';
 import { newestFirst } from './queries';
 import { LIST_COLUMNS, pathRow, relationRow, withoutBody, type ListEntry, type PathRow, type RelationRow } from './rows';
 
-type Slot = { promise: Promise<unknown>; at: number };
+type Slot = { promise: Promise<unknown>; at: number; nav: unknown; refreshing?: boolean; forced?: boolean };
+type Tracked<T> = Promise<T> & { status?: 'pending' | 'fulfilled' | 'rejected'; value?: T; reason?: unknown };
 
 const FRESH = 60_000;
 const MAX = 200;
 const cache = new Map<string, Slot>();
+const listeners = new Set<() => void>();
+let version = 0;
+
+/** Marks a promise's outcome the way React's use() reads it, so a settled answer never suspends. */
+function track<T>(promise: Promise<T>): Promise<T> {
+	const p = promise as Tracked<T>;
+	p.status = 'pending';
+	// block bodies: returning p itself would make the handler's promise adopt (and re-raise) its outcome
+	p.then(
+		(value) => {
+			Object.assign(p, { status: 'fulfilled', value });
+		},
+		(reason: unknown) => {
+			Object.assign(p, { status: 'rejected', reason });
+		},
+	);
+	return p;
+}
+
 // one promise each for empty answers: use() needs the same promise on every render
-const NO_ENTRIES: Promise<ListEntry[]> = Promise.resolve([]);
-const NO_MEDIA: Promise<Map<string, MediaRow>> = Promise.resolve(new Map());
+const NO_ENTRIES: Promise<ListEntry[]> = track(Promise.resolve([]));
+const NO_MEDIA: Promise<Map<string, MediaRow>> = track(Promise.resolve(new Map()));
 export { NO_ENTRIES };
 
-/** Forgets every answer (live updates: the content changed). */
+/** This history entry (the router keeps a key in history.state): answers revalidate across navigations. */
+const navigation = (): unknown => (window.history.state as { key?: unknown } | null)?.key;
+
+/** Asks every answer again on its next use (live updates: the content changed); answers stay until then. */
 export function clearQueries(): void {
+	for (const slot of cache.values()) slot.forced = true;
+}
+
+/** Forgets every answer at once (tests). */
+export function resetQueries(): void {
 	cache.clear();
 }
 
-function cached<T>(key: string, run: () => Promise<T>, now = Date.now()): Promise<T> {
+const notify = () => {
+	version++;
+	for (const listener of listeners) listener();
+};
+
+function cached<T>(key: string, run: () => Promise<T>): Promise<T> {
+	const now = Date.now();
+	const nav = navigation();
 	const slot = cache.get(key);
-	if (slot && now - slot.at < FRESH) return slot.promise as Promise<T>;
-	const promise = run();
-	// a failed read is not kept: the next render asks again
-	promise.catch(() => cache.delete(key));
-	cache.set(key, { promise, at: now });
-	if (cache.size > MAX) cache.delete(cache.keys().next().value as string);
-	return promise;
+	if (!slot) {
+		const promise = track(run());
+		// a failed first read is not kept: the next render asks again
+		promise.catch(() => {
+			if (cache.get(key)?.promise === promise) cache.delete(key);
+		});
+		cache.set(key, { promise, at: now, nav });
+		if (cache.size > MAX) cache.delete(cache.keys().next().value as string);
+		return promise;
+	}
+	const stale = slot.forced || (now - slot.at >= FRESH && slot.nav !== nav);
+	slot.nav = nav;
+	if (stale && !slot.refreshing) {
+		slot.refreshing = true;
+		slot.forced = false;
+		const next = track(run());
+		next.then(
+			() => {
+				cache.set(key, { promise: next, at: Date.now(), nav });
+				notify();
+			},
+			// a failed revalidation keeps the answer the reader has
+			() => {
+				slot.refreshing = false;
+			},
+		);
+	}
+	return slot.promise as Promise<T>;
 }
+
+/** use() for an answer of this module: renders again when a revalidated answer replaces it. */
+export function useQuery<T>(promise: Promise<T>): T {
+	useSyncExternalStore(subscribe, getVersion, getVersion);
+	return use(promise);
+}
+const subscribe = (listener: () => void) => {
+	listeners.add(listener);
+	return () => listeners.delete(listener);
+};
+const getVersion = () => version;
 
 /** A PostgREST filter value: eq.<value>, or is.null. */
 const eq = (value: string | number | null) => (value === null ? 'is.null' : `eq.${encodeURIComponent(String(value))}`);

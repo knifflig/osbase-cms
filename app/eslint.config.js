@@ -8,7 +8,7 @@ import tseslint from 'typescript-eslint';
 const VENDORED = ['src/components/ui/**', 'src/components/reui/**', 'src/hooks/**'];
 
 export default tseslint.config(
-	{ ignores: ['dist', 'dist-sub', 'e2e/.site', 'test-results', 'playwright-report', 'node_modules', 'src/generated'] },
+	{ ignores: ['dist', 'dist-e2e', 'test-results', 'playwright-report', 'node_modules', 'src/generated'] },
 	js.configs.recommended,
 	...tseslint.configs.strict,
 	reactHooks.configs.flat.recommended,

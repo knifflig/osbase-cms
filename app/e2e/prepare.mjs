@@ -1,32 +1,44 @@
 #!/usr/bin/env node
-// npm run test:e2e, after the build: the config the app reads and the copy of the build under a sub path.
-// - dist/config.json: from E2E_SUPABASE_URL, E2E_SUPABASE_KEY and E2E_CMS_SITE (else this repository's
-//   DOCS_SUPABASE_URL and DOCS_SUPABASE_PUBLISHABLE_KEY, and the site crumb); without them, the
-//   config.json the build copied from public/ (gitignored). The key is the publishable key, never printed.
-// - dist-sub/: the build with <base href="/sub/path/">, which `vite preview --base /sub/path/` serves, so
-//   the same tests run the site under a sub path.
+// npm run test:e2e, after the build: copies of the build for the tests, in dist-e2e/ (dist/ stays as the
+// build left it, so a later deploy never carries the test config).
+// - dist-e2e/root/: the build with the config the app reads: from E2E_SUPABASE_URL, E2E_SUPABASE_KEY and
+//   E2E_CMS_SITE (else this repository's DOCS_SUPABASE_URL and DOCS_SUPABASE_PUBLISHABLE_KEY, and the site
+//   crumb); without them, the config.json the build copied from public/ (gitignored). The key is the
+//   publishable key, never printed.
+// - dist-e2e/sub/: the same with <base href="/sub/path/">, which `vite preview --base /sub/path/` serves,
+//   so the same tests run the site under a sub path.
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const dist = join(root, 'dist');
-const env = process.env;
-const supabaseUrl = env.E2E_SUPABASE_URL ?? env.DOCS_SUPABASE_URL;
-const key = env.E2E_SUPABASE_KEY ?? env.DOCS_SUPABASE_PUBLISHABLE_KEY;
-if (supabaseUrl && key) {
-	writeFileSync(join(dist, 'config.json'), JSON.stringify({ supabaseUrl: supabaseUrl.replace(/\/+$/, ''), key, site: env.E2E_CMS_SITE ?? 'crumb' }));
-} else if (!existsSync(join(dist, 'config.json'))) {
-	process.stderr.write('e2e: no CMS to test against: set E2E_SUPABASE_URL, E2E_SUPABASE_KEY and E2E_CMS_SITE, or put a config.json in public/\n');
-	process.exit(1);
+/** Writes dist-e2e/root and dist-e2e/sub from dist/ under `root`; returns the CMS site, or null without a config. */
+export function prepare(root, env) {
+	const dist = join(root, 'dist');
+	const out = join(root, 'dist-e2e');
+	const supabaseUrl = env.E2E_SUPABASE_URL ?? env.DOCS_SUPABASE_URL;
+	const key = env.E2E_SUPABASE_KEY ?? env.DOCS_SUPABASE_PUBLISHABLE_KEY;
+	rmSync(out, { recursive: true, force: true });
+	const rootCopy = join(out, 'root');
+	cpSync(dist, rootCopy, { recursive: true });
+	if (supabaseUrl && key) {
+		writeFileSync(join(rootCopy, 'config.json'), JSON.stringify({ supabaseUrl: supabaseUrl.replace(/\/+$/, ''), key, site: env.E2E_CMS_SITE ?? 'crumb' }));
+	} else if (!existsSync(join(rootCopy, 'config.json'))) {
+		return null;
+	}
+	const sub = join(out, 'sub');
+	cpSync(rootCopy, sub, { recursive: true });
+	for (const file of ['index.html', '404.html']) {
+		const path = join(sub, file);
+		if (existsSync(path)) writeFileSync(path, readFileSync(path, 'utf8').replace('<base href="/" />', '<base href="/sub/path/" />'));
+	}
+	return JSON.parse(readFileSync(join(rootCopy, 'config.json'), 'utf8')).site;
 }
-const site = JSON.parse(readFileSync(join(dist, 'config.json'), 'utf8')).site;
-process.stdout.write(`e2e: testing against the CMS site ${site}\n`);
 
-const sub = join(root, 'dist-sub');
-rmSync(sub, { recursive: true, force: true });
-cpSync(dist, sub, { recursive: true });
-for (const file of ['index.html', '404.html']) {
-	const path = join(sub, file);
-	writeFileSync(path, readFileSync(path, 'utf8').replace('<base href="/" />', '<base href="/sub/path/" />'));
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+	const site = prepare(fileURLToPath(new URL('..', import.meta.url)), process.env);
+	if (!site) {
+		process.stderr.write('e2e: no CMS to test against: set E2E_SUPABASE_URL, E2E_SUPABASE_KEY and E2E_CMS_SITE, or put a config.json in public/\n');
+		process.exit(1);
+	}
+	process.stdout.write(`e2e: testing against the CMS site ${site}\n`);
 }

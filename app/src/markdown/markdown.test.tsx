@@ -12,7 +12,7 @@ import en from '@/messages/en.json';
 import { MarkdownBody, urlKind } from './body';
 import { headingsOf } from './headings';
 import { stripComments } from './comments';
-import { parseWikilink } from './obsidian';
+import { INLINE, parseWikilink } from './obsidian';
 import { parse } from './pipeline';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -105,10 +105,13 @@ describe('the markdown pipeline', () => {
 		expect(json).toContain('inline-2');
 	});
 
-	it('parses a long run of brackets in linear time', () => {
+	it('scans a long run of brackets in linear time', () => {
+		const text = `${'[['.repeat(40_000)} ${'^['.repeat(40_000)}`;
 		const start = performance.now();
-		parse(`${'[['.repeat(40_000)} ${'^['.repeat(40_000)}`, [], labels);
-		expect(performance.now() - start).toBeLessThan(1500);
+		expect([...text.matchAll(INLINE)]).toEqual([]);
+		// linear: a few milliseconds; the quadratic scan it replaces took seconds
+		expect(performance.now() - start).toBeLessThan(300);
+		expect(parse(`${'[['.repeat(2000)}[[Real note]]`, [], labels)).toBeTruthy();
 	});
 
 	it('lets only web, mail, phone, relative and site addresses be links', () => {

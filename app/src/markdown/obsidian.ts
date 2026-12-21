@@ -42,7 +42,7 @@ export function parseWikilink(inner: string): { path: string; heading: string | 
 }
 
 // ![[x]] / [[x]], ==x==, ^[x]; no bracket inside, so a scan stops at the next one (linear on `[[[[…`)
-const INLINE = /(!?)\[\[([^\][\n]+)\]\]|==([^=\n]+)==|\^\[([^\][\n]+)\]/g;
+export const INLINE = /(!?)\[\[([^\][\n]+)\]\]|==([^=\n]+)==|\^\[([^\][\n]+)\]/g;
 // Obsidian's size suffix of an embed: ![[photo.jpg|300]] or |300x200 is a size, not alt text
 const SIZE = /^\d+(x\d+)?$/;
 
