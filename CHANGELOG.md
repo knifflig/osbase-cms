@@ -14,11 +14,17 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - Each note's history: the database keeps a version every time what your website shows of a note changes (the newest 100 per note), readable as `cms_revisions`
 - Share a draft without publishing it: with a signed-in person by e-mail address, or with a link, for one note or the whole site, with an optional end date
 - `created` on every entry, set by the database
+- **Open website** (command and ribbon button): your website in a Web viewer tab in Obsidian, served from your computer, with drafts once you sign in there. Desktop only for now; it needs the core plugin Web viewer and your project's publishable key (Settings → Website → Preview in Obsidian)
+- The website app in `app/`: a static website with no content of its own that reads everything from the CMS in the browser, runs on any static host, and updates open pages after a sync. Each release carries it as `website-<version>.zip`
+- Your website's theme: a preset, colours, radius, density, fonts and your own CSS, set in the plugin's `data.json` for now (there is no settings tab for it yet). The database cleans the CSS so it loads nothing from another host
+- Live updates: after a sync the database tells open pages what changed, on private Realtime channels. The setting `live` in `data.json` turns this off (no settings tab yet)
+- A sitemap (`cms_sitemap`) and an RSS feed per language (`cms_feed`), served as XML by your Supabase project
 
 ### Changed
 
 - `updated` is set by the database from each note's history. The property `updated` is no longer read (Check this note reports it as `not-registered`); remove it from your notes. Only `date` and `expires` decide when a note is public
-- The website API is version 2.1
+- The website API is version 2.2. It adds `cms_shell` (site, menus and theme in one request), `cms_sitemap`, `cms_feed` and the change broadcasts
+- The plugin now uses the network for **Open website**: it downloads the website from the GitHub release once per version and serves it on `127.0.0.1` (ports 47000–47999). The README lists it under Network use
 - The setup SQL is one file per database version, and each new version updates the earlier ones in place
 
 ## [1.0.3] - 2026-12-21

@@ -1,0 +1,114 @@
+# The osBase CMS website app
+
+A static website that holds no content of its own. It loads everything from your Supabase project in the browser: pages, posts, menus, languages and the theme, through the CMS read API (version 2.2). A change in your vault shows up as soon as SupaBase Jump has synced, with no rebuild. You rebuild only for a new version of the app.
+
+The same build runs on any static host, under any base path, and inside Obsidian through **Open website**. It is built with Vite, React 19, Tailwind 4 and ReUI components.
+
+## Develop
+
+You need Node 26 (`.nvmrc`).
+
+```bash
+cd app
+npm install
+cp public/config.example.json public/config.json   # then fill in your project
+npm run dev
+```
+
+`public/config.json` is gitignored. `npm run dev` serves the app at `http://localhost:5173`; `/_ui` there shows every component with the site's theme. The gallery exists only in development.
+
+In a development session (`scripts/session.sh`) the app is built already, and **Open website** in the session's Obsidian serves `app/dist`. Build again after a change.
+
+## Build and test
+
+```bash
+npm run lint
+npm test                 # unit tests (Vitest)
+npm run build            # into dist/
+npm run size             # the budgets, on dist/
+npm run check:bundle     # only used components in the build, and the privacy rule
+```
+
+The CI job `app` in `.github/workflows/checks.yml` runs the same five.
+
+The end-to-end tests (Playwright) run against `vite preview` of a copy of the build with its own `config.json`, so build first. They read a real CMS site, such as your session's:
+
+| Variable | Meaning |
+|---|---|
+| `E2E_SUPABASE_URL` | the Supabase URL, required |
+| `E2E_SUPABASE_KEY` | its publishable key, required |
+| `E2E_CMS_SITE` | the CMS site to read, required |
+| `E2E_PORT` | the preview's port, default 4173 |
+| `E2E_MEMBER_EMAIL`, `E2E_MEMBER_PASSWORD` | a member's account, for the members-only test; skipped without them |
+| `E2E_LIVE` | `1` runs the live update test, which waits for a broadcast you send from the database |
+
+```bash
+npm run build
+E2E_SUPABASE_URL=… E2E_SUPABASE_KEY=… E2E_CMS_SITE=… npx playwright test
+```
+
+The scripts never print the key.
+
+## Deploy
+
+Upload the contents of `dist/` and add a `config.json` next to `index.html`:
+
+```json
+{
+	"supabaseUrl": "https://your-project.supabase.co",
+	"key": "sb_publishable_your-publishable-key",
+	"site": "your-site"
+}
+```
+
+- `key` is the publishable key. It is public by design: every visitor's browser gets it. Never put a secret key here.
+- `site` is the site key from `cms.register_site`.
+- `"router": "hash"` (optional) puts the address in the fragment (`/#/en/about`), for hosts that can't send `index.html` for every path. The default is `"history"`, with normal addresses.
+
+**Base path.** `index.html` has `<base href="/">`. If the site lives under a path, such as `https://example.com/blog/`, change it to `<base href="/blog/">` in `index.html` and in `404.html`. Asset URLs are relative, so nothing else changes.
+
+**Unknown paths.** With history routing, the host must answer every path with `index.html`. The best hosts do that with status 200; `dist/_redirects` (`/* /index.html 200`) sets it up on Netlify and Cloudflare Pages. Hosts that only offer a 404 page, such as GitHub Pages, use `dist/404.html`, a copy of `index.html`: the page works, but deep links come back with status 404, which search engines don't index. Prefer a host with a 200 fallback, or use hash routing.
+
+**Sign-in.** Sign-in links and OAuth return to the page the reader started from. Add your site's address to the redirect URLs in your Supabase project's Auth settings (for the preview in Obsidian: `http://127.0.0.1:<port>`, the address in **Settings → osBase CMS → Website → Preview in Obsidian**).
+
+**Sitemap.** `dist/robots.txt` is a template: replace `%SITEMAP_URL%` with your site's sitemap and remove the `#`:
+
+```
+Sitemap: https://your-project.supabase.co/rest/v1/rpc/cms_sitemap?site=your-site&apikey=sb_publishable_your-publishable-key
+```
+
+On the local preview server and on `localhost`, a `#cms=` fragment can carry the configuration instead of `config.json`. Anywhere else the app ignores it, so a link can't point a deployed site at another server.
+
+## Search engines and link previews
+
+The app renders in the browser, and that has costs:
+
+- **JavaScript only.** Each page's title, description, canonical address, hreflang, Open Graph, JSON-LD and `noindex` are set by JavaScript. Google runs it and indexes the pages, but days later than static HTML.
+- **Crawlers without JavaScript** (AI crawlers, link previews in chat apps) see only the site-level tags in `index.html`, which a later export step will fill in. Until then they see a generic page.
+- **The sitemap lives on the Supabase host.** `cms_sitemap` answers on your Supabase URL, not on your site. Crawlers accept that when `robots.txt` names it.
+- With hash routing and no site address in the CMS settings, pages get no canonical address, `og:url` or hreflang.
+
+## Privacy
+
+An anonymous visitor gets no cookies and nothing in web storage, and the app makes no requests to third parties: fonts are bundled. After someone signs in, Supabase keeps their session in `localStorage`. That is needed for the sign-in and needs no consent banner. Share tokens (`?share=` or `#share=`) are taken out of the address at once and kept in memory only. `npm run check:bundle` fails when a built module writes web storage or names a third-party host, other than the listed exceptions.
+
+## Budgets
+
+| What | Limit | Checked by |
+|---|---|---|
+| JavaScript of the first page: the entry chunk and its static imports | 90 KB gzipped | `npm run size` (`.size-limit.js`) |
+| CSS of the first page | 20 KB gzipped | `npm run size` |
+| The inline boot script in `index.html` | 2,400 bytes, 1,536 gzipped | `npm run build` (`vite/boot-inline.ts`) |
+| supabase-js | not in the first page | `npm run check:bundle` |
+
+Supabase's client, sign-in, live updates and the component gallery load in their own chunks, after the first page.
+
+## Components
+
+Every ReUI component and the shadcn primitives they need are in the source (`src/components/ui`, `src/components/reui`, `src/hooks`), so you can try them in the gallery. Only the ones the app imports are built:
+
+- Import each component from its own file (`@/components/ui/button`); there are no barrel files. Import icons one by one from `lucide-react`.
+- Tailwind scans only the modules of the production build (`vite/tailwind-sources.ts`), so unused components add no CSS.
+- `npm run check:bundle` fails when an unused component's module or classes reach `dist/`.
+
+`npm run ui:sync` adds new or changed ReUI components with the pinned shadcn CLI. It writes nothing without `--apply`: first it shows the plan and a diff for every file that differs. A file you changed is kept unless you name it with `--overwrite <file>`. Parts the site builds from these components go in `src/components/site/`.

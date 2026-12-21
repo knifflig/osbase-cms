@@ -186,11 +186,13 @@ export default async function Page({ params }) {
 
 ## Signed-in readers: draft preview and members-only notes
 
-Only a website that renders per request (Next.js server mode) can show what depends on the reader. A
-static build reads as anyone, so it never contains drafts or members-only notes.
+Only a website that reads per reader can show what depends on the reader: one that renders per
+request (Next.js server mode), or one that reads in the browser (the website app, below). A static
+build reads as anyone, so it never contains drafts or members-only notes.
 
 - Sign readers in with Supabase Auth and read with their session (in Next.js: `@supabase/ssr`'s server
-  client). Every view and `cms_resolve` then answer for that reader; no other query is needed.
+  client; in the browser: supabase-js). Every view and `cms_resolve` then answer for that reader; no
+  other query is needed.
 - **Draft preview**: the vault's owner signs in with the account SupaBase Jump syncs with; drafts,
   scheduled and expired notes then resolve too, with `entry.published` false. Mark them, and send
   `noindex`.
@@ -214,3 +216,37 @@ static build reads as anyone, so it never contains drafts or members-only notes.
 
 The website builds the page from the entry, its body links, the menu and the site row. Scheduled and
 expired notes appear and disappear on their own, because visibility is checked on every read.
+
+## The website app (`app/`)
+
+osBase CMS's own website: a static app with no content of its own that reads everything above in the
+browser (`app/README.md` for building, testing and deploying). What it does with the API:
+
+- **Config**: `config.json` next to `index.html`: `{supabaseUrl, key, site}` (`key` the publishable key),
+  optional `router: "hash"` (addresses in the fragment, `#/en/about`, for hosts without a fallback to
+  `index.html`; default `history`) and `preview`. On a loopback host (`127.0.0.1`, `localhost`) the first
+  URL's fragment `#cms=<base64url JSON>` may carry it instead (how **Open website** opens it); anywhere
+  else that fragment is removed and ignored. `<base href="/">` in `index.html` says where the site lives.
+- **Start**: an inline boot script calls `cms_shell` and `cms_resolve` with plain `fetch` before the bundle
+  loads (with a stored, unexpired token when a reader is signed in) and puts `theme_css` in a `<style>`.
+  supabase-js loads later, in its own chunk.
+- **Sign-in** on `login-required` and from a header button: e-mail and password, magic link (existing
+  accounts only), password reset, and the OAuth providers the project has turned on (from the Auth
+  settings), with PKCE; it returns to the address the reader started from, so that address must be in
+  the project's Auth redirect URLs. An anonymous visitor gets nothing in web storage; after sign-in
+  supabase-js keeps the session in `localStorage`. A change of reader reloads the pages and the shell.
+- **Banner**: a page whose `entry.published` is false (an editor's draft, scheduled or expired note) or
+  that came from a share link shows a preview banner and gets `noindex`.
+- **Share links**: `/<path>?share=<token>` or `/<path>#share=<token>` (hash mode:
+  `#/<path>?share=<token>`). The token leaves the address at once and stays in memory only; while it is
+  held, pages are read with `cms_shared`, and an address it does not cover with `cms_resolve`.
+- **Live**: with `live` on (`cms_shell`), it joins `cms:<site>` (and `cms-edit:<site>` when signed in) as
+  private channels after the first paint and reloads the open page, listings and menus a payload names;
+  after a dropped connection it reloads the page and the shell when the channel joins again or the
+  window gets the focus.
+- **Head**: title, description, canonical (`entry.canonical`, else `cms_site.url` + address), hreflang
+  from `translations` with `x-default`, Open Graph, JSON-LD, `noindex` (entry `noindex`, not found,
+  members-only, previews), and `<link rel="alternate" type="application/rss+xml">` to `cms_feed`. In hash
+  mode without a site URL: no canonical, `og:url` or hreflang. `public/robots.txt` is a template for the
+  `cms_sitemap` line. `index.html` sends no Referer.
+
