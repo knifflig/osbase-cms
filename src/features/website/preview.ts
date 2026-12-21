@@ -1,21 +1,31 @@
 /**
- * "Open website": the website app, served from this computer, in a Web viewer tab. The page gets the
- * Supabase URL (SupaBase Jump's), the publishable key (the settings) and the site key in its URL
- * fragment, and loads everything else from the CMS itself, live updates included, so the plugin never
- * talks to the page.
+ * The website preview's use case: where the frame loads the website from, what it is told (the
+ * configuration in its fragment, src/core/website/url.ts), and which page belongs to which note. The
+ * view (src/ui/views/website.ts) shows it; src/ui/website.ts places it beside a note or in its tab.
  *
- * Desktop: a local server on 127.0.0.1 (src/adapters/website-server.ts) on a port fixed per vault.
- * Mobile: not yet; the way for iOS is to come, and goes in `serve` (it returns the origin to open).
+ *  - Desktop: the build in this computer's cache, served by a local server on 127.0.0.1 on a port fixed
+ *    per vault (src/adapters/website-server.ts); the frame's source is that origin.
+ *  - Mobile: the build in the app's cache folder (the plugin's folder without Capacitor's Filesystem),
+ *    loaded from a blob: page whose <base href> is that folder (src/adapters/website-host.ts).
+ *
+ * The Supabase URL, the publishable key and the vault id come from SupaBase Jump, and so does the editor's
+ * access token while Jump is signed in (src/adapters/jump.ts): the frame shows drafts without a second
+ * sign-in, and gets a new token shortly before the old one expires (Jump is asked again every minute
+ * while it is signed out, so a later sign-in reaches open previews; they reload for it, as the app
+ * takes a renewed token only when it was lent one at start). Only while a preview is open. The note ↔ address lookup
+ * (public.cms_note_paths, read through Jump's sign-in) is loaded once and refreshed on a miss, at most
+ * every LOOKUP_REFRESH_MS.
  */
-import { Platform, type WorkspaceLeaf } from 'obsidian';
-import { getJumpStatus } from '../../adapters/jump';
-import { openInWebviewer, webviewerState } from '../../adapters/webviewer';
-import { websiteCacheDir } from '../../adapters/website-files';
+import { getJumpStatus, jumpAccessToken, readNotePaths } from '../../adapters/jump';
+import { type BuildStore, buildStore, pageUrl, revokePage, usesLocalServer } from '../../adapters/website-host';
 import { type ConfigSource, startWebsiteServer, type WebsiteServer } from '../../adapters/website-server';
 import { WebsiteSetupError } from '../../core/errors';
+import { NotePaths } from '../../core/website/lookup';
 import { portCandidates } from '../../core/website/port';
-import { type AppConfig, homePath, localOrigin, previewUrl, siteKey } from '../../core/website/url';
+import { mayRefresh, tokenRefreshDelay, withBase } from '../../core/website/preview';
+import { type AppConfig, homePath, localOrigin, servedConfig, siteKey } from '../../core/website/url';
 import { logger } from '../../log/logger';
+import { errorData } from '../../log/record';
 import type OsbaseCmsPlugin from '../../main';
 import type { BuildInfo } from './build-info';
 import { prepareBuild } from './build';
@@ -24,25 +34,44 @@ const log = logger('website');
 
 export type StartServer = (root: string, ports: readonly number[], config: ConfigSource) => Promise<WebsiteServer>;
 
+/** Where a frame loads the website from. */
+export interface FrameSource {
+	/** The URL the fragment is put after: the local server's origin with `/`, or a blob: page. */
+	base: string;
+	/** The frame's document is Obsidian's origin (blob:), so its title and address can be read. */
+	sameOrigin: boolean;
+	/** Frees what the source holds (a blob: URL); call it when the frame goes. */
+	release(): void;
+}
+
+/** A listener for new configurations (a new access token). */
+type ConfigListener = (config: AppConfig) => void;
+
 export class WebsitePreview {
 	private server: WebsiteServer | null = null;
 	/** The folder the running server was started for. */
 	private root: string | null = null;
-	/** The last queued open or prepare: they run one after another (see serial). */
+	/** The last queued prepare: they run one after another (see serial). */
 	private queue: Promise<unknown> = Promise.resolve();
 	/** Set by stop() (plugin unload): a server that comes up afterwards is closed at once. */
 	private stopped = false;
-	/** The Web viewer tab opened last (a new tab knows its URL only once its page has loaded). */
-	private leaf: WorkspaceLeaf | null = null;
-	/** The app's configuration of the last open, served at /config.json (holds the publishable key: never logged). */
-	private config: AppConfig | null = null;
+	/** The configuration as /config.json serves it: never the access token. */
+	private served: AppConfig | null = null;
+	/** When the access token given last expires (seconds since 1970). */
+	private expiresAt: number | null = null;
+	private lastToken: string | null = null;
+	private listeners = new Set<ConfigListener>();
+	private timer: number | null = null;
+	private lookup: { site: string; paths: NotePaths; at: number } | null = null;
+	private loading: Promise<NotePaths | null> | null = null;
 
 	constructor(
 		private readonly plugin: OsbaseCmsPlugin,
 		private readonly info: BuildInfo,
 		private readonly start: StartServer = startWebsiteServer,
-		/** The folder of a release's build; the computer's cache by default (src/adapters/website-files.ts). */
-		private readonly cacheDir: (repo: string, version: string) => string = websiteCacheDir,
+		/** Where a release is unpacked (src/adapters/website-host.ts by default). */
+		private readonly store: () => BuildStore = () => buildStore(plugin.app, plugin.manifest.dir ?? `${plugin.app.vault.configDir}/plugins/${plugin.manifest.id}`),
+		private readonly now: () => number = () => Date.now(),
 	) {}
 
 	/** The running server's port, if one runs. */
@@ -51,9 +80,8 @@ export class WebsitePreview {
 	}
 
 	/**
-	 * Runs `fn` after every earlier open and prepare has finished, so two quick clicks never start two
-	 * servers (the second would take the next port and lose the sign-in's origin) or unpack into the
-	 * same folder at once.
+	 * Runs `fn` after every earlier prepare has finished, so two quick opens never start two servers
+	 * (the second would take the next port and lose the sign-in's origin) or unpack into one folder at once.
 	 */
 	private serial<T>(fn: () => Promise<T>): Promise<T> {
 		const run = this.queue.then(fn, fn);
@@ -61,54 +89,166 @@ export class WebsitePreview {
 		return run;
 	}
 
-	/** Opens the website in Web viewer. Throws WebsiteSetupError, WebsiteBuildError, WebsiteServerError. */
-	open(): Promise<void> {
-		return this.serial(() => this.openNow());
-	}
+	// --- configuration ------------------------------------------------------------------------
 
-	private async openNow(): Promise<void> {
-		const { app, settings } = this.plugin;
-		if (this.stopped) return;
-		if (!Platform.isDesktopApp) throw new WebsiteSetupError('mobile');
-		const key = settings.website.publishableKey;
-		if (key === '') throw new WebsiteSetupError('key');
-		const jump = getJumpStatus(app);
+	/**
+	 * What the frame is told: SupaBase Jump's Supabase URL, publishable key and site, the hash router,
+	 * and Jump's access token while it is signed in. Throws WebsiteSetupError('supabase').
+	 */
+	async config(): Promise<AppConfig> {
+		const jump = getJumpStatus(this.plugin.app);
 		if (jump.supabaseUrl === null) throw new WebsiteSetupError('supabase', 'Supabase URL');
+		if (jump.anonKey === null) throw new WebsiteSetupError('supabase', 'publishable key');
 		if (jump.vaultId === null) throw new WebsiteSetupError('supabase', 'vault ID');
-		if (webviewerState(app) === 'off') throw new WebsiteSetupError('webviewer');
-
-		const origin = await this.serve(jump.vaultId);
-		// the plugin was unloaded meanwhile: nothing to show
-		if (origin === null) return;
-		const port = Number(new URL(origin).port);
-		const config = { supabaseUrl: jump.supabaseUrl.replace(/\/+$/, ''), key, site: siteKey(jump.vaultId), preview: true };
-		this.config = config;
-		this.leaf = await openInWebviewer(app, previewUrl(port, homePath(settings), config), origin, this.leaf);
-		log.debug('Opened the website of {site} at {origin}.', { site: config.site, origin });
+		const token = await jumpAccessToken(this.plugin.app);
+		const config: AppConfig = { supabaseUrl: jump.supabaseUrl.replace(/\/+$/, ''), key: jump.anonKey, site: siteKey(jump.vaultId), preview: true, router: 'hash' };
+		if (token !== null) config.accessToken = token.accessToken;
+		this.served = servedConfig(config);
+		this.expiresAt = token?.expiresAt ?? null;
+		this.lastToken = token?.accessToken ?? null;
+		this.schedule();
+		return config;
 	}
+
+	/** The site's home address (the main language's home page). */
+	home(): string {
+		return homePath(this.plugin.settings);
+	}
+
+	/** Calls `listener` with every configuration that carries a new access token; returns the stop function. */
+	onConfig(listener: ConfigListener): () => void {
+		this.listeners.add(listener);
+		if (this.timer === null) this.schedule();
+		return () => {
+			this.listeners.delete(listener);
+			if (this.listeners.size > 0 || this.timer === null) return;
+			window.clearTimeout(this.timer);
+			this.timer = null;
+		};
+	}
+
+	private schedule(): void {
+		if (this.timer !== null) window.clearTimeout(this.timer);
+		this.timer = null;
+		if (this.stopped || this.listeners.size === 0) return;
+		this.timer = window.setTimeout(() => void this.refreshToken(), tokenRefreshDelay(this.expiresAt, this.now()));
+	}
+
+	/** Asks Jump for its token again and gives every frame the configuration if the token changed. */
+	async refreshToken(): Promise<void> {
+		this.timer = null;
+		if (this.stopped) return;
+		const before = this.lastToken;
+		let config: AppConfig;
+		try {
+			config = await this.config();
+		} catch (e) {
+			// SupaBase Jump was set up differently meanwhile: the frames keep their token until a reload
+			log.warning('Could not renew the website preview sign-in: {reason}', { reason: e instanceof Error ? e.message : String(e), error: errorData(e) });
+			return;
+		}
+		if (this.lastToken === before) return;
+		log.debug('The website preview gets a renewed sign-in.', { signedIn: this.lastToken !== null });
+		for (const l of this.listeners) l(config);
+	}
+
+	// --- note ↔ address -------------------------------------------------------------------------
+
+	private async paths(site: string, refresh: boolean): Promise<NotePaths | null> {
+		const known = this.lookup?.site === site ? this.lookup : null;
+		if (known !== null && !(refresh && mayRefresh(known.at, this.now()))) return known.paths;
+		this.loading ??= this.load(site, known?.paths ?? null).finally(() => {
+			this.loading = null;
+		});
+		return this.loading;
+	}
+
+	private async load(site: string, known: NotePaths | null): Promise<NotePaths | null> {
+		try {
+			const rows = await readNotePaths(this.plugin.app, site);
+			if (rows === null) {
+				log.debug("SupaBase Jump is not signed in: the website preview does not know the notes' addresses.");
+				return known;
+			}
+			this.lookup = { site, paths: new NotePaths(rows), at: this.now() };
+			log.debug('Read the addresses of {count} notes of {site}.', { count: rows.length, site });
+			return this.lookup.paths;
+		} catch (e) {
+			log.warning('Could not read the addresses of the notes: {reason}', { reason: e instanceof Error ? e.message : String(e), error: errorData(e) });
+			return known;
+		}
+	}
+
+	private site(): string | null {
+		const id = getJumpStatus(this.plugin.app).vaultId;
+		return id === null ? null : siteKey(id);
+	}
+
+	/** The address of a note (vault path); the site's home when it has none (logged at debug). */
+	async addressOf(file: string): Promise<string> {
+		const site = this.site();
+		if (site !== null) {
+			const found = (await this.paths(site, false))?.addressOf(file) ?? (await this.paths(site, true))?.addressOf(file) ?? null;
+			if (found !== null) return found;
+		}
+		log.debug('{path} has no address on the website: the preview shows the home page.', { path: file });
+		return this.home();
+	}
+
+	/** The note (vault path) of an address; null when none is known. */
+	async noteAt(address: string): Promise<string | null> {
+		const site = this.site();
+		if (site === null) return null;
+		return (await this.paths(site, false))?.noteAt(address) ?? (await this.paths(site, true))?.noteAt(address) ?? null;
+	}
+
+	// --- the build --------------------------------------------------------------------------
 
 	/** The folder of the website build, downloaded first if needed (also scripts/release-check.sh uses it). */
 	prepare(): Promise<string> {
-		return this.serial(() => this.prepareNow());
+		return this.serial(async () => (await this.prepareNow()).dir);
 	}
 
-	private prepareNow(): Promise<string> {
+	private async prepareNow(): Promise<{ dir: string; store: BuildStore }> {
 		const { manifest, settings } = this.plugin;
-		const repo = settings.website.releaseRepo;
-		return prepareBuild({ dir: this.info.devDist === '' ? this.cacheDir(repo, manifest.version) : '', version: manifest.version, repo, info: this.info });
+		const store = this.store();
+		const dir = await prepareBuild({ store, version: manifest.version, repo: settings.website.releaseRepo, info: this.info });
+		return { dir, store };
+	}
+
+	/**
+	 * Where a new frame loads the website from: the local server on desktop, a blob: page on mobile;
+	 * null when the plugin was unloaded meanwhile. Throws WebsiteSetupError, WebsiteBuildError,
+	 * WebsiteServerError, WebsiteHostError.
+	 */
+	source(): Promise<FrameSource | null> {
+		return this.serial(async () => {
+			if (this.stopped) return null;
+			if (usesLocalServer()) {
+				const origin = await this.serve();
+				return origin === null ? null : { base: `${origin}/`, sameOrigin: false, release: () => undefined };
+			}
+			const { dir, store } = await this.prepareNow();
+			const html = await store.readText(`${dir}/index.html`);
+			if (html === null) throw new WebsiteSetupError('dev-build', dir);
+			const url = pageUrl(withBase(html, await store.folderUrl(dir)));
+			log.debug('The website preview loads from {where}.', { where: store.where });
+			return { base: url, sameOrigin: true, release: () => revokePage(url) };
+		});
 	}
 
 	/**
 	 * Serves the build on this computer (started once, kept until unload); returns its origin, or null
 	 * when the plugin was unloaded while it started (the new server is closed again).
 	 */
-	private async serve(vaultId: string): Promise<string | null> {
+	private async serve(): Promise<string | null> {
 		const { settings } = this.plugin;
-		const root = await this.prepareNow();
+		const seed = getJumpStatus(this.plugin.app).vaultId ?? this.plugin.app.vault.getName();
+		const { dir: root } = await this.prepareNow();
 		if (this.stopped) return null;
 		if (this.server !== null && this.root !== root) await this.closeServer();
 		if (this.server === null) {
-			const server = await this.start(root, portCandidates(settings.website.port, vaultId), () => this.config);
+			const server = await this.start(root, portCandidates(settings.website.port, seed), () => this.served);
 			if (this.stopped) {
 				await server.close();
 				return null;
@@ -132,10 +272,12 @@ export class WebsitePreview {
 		if (s !== null) await s.close();
 	}
 
-	/** Stops the server for good (plugin unload), also one still starting. */
+	/** Stops the server and the token timer for good (plugin unload), also a server still starting. */
 	async stop(): Promise<void> {
 		this.stopped = true;
-		this.leaf = null;
+		if (this.timer !== null) window.clearTimeout(this.timer);
+		this.timer = null;
+		this.listeners.clear();
 		await this.closeServer();
 	}
 }

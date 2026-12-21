@@ -12,7 +12,8 @@
  * the next "Open website" downloads it again.
  *
  * A new build is written next to the old one and swapped in only when complete, so a failed download
- * never leaves half a website. Desktop only (Node's fs, ./node.ts).
+ * never leaves half a website; once it is, the other versions next to it are removed (./website-host.ts,
+ * `prune`). Desktop only (Node's fs, ./node.ts).
  */
 import { nodeModule } from './node';
 
@@ -22,6 +23,7 @@ interface NodeFsPromises {
 	mkdir(path: string, opts: { recursive: true }): Promise<unknown>;
 	rm(path: string, opts: { recursive: true; force: true }): Promise<void>;
 	rename(from: string, to: string): Promise<void>;
+	readdir(path: string, opts: { withFileTypes: true }): Promise<Array<{ name: string; isDirectory(): boolean }>>;
 }
 interface NodePath {
 	join(...parts: string[]): string;
@@ -79,4 +81,20 @@ export async function writeBuild(dir: string, files: ReadonlyMap<string, Uint8Ar
 	await fs.writeFile(path.join(next, stamp.name), stamp.text);
 	await fs.rm(dir, { recursive: true, force: true });
 	await fs.rename(next, dir);
+}
+
+/** The names of the folders in a folder; none if it is missing or unreadable. */
+export async function listFolders(dir: string): Promise<string[]> {
+	try {
+		const entries = await nodeModule<{ promises: NodeFsPromises }>('fs').promises.readdir(dir, { withFileTypes: true });
+		return entries.filter((e) => e.isDirectory()).map((e) => e.name);
+	} catch {
+		// no cache folder yet: nothing to remove
+		return [];
+	}
+}
+
+/** Removes a folder and everything below it. Throws fs's error. */
+export async function removeFolder(dir: string): Promise<void> {
+	await nodeModule<{ promises: NodeFsPromises }>('fs').promises.rm(dir, { recursive: true, force: true });
 }

@@ -26,11 +26,16 @@ describe('normalizeLogging', () => {
 describe('normalizeWebsite', () => {
 	it('gives the defaults for nothing or nonsense', () => {
 		expect(normalizeWebsite(undefined)).toEqual(DEFAULT_WEBSITE);
-		expect(normalizeWebsite({ publishableKey: 3, releaseRepo: 'not a repo', port: 'x' })).toEqual(DEFAULT_WEBSITE);
-		expect(normalizeSettings({}).website).toEqual({ publishableKey: '', releaseRepo: 'knifflig/osbase-cms', port: null });
+		expect(normalizeWebsite({ releaseRepo: 'not a repo', port: 'x', place: 'left' })).toEqual(DEFAULT_WEBSITE);
+		expect(normalizeSettings({}).website).toEqual({ releaseRepo: 'knifflig/osbase-cms', port: null, place: 'beside' });
 	});
-	it('keeps a trimmed key, an owner/name repository and a port of 1024–65535', () => {
-		expect(normalizeWebsite({ publishableKey: ' sb_publishable_x ', releaseRepo: ' me/my-fork.cms ', port: 47123 })).toEqual({ publishableKey: 'sb_publishable_x', releaseRepo: 'me/my-fork.cms', port: 47123 });
+	it('keeps an owner/name repository, a port of 1024–65535 and a known place', () => {
+		expect(normalizeWebsite({ releaseRepo: ' me/my-fork.cms ', port: 47123, place: 'tab' })).toEqual({ releaseRepo: 'me/my-fork.cms', port: 47123, place: 'tab' });
+		expect(normalizeWebsite({ place: 'beside' }).place).toBe('beside');
+	});
+	it('drops a publishable key stored by an earlier version: the key comes from SupaBase Jump', () => {
+		expect(normalizeWebsite({ publishableKey: 'sb_publishable_x' })).toEqual(DEFAULT_WEBSITE);
+		expect(normalizeSettings({ website: { publishableKey: 'sb_publishable_x', port: 47001 } }).website).toEqual({ ...DEFAULT_WEBSITE, port: 47001 });
 	});
 	it.each([[80], [65536], [47000.5], [-1]])('drops the port %s', (port) => {
 		expect(normalizeWebsite({ port }).port).toBeNull();

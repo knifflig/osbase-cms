@@ -1,0 +1,265 @@
+/**
+ * Where the website preview's build is kept and how the frame reaches it, chosen by platform:
+ *  - desktop app: this computer's cache folder (./website-files.ts, Node's fs), served by the local
+ *    server (./website-server.ts) at http://127.0.0.1:<port>;
+ *  - mobile: the app's cache folder through Capacitor's Filesystem plugin (`window.Capacitor.Plugins
+ *    .Filesystem`, directory 'CACHE': not in the vault, so SupaBase Jump never syncs it; checked on
+ *    Obsidian 1.15.1 for iOS), else, only when this app has no Filesystem plugin, the plugin's own folder
+ *    through the vault adapter. The frame loads
+ *    index.html from a blob: URL whose <base href> is that folder's URL (Capacitor.convertFileSrc, or
+ *    the adapter's resource path), so the page is same-origin with Obsidian and its assets come from
+ *    the folder.
+ *
+ * Capacitor is no public API of Obsidian (an unofficial one): every call is guarded here and its
+ * failures become WebsiteHostError. Checked against Capacitor's Filesystem plugin 5–7 (writeFile with
+ * base64 data and `recursive`, readFile with encoding 'utf8', stat, readdir (names, or objects with a
+ * name), rmdir with `recursive`, rename, getUri) and `Capacitor.convertFileSrc`, as Obsidian 1.15 for
+ * iOS and Android ships them.
+ */
+import { type App, Platform } from 'obsidian';
+import { WebsiteHostError } from '../core/errors';
+import { folderOf, staleVersions } from '../core/website/preview';
+import { isBuildFolder } from './website-server';
+import { listFolders, readText, removeFolder, websiteCacheDir, writeBuild } from './website-files';
+import { nodeModule } from './node';
+
+/** One place a build can be unpacked to, as getting the build needs it (src/features/website/build.ts). */
+export interface BuildStore {
+	/** Which kind: the computer's cache folder, the app's cache folder (Capacitor) or the plugin's folder. */
+	readonly where: 'disk' | 'cache' | 'vault';
+	/** The folder of one release's build. */
+	folder(repo: string, version: string): string;
+	/** A text file's content; null if missing or unreadable. */
+	readText(file: string): Promise<string | null>;
+	/** Whether a folder holds a build (its index.html). */
+	hasIndex(dir: string): Promise<boolean>;
+	/** Writes the files and then the stamp as the folder `dir`, replacing what was there. */
+	write(dir: string, files: ReadonlyMap<string, Uint8Array>, stamp: { name: string; text: string }): Promise<void>;
+	/** Removes the other versions next to `dir`; returns their names. */
+	prune(dir: string): Promise<string[]>;
+	/** The folder's URL for a page's <base href> (mobile stores; the desktop serves it instead). */
+	folderUrl(dir: string): Promise<string>;
+}
+
+function parentAndName(dir: string): { parent: string; name: string } {
+	const cut = Math.max(dir.lastIndexOf('/'), dir.lastIndexOf('\\'));
+	return { parent: dir.slice(0, cut), name: dir.slice(cut + 1) };
+}
+
+// --- desktop: the computer's cache folder -----------------------------------------------------
+
+interface NodePath {
+	join(...parts: string[]): string;
+	resolve(...parts: string[]): string;
+}
+
+export function diskStore(): BuildStore {
+	return {
+		where: 'disk',
+		folder: websiteCacheDir,
+		readText,
+		hasIndex: async (dir) => isBuildFolder(dir),
+		write: writeBuild,
+		prune: async (dir) => {
+			const path = nodeModule<NodePath>('path');
+			const { parent, name } = parentAndName(path.resolve(dir));
+			const stale = staleVersions(await listFolders(parent), name);
+			for (const n of stale) await removeFolder(path.join(parent, n));
+			return stale;
+		},
+		folderUrl: async () => {
+			throw new WebsiteHostError('give a folder URL', 'cache');
+		},
+	};
+}
+
+// --- mobile: Capacitor's cache folder -----------------------------------------------------------
+
+/** The calls of Capacitor's Filesystem plugin used here. */
+interface CapFilesystem {
+	writeFile(o: { path: string; data: string; directory: string; recursive?: boolean; encoding?: string }): Promise<unknown>;
+	readFile(o: { path: string; directory: string; encoding?: string }): Promise<{ data: unknown }>;
+	stat(o: { path: string; directory: string }): Promise<unknown>;
+	readdir(o: { path: string; directory: string }): Promise<{ files: unknown[] }>;
+	rmdir(o: { path: string; directory: string; recursive?: boolean }): Promise<unknown>;
+	rename(o: { from: string; to: string; directory: string }): Promise<unknown>;
+	getUri(o: { path: string; directory: string }): Promise<{ uri: string }>;
+}
+interface Capacitor {
+	Plugins?: { Filesystem?: Partial<CapFilesystem> };
+	convertFileSrc?: (uri: string) => string;
+}
+
+const CAP_DIR = 'CACHE';
+const CAP_ROOT = 'osbase-cms/website';
+const CAP_CALLS: Array<keyof CapFilesystem> = ['writeFile', 'readFile', 'stat', 'readdir', 'rmdir', 'rename', 'getUri'];
+
+/** Capacitor's Filesystem plugin and convertFileSrc, when this app has both; else null. */
+function capacitor(): { fs: CapFilesystem; convert: (uri: string) => string } | null {
+	const cap = (window as unknown as { Capacitor?: Capacitor }).Capacitor;
+	const fs = cap?.Plugins?.Filesystem;
+	const convert = cap?.convertFileSrc;
+	if (fs === undefined || typeof convert !== 'function' || CAP_CALLS.some((c) => typeof fs[c] !== 'function')) return null;
+	return { fs: fs as CapFilesystem, convert: (uri) => convert.call(cap, uri) };
+}
+
+/** Bytes as base64, in chunks (String.fromCharCode takes a limited number of arguments). */
+export function toBase64(bytes: Uint8Array): string {
+	let binary = '';
+	for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+	return btoa(binary);
+}
+
+/** The files of a readdir answer: names (Capacitor 3) or objects with a name and a type (4 and later). */
+function dirNames(files: readonly unknown[]): string[] {
+	return files.flatMap((f) => (typeof f === 'string' ? [f] : typeof f === 'object' && f !== null && typeof (f as { name?: unknown }).name === 'string' ? [(f as { name: string }).name] : []));
+}
+
+/** The app's cache folder through Capacitor; null when this app has no Filesystem plugin. */
+export function capacitorStore(): BuildStore | null {
+	const cap = capacitor();
+	if (cap === null) return null;
+	const { fs, convert } = cap;
+	const step = async <T>(op: string, fn: () => Promise<T>): Promise<T> => {
+		try {
+			return await fn();
+		} catch (e) {
+			throw new WebsiteHostError(op, 'cache', e);
+		}
+	};
+	const exists = (path: string) => fs.stat({ path, directory: CAP_DIR }).then(() => true, () => false);
+	return {
+		where: 'cache',
+		folder: (repo, version) => `${CAP_ROOT}/${repo.replace('/', '__')}/${version}`,
+		readText: async (file) => {
+			try {
+				const { data } = await fs.readFile({ path: file, directory: CAP_DIR, encoding: 'utf8' });
+				return typeof data === 'string' ? data : null;
+			} catch {
+				// missing or unreadable counts as missing: the build is written again
+				return null;
+			}
+		},
+		hasIndex: (dir) => exists(`${dir}/index.html`),
+		write: async (dir, files, stamp) => {
+			const next = `${dir}.new`;
+			if (await exists(next)) await step('remove an unfinished build', () => fs.rmdir({ path: next, directory: CAP_DIR, recursive: true }));
+			for (const [rel, data] of files) {
+				await step('write the files', () => fs.writeFile({ path: `${next}/${rel}`, data: toBase64(data), directory: CAP_DIR, recursive: true }));
+			}
+			await step('write the files', () => fs.writeFile({ path: `${next}/${stamp.name}`, data: stamp.text, encoding: 'utf8', directory: CAP_DIR, recursive: true }));
+			if (await exists(dir)) await step('replace the old build', () => fs.rmdir({ path: dir, directory: CAP_DIR, recursive: true }));
+			await step('replace the old build', () => fs.rename({ from: next, to: dir, directory: CAP_DIR }));
+		},
+		prune: async (dir) => {
+			const { parent, name } = parentAndName(dir);
+			const { files } = await step('list the builds', () => fs.readdir({ path: parent, directory: CAP_DIR }));
+			const stale = staleVersions(dirNames(files), name);
+			for (const n of stale) await step('remove an old build', () => fs.rmdir({ path: `${parent}/${n}`, directory: CAP_DIR, recursive: true }));
+			return stale;
+		},
+		folderUrl: async (dir) => {
+			const { uri } = await step('give a folder URL', () => fs.getUri({ path: `${dir}/index.html`, directory: CAP_DIR }));
+			return folderOf(convert(uri));
+		},
+	};
+}
+
+// --- mobile fallback: the plugin's own folder -------------------------------------------------
+
+/** The vault adapter's calls used here (DataAdapter). */
+interface Adapter {
+	exists(path: string): Promise<boolean>;
+	read(path: string): Promise<string>;
+	write(path: string, data: string): Promise<void>;
+	writeBinary(path: string, data: ArrayBuffer): Promise<void>;
+	mkdir(path: string): Promise<void>;
+	rmdir(path: string, recursive: boolean): Promise<void>;
+	rename(from: string, to: string): Promise<void>;
+	list(path: string): Promise<{ files: string[]; folders: string[] }>;
+	getResourcePath(path: string): string;
+}
+
+/**
+ * The plugin's folder (`<plugin dir>/website/<owner>__<repo>/<version>`) through the vault adapter:
+ * the fallback when this app has no Capacitor Filesystem plugin. SupaBase Jump's "Sync settings, themes and
+ * plugins" uploads this folder too (./website-files.ts says why the desktop avoids it); on a phone
+ * without the cache it is the only place the app can load files from.
+ */
+export function vaultStore(app: App, pluginDir: string): BuildStore {
+	const a = app.vault.adapter as unknown as Adapter;
+	const step = async <T>(op: string, fn: () => Promise<T>): Promise<T> => {
+		try {
+			return await fn();
+		} catch (e) {
+			throw new WebsiteHostError(op, 'vault', e);
+		}
+	};
+	const mkdirs = async (path: string) => {
+		const parts = path.split('/');
+		for (let i = 1; i <= parts.length; i++) {
+			const p = parts.slice(0, i).join('/');
+			if (!(await a.exists(p))) await a.mkdir(p);
+		}
+	};
+	return {
+		where: 'vault',
+		folder: (repo, version) => `${pluginDir}/website/${repo.replace('/', '__')}/${version}`,
+		readText: async (file) => {
+			try {
+				return (await a.exists(file)) ? await a.read(file) : null;
+			} catch {
+				// unreadable counts as missing: the build is written again
+				return null;
+			}
+		},
+		hasIndex: async (dir) => a.exists(`${dir}/index.html`),
+		write: (dir, files, stamp) =>
+			step('write the files', async () => {
+				const next = `${dir}.new`;
+				if (await a.exists(next)) await a.rmdir(next, true);
+				for (const [rel, data] of files) {
+					const file = `${next}/${rel}`;
+					await mkdirs(file.slice(0, file.lastIndexOf('/')));
+					await a.writeBinary(file, data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer);
+				}
+				await mkdirs(next);
+				await a.write(`${next}/${stamp.name}`, stamp.text);
+				if (await a.exists(dir)) await a.rmdir(dir, true);
+				await a.rename(next, dir);
+			}),
+		prune: (dir) =>
+			step('remove an old build', async () => {
+				const { parent, name } = parentAndName(dir);
+				const names = (await a.list(parent)).folders.map((f) => f.slice(f.lastIndexOf('/') + 1));
+				const stale = staleVersions(names, name);
+				for (const n of stale) await a.rmdir(`${parent}/${n}`, true);
+				return stale;
+			}),
+		folderUrl: async (dir) => folderOf(a.getResourcePath(`${dir}/index.html`)),
+	};
+}
+
+// --- by platform ------------------------------------------------------------------------------
+
+/** Whether the frame loads from the local server (the desktop app) or from a blob: page (mobile). */
+export function usesLocalServer(): boolean {
+	return Platform.isDesktopApp;
+}
+
+/** Where the build is kept: the computer's cache on desktop; on mobile the app's cache, the plugin's folder only without Capacitor's Filesystem. */
+export function buildStore(app: App, pluginDir: string): BuildStore {
+	if (usesLocalServer()) return diskStore();
+	return capacitorStore() ?? vaultStore(app, pluginDir);
+}
+
+// --- the page of a blob: frame --------------------------------------------------------------
+
+/** A blob: URL of an HTML page (the caller revokes it with revokePage when the frame closes). */
+export function pageUrl(html: string): string {
+	return URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+}
+
+export function revokePage(url: string): void {
+	URL.revokeObjectURL(url);
+}

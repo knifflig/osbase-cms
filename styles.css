@@ -148,3 +148,22 @@
 	font-size: var(--font-ui-smaller);
 	resize: vertical;
 }
+
+/* The website preview (src/ui/views/website.ts): the frame fills the tab, no padding or border. */
+.osbase-cms-website.view-content {
+	padding: 0;
+	overflow: hidden;
+}
+
+.osbase-cms-website iframe {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: 0;
+	background: var(--background-primary);
+}
+
+.osbase-cms-website-empty {
+	padding: var(--size-4-4);
+	color: var(--text-muted);
+}

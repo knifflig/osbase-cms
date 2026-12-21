@@ -14,10 +14,10 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - Each note's history: the database keeps a version every time what your website shows of a note changes (the newest 100 per note), readable as `cms_revisions`
 - Share a draft without publishing it: with a signed-in person by e-mail address, or with a link, for one note or the whole site, with an optional end date
 - `created` on every entry, set by the database
-- **Open website** (command and ribbon button): your website in a Web viewer tab in Obsidian, served from your computer, with drafts once you sign in there. Desktop only for now; it needs the core plugin Web viewer and your project's publishable key (Settings → Website → Preview in Obsidian)
+- **Show on website** (the globe in the ribbon and in every note's header): the note's page of your website, beside the note (it follows the note you open) or in the note's own tab, on desktop and mobile, with drafts while SupaBase Jump is signed in. **Edit note** goes back to the note of the page shown; **Open website** shows the home page. The Supabase URL and key come from SupaBase Jump; Web viewer is not needed
 - The website app in `app/`: a static website with no content of its own that reads everything from the CMS in the browser, runs on any static host, and updates open pages after a sync. Each release carries it as `website-<version>.zip`
-- Your website's theme: a preset, colours, radius, density, fonts and your own CSS, set in the plugin's `data.json` for now (there is no settings tab for it yet). The database cleans the CSS so it loads nothing from another host
-- Live updates: after a sync the database tells open pages what changed, on private Realtime channels. The setting `live` in `data.json` turns this off (no settings tab yet)
+- Your website's theme: a preset, colours, radius, density, fonts and your own CSS, set in Settings → Website → Preview in Obsidian → Theme and live updates. The database cleans the CSS so it loads nothing from another host
+- Live updates: after a sync the database tells open pages what changed, on private Realtime channels. Settings → Website → Preview in Obsidian → Theme and live updates turns this off
 - A sitemap (`cms_sitemap`) and an RSS feed per language (`cms_feed`), served as XML by your Supabase project
 
 ### Changed

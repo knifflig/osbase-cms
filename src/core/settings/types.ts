@@ -146,17 +146,22 @@ export interface LoggingSettings {
 	tableDays: number;
 }
 
+/** Where the website preview opens on desktop: in a split beside the note, or in the note's own tab. */
+export const WEBSITE_PLACES = ['beside', 'tab'] as const;
+export type WebsitePlace = (typeof WEBSITE_PLACES)[number];
+
 /**
- * The website preview in Obsidian ("Open website"). Plugin only: the database does not read it, so it
- * is not in supabase/fixtures/settings.json nor in cms.default_config.
+ * The website preview in Obsidian ("Show on website", "Open website"). Plugin only: the database does
+ * not read it, so it is not in supabase/fixtures/settings.json nor in cms.default_config. The Supabase
+ * URL and publishable key come from SupaBase Jump (src/adapters/jump.ts), not from here.
  */
 export interface WebsiteSettings {
-	/** The Supabase project's publishable key: public by design (it is in every visitor's browser). */
-	publishableKey: string;
 	/** The GitHub repository (owner/name) whose release of this plugin's version has the website build. */
 	releaseRepo: string;
-	/** The local server's port, chosen on first use and kept, as the website's sign-in lives in its origin. */
+	/** The local server's port (desktop), chosen on first use and kept, as the website's sign-in lives in its origin. */
 	port: number | null;
+	/** Where the preview opens by default on desktop; on mobile it always takes the note's tab. */
+	place: WebsitePlace;
 }
 
 export interface CmsSettings {

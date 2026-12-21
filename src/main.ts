@@ -40,7 +40,7 @@ export default class OsbaseCmsPlugin extends Plugin {
 	logs!: LogRuntime;
 	/** CMS.base as last read, for the settings' warning that it needs a repair (null: no dashboard). */
 	dashboardText: string | null = null;
-	/** The website preview ("Open website"); its local server stops on unload. */
+	/** The website preview's source, configuration and lookup; its local server stops on unload. */
 	website = new WebsitePreview(this, BUILD_INFO);
 	private tab: OsbaseCmsSettingTab | null = null;
 

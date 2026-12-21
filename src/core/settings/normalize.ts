@@ -29,6 +29,8 @@ import {
 	type TypedProperty,
 	VALUE_TYPES,
 	type ValueType,
+	WEBSITE_PLACES,
+	type WebsitePlace,
 	type WebsiteSettings,
 } from './types';
 
@@ -284,16 +286,19 @@ export function isRepo(text: string): boolean {
 	return REPO.test(text.trim());
 }
 
-/** The website preview: the key trimmed, a repository as owner/name, a port of 1024–65535 or none. */
+/**
+ * The website preview: a repository as owner/name, a port of 1024–65535 or none, a known place.
+ * A publishable key stored by an earlier version is dropped: the key now comes from SupaBase Jump.
+ */
 export function normalizeWebsite(raw: unknown): WebsiteSettings {
 	const r = obj(raw);
 	const d = DEFAULT_WEBSITE;
 	const repo = name(r['releaseRepo']);
 	const port = r['port'];
 	return {
-		publishableKey: name(r['publishableKey']),
 		releaseRepo: isRepo(repo) ? repo : d.releaseRepo,
 		port: typeof port === 'number' && Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : d.port,
+		place: (WEBSITE_PLACES as readonly unknown[]).includes(r['place']) ? (r['place'] as WebsitePlace) : d.place,
 	};
 }
 

@@ -11,7 +11,7 @@ describe('plugin autosetup and the sync state', () => {
 	});
 	it('syncState: from not installed to connected', async () => {
 		const { syncState, syncText } = await import('../../src/ui/settings/vault');
-		const jump = { enabled: true, vaultId: 'v1', supabaseUrl: null, syncConfig: true, email: null, deviceName: null, lastSync: null };
+		const jump = { enabled: true, vaultId: 'v1', supabaseUrl: null, anonKey: null, syncConfig: true, email: null, deviceName: null, lastSync: null };
 		expect([
 			syncState({ ...jump, enabled: false }, false),
 			syncState({ ...jump, enabled: false }, true),

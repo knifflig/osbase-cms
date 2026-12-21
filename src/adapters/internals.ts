@@ -12,8 +12,9 @@
  *    community.obsidian.md uses for "Open in Obsidian"); there is no API call that opens it.
  *  - `app.plugins.disablePlugin(id)` / `enablePlugin(id)`: reload another plugin after its settings
  *    changed (its own public loadData/saveData write them), so it reads them again.
+ *  - `leaf.updateHeader()`: redraws a tab title (updateLeafHeader).
  */
-import type { App } from 'obsidian';
+import type { App, WorkspaceLeaf } from 'obsidian';
 import { PluginSetupError } from '../core/errors';
 
 interface PluginsRegistry {
@@ -117,4 +118,13 @@ export async function configurePlugin(app: App, id: string, patch: Json, shownNa
 	} catch (e) {
 		throw new PluginSetupError(name, e);
 	}
+}
+
+/**
+ * Redraws a tab's title after its view's getDisplayText changed: `WorkspaceLeaf.updateHeader()`
+ * (internal, checked in 1.13.4 and 1.15.1). Missing: the title updates at the next layout change.
+ */
+export function updateLeafHeader(leaf: WorkspaceLeaf): void {
+	const update = (leaf as unknown as { updateHeader?: unknown }).updateHeader;
+	if (typeof update === 'function') update.call(leaf);
 }

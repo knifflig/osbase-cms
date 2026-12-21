@@ -4,7 +4,9 @@ import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
 import { answerFor, extensionOf, mimeOf, safeRelative } from '../../../src/core/website/files';
 import { defaultPort, PORT_RANGE, portCandidates } from '../../../src/core/website/port';
 import { checksumUrl, parseChecksum, parseStamp, safeEntry, toHex, unpackZip, ZipContentError, zipName, zipUrl } from '../../../src/core/website/release';
-import { base64url, fromBase64url, homePath, localOrigin, previewUrl, siteKey } from '../../../src/core/website/url';
+import { base64url, addressOfHash, configFragment, frameFragment, fromBase64url, homePath, localOrigin, servedConfig, siteKey } from '../../../src/core/website/url';
+import { addressKey, NotePaths, noteRows } from '../../../src/core/website/lookup';
+import { effectivePlace, folderOf, LOOKUP_REFRESH_MS, mayRefresh, pageTitle, staleVersions, tokenRefreshDelay, withBase } from '../../../src/core/website/preview';
 
 describe('the preview URL', () => {
 	it('base64url has no padding or +/ and survives any text', () => {
@@ -13,12 +15,33 @@ describe('the preview URL', () => {
 		expect(code).not.toMatch(/[+/=]/);
 		expect(fromBase64url(code)).toBe(text);
 	});
-	it('carries the app configuration in the fragment, as app/src/cms/contract.ts reads it', () => {
-		const config = { supabaseUrl: 'https://x.supabase.co', key: 'sb_publishable_k', site: 'crumb', preview: true };
-		const url = previewUrl(47001, '/en/', config);
-		expect(url.startsWith('http://127.0.0.1:47001/en/#cms=')).toBe(true);
-		expect(JSON.parse(fromBase64url(url.split('#cms=')[1]!))).toEqual(config);
+	it('carries the address and the app configuration in the fragment, as app/src/boot/launch.ts reads it', () => {
+		const config = { supabaseUrl: 'https://x.supabase.co', key: 'sb_publishable_k', site: 'crumb', preview: true, router: 'hash' as const, accessToken: 'tok' };
+		const fragment = frameFragment('/en/recipes/pretzels', config);
+		expect(fragment.startsWith('#/en/recipes/pretzels&cms=')).toBe(true);
+		// the app takes [#&]cms=<base64url> out and keeps the rest as its route
+		const match = /[#&]cms=([\w-]+)/.exec(fragment)!;
+		expect(JSON.parse(fromBase64url(match[1]!))).toEqual(config);
+		expect(fragment.replace(match[0], '')).toBe('#/en/recipes/pretzels');
+		expect(addressOfHash(fragment)).toBe('/en/recipes/pretzels');
+		// a renewed configuration alone: the app keeps its route
+		expect(JSON.parse(fromBase64url(configFragment(config).slice('#cms='.length)))).toEqual(config);
 		expect(localOrigin(5)).toBe('http://127.0.0.1:5');
+	});
+	it('never serves the access token at /config.json', () => {
+		const config = { supabaseUrl: 'https://x.supabase.co', key: 'k', site: 'crumb', preview: true, router: 'hash' as const, accessToken: 'secret-token' };
+		expect(servedConfig(config)).toEqual({ supabaseUrl: 'https://x.supabase.co', key: 'k', site: 'crumb', preview: true, router: 'hash' });
+		expect(JSON.stringify(servedConfig(config))).not.toContain('secret-token');
+		expect(config.accessToken).toBe('secret-token');
+	});
+	it('reads the address of a hash-router fragment as the app does', () => {
+		expect(addressOfHash('#/en/post?x=1#part')).toBe('/en/post');
+		expect(addressOfHash('#/en/')).toBe('/en');
+		expect(addressOfHash('#/')).toBe('/');
+		expect(addressOfHash('#/de/k%C3%A4se')).toBe('/de/käse');
+		expect(addressOfHash('#/bad%zz')).toBe('/bad%zz');
+		expect(addressOfHash('#main')).toBeNull();
+		expect(addressOfHash('')).toBeNull();
 	});
 	it('opens the main language home: /<code>/ when every address has its language, else /', () => {
 		expect(homePath(DEFAULT_SETTINGS)).toBe('/en/');
@@ -124,5 +147,73 @@ describe('the release assets', () => {
 		expect(() => unpackZip(new Uint8Array([1, 2, 3]))).toThrow(ZipContentError);
 		expect(() => unpackZip(zipSync({ 'index.html': new Uint8Array(), '../evil.js': new Uint8Array([1]) }))).toThrow(/unsafe entry/);
 		expect(() => unpackZip(zipSync({ 'app/index.html': new Uint8Array() }))).toThrow(/no index.html/);
+	});
+});
+
+describe('the preview', () => {
+	it('opens beside on desktop when set, always in the tab on mobile', () => {
+		expect(effectivePlace('beside', false)).toBe('beside');
+		expect(effectivePlace('tab', false)).toBe('tab');
+		expect(effectivePlace('beside', true)).toBe('tab');
+	});
+	it('points the page at the folder of the build', () => {
+		const html = '<!doctype html><html><head><meta charset="utf-8" /><base href="/" /><title>W</title></head></html>';
+		expect(withBase(html, 'capacitor://localhost/_capacitor_file_/c/v/')).toContain('<base href="capacitor://localhost/_capacitor_file_/c/v/" />');
+		expect(withBase(html, 'x/').match(/<base/g)).toHaveLength(1);
+		expect(withBase('<html><head><title>W</title></head></html>', 'f/')).toBe('<html><head><base href="f/" /><title>W</title></head></html>');
+		expect(withBase('<p>x</p>', 'f/')).toBe('<base href="f/" /><p>x</p>');
+		expect(withBase('<head>', 'a"b/')).toBe('<head><base href="a%22b/" />');
+		expect(folderOf('app://local/v/.obsidian/plugins/x/index.html?1700')).toBe('app://local/v/.obsidian/plugins/x/');
+	});
+	it('titles the tab with the page title without the site name', () => {
+		expect(pageTitle('Pretzels – Crumb & Co')).toBe('Pretzels');
+		expect(pageTitle('Pretzels - Crumb')).toBe('Pretzels');
+		expect(pageTitle('Crumb & Co')).toBe('Crumb & Co');
+		expect(pageTitle('')).toBe('');
+	});
+	it('removes every build but the current version', () => {
+		expect(staleVersions(['1.0.1', '1.0.2', '1.0.2.new', '1.0.1.new', 'x'], '1.0.2')).toEqual(['1.0.1', '1.0.1.new', 'x']);
+		expect(staleVersions([], '1.0.2')).toEqual([]);
+	});
+	it('refreshes the lookup on a miss at most every 15 s', () => {
+		expect(mayRefresh(null, 0)).toBe(true);
+		expect(mayRefresh(1000, 1000 + LOOKUP_REFRESH_MS - 1)).toBe(false);
+		expect(mayRefresh(1000, 1000 + LOOKUP_REFRESH_MS)).toBe(true);
+	});
+	it('renews the token 60 s before it expires, at least 30 s and at most 15 min from now; polls every minute without one', () => {
+		expect(tokenRefreshDelay(null, 0)).toBe(60_000);
+		expect(tokenRefreshDelay(600, 0)).toBe(540_000);
+		expect(tokenRefreshDelay(3600, 0)).toBe(900_000);
+		expect(tokenRefreshDelay(2_000_000_000, 0)).toBe(900_000);
+		expect(tokenRefreshDelay(100, 90_000)).toBe(30_000);
+	});
+});
+
+describe('the note ↔ address lookup', () => {
+	const rows = [
+		{ file_path: 'pages/home.md', path: '/en/', lang: 'en' },
+		{ file_path: 'content/posts/pretzels.md', path: '/en/posts/pretzels', lang: 'en' },
+		{ file_path: 'content/posts/pretzels.md', path: '/en/posts/old', lang: 'en' },
+		{ file_path: 'pages/käse.de.md', path: '/de/käse', lang: 'de' },
+	];
+	it('maps both ways; addresses compare as the app has them', () => {
+		const paths = new NotePaths(rows);
+		expect(paths.size).toBe(3);
+		expect(paths.addressOf('content/posts/pretzels.md')).toBe('/en/posts/pretzels');
+		expect(paths.addressOf('pages/none.md')).toBeNull();
+		expect(paths.noteAt('/en')).toBe('pages/home.md');
+		expect(paths.noteAt('/en/posts/pretzels/')).toBe('content/posts/pretzels.md');
+		expect(paths.noteAt('/de/käse')).toBe('pages/käse.de.md');
+		expect(paths.noteAt('/en/posts/old')).toBe('content/posts/pretzels.md');
+		expect(paths.noteAt('/nowhere')).toBeNull();
+		expect(addressKey('//en//')).toBe('/en');
+		expect(new NotePaths().size).toBe(0);
+	});
+	it('keeps only rows of the expected shape', () => {
+		expect(noteRows(null)).toEqual([]);
+		expect(noteRows([null, 3, { file_path: 'a.md' }, { file_path: '', path: '/a' }, { file_path: 'a.md', path: '/a' }, { file_path: 'b.md', path: '/b', lang: 'de' }])).toEqual([
+			{ file_path: 'a.md', path: '/a', lang: '' },
+			{ file_path: 'b.md', path: '/b', lang: 'de' },
+		]);
 	});
 });

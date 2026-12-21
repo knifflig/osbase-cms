@@ -1,14 +1,14 @@
 /**
- * Getting the website build: a development build uses its checkout's `app/dist`; a release downloads
- * `website-<version>.zip` of its own version from the release repository (requestUrl), checks its
- * SHA-256 (the hash written into main.js for the plugin's own repository, else the release's
- * `.sha256` file), and unpacks it (fflate) into a folder outside the vault (src/adapters/website-files.ts
- * says why). A stamp there says which release it holds, so the next open needs no network, and a new
- * plugin version downloads again.
+ * Getting the website build: a development build on desktop uses its checkout's `app/dist`; a release
+ * downloads `website-<version>.zip` of its own version from the release repository (requestUrl), checks
+ * its SHA-256 (the hash written into main.js for the plugin's own repository, else the release's
+ * `.sha256` file), and unpacks it (fflate) into a build store (src/adapters/website-host.ts: the
+ * computer's cache folder, the app's cache folder on mobile, or the plugin's folder). A stamp there
+ * says which release it holds, so the next open needs no network; a new plugin version downloads again
+ * and removes the older builds.
  */
 import { requestUrl } from 'obsidian';
-import { isBuildFolder } from '../../adapters/website-server';
-import { readText, writeBuild } from '../../adapters/website-files';
+import type { BuildStore } from '../../adapters/website-host';
 import { WebsiteBuildError, WebsiteSetupError } from '../../core/errors';
 import { DEFAULT_RELEASE_REPO } from '../../core/settings/defaults';
 import { checksumUrl, parseChecksum, parseStamp, toHex, unpackZip, type WebsiteStamp, zipUrl } from '../../core/website/release';
@@ -21,8 +21,8 @@ const log = logger('website');
 export const STAMP = '.release.json';
 
 export interface BuildRequest {
-	/** The absolute folder the build is unpacked into (websiteCacheDir). */
-	dir: string;
+	/** Where the build is unpacked to. */
+	store: BuildStore;
 	version: string;
 	repo: string;
 	info: BuildInfo;
@@ -56,17 +56,19 @@ function current(stamp: WebsiteStamp | null, req: BuildRequest): boolean {
 }
 
 /**
- * The absolute folder of the website build to serve, downloaded first if needed. Throws
- * WebsiteSetupError (no build in a development checkout; not the desktop app), WebsiteBuildError.
+ * The folder (in the request's store) of the website build, downloaded first if needed. Throws
+ * WebsiteSetupError (no build in a development checkout), WebsiteBuildError, WebsiteHostError.
  */
 export async function prepareBuild(req: BuildRequest): Promise<string> {
-	if (req.info.devDist !== '') {
-		if (!isBuildFolder(req.info.devDist)) throw new WebsiteSetupError('dev-build', req.info.devDist);
+	const { store } = req;
+	// a development build's app/dist is a folder of the computer it was built on
+	if (req.info.devDist !== '' && store.where === 'disk') {
+		if (!(await store.hasIndex(req.info.devDist))) throw new WebsiteSetupError('dev-build', req.info.devDist);
 		log.debug('Development build: the website comes from {dir}.', { dir: req.info.devDist });
 		return req.info.devDist;
 	}
-	const dir = req.dir;
-	if (current(parseStamp(await readText(`${dir}/${STAMP}`)), req) && isBuildFolder(dir)) return dir;
+	const dir = store.folder(req.repo, req.version);
+	if (current(parseStamp(await store.readText(`${dir}/${STAMP}`)), req) && (await store.hasIndex(dir))) return dir;
 
 	const url = zipUrl(req.repo, req.version);
 	const ctx = { url, version: req.version, repo: req.repo };
@@ -81,10 +83,21 @@ export async function prepareBuild(req: BuildRequest): Promise<string> {
 	let files;
 	try {
 		files = unpackZip(new Uint8Array(zip));
-		await writeBuild(dir, files, { name: STAMP, text: JSON.stringify({ version: req.version, sha256, repo: req.repo } satisfies WebsiteStamp) });
+		await store.write(dir, files, { name: STAMP, text: JSON.stringify({ version: req.version, sha256, repo: req.repo } satisfies WebsiteStamp) });
 	} catch (e) {
 		throw new WebsiteBuildError('unpack', ctx, e);
 	}
-	log.info('Unpacked the website {version} ({count} files) into {dir}.', { version: req.version, count: files.size, dir });
+	log.info('Unpacked the website {version} ({count} files) into {dir}.', { version: req.version, count: files.size, dir, where: store.where });
+	await prune(store, dir);
 	return dir;
+}
+
+/** Removes the older builds next to the new one; a failure only leaves them (logged). */
+async function prune(store: BuildStore, dir: string): Promise<void> {
+	try {
+		const removed = await store.prune(dir);
+		if (removed.length > 0) log.debug('Removed the older website builds {versions}.', { versions: removed.join(', '), where: store.where });
+	} catch (e) {
+		log.warning('Could not remove the older website builds next to {dir}: {reason}', { dir, reason: e instanceof Error ? e.message : String(e), where: store.where });
+	}
 }

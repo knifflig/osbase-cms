@@ -43,8 +43,8 @@ export const DEBUG_OFF_LEVELS: LoggingSettings['levels'] = { file: 'warning', vi
 
 /** Where the website build is released: this plugin's own repository. */
 export const DEFAULT_RELEASE_REPO = 'knifflig/osbase-cms';
-/** The website preview: no key yet, the plugin's own releases, a port chosen on first use. */
-export const DEFAULT_WEBSITE: WebsiteSettings = { publishableKey: '', releaseRepo: DEFAULT_RELEASE_REPO, port: null };
+/** The website preview: the plugin's own releases, a port chosen on first use, beside the note. */
+export const DEFAULT_WEBSITE: WebsiteSettings = { releaseRepo: DEFAULT_RELEASE_REPO, port: null, place: 'beside' };
 /** Settings only the plugin reads; the database's copy of the defaults (cms.default_config) leaves them out. */
 export const PLUGIN_ONLY_SETTINGS = ['website'] as const;
 

@@ -1,0 +1,722 @@
+/**
+ * The website preview: its configuration from SupaBase Jump (key, sign-in token and its renewal), the
+ * note ↔ address lookup, where the build is kept on mobile (Capacitor's cache, the plugin's folder),
+ * and the view with its places (beside, the tab, Edit note, Open website) driven through the commands.
+ */
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { resolveObjectURL } from 'node:buffer';
+import { zipSync } from 'fflate';
+import { afterEach, beforeEach, describe, vi } from 'vitest';
+import { getJumpStatus, jumpAccessToken, readNotePaths } from '../../src/adapters/jump';
+import { buildStore, capacitorStore, diskStore, toBase64, vaultStore } from '../../src/adapters/website-host';
+import { startWebsiteServer, type WebsiteServer } from '../../src/adapters/website-server';
+import { DEFAULT_RELEASE_REPO } from '../../src/core/settings/defaults';
+import { zipUrl } from '../../src/core/website/release';
+import { fromBase64url } from '../../src/core/website/url';
+import { prepareBuild } from '../../src/features/website/build';
+import { WebsitePreview } from '../../src/features/website/preview';
+import { WEBSITE_VIEW, WebsiteView } from '../../src/ui/views/website';
+import type OsbaseCmsPlugin from '../../src/main';
+import { expect, MANIFEST, settle, test } from '../fixtures';
+import { type El, MarkdownView, type MockApp, Notice, Platform, responses, type TFile, type WorkspaceLeaf } from '../mocks/obsidian';
+
+let tmp: string;
+beforeEach(() => {
+	tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'osbase-preview-'));
+});
+afterEach(() => {
+	fs.rmSync(tmp, { recursive: true, force: true });
+	delete (globalThis as { Capacitor?: unknown }).Capacitor;
+	vi.useRealTimers();
+});
+
+function dist(): string {
+	const dir = path.join(tmp, 'dist');
+	fs.mkdirSync(dir, { recursive: true });
+	fs.writeFileSync(path.join(dir, 'index.html'), '<html><head><base href="/" /><title>Website</title></head></html>');
+	return dir;
+}
+
+const ROWS = [
+	{ file_path: 'pages/home.md', path: '/en/', lang: 'en' },
+	{ file_path: 'content/posts/pretzels.md', path: '/en/posts/pretzels', lang: 'en' },
+	{ file_path: 'content/posts/bread.md', path: '/en/posts/bread', lang: 'en' },
+];
+
+/** A stand-in for SupaBase Jump: its settings and its signed-in client. */
+function jump(o: { token?: string | null; expires?: number; rows?: unknown; rpcError?: unknown; signedIn?: boolean } = {}) {
+	const state = { token: o.token === undefined ? 'tok-1' : o.token, expires: o.expires ?? 2_000_000_000, rows: o.rows ?? ROWS, rpcError: o.rpcError ?? null, rpcCalls: 0, sessionCalls: 0 };
+	const client = {
+		auth: {
+			getSession: async () => {
+				state.sessionCalls++;
+				return { data: { session: state.token === null ? null : { access_token: state.token, expires_at: state.expires, refresh_token: 'never-read' } }, error: null };
+			},
+		},
+		rpc: async (fn: string, args: Record<string, unknown>) => {
+			state.rpcCalls++;
+			expect(fn).toBe('cms_note_paths');
+			expect(args).toEqual({ p_site: 'crumb-co' });
+			return state.rpcError === null ? { data: state.rows, error: null } : { data: null, error: state.rpcError };
+		},
+	};
+	const instance = {
+		settings: { supabaseUrl: 'https://abc.supabase.co/', supabaseAnonKey: 'sb_publishable_k', vaultId: 'Crumb & Co' },
+		connection: { client: o.signedIn === false ? null : client },
+	};
+	return { instance, state };
+}
+
+async function notes(app: MockApp): Promise<{ home: TFile; pretzels: TFile; bread: TFile; other: TFile }> {
+	return {
+		home: await app.note('pages/home.md'),
+		pretzels: await app.note('content/posts/pretzels.md'),
+		bread: await app.note('content/posts/bread.md'),
+		other: await app.note('content/posts/unknown.md'),
+	};
+}
+
+/** A note open in a tab (the leaf a click on the globe or a command acts on). */
+async function openNote(app: MockApp, file: TFile): Promise<WorkspaceLeaf> {
+	const leaf = app.workspace.getLeaf('tab');
+	await leaf.openFile(file);
+	app.workspace.setActiveLeaf(leaf);
+	return leaf;
+}
+
+/** The plugin with a fake local server (no sockets) on the test's build. */
+function fakeServer(plugin: OsbaseCmsPlugin): { started: string[]; config: () => unknown } {
+	const started: string[] = [];
+	let source: () => unknown = () => null;
+	plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, async (root, ports, config) => {
+		started.push(root);
+		source = config;
+		return { port: ports[0]!, root, close: async () => undefined };
+	});
+	return { started, config: () => source() };
+}
+
+function previews(app: MockApp): WebsiteView[] {
+	return app.workspace.getLeavesOfType(WEBSITE_VIEW).map((l) => l.view as unknown as WebsiteView);
+}
+
+function frameOf(view: WebsiteView): El {
+	const frame = (view.contentEl as unknown as El).find((e) => e.tag === 'iframe');
+	if (frame === null) throw new Error('no frame');
+	return frame;
+}
+
+/** Where the frame was sent last with location.replace (no history entry); its first src before that. */
+function shown(frame: El): string {
+	const replaced = (frame.contentWindow as { location: { replaced: string[] } }).location.replaced;
+	return replaced.at(-1) ?? frame.src;
+}
+
+/** A header button of a preview. */
+function actionOf(view: WebsiteView, title: string): El {
+	return (view as unknown as { actions: El[] }).actions.find((a) => a.attrs['title'] === title)!;
+}
+
+/** The fragment of a frame URL: address and configuration. */
+function parse(url: string): { base: string; address: string; config: Record<string, unknown> } {
+	const [base, fragment] = [url.slice(0, url.indexOf('#')), url.slice(url.indexOf('#'))];
+	const m = /&cms=([\w-]+)$/.exec(fragment)!;
+	return { base, address: fragment.slice(1, m.index), config: JSON.parse(fromBase64url(m[1]!)) as Record<string, unknown> };
+}
+
+// --- configuration and sign-in ------------------------------------------------------------------
+
+describe('the configuration comes from SupaBase Jump', () => {
+	test('URL, publishable key, site, the hash router and the access token; nothing of its own', async ({ app, plugin }) => {
+		const j = jump();
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		expect(getJumpStatus(app as never).anonKey).toBe('sb_publishable_k');
+		expect(await plugin.website.config()).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash', accessToken: 'tok-1' });
+		expect(await jumpAccessToken(app as never)).toEqual({ accessToken: 'tok-1', expiresAt: 2_000_000_000 });
+		await plugin.website.stop();
+	});
+
+	test('not signed in, or a client that is not what it was: no token', async ({ app, plugin }) => {
+		app.enablePlugin('supabase-jump', '1.2.5', jump({ signedIn: false }).instance);
+		expect((await plugin.website.config()).accessToken).toBeUndefined();
+		for (const client of [{ auth: {} }, { auth: { getSession: async () => ({ data: { session: { access_token: '' } } }) }, rpc: () => null }, { auth: { getSession: async () => Promise.reject(new Error('torn down')) }, rpc: () => null }]) {
+			app.enablePlugin('supabase-jump', '1.2.5', { settings: {}, connection: { client } });
+			expect(await jumpAccessToken(app as never)).toBeNull();
+		}
+		app.enablePlugin('supabase-jump', '1.2.5', { settings: {}, connection: { client: { auth: { getSession: async () => ({ data: { session: { access_token: 't', expires_at: 'soon' } } }) }, rpc: () => null } } });
+		expect(await jumpAccessToken(app as never)).toEqual({ accessToken: 't', expiresAt: null });
+		app.enablePlugin('supabase-jump', '1.2.5', { settings: {}, connection: null });
+		expect(await jumpAccessToken(app as never)).toBeNull();
+		expect(await readNotePaths(app as never, 'crumb-co')).toBeNull();
+		app.plugins.plugins['supabase-jump'] = undefined;
+		expect(await jumpAccessToken(app as never)).toBeNull();
+		await plugin.website.stop();
+	});
+
+	test('says what is missing in SupaBase Jump', async ({ app, plugin }) => {
+		await expect(plugin.website.config()).rejects.toMatchObject({ code: 'website-supabase', message: 'SupaBase Jump has no Supabase URL.' });
+		app.enablePlugin('supabase-jump', '1.2.5', { settings: { supabaseUrl: 'https://abc.supabase.co' } });
+		await expect(plugin.website.config()).rejects.toMatchObject({ message: 'SupaBase Jump has no publishable key.' });
+		app.enablePlugin('supabase-jump', '1.2.5', { settings: { supabaseUrl: 'https://abc.supabase.co', supabaseAnonKey: 'k' } });
+		const err = await plugin.website.config().catch((e: unknown) => e);
+		expect(err).toMatchObject({ message: 'SupaBase Jump has no vault ID.' });
+		expect((err as { userMessage: string }).userMessage).toContain('Install SupaBase Jump and finish its setup');
+	});
+
+	test('the frames get a renewed token before it expires; /config.json never has it', async ({ app, plugin }) => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+		const now = Date.now();
+		const j = jump({ expires: Math.floor(now / 1000) + 600 });
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		const server = fakeServer(plugin);
+		const got: unknown[] = [];
+		const stop = plugin.website.onConfig((c) => got.push(c.accessToken));
+		await plugin.website.source();
+		await plugin.website.config();
+		expect(server.config()).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash' });
+		// unchanged at the first try: nothing sent
+		const asked = j.state.sessionCalls;
+		await vi.advanceTimersByTimeAsync(540_000);
+		expect(j.state.sessionCalls).toBe(asked + 1);
+		expect(got).toEqual([]);
+		j.state.token = 'tok-2';
+		j.state.expires += 3600;
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(got).toEqual(['tok-2']);
+		expect(JSON.stringify(server.config())).not.toContain('tok');
+		stop();
+		j.state.token = 'tok-3';
+		await plugin.website.refreshToken();
+		expect(got).toEqual(['tok-2']);
+		// no preview open: Jump is not asked any more
+		const after = j.state.sessionCalls;
+		await vi.advanceTimersByTimeAsync(3_600_000);
+		expect(j.state.sessionCalls).toBe(after);
+		// Jump set up differently meanwhile: logged, the frames keep theirs
+		app.plugins.plugins['supabase-jump'] = undefined;
+		await plugin.website.refreshToken();
+		await plugin.website.stop();
+		await plugin.website.refreshToken();
+	});
+});
+
+describe('note ↔ address', () => {
+	test('is read once, refreshed on a miss at most every 15 s; unknown notes show the home page', async ({ app, plugin }) => {
+		const j = jump();
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		let clock = 1_000_000;
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, undefined, undefined, () => clock);
+		expect(await plugin.website.addressOf('content/posts/pretzels.md')).toBe('/en/posts/pretzels');
+		expect(await plugin.website.noteAt('/en/posts/bread/')).toBe('content/posts/bread.md');
+		expect(j.state.rpcCalls).toBe(1);
+		// a miss within 15 s: no second request
+		expect(await plugin.website.addressOf('content/posts/new.md')).toBe('/en/');
+		expect(j.state.rpcCalls).toBe(1);
+		clock += 15_000;
+		j.state.rows = [...ROWS, { file_path: 'content/posts/new.md', path: '/en/posts/new', lang: 'en' }];
+		expect(await plugin.website.addressOf('content/posts/new.md')).toBe('/en/posts/new');
+		expect(j.state.rpcCalls).toBe(2);
+		expect(await plugin.website.noteAt('/en/posts/new')).toBe('content/posts/new.md');
+		expect(j.state.rpcCalls).toBe(2);
+	});
+
+	test('an error keeps what was known; not signed in or no Jump: the home page', async ({ app, plugin, fileLog }) => {
+		const j = jump();
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		let clock = 0;
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, undefined, undefined, () => clock);
+		expect(await plugin.website.addressOf('pages/home.md')).toBe('/en/');
+		j.state.rpcError = { message: 'permission denied' };
+		clock += 60_000;
+		expect(await plugin.website.noteAt('/en/posts/bread')).toBe('content/posts/bread.md');
+		expect(await plugin.website.noteAt('/en/none')).toBeNull();
+		await expect(readNotePaths(app as never, 'crumb-co')).rejects.toMatchObject({ code: 'website-lookup' });
+		expect((await fileLog()).some((r) => r.level === 'warning' && r.message.includes('Could not read the addresses'))).toBe(true);
+		app.enablePlugin('supabase-jump', '1.2.5', { ...j.instance, connection: { client: { ...j.instance.connection.client, rpc: () => Promise.reject(new Error('offline')) } } });
+		await expect(readNotePaths(app as never, 'crumb-co')).rejects.toMatchObject({ code: 'website-lookup' });
+		app.enablePlugin('supabase-jump', '1.2.5', jump({ signedIn: false }).instance);
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() });
+		expect(await plugin.website.addressOf('content/posts/pretzels.md')).toBe('/en/');
+		app.plugins.plugins['supabase-jump'] = undefined;
+		expect(await plugin.website.addressOf('content/posts/pretzels.md')).toBe('/en/');
+		expect(await plugin.website.noteAt('/en/')).toBeNull();
+	});
+});
+
+// --- where the build is kept on mobile --------------------------------------------------------
+
+const VERSION = MANIFEST.version;
+const zip = () => zipSync({ 'index.html': new TextEncoder().encode('<html><head><base href="/" /><title>Zipped</title></head></html>'), 'assets/a.js': new TextEncoder().encode('a') });
+
+async function sha(bytes: Uint8Array): Promise<string> {
+	return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Capacitor's Filesystem plugin over a folder of the test (directory CACHE). */
+function fakeCapacitor(o: { failWrite?: boolean } = {}) {
+	const root = path.join(tmp, 'cap-cache');
+	const at = (p: string) => path.join(root, p);
+	const calls: string[] = [];
+	const Filesystem = {
+		writeFile: async (x: { path: string; data: string; directory: string; recursive?: boolean; encoding?: string }) => {
+			calls.push(`write ${x.path}`);
+			expect(x.directory).toBe('CACHE');
+			if (o.failWrite === true) throw new Error('disk full');
+			fs.mkdirSync(path.dirname(at(x.path)), { recursive: true });
+			fs.writeFileSync(at(x.path), x.encoding === 'utf8' ? x.data : Buffer.from(x.data, 'base64'));
+		},
+		readFile: async (x: { path: string }) => ({ data: fs.readFileSync(at(x.path), 'utf8') }),
+		stat: async (x: { path: string }) => {
+			if (!fs.existsSync(at(x.path))) throw new Error('not found');
+			return {};
+		},
+		readdir: async (x: { path: string }) => ({ files: fs.readdirSync(at(x.path)).map((name, i) => (i % 2 === 0 ? { name, type: 'directory' } : name)) }),
+		rmdir: async (x: { path: string }) => fs.rmSync(at(x.path), { recursive: true, force: true }),
+		rename: async (x: { from: string; to: string }) => fs.renameSync(at(x.from), at(x.to)),
+		getUri: async (x: { path: string }) => ({ uri: `file://${at(x.path)}` }),
+	};
+	(globalThis as { Capacitor?: unknown }).Capacitor = { Plugins: { Filesystem }, convertFileSrc: (uri: string) => uri.replace('file://', 'capacitor://localhost/_capacitor_file_') };
+	return { root, calls };
+}
+
+function mobile(): void {
+	Platform.isDesktopApp = false;
+	Platform.isDesktop = false;
+	Platform.isMobile = true;
+}
+
+async function blobText(url: string): Promise<string> {
+	return (await resolveObjectURL(url)!.text());
+}
+
+describe('the build on a phone or tablet', () => {
+	test("is kept in the app's cache through Capacitor; the frame loads a blob: page based there", async ({ app, plugin }) => {
+		mobile();
+		const cap = fakeCapacitor();
+		const bytes = zip();
+		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bytes });
+		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '' });
+		expect(buildStore(app as never, MANIFEST.dir).where).toBe('cache');
+		// an old version in the cache is removed
+		fs.mkdirSync(path.join(cap.root, 'osbase-cms/website/knifflig__osbase-cms/0.9.0'), { recursive: true });
+		const source = (await plugin.website.source())!;
+		expect(source.sameOrigin).toBe(true);
+		expect(source.base.startsWith('blob:')).toBe(true);
+		const folder = `capacitor://localhost/_capacitor_file_${cap.root}/osbase-cms/website/knifflig__osbase-cms/${VERSION}/`;
+		expect(await blobText(source.base)).toBe(`<html><head><base href="${folder}" /><title>Zipped</title></head></html>`);
+		expect(fs.readFileSync(path.join(cap.root, `osbase-cms/website/knifflig__osbase-cms/${VERSION}/assets/a.js`), 'utf8')).toBe('a');
+		expect(fs.readdirSync(path.join(cap.root, 'osbase-cms/website/knifflig__osbase-cms'))).toEqual([VERSION]);
+		// nothing in the synced plugin folder
+		expect([...app.vault.adapter.files.keys()].some((p) => p.includes('/website/'))).toBe(false);
+		source.release();
+		expect(resolveObjectURL(source.base)).toBeUndefined();
+		// the second time: no download, no writes
+		const writes = cap.calls.length;
+		(await plugin.website.source())!.release();
+		expect(cap.calls.length).toBe(writes);
+	});
+
+	test('a cache that fails to write: a typed error, nothing half written', async ({ plugin }) => {
+		mobile();
+		const cap = fakeCapacitor({ failWrite: true });
+		const bytes = zip();
+		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bytes });
+		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '' });
+		const err = await plugin.website.source().catch((e: unknown) => e);
+		expect(err).toMatchObject({ code: 'website-unpack' });
+		expect((err as { cause: unknown }).cause).toMatchObject({ code: 'website-host', context: { where: 'cache' } });
+		expect(fs.existsSync(path.join(cap.root, 'osbase-cms/website/knifflig__osbase-cms', VERSION))).toBe(false);
+		expect(capacitorStore()).not.toBeNull();
+		await expect(capacitorStore()!.prune('osbase-cms/website/none/1')).rejects.toMatchObject({ code: 'website-host' });
+		await expect(capacitorStore()!.folderUrl('x')).resolves.toBe(`capacitor://localhost/_capacitor_file_${cap.root}/x/`);
+		expect(await capacitorStore()!.readText('missing.txt')).toBeNull();
+	});
+
+	test("without Capacitor's Filesystem: the plugin's folder through the vault adapter", async ({ app, plugin }) => {
+		mobile();
+		(globalThis as { Capacitor?: unknown }).Capacitor = { Plugins: {} };
+		expect(capacitorStore()).toBeNull();
+		const bytes = zip();
+		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bytes });
+		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '/never/used/on/mobile' });
+		const dir = `${MANIFEST.dir}/website/knifflig__osbase-cms`;
+		await app.vault.adapter.mkdir(`${dir}/0.9.0`);
+		await app.vault.adapter.write(`${dir}/0.9.0/index.html`, 'old');
+		const source = (await plugin.website.source())!;
+		expect(await blobText(source.base)).toContain(`<base href="app://local/vault/${dir}/${VERSION}/" />`);
+		expect(app.vault.adapter.binaries.get(`${dir}/${VERSION}/assets/a.js`)).toEqual(new TextEncoder().encode('a'));
+		expect(await app.vault.adapter.exists(`${dir}/0.9.0/index.html`)).toBe(false);
+		// a vault that refuses writes: a typed error
+		app.vault.adapter.failing.add(MANIFEST.dir);
+		const store = vaultStore(app as never, MANIFEST.dir);
+		await expect(store.write(`${dir}/2`, new Map([['index.html', new Uint8Array([1])]]), { name: 's', text: '' })).rejects.toMatchObject({ code: 'website-host', context: { where: 'vault' } });
+		expect(await store.readText(`${dir}/none`)).toBeNull();
+	});
+
+	test('the build store by platform; the computer has no folder URL; base64 in chunks', async ({ app }) => {
+		expect(buildStore(app as never, MANIFEST.dir).where).toBe('disk');
+		await expect(diskStore().folderUrl('x')).rejects.toMatchObject({ code: 'website-host' });
+		const big = new Uint8Array(0x8000 * 2 + 3).map((_, i) => i % 251);
+		expect(Buffer.from(toBase64(big), 'base64')).toEqual(Buffer.from(big));
+		mobile();
+		expect(buildStore(app as never, MANIFEST.dir).where).toBe('vault');
+	});
+
+	test('a development build on desktop is never pruned; its missing index.html is reported', async () => {
+		const dir = dist();
+		expect(await prepareBuild({ store: diskStore(), version: '1', repo: DEFAULT_RELEASE_REPO, info: { sha256: '', devDist: dir } })).toBe(dir);
+	});
+});
+
+// --- the view and its places ----------------------------------------------------------------
+
+async function ready(app: MockApp, plugin: OsbaseCmsPlugin, o: Parameters<typeof jump>[0] = {}) {
+	const j = jump(o);
+	app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+	const server = fakeServer(plugin);
+	const files = await notes(app);
+	return { j, server, files };
+}
+
+describe('Show on website', () => {
+	test('commands, the ribbon and a globe in every note header', async ({ app, plugin }) => {
+		const p = plugin as unknown as { ribbon: Array<{ icon: string; title: string }>; commands: Map<string, { name: string }> };
+		expect(p.ribbon).toEqual([expect.objectContaining({ icon: 'globe', title: 'Show on website' })]);
+		expect(['show-on-website', 'switch-website-tab', 'show-website-beside', 'open-website'].map((id) => p.commands.get(id)?.name)).toEqual([
+			'Show on website',
+			'Switch this tab between note and website',
+			'Show on website beside the note',
+			'Open website',
+		]);
+		const { files } = await ready(app, plugin);
+		const leaf = await openNote(app, files.pretzels);
+		app.workspace.trigger('layout-change');
+		app.workspace.trigger('layout-change');
+		const view = leaf.view as MarkdownView;
+		expect(view.actions.map((a) => a.attrs['icon'])).toEqual(['globe']);
+		plugin.unload();
+		expect(view.actions[0]!.removed).toBe(true);
+	});
+
+	test('beside: one split to the right shows the note\'s page; the note keeps the focus; it follows other notes', async ({ app, plugin, run }) => {
+		const { files } = await ready(app, plugin);
+		const note = await openNote(app, files.pretzels);
+		app.workspace.trigger('layout-change');
+		(note.view as MarkdownView).actions[0]!.click();
+		await settle();
+		expect(app.workspace.made).toEqual(['tab', 'split:vertical']);
+		const [view] = previews(app);
+		expect(view).toBeDefined();
+		expect(view!.beside).toBe(true);
+		expect(view!.getIcon()).toBe('globe');
+		expect(app.workspace.active).toBe(note);
+		const frame = frameOf(view!);
+		expect(frame.attrs['sandbox']).toBe('allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
+		const first = parse(frame.src);
+		expect(first.base).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
+		expect(first.address).toBe('/en/posts/pretzels');
+		expect(first.config).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash', accessToken: 'tok-1' });
+		expect(view!.getDisplayText()).toBe('pretzels');
+		expect(view!.getState()).toEqual({ file: 'content/posts/pretzels.md', address: '/en/posts/pretzels', beside: true });
+
+		// another note opened: the same preview follows, through the frame's location (cross-origin)
+		await note.openFile(files.bread);
+		await settle();
+		expect(previews(app)).toHaveLength(1);
+		expect(shown(frame)).toBe(`${first.base}#/en/posts/bread`);
+		expect(frame.src).toMatch(/#\/en\/posts\/pretzels&cms=/);
+		expect(view!.getDisplayText()).toBe('bread');
+		// a note without an address: the home page
+		await note.openFile(files.other);
+		await settle();
+		expect(shown(frame)).toBe(`${first.base}#/en/`);
+		// the command again: the same split, revealed
+		await note.openFile(files.pretzels);
+		await run('show-website-beside');
+		expect(app.workspace.made).toEqual(['tab', 'split:vertical']);
+		expect(app.workspace.revealed).toContain(view!.leaf);
+		expect(shown(frame)).toBe(`${first.base}#/en/posts/pretzels`);
+	});
+
+	test('Edit note opens the note of the page shown in the notes\' tab', async ({ app, plugin, run }) => {
+		const { files } = await ready(app, plugin);
+		const note = await openNote(app, files.pretzels);
+		await run('show-on-website');
+		const view = previews(app)[0]!;
+		// the page shown changed in the frame
+		view.address = '/en/posts/bread';
+		actionOf(view, 'Edit note').click();
+		await settle();
+		expect((note.view as MarkdownView).file?.path).toBe('content/posts/bread.md');
+		expect(app.workspace.active).toBe(note);
+		// a page without a note: says so
+		view.address = '/en/elsewhere';
+		view.file = null;
+		actionOf(view, 'Edit note').click();
+		await settle();
+		expect(Notice.shown.at(-1)).toContain('This page has no note in this vault');
+	});
+
+	test('the same tab: the note becomes its page and back, in source mode', async ({ app, plugin, run }) => {
+		const { files } = await ready(app, plugin);
+		plugin.settings.website.place = 'tab';
+		const note = await openNote(app, files.pretzels);
+		await run('show-on-website');
+		expect(app.workspace.made).toEqual(['tab']);
+		expect(note.view).toBeInstanceOf(WebsiteView);
+		const view = note.view as unknown as WebsiteView;
+		expect(view.beside).toBe(false);
+		expect(parse(frameOf(view).src).address).toBe('/en/posts/pretzels');
+		// file-open of other notes does not move a preview in a tab
+		app.workspace.trigger('file-open', files.bread);
+		await settle();
+		expect(view.address).toBe('/en/posts/pretzels');
+		await run('switch-website-tab');
+		expect(note.view).toBeInstanceOf(MarkdownView);
+		expect((note.view as MarkdownView).file?.path).toBe('content/posts/pretzels.md');
+		// the switch command works the same in either place setting
+		plugin.settings.website.place = 'beside';
+		await run('switch-website-tab');
+		expect(note.view).toBeInstanceOf(WebsiteView);
+		// the globe on a preview tab goes back to the note
+		await run('show-on-website');
+		expect(note.view).toBeInstanceOf(MarkdownView);
+	});
+
+	test('on a phone: always the tab; the page moves by its fragment and titles the tab', async ({ app, plugin, run }) => {
+		const { files } = await ready(app, plugin);
+		mobile();
+		(globalThis as { Capacitor?: unknown }).Capacitor = undefined;
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '' }, undefined, () => ({ ...vaultStore(app as never, MANIFEST.dir), folder: () => 'b', readText: async (f: string) => (f.endsWith('.release.json') ? JSON.stringify({ version: MANIFEST.version, sha256: '', repo: DEFAULT_RELEASE_REPO }) : '<head><title>W</title></head>'), hasIndex: async () => true, folderUrl: async () => 'app://b/' }));
+		const p = plugin as unknown as { commands: Map<string, { checkCallback?: (c: boolean) => boolean }> };
+		expect(p.commands.get('show-website-beside')!.checkCallback!(true)).toBe(false);
+		const note = await openNote(app, files.pretzels);
+		await run('show-on-website');
+		expect(note.view).toBeInstanceOf(WebsiteView);
+		const view = note.view as unknown as WebsiteView;
+		const frame = frameOf(view);
+		expect(frame.src.startsWith('blob:')).toBe(true);
+		// the frame's page: same-origin, it tells its title and address
+		const listeners: Record<string, () => void> = {};
+		let observed: (() => void) | null = null;
+		const doc = { title: 'Pretzels – Crumb & Co', head: {} };
+		const replaced: string[] = [];
+		const w = {
+			location: {
+				hash: '#/en/posts/pretzels',
+				replace(url: string) {
+					replaced.push(url);
+					this.hash = url.slice(url.indexOf('#'));
+				},
+			},
+			document: doc,
+			addEventListener: (t: string, cb: () => void) => (listeners[t] = cb),
+			MutationObserver: class {
+				constructor(cb: () => void) {
+					observed = cb;
+				}
+				observe() {}
+			},
+		};
+		frame.contentWindow = w;
+		frame.dispatch('load');
+		expect(view.getDisplayText()).toBe('Pretzels');
+		expect(note.headerUpdates).toBeGreaterThan(0);
+		w.location.hash = '#/en/posts/bread';
+		doc.title = 'Bread – Crumb & Co';
+		listeners['hashchange']!();
+		observed!();
+		expect(view.address).toBe('/en/posts/bread');
+		expect(view.getDisplayText()).toBe('Bread');
+		await view.show('/en/');
+		expect(w.location.hash).toBe('#/en/');
+		expect(replaced).toEqual([`${frame.src.slice(0, frame.src.indexOf('#'))}#/en/`]);
+		// the same address again: left as it is
+		await view.show('/en/');
+		expect(replaced).toHaveLength(1);
+		// a renewed sign-in: a fragment with the configuration alone, which keeps the page's route
+		app.enablePlugin('supabase-jump', '1.2.5', jump({ token: 'tok-9' }).instance);
+		await plugin.website.refreshToken();
+		expect(w.location.hash.startsWith('#cms=')).toBe(true);
+		expect(JSON.parse(fromBase64url(w.location.hash.slice('#cms='.length)))).toMatchObject({ accessToken: 'tok-9', site: 'crumb-co' });
+		expect(frameOf(view)).toBe(frame);
+		// closing frees the blob: page
+		const leafView = note.view as unknown as { onClose: () => Promise<void> };
+		await leafView.onClose();
+	});
+
+	test('SupaBase Jump signs in or out while the preview is open: it reloads, as the app reads the token at start', async ({ app, plugin, run }) => {
+		const { files } = await ready(app, plugin, { token: null });
+		await openNote(app, files.pretzels);
+		await run('show-on-website');
+		const view = previews(app)[0]!;
+		const first = frameOf(view);
+		expect(parse(first.src).config['accessToken']).toBeUndefined();
+		app.enablePlugin('supabase-jump', '1.2.5', jump().instance);
+		await plugin.website.refreshToken();
+		await settle();
+		const second = frameOf(view);
+		expect(second).not.toBe(first);
+		expect(parse(second.src)).toMatchObject({ address: '/en/posts/pretzels', config: { accessToken: 'tok-1' } });
+		// a renewed token on desktop: the frame's src with the same origin and path, the configuration alone
+		app.enablePlugin('supabase-jump', '1.2.5', jump({ token: 'tok-2' }).instance);
+		await plugin.website.refreshToken();
+		expect(frameOf(view)).toBe(second);
+		expect(shown(second)).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/#cms=[\w-]+$/);
+		// signed out: reloaded without a token
+		app.enablePlugin('supabase-jump', '1.2.5', jump({ token: null }).instance);
+		await plugin.website.refreshToken();
+		await settle();
+		expect(parse(frameOf(view).src).config['accessToken']).toBeUndefined();
+	});
+
+	test('Open website: the home page in a preview tab, reused', async ({ app, plugin, run }) => {
+		await ready(app, plugin);
+		await run('open-website');
+		const [view] = previews(app);
+		expect(parse(frameOf(view!).src).address).toBe('/en/');
+		expect(view!.getDisplayText()).toBe('Website');
+		await view!.show('/en/posts/bread');
+		await run('open-website');
+		expect(previews(app)).toHaveLength(1);
+		expect(shown(frameOf(view!)).endsWith('#/en/')).toBe(true);
+		expect(app.workspace.revealed).toContain(view!.leaf);
+	});
+
+	test('two loads at once: one frame, showing the latest address; Reload starts again', async ({ app, plugin }) => {
+		const { server } = await ready(app, plugin);
+		const leaf = app.workspace.getLeaf('tab');
+		await leaf.setViewState({ type: WEBSITE_VIEW, state: { file: null, address: null, beside: false } });
+		const view = leaf.view as unknown as WebsiteView;
+		await view.reload();
+		const loads = [view.reload(), view.show('/en/posts/bread'), view.show('/en/posts/pretzels')];
+		await Promise.all(loads);
+		expect((view.contentEl as unknown as El).children.filter((c) => c.tag === 'iframe')).toHaveLength(1);
+		expect(parse(frameOf(view).src).address).toBe('/en/posts/pretzels');
+		expect(server.started).toHaveLength(1);
+		actionOf(view, 'Reload').click();
+		await settle();
+		expect(parse(frameOf(view).src).address).toBe('/en/posts/pretzels');
+		// the plugin unloaded while a load was under way: the view stays empty
+		await plugin.website.stop();
+		await view.reload();
+		expect(((view).contentEl as unknown as El).allText().join(' ')).toContain('The website could not be shown');
+	});
+
+	test('without SupaBase Jump: a notice says what to set up, the view says it could not show', async ({ app, plugin, run }) => {
+		fakeServer(plugin);
+		const files = await notes(app);
+		await openNote(app, files.home);
+		await run('show-on-website');
+		expect(Notice.shown.at(-1)).toContain('Install SupaBase Jump and finish its setup');
+		expect(((previews(app)[0]!).contentEl as unknown as El).allText().join(' ')).toContain('The website could not be shown');
+		expect(app.workspace.leaves.length).toBeGreaterThan(0);
+		// no note open at all: the preview beside, at home
+		app.workspace.leaves = [];
+		app.workspace.active = null;
+		await run('show-on-website');
+		expect(previews(app)).toHaveLength(1);
+	});
+
+	test('the real server answers /config.json without the token', async ({ app, plugin }) => {
+		app.enablePlugin('supabase-jump', '1.2.5', jump().instance);
+		const servers: WebsiteServer[] = [];
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, async (root, ports, config) => {
+			const s = await startWebsiteServer(root, ports, config);
+			servers.push(s);
+			return s;
+		});
+		const source = (await plugin.website.source())!;
+		await plugin.website.config();
+		const body = (await (await fetch(`${source.base}config.json`)).json()) as Record<string, unknown>;
+		expect(body).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash' });
+		expect(plugin.settings.website.port).toBe(servers[0]!.port);
+		await plugin.website.stop();
+	});
+});
+
+describe('the edges of the places and the server', () => {
+	test('nothing open, a tab of another kind, a note opened again or not markdown', async ({ app, plugin, run }) => {
+		const { files } = await ready(app, plugin);
+		await run('switch-website-tab');
+		expect(previews(app)).toEqual([]);
+		const empty = app.workspace.getLeaf('tab');
+		await empty.setViewState({ type: 'graph' });
+		app.workspace.setActiveLeaf(empty);
+		await run('switch-website-tab');
+		expect((empty.view as unknown as WebsiteView).file).toBeNull();
+		expect(parse(frameOf(empty.view as unknown as WebsiteView).src).address).toBe('/en/');
+		// beside, from a tab without a note
+		await empty.setViewState({ type: 'graph' });
+		await run('show-website-beside');
+		const beside = previews(app).find((v) => v.beside)!;
+		expect(beside.file).toBeNull();
+		const src = shown(frameOf(beside));
+		app.workspace.trigger('file-open', null);
+		app.workspace.trigger('file-open', { ...files.bread, extension: 'png' });
+		await settle();
+		expect(shown(frameOf(beside))).toBe(src);
+		app.workspace.trigger('file-open', files.bread);
+		await settle();
+		const moved = shown(frameOf(beside));
+		app.workspace.trigger('file-open', files.bread);
+		await settle();
+		expect(shown(frameOf(beside))).toBe(moved);
+	});
+
+	test('Edit note beside with no note tab open: a new tab', async ({ app, plugin }) => {
+		const { files } = await ready(app, plugin);
+		const leaf = app.workspace.getLeaf('split', 'vertical');
+		await leaf.setViewState({ type: WEBSITE_VIEW, state: { file: files.bread.path, address: null, beside: true } });
+		app.workspace.setActiveLeaf(leaf);
+		actionOf(leaf.view as unknown as WebsiteView, 'Edit note').click();
+		await settle();
+		expect(app.workspace.made.at(-1)).toBe('tab');
+		expect(app.workspace.opened).toEqual(['content/posts/bread.md']);
+	});
+
+	test('a new build folder restarts the server on the same port; unload while it starts closes it', async ({ app, plugin }) => {
+		app.enablePlugin('supabase-jump', '1.2.5', jump().instance);
+		const started: Array<{ root: string; ports: readonly number[] }> = [];
+		const closed: string[] = [];
+		let hold: (() => void) | null = null;
+		const start = async (root: string, ports: readonly number[]): Promise<WebsiteServer> => {
+			started.push({ root, ports });
+			if (started.length === 3) await new Promise<void>((r) => (hold = r));
+			return { port: ports[0]!, root, close: async () => void closed.push(root) };
+		};
+		const a = dist();
+		const b = path.join(tmp, 'b');
+		fs.cpSync(a, b, { recursive: true });
+		const info = { sha256: '', devDist: a };
+		plugin.website = new WebsitePreview(plugin, info, start);
+		await plugin.website.source();
+		info.devDist = b;
+		await plugin.website.source();
+		expect(started.map((s) => s.root)).toEqual([a, b]);
+		expect(closed).toEqual([a]);
+		expect(started[1]!.ports[0]).toBe(started[0]!.ports[0]);
+		await plugin.website.stop();
+		expect(closed).toEqual([a, b]);
+		expect(await plugin.website.source()).toBeNull();
+		// stopped while a server starts
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: a }, start);
+		const starting = plugin.website.source();
+		await settle();
+		await plugin.website.stop();
+		hold!();
+		expect(await starting).toBeNull();
+		expect(closed.at(-1)).toBe(a);
+		expect(plugin.website.port).toBeNull();
+	});
+
+	test('a tab title is redrawn only where Obsidian can', async ({ app }) => {
+		const { updateLeafHeader } = await import('../../src/adapters/internals');
+		const leaf = app.workspace.getLeaf('tab');
+		updateLeafHeader(leaf as never);
+		expect(leaf.headerUpdates).toBe(1);
+		expect(() => updateLeafHeader({} as never)).not.toThrow();
+	});
+});

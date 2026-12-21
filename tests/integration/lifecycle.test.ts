@@ -9,6 +9,9 @@ import { MockApp, Notice } from '../mocks/obsidian';
 const COMMANDS = [
 	'show-setup-sql',
 	'open-website',
+	'show-on-website',
+	'switch-website-tab',
+	'show-website-beside',
 	'show-removal-sql',
 	'set-property-types',
 	'show-debug-report',

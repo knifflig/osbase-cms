@@ -1,11 +1,13 @@
 /**
- * "Open website" in real Obsidian: the command opens a Web viewer tab on the plugin's local server,
- * and the page there is the website build (this is a development build: app/dist of the checkout, so
- * build it first: `npm ci && npm run build` in app/). SupaBase Jump is not installed in the test
- * vault; its settings are stood in for in memory, as only the Supabase URL and vault ID are read.
+ * The website preview in real Obsidian: the globe opens the note's page beside it, the preview follows
+ * the next note, the same tab switches between note and page, and "Edit note" opens the note of the page
+ * shown. The frame loads the website build from the plugin's local server (this is a development build:
+ * app/dist of the checkout, so build it first: `npm ci && npm run build` in app/). SupaBase Jump is not
+ * installed in the test vault: its settings and its signed-in client (cms_note_paths) are stood in for in
+ * memory; it lends no access token here.
  */
 import * as fs from 'node:fs';
-import { browser, expect } from '@wdio/globals';
+import { $, browser, expect } from '@wdio/globals';
 import { obsidianPage } from 'wdio-obsidian-service';
 
 const DIST_INDEX = new URL('../../../app/dist/index.html', import.meta.url);
@@ -15,61 +17,121 @@ function builtTitle(): string {
 	return /<title>([^<]*)<\/title>/.exec(fs.readFileSync(DIST_INDEX, 'utf8'))?.[1] ?? '';
 }
 
-describe('Open website', function () {
+type Preview = { src: string; beside: boolean; address: string | null; file: string | null } | null;
+
+/** The preview leaf's frame source and state. */
+async function preview(): Promise<Preview> {
+	return browser.executeObsidian(({ app }) => {
+		const leaf = app.workspace.getLeavesOfType('osbase-cms-website')[0];
+		const frame = leaf?.view.containerEl.querySelector('iframe');
+		if (leaf === undefined || frame === null || frame === undefined) return null;
+		const state = leaf.view.getState() as { beside: boolean; address: string | null; file: string | null };
+		return { src: frame.src, ...state };
+	});
+}
+
+async function waitForPreview(test: (p: NonNullable<Preview>) => boolean): Promise<NonNullable<Preview>> {
+	return (await browser.waitUntil(async () => {
+		const p = await preview();
+		return p !== null && test(p) ? p : false;
+	}, { timeout: 20_000 })) as NonNullable<Preview>;
+}
+
+/** The file of the active note tab. */
+async function activeNote(): Promise<string | null> {
+	return browser.executeObsidian(({ app }) => app.workspace.getActiveFile()?.path ?? null);
+}
+
+describe('Show on website', function () {
 	beforeEach(async function () {
 		await obsidianPage.resetVault();
+		await browser.executeObsidian(async ({ app, plugins }) => {
+			const rows = [
+				{ file_path: 'Welcome.md', path: '/en/welcome', lang: 'en' },
+				{ file_path: 'Second.md', path: '/en/second', lang: 'en' },
+			];
+			(app as unknown as { plugins: { plugins: Record<string, unknown> } }).plugins.plugins['supabase-jump'] = {
+				settings: { supabaseUrl: 'https://example.supabase.co', supabaseAnonKey: 'sb_publishable_e2e', vaultId: 'e2e-vault' },
+				connection: { client: { auth: { getSession: async () => ({ data: { session: null }, error: null }) }, rpc: async () => ({ data: rows, error: null }) } },
+			};
+			plugins.osbaseCms.settings.website.place = 'beside';
+			if (app.vault.getFileByPath('Second.md') === null) await app.vault.create('Second.md', '# Second\n');
+			app.workspace.detachLeavesOfType('osbase-cms-website');
+			const welcome = app.vault.getFileByPath('Welcome.md');
+			if (welcome !== null) await app.workspace.getLeaf(false).openFile(welcome);
+		});
 	});
 
-	it('without Web viewer: a notice says how to turn it on', async function () {
-		await browser.executeObsidian(async ({ app, plugins }) => {
-			const internal = (app as unknown as { internalPlugins: { getPluginById: (id: string) => { enabled: boolean; disable: (save: boolean) => void } | null } }).internalPlugins;
-			const wv = internal.getPluginById('webviewer');
-			if (wv?.enabled === true) wv.disable(false);
-			(app as unknown as { plugins: { plugins: Record<string, unknown> } }).plugins.plugins['supabase-jump'] = { settings: { supabaseUrl: 'https://example.supabase.co', vaultId: 'e2e-vault' } };
-			plugins.osbaseCms.settings.website.publishableKey = 'sb_publishable_e2e';
-			document.querySelectorAll('.notice').forEach((n) => n.remove());
-		});
-		await browser.executeObsidianCommand('osbase-cms:open-website');
-		await browser.waitUntil(() => browser.executeObsidian(() => document.querySelectorAll('.notice').length > 0));
-		const text = await browser.executeObsidian(() => Array.from(document.querySelectorAll('.notice')).map((n) => n.textContent ?? ''));
-		expect(text.join(' ')).toContain('Turn it on in Settings → Core plugins → Web viewer');
+	it('beside: the note\'s page in a split, from the local server; the note keeps the focus; the app takes its configuration', async function () {
+		await browser.executeObsidianCommand('osbase-cms:show-on-website');
+		const p = await waitForPreview((x) => x.src.includes('#/en/welcome'));
+		expect(p.beside).toBe(true);
+		expect(p.src).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/#\/en\/welcome&cms=[\w-]+$/);
+		expect(await activeNote()).toBe('Welcome.md');
+		// inside the frame: the website build, its route from the fragment, the configuration taken out
+		await browser.switchToFrame(await $('.workspace-leaf iframe'));
+		try {
+			const page = (await browser.waitUntil(
+				async () => {
+					const r = await browser.execute(() => ({ title: document.title, hash: location.hash, ready: document.readyState }));
+					return r.ready === 'complete' && !r.hash.includes('cms=') ? r : false;
+				},
+				{ timeout: 20_000 },
+			)) as { title: string; hash: string };
+			expect(page.hash).toBe('#/en/welcome');
+			expect(page.title).not.toBe('');
+			expect(builtTitle()).not.toBe('');
+		} finally {
+			await browser.switchToParentFrame();
+		}
 	});
 
-	it('opens a Web viewer tab on 127.0.0.1 that shows the website build', async function () {
-		await browser.executeObsidian(async ({ app, plugins }) => {
-			const internal = (app as unknown as { internalPlugins: { getPluginById: (id: string) => { enabled: boolean; enable: (save: boolean) => Promise<void> } | null } }).internalPlugins;
-			const wv = internal.getPluginById('webviewer');
-			if (wv !== null && !wv.enabled) await wv.enable(false);
-			(app as unknown as { plugins: { plugins: Record<string, unknown> } }).plugins.plugins['supabase-jump'] = { settings: { supabaseUrl: 'https://example.supabase.co', vaultId: 'e2e-vault' } };
-			plugins.osbaseCms.settings.website.publishableKey = 'sb_publishable_e2e';
+	it('beside: follows the note opened next, without a second split', async function () {
+		await browser.executeObsidianCommand('osbase-cms:show-on-website');
+		await waitForPreview((x) => x.src.includes('#/en/welcome'));
+		await browser.executeObsidian(async ({ app }) => {
+			const second = app.vault.getFileByPath('Second.md');
+			const leaf = app.workspace.getLeavesOfType('markdown')[0];
+			if (second !== null && leaf !== undefined) await leaf.openFile(second);
 		});
+		const p = await waitForPreview((x) => x.address === '/en/second');
+		expect(p.file).toBe('Second.md');
+		// the frame moved within its document (location.replace): its route, no reload
+		await browser.switchToFrame(await $('.workspace-leaf iframe'));
+		try {
+			await browser.waitUntil(async () => (await browser.execute(() => location.hash)) === '#/en/second', { timeout: 10_000 });
+		} finally {
+			await browser.switchToParentFrame();
+		}
+		expect(await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('osbase-cms-website').length)).toBe(1);
+	});
+
+	it('Edit note: opens the note of the page shown in the notes\' tab', async function () {
+		await browser.executeObsidianCommand('osbase-cms:show-on-website');
+		await waitForPreview((x) => x.src.includes('#/en/welcome'));
+		await browser.executeObsidian(async ({ app }) => {
+			const leaf = app.workspace.getLeavesOfType('osbase-cms-website')[0];
+			await (leaf?.view as unknown as { show: (a: string) => Promise<void> }).show('/en/second');
+			leaf?.view.containerEl.querySelector<HTMLElement>('.view-action[aria-label="Edit note"]')?.click();
+		});
+		await browser.waitUntil(async () => (await activeNote()) === 'Second.md', { timeout: 10_000 });
+		expect(await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('markdown').length)).toBe(1);
+	});
+
+	it('the same tab: the note becomes its page and back', async function () {
+		await browser.executeObsidianCommand('osbase-cms:switch-website-tab');
+		const p = await waitForPreview((x) => x.src.includes('#/en/welcome'));
+		expect(p.beside).toBe(false);
+		expect(await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('markdown').length)).toBe(0);
+		await browser.executeObsidianCommand('osbase-cms:switch-website-tab');
+		await browser.waitUntil(async () => (await activeNote()) === 'Welcome.md', { timeout: 10_000 });
+		expect(await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('osbase-cms-website').length)).toBe(0);
+	});
+
+	it('Open website: the home page in a preview tab', async function () {
 		await browser.executeObsidianCommand('osbase-cms:open-website');
-		type Page = { url: string; title: string; port: number | null; config: unknown };
-		const page = (await browser.waitUntil(
-			() =>
-				browser.executeObsidian(async ({ app, plugins }) => {
-					const leaf = app.workspace.getLeavesOfType('webviewer')[0];
-					const webview = leaf?.view.containerEl.querySelector('webview') as (HTMLElement & { getURL: () => string; executeJavaScript: (code: string) => Promise<unknown> }) | null | undefined;
-					if (webview === null || webview === undefined) return false;
-					try {
-						const title = String(await webview.executeJavaScript('document.title'));
-						const ready = String(await webview.executeJavaScript('document.readyState'));
-						// what the app finds after a return without the fragment (a sign-in link's ?code=)
-						const config: unknown = await webview.executeJavaScript('fetch("/config.json").then((r) => r.json())');
-						// the first document of a new webview is about:blank
-						return ready === 'complete' && webview.getURL().startsWith('http://127.0.0.1:') && title !== '' ? { url: webview.getURL(), title, port: plugins.osbaseCms.settings.website.port, config } : false;
-					} catch {
-						// the page is still loading
-						return false;
-					}
-				}),
-			{ timeout: 20_000 },
-		)) as Page;
-		expect(page.port).toBeGreaterThanOrEqual(47000);
-		// the app read the configuration from the fragment and took it out of the address
-		expect(page.url.startsWith(`http://127.0.0.1:${page.port}/en/`)).toBe(true);
-		expect(page.url).not.toContain('#cms=');
-		expect(page.config).toEqual({ supabaseUrl: 'https://example.supabase.co', key: 'sb_publishable_e2e', site: 'e2e-vault', preview: true });
-		expect(page.title).toBe(builtTitle());
+		const p = await waitForPreview((x) => x.src.includes('#/en/&cms='));
+		expect(p.beside).toBe(false);
+		expect(await browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.website.port)).toBeGreaterThanOrEqual(47000);
 	});
 });

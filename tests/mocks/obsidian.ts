@@ -73,11 +73,53 @@ export class MemoryAdapter {
 		return t === undefined ? null : { size: t.length };
 	}
 	async list(dir: string): Promise<{ files: string[]; folders: string[] }> {
-		return { files: [...this.files.keys()].filter((p) => p.slice(0, p.lastIndexOf('/')) === dir), folders: [] };
+		const parent = (p: string) => p.slice(0, p.lastIndexOf('/'));
+		return { files: [...this.files.keys()].filter((p) => parent(p) === dir), folders: [...this.folders].filter((p) => parent(p) === dir) };
 	}
 	async remove(path: string): Promise<void> {
 		if (this.failing.has(path)) throw new Error(`EBUSY: ${path}`);
 		this.files.delete(path);
+	}
+	/** Binary files (writeBinary), by path. */
+	binaries = new Map<string, Uint8Array>();
+	async write(path: string, text: string): Promise<void> {
+		if ([...this.failing].some((f) => path === f || path.startsWith(f + '/'))) throw new Error(`EACCES: ${path}`);
+		this.files.set(path, text);
+	}
+	async writeBinary(path: string, data: ArrayBuffer): Promise<void> {
+		if ([...this.failing].some((f) => path === f || path.startsWith(f + '/'))) throw new Error(`EACCES: ${path}`);
+		this.binaries.set(path, new Uint8Array(data));
+		this.files.set(path, new TextDecoder().decode(data));
+	}
+	/** Every path below a folder (files and folders). */
+	private below(dir: string): string[] {
+		return [...this.files.keys(), ...this.folders].filter((p) => p.startsWith(dir + '/'));
+	}
+	async rmdir(path: string, _recursive: boolean): Promise<void> {
+		for (const p of this.below(path)) {
+			this.files.delete(p);
+			this.binaries.delete(p);
+			this.folders.delete(p);
+		}
+		this.folders.delete(path);
+	}
+	async rename(from: string, to: string): Promise<void> {
+		for (const p of this.below(from)) {
+			const n = to + p.slice(from.length);
+			const text = this.files.get(p);
+			const bytes = this.binaries.get(p);
+			if (text !== undefined) this.files.set(n, text);
+			if (bytes !== undefined) this.binaries.set(n, bytes);
+			if (this.folders.has(p)) this.folders.add(n);
+			this.files.delete(p);
+			this.binaries.delete(p);
+			this.folders.delete(p);
+		}
+		this.folders.delete(from);
+		this.folders.add(to);
+	}
+	getResourcePath(path: string): string {
+		return `app://local/vault/${path}?1700000000`;
 	}
 }
 
@@ -91,6 +133,9 @@ interface Note {
 
 export class Vault {
 	configDir = '.obsidian';
+	getName(): string {
+		return 'Test vault';
+	}
 	adapter = new MemoryAdapter();
 	entries = new Map<string, TAbstractFile>();
 	notes = new Map<string, Note>();
@@ -300,19 +345,25 @@ export class Workspace {
 	getActiveFile(): TFile | null {
 		return this.activeFile;
 	}
-	/** View types setViewState can open (Web viewer's when its core plugin is on). */
-	viewTypes = new Set<string>(['webviewer']);
-	/** As Web viewer does: a new tab's state has no URL until its page has loaded (tests call load()). */
-	blankFirst = false;
 	revealed: WorkspaceLeaf[] = [];
-	getLeaf(_where?: 'tab' | boolean): WorkspaceLeaf & { openFile: (f: TFile) => Promise<void> } {
+	/** How each new leaf was asked for: 'tab', 'split:vertical', … */
+	made: string[] = [];
+	/** The leaf made active last (setActiveLeaf, or setViewState with active: true). */
+	active: WorkspaceLeaf | null = null;
+	getLeaf(where?: 'tab' | 'split' | boolean, direction?: string): WorkspaceLeaf {
+		this.made.push(where === 'split' ? `split:${direction ?? ''}` : String(where ?? 'tab'));
 		const leaf = new WorkspaceLeaf(this);
-		return Object.assign(leaf, {
-			openFile: async (f: TFile) => {
-				if (this.failOpen) throw new Error('No view for this file');
-				this.opened.push(f.path);
-			},
-		});
+		this.leaves.push(leaf);
+		return leaf;
+	}
+	getMostRecentLeaf(): WorkspaceLeaf | null {
+		return this.active ?? this.leaves.find((l) => !l.detached) ?? null;
+	}
+	setActiveLeaf(leaf: WorkspaceLeaf, _o?: { focus?: boolean }): void {
+		this.active = leaf;
+	}
+	iterateAllLeaves(cb: (leaf: WorkspaceLeaf) => unknown): void {
+		for (const l of [...this.leaves]) cb(l);
 	}
 	async revealLeaf(leaf: WorkspaceLeaf): Promise<void> {
 		this.revealed.push(leaf);
@@ -350,29 +401,39 @@ export class Workspace {
 	}
 }
 
-/** A view opened by setViewState: its type and state (e.g. Web viewer's url). */
-export class StateView {
-	constructor(
-		private type: string,
-		private state: Record<string, unknown>,
-	) {}
-	getViewType(): string {
-		return this.type;
-	}
-	getState(): Record<string, unknown> {
-		return this.state;
-	}
-}
-
 export class WorkspaceLeaf {
-	view: ItemView | StateView | null = null;
+	view: ItemView | null = null;
 	detached = false;
+	/** Header redraws (updateHeader, internal). */
+	headerUpdates = 0;
 	constructor(private workspace?: Workspace) {}
-	/** As Obsidian's: an unknown view type leaves an empty view. */
+	/** As Obsidian's: a registered view, a note (markdown) or an empty view; the old view is closed. */
 	async setViewState(vs: { type: string; state?: Record<string, unknown>; active?: boolean }): Promise<void> {
-		const known = this.workspace?.viewTypes.has(vs.type) === true;
-		this.view = new StateView(known ? vs.type : 'empty', known ? (this.workspace?.blankFirst === true ? { mode: 'blank' } : { ...vs.state }) : {});
-		if (this.workspace !== undefined && !this.workspace.leaves.includes(this)) this.workspace.leaves.push(this);
+		const ws = this.workspace;
+		const same = this.view?.getViewType() === vs.type && vs.type !== 'markdown';
+		if (!same) {
+			const old = this.view;
+			if (old !== null) await (old as unknown as { onClose: () => Promise<void> }).onClose();
+			const create = ws?.viewCreators.get(vs.type);
+			if (create !== undefined) this.view = create(this);
+			else if (vs.type === 'markdown') {
+				const path = String(vs.state?.['file'] ?? '');
+				this.view = new MarkdownView(this, (currentApp.vault.getFileByPath(path) ?? null) as TFile | null);
+			} else this.view = new EmptyView(this);
+			await (this.view as unknown as { onOpen: () => Promise<void> }).onOpen();
+		}
+		if (ws !== undefined && !ws.leaves.includes(this)) ws.leaves.push(this);
+		if (vs.active === true && ws !== undefined) ws.active = this;
+		await (this.view as unknown as { setState: (s: unknown, r: unknown) => Promise<void> }).setState(vs.state ?? {}, { history: false });
+	}
+	async openFile(f: TFile): Promise<void> {
+		if (this.workspace?.failOpen === true) throw new Error('No view for this file');
+		this.workspace?.opened.push(f.path);
+		await this.setViewState({ type: 'markdown', state: { file: f.path } });
+		this.workspace?.trigger('file-open', f);
+	}
+	updateHeader(): void {
+		this.headerUpdates++;
 	}
 	detach(): void {
 		this.detached = true;
@@ -406,11 +467,6 @@ export class App {
 			return true;
 		},
 	};
-	/** Core plugins (internal): only what the plugin reads, whether one is on. */
-	internalPlugins: { getPluginById?: (id: string) => { enabled: boolean } | null } | undefined = {
-		getPluginById: (id: string) => (id === 'webviewer' ? { enabled: this.webviewerOn } : null),
-	};
-	webviewerOn = true;
 	metadataTypeManager: { types: Record<string, string>; setType?: (name: string, type: string) => void } = {
 		types: {},
 		setType(name: string, type: string) {
@@ -455,6 +511,21 @@ export class MockApp extends App {
 
 type ElOptions = { text?: string; cls?: string; href?: string; attr?: Record<string, string> };
 
+/** The window of a mock iframe: location.replace sets href and hash. */
+function frameWindow(): { location: { href: string; hash: string; replaced: string[]; replace: (url: string) => void } } {
+	const location = {
+		href: '',
+		hash: '',
+		replaced: [] as string[],
+		replace(url: string) {
+			this.replaced.push(url);
+			this.href = url;
+			this.hash = url.includes('#') ? url.slice(url.indexOf('#')) : '';
+		},
+	};
+	return { location };
+}
+
 /** A tiny DOM element: enough for modals, settings rows and the Log tab. */
 export class El {
 	children: El[] = [];
@@ -469,8 +540,14 @@ export class El {
 	shown = true;
 	/** The component that made this element (ButtonComponent, DropdownComponent). */
 	component: unknown;
+	/** An iframe's source and window (tests give it a window). */
+	src = '';
+	/** An iframe's window: its location records replace(), as a cross-origin frame allows. */
+	contentWindow: unknown = null;
+	removed = false;
 
 	constructor(public tag: string, o?: ElOptions) {
+		if (tag === 'iframe') this.contentWindow = frameWindow();
 		this.text = o?.text ?? '';
 		this.cls = o?.cls;
 		if (o?.href !== undefined) this.attrs['href'] = o.href;
@@ -518,6 +595,9 @@ export class El {
 		this.children = [];
 	}
 	focus(): void {}
+	remove(): void {
+		this.removed = true;
+	}
 	/** Selects the text of a textarea (CopyModal). */
 	select(): void {
 		this.attrs['selected'] = 'true';
@@ -843,10 +923,23 @@ export abstract class ItemView extends Component {
 	app: App;
 	containerEl = new El('div');
 	contentEl = new El('div');
+	navigation = false;
+	/** Header buttons (addAction). */
+	actions: El[] = [];
 	constructor(public leaf: WorkspaceLeaf) {
 		super();
 		this.app = currentApp;
 	}
+	addAction(icon: string, title: string, cb: () => unknown): El {
+		const el = new El('a', { attr: { icon, title } });
+		el.addEventListener('click', () => void cb());
+		this.actions.push(el);
+		return el;
+	}
+	getState(): Record<string, unknown> {
+		return {};
+	}
+	async setState(_state: unknown, _result: unknown): Promise<void> {}
 	abstract getViewType(): string;
 	abstract getDisplayText(): string;
 	getIcon(): string {
@@ -857,6 +950,39 @@ export abstract class ItemView extends Component {
 	}
 	protected onClose(): Promise<void> {
 		return Promise.resolve();
+	}
+}
+
+/** A note's view. */
+export class MarkdownView extends ItemView {
+	constructor(
+		leaf: WorkspaceLeaf,
+		public file: TFile | null = null,
+	) {
+		super(leaf);
+	}
+	getViewType(): string {
+		return 'markdown';
+	}
+	getDisplayText(): string {
+		return this.file?.basename ?? '';
+	}
+	getState(): Record<string, unknown> {
+		return { file: this.file?.path ?? null };
+	}
+	async setState(state: unknown): Promise<void> {
+		const path = (state as { file?: unknown }).file;
+		if (typeof path === 'string') this.file = (this.app.vault.getFileByPath(path) ?? null) as TFile | null;
+	}
+}
+
+/** What an unknown view type leaves. */
+export class EmptyView extends ItemView {
+	getViewType(): string {
+		return 'empty';
+	}
+	getDisplayText(): string {
+		return '';
 	}
 }
 

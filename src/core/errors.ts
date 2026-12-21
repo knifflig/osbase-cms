@@ -32,10 +32,11 @@ export type ErrorCode =
 	| 'menu-discover'
 	| 'plugin-setup'
 	| 'website-mobile'
-	| 'website-key'
 	| 'website-supabase'
-	| 'webviewer-off'
 	| 'website-dev-build'
+	| 'website-host'
+	| 'website-lookup'
+	| 'website-no-note'
 	| 'website-download'
 	| 'website-checksum'
 	| 'website-unpack'
@@ -225,21 +226,16 @@ export class LogWriteError extends CmsError {
 	}
 }
 
-/** "Open website" can't start: what is missing, and where to set it. */
+/** The website preview can't start: what is missing, and where to set it. */
 export class WebsiteSetupError extends CmsError {
-	readonly code: 'website-mobile' | 'website-key' | 'website-supabase' | 'webviewer-off' | 'website-dev-build';
+	readonly code: 'website-mobile' | 'website-supabase' | 'website-dev-build';
 
-	constructor(reason: 'mobile' | 'key' | 'supabase' | 'webviewer' | 'dev-build', detail = '') {
+	constructor(reason: 'mobile' | 'supabase' | 'dev-build', detail = '') {
 		const messages = {
-			mobile: ['The website preview runs on desktop only.', 'Opening the website is not available on mobile yet. Open it on your computer.'],
-			key: ['No publishable key is set.', 'Set the publishable key of your Supabase project first: Settings → osBase CMS → Website → Preview in Obsidian.'],
+			mobile: ['The local website server runs in the desktop app only.', 'This part of the website preview needs the desktop app.'],
 			supabase: [
-				`SupaBase Jump has no ${detail === '' ? 'Supabase URL or vault ID' : detail}.`,
+				`SupaBase Jump has no ${detail === '' ? 'Supabase URL, publishable key or vault ID' : detail}.`,
 				'The website reads from the Supabase project SupaBase Jump syncs with. Install SupaBase Jump and finish its setup first.',
-			],
-			webviewer: [
-				'The core plugin Web viewer is off.',
-				'The website opens in Web viewer. Turn it on in Settings → Core plugins → Web viewer, then try again.',
 			],
 			'dev-build': [
 				`The website is not built in ${detail}.`,
@@ -247,7 +243,42 @@ export class WebsiteSetupError extends CmsError {
 			],
 		} as const;
 		super(messages[reason][0], messages[reason][1], { reason, detail });
-		this.code = ({ mobile: 'website-mobile', key: 'website-key', supabase: 'website-supabase', webviewer: 'webviewer-off', 'dev-build': 'website-dev-build' } as const)[reason];
+		this.code = ({ mobile: 'website-mobile', supabase: 'website-supabase', 'dev-build': 'website-dev-build' } as const)[reason];
+	}
+}
+
+/**
+ * The website build could not be put where the preview loads it from on a phone or tablet (the app's
+ * cache folder through Capacitor, or the plugin's folder): `op` names the step.
+ */
+export class WebsiteHostError extends CmsError {
+	readonly code = 'website-host';
+
+	constructor(op: string, where: 'cache' | 'vault', cause?: unknown) {
+		super(
+			`The website build could not ${op} in the ${where === 'cache' ? "app's cache folder" : "plugin's folder"}.`,
+			'Could not prepare the website on this device. Check that there is free space, then try again.',
+			{ op, where },
+			cause,
+		);
+	}
+}
+
+/** cms_note_paths could not be read through SupaBase Jump's sign-in (logged; the preview shows the home page). */
+export class NoteLookupError extends CmsError {
+	readonly code = 'website-lookup';
+
+	constructor(site: string, cause?: unknown) {
+		super(`Could not read the addresses of the notes of ${site}.`, 'Could not find the page of this note; the website shows its home page.', { site }, cause);
+	}
+}
+
+/** "Edit note": the page the preview shows has no note this vault knows. */
+export class WebsiteNoNoteError extends CmsError {
+	readonly code = 'website-no-note';
+
+	constructor(address: string) {
+		super(`No note has the address ${address}.`, 'This page has no note in this vault. If it should, check that SupaBase Jump is signed in and has synced, then try again.', { address });
 	}
 }
 

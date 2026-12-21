@@ -1,6 +1,7 @@
 /**
- * "Open website": the local server (real http on 127.0.0.1, a real folder), getting the build
- * (download through the requestUrl mock, checksum, unpack onto disk) and the command with its errors.
+ * The website preview's build and server: the local server (real http on 127.0.0.1, a real folder),
+ * getting the build (download through the requestUrl mock, checksum, unpack onto disk, older builds
+ * removed) and the settings group. The preview view and its places: ./website-preview.test.ts.
  */
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
@@ -13,15 +14,14 @@ import { afterEach, beforeEach, describe, vi } from 'vitest';
 import { WebsiteBuildError, WebsiteServerError, WebsiteSetupError } from '../../src/core/errors';
 import { DEFAULT_RELEASE_REPO } from '../../src/core/settings/defaults';
 import { checksumUrl, zipUrl } from '../../src/core/website/release';
-import { webviewerState, webviewerUrl } from '../../src/adapters/webviewer';
+import { diskStore } from '../../src/adapters/website-host';
 import { isBuildFolder, startWebsiteServer, type WebsiteServer } from '../../src/adapters/website-server';
 import { prepareBuild, STAMP } from '../../src/features/website/build';
 import { cacheBase, websiteCacheDir } from '../../src/adapters/website-files';
 import { BUILD_INFO } from '../../src/features/website/build-info';
 import { WebsitePreview } from '../../src/features/website/preview';
-import { fromBase64url } from '../../src/core/website/url';
 import { expect, settle, test } from '../fixtures';
-import { type MockApp, Notice, Platform, requested, responses, StateView, type WorkspaceLeaf } from '../mocks/obsidian';
+import { Platform, requested, responses } from '../mocks/obsidian';
 
 let tmp: string;
 beforeEach(() => {
@@ -168,7 +168,9 @@ const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 
 /** The build's folder in a cache below the test's folder, as websiteCacheDir names it. */
 const cacheOf = (repo: string, version: string) => path.join(tmp, 'cache', repo.replace('/', '__'), version);
-const req = (repo: string, sha256: string, version = VERSION) => ({ dir: cacheOf(repo, version), version, repo, info: { sha256, devDist: '' } });
+/** The computer's cache store, with its folder below the test's folder. */
+const store = (folder: (repo: string, version: string) => string = cacheOf) => ({ ...diskStore(), folder });
+const req = (repo: string, sha256: string, version = VERSION) => ({ store: store(), version, repo, info: { sha256, devDist: '' } });
 
 describe('getting the build', () => {
 	test('downloads the zip of its version, checks it with the hash in main.js, unpacks it once', async () => {
@@ -186,7 +188,10 @@ describe('getting the build', () => {
 		// a new plugin version downloads its own build
 		const zip2 = zipBytes({ 'index.html': 'v2' });
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, '1.2.4'), { status: 200, body: zip2 });
+		fs.mkdirSync(`${cacheOf(DEFAULT_RELEASE_REPO, '0.9.0')}.new`, { recursive: true });
 		const root2 = await prepareBuild(req(DEFAULT_RELEASE_REPO, sha(zip2), '1.2.4'));
+		// only the current version's build stays
+		expect(fs.readdirSync(path.dirname(root2))).toEqual(['1.2.4']);
 		expect(fs.readFileSync(path.join(root2, 'index.html'), 'utf8')).toBe('v2');
 		expect(fs.existsSync(path.join(root2, 'assets'))).toBe(false);
 	});
@@ -232,7 +237,7 @@ describe('getting the build', () => {
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: good });
 		// a file where the cache's folder should be: nothing can be written below it
 		fs.writeFileSync(path.join(tmp, 'blocker'), '');
-		const blocked = { ...req(DEFAULT_RELEASE_REPO, sha(good)), dir: path.join(tmp, 'blocker', 'website') };
+		const blocked = { ...req(DEFAULT_RELEASE_REPO, sha(good)), store: store(() => path.join(tmp, 'blocker', 'website')) };
 		await expect(prepareBuild(blocked)).rejects.toMatchObject({ code: 'website-unpack' });
 		expect(fs.existsSync(cacheOf(DEFAULT_RELEASE_REPO, VERSION))).toBe(false);
 	});
@@ -264,7 +269,7 @@ describe('getting the build', () => {
 		expect(dir.startsWith(cacheBase(process.platform, process.env, os.homedir(), path.join))).toBe(true);
 	});
 
-	test('on mobile there is no place for it', () => {
+	test('on mobile the computer\'s cache folder is not used', () => {
 		Platform.isDesktopApp = false;
 		expect(() => websiteCacheDir(DEFAULT_RELEASE_REPO, VERSION)).toThrow(WebsiteSetupError);
 	});
@@ -283,137 +288,13 @@ describe('getting the build', () => {
 	});
 });
 
-// --- the command ----------------------------------------------------------------------------
-
-const JUMP = { settings: { supabaseUrl: 'https://abc.supabase.co/', vaultId: 'Crumb & Co' } };
-
-function webviewers(app: MockApp): WorkspaceLeaf[] {
-	return app.workspace.getLeavesOfType('webviewer');
-}
-
-describe('Open website', () => {
-	test('is a command and a ribbon button', ({ plugin }) => {
-		const p = plugin as unknown as { ribbon: Array<{ icon: string; title: string }> };
-		expect(p.ribbon).toEqual([expect.objectContaining({ icon: 'globe', title: 'Open website' })]);
-	});
-
-	test('says what is missing, in order: desktop, key, SupaBase Jump, Web viewer', async ({ app, plugin, run }) => {
-		Platform.isDesktopApp = false;
-		await run('open-website');
-		expect(Notice.shown.at(-1)).toBe('Opening the website is not available on mobile yet. Open it on your computer.');
-		Platform.isDesktopApp = true;
-		await run('open-website');
-		expect(Notice.shown.at(-1)).toContain('Set the publishable key');
-		plugin.settings.website.publishableKey = 'sb_publishable_k';
-		await run('open-website');
-		expect(Notice.shown.at(-1)).toContain('Install SupaBase Jump and finish its setup');
-		app.enablePlugin('supabase-jump', '1.2.5', { settings: { supabaseUrl: 'https://abc.supabase.co' } });
-		await run('open-website');
-		expect(Notice.shown.at(-1)).toContain('Install SupaBase Jump and finish its setup');
-		app.enablePlugin('supabase-jump', '1.2.5', JUMP);
-		app.webviewerOn = false;
-		await run('open-website');
-		expect(Notice.shown.at(-1)).toBe('The website opens in Web viewer. Turn it on in Settings → Core plugins → Web viewer, then try again.');
-		expect(webviewers(app)).toEqual([]);
-	});
-
-	test('opens a Web viewer tab on the local server with the configuration in the fragment; keeps the port', async ({ app, plugin, run }) => {
-		app.enablePlugin('supabase-jump', '1.2.5', JUMP);
-		plugin.settings.website.publishableKey = 'sb_publishable_k';
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() });
-		await run('open-website');
-		expect(Notice.shown).toEqual([]);
-		const leaves = webviewers(app);
-		expect(leaves).toHaveLength(1);
-		const url = webviewerUrl(leaves[0] as never)!;
-		const port = plugin.website.port!;
-		expect(url.startsWith(`http://127.0.0.1:${port}/en/#cms=`)).toBe(true);
-		expect(JSON.parse(fromBase64url(url.split('#cms=')[1]!))).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true });
-		expect((leaves[0]!.view as StateView).getState()).toMatchObject({ navigate: true });
-		expect((await get(port, '/en/')).body).toContain('<title>Website</title>');
-		// a return without the fragment (a sign-in link's ?code=) finds the same configuration at /config.json
-		expect(JSON.parse((await get(port, '/config.json')).body)).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true });
-		// the port is kept, in the saved settings too
-		expect(plugin.settings.website.port).toBe(port);
-		expect((plugin as unknown as { data: { website: { port: number } } }).data.website.port).toBe(port);
-
-		// again: the tab is brought forward, the server keeps running
-		const p = plugin as unknown as { ribbon: Array<{ cb: () => unknown }> };
-		p.ribbon[0]!.cb();
-		await settle();
-		expect(webviewers(app)).toHaveLength(1);
-		expect(app.workspace.revealed).toEqual([leaves[0]]);
-		expect(plugin.website.port).toBe(port);
-
-		// unload stops the server
-		plugin.unload();
-		await settle();
-		await expect(get(port, '/')).rejects.toThrow();
-	});
-
-	test('a new build folder restarts the server; the port stays', async ({ app, plugin }) => {
-		app.enablePlugin('supabase-jump', '1.2.5', JUMP);
-		plugin.settings.website.publishableKey = 'k';
-		const started: Array<{ root: string; ports: readonly number[] }> = [];
-		const closed: string[] = [];
-		const start = async (root: string, ports: readonly number[]): Promise<WebsiteServer> => {
-			started.push({ root, ports });
-			return { port: ports[0]!, root, close: async () => void closed.push(root) };
-		};
-		const info = { sha256: '', devDist: dist('a') };
-		plugin.website = new WebsitePreview(plugin, info, start);
-		await plugin.website.open();
-		info.devDist = dist('b');
-		await plugin.website.open();
-		expect(started.map((s) => path.basename(s.root))).toEqual(['a', 'b']);
-		expect(closed.map((r) => path.basename(r))).toEqual(['a']);
-		expect(started[1]!.ports[0]).toBe(started[0]!.ports[0]);
-		await plugin.website.stop();
-		await plugin.website.stop();
-		expect(closed).toHaveLength(2);
-	});
-
-	test('a Web viewer that does not open (no core plugin registry, unknown view): the tab is closed again', async ({ app, plugin, run }) => {
-		app.enablePlugin('supabase-jump', '1.2.5', JUMP);
-		plugin.settings.website.publishableKey = 'k';
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() });
-		app.internalPlugins = undefined;
-		app.workspace.viewTypes.clear();
-		await run('open-website');
-		expect(Notice.shown.at(-1)).toContain('Turn it on in Settings → Core plugins → Web viewer');
-		expect(app.workspace.leaves).toEqual([]);
-		await plugin.website.stop();
-	});
-});
-
-describe('the Web viewer adapter', () => {
-	test('reads whether the core plugin is on, and degrades when it can not tell', ({ app }) => {
-		expect(webviewerState(app as never)).toBe('on');
-		app.webviewerOn = false;
-		expect(webviewerState(app as never)).toBe('off');
-		app.internalPlugins = { getPluginById: () => null };
-		expect(webviewerState(app as never)).toBe('off');
-		app.internalPlugins = { getPluginById: () => ({}) as never };
-		expect(webviewerState(app as never)).toBe('unknown');
-		app.internalPlugins = {};
-		expect(webviewerState(app as never)).toBe('unknown');
-	});
-
-	test('reads the URL of Web viewer tabs only', async ({ app }) => {
-		const leaf = app.workspace.getLeaf('tab');
-		await leaf.setViewState({ type: 'webviewer', state: { title: 'x' } });
-		expect(webviewerUrl(leaf as never)).toBeNull();
-		app.workspace.viewTypes.add('markdown');
-		await leaf.setViewState({ type: 'markdown', state: { url: 'http://x' } });
-		expect(webviewerUrl(leaf as never)).toBeNull();
-	});
-});
-
 test('the settings show the website group', ({ plugin }) => {
 	const tab = (plugin as unknown as { settingTabs: Array<{ getSettingDefinitions: () => unknown[] }> }).settingTabs[0]!;
 	const text = JSON.stringify(tab.getSettingDefinitions(), (_k, v: unknown) => (typeof v === 'function' ? undefined : v));
 	expect(text).toContain('Preview in Obsidian');
-	expect(text).toContain('Chosen when you first open the website.');
+	expect(text).toContain('Chosen when you first show the website.');
+	expect(text).toContain('Theme and live updates');
+	expect(text).not.toContain('publishable key');
 	// a fork's website runs as it is: its checksum shows the download is whole, not who made it
 	expect(text).toContain('Change it only for a fork you trust');
 	expect(text).toContain('not who made it');
@@ -436,83 +317,6 @@ test('the release repository must be owner/name', ({ plugin }) => {
 	expect(validate('just-a-name')).toContain('owner/name');
 });
 
-describe('Open website, one at a time', () => {
-	type Pending = { root: string; ports: readonly number[]; resolve: (s: WebsiteServer) => void; closed: boolean };
-	function slowStart(): { pending: Pending[]; start: (root: string, ports: readonly number[]) => Promise<WebsiteServer> } {
-		const pending: Pending[] = [];
-		return {
-			pending,
-			start: (root, ports) =>
-				new Promise<WebsiteServer>((resolve) => {
-					pending.push({ root, ports, resolve, closed: false });
-				}),
-		};
-	}
-	const server = (p: Pending, port: number): WebsiteServer => ({ port, root: p.root, close: async () => void (p.closed = true) });
-
-	test('two quick opens start one server; the second waits and reuses it', async ({ app, plugin }) => {
-		app.enablePlugin('supabase-jump', '1.2.5', JUMP);
-		plugin.settings.website.publishableKey = 'k';
-		const { pending, start } = slowStart();
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, start);
-		const first = plugin.website.open();
-		const second = plugin.website.open();
-		await settle();
-		expect(pending).toHaveLength(1);
-		pending[0]!.resolve(server(pending[0]!, 47010));
-		await Promise.all([first, second]);
-		expect(pending).toHaveLength(1);
-		expect(plugin.settings.website.port).toBe(47010);
-		expect(webviewers(app)).toHaveLength(1);
-		expect(app.workspace.revealed).toHaveLength(1);
-	});
-
-	test('a failed open does not block the next one', async ({ app, plugin }) => {
-		app.enablePlugin('supabase-jump', '1.2.5', JUMP);
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, slowStart().start);
-		await expect(plugin.website.open()).rejects.toMatchObject({ code: 'website-key' });
-		plugin.settings.website.publishableKey = 'k';
-		app.webviewerOn = false;
-		await expect(plugin.website.open()).rejects.toMatchObject({ code: 'webviewer-off' });
-	});
-
-	test('unloaded while the server starts: the new server is closed, nothing opens, no port is kept', async ({ app, plugin }) => {
-		app.enablePlugin('supabase-jump', '1.2.5', JUMP);
-		plugin.settings.website.publishableKey = 'k';
-		const { pending, start } = slowStart();
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, start);
-		const opening = plugin.website.open();
-		await settle();
-		await plugin.website.stop();
-		pending[0]!.resolve(server(pending[0]!, 47011));
-		await opening;
-		expect(pending[0]!.closed).toBe(true);
-		expect(plugin.website.port).toBeNull();
-		expect(plugin.settings.website.port).toBeNull();
-		expect(webviewers(app)).toEqual([]);
-		// and it stays stopped
-		await plugin.website.open();
-		expect(pending).toHaveLength(1);
-	});
-
-	test('a release keeps its build in the cache folder, never in the synced plugin folder', async ({ plugin }) => {
-		const saved = process.env['XDG_CACHE_HOME'];
-		process.env['XDG_CACHE_HOME'] = path.join(tmp, 'xdg');
-		try {
-			const zip = zipBytes();
-			responses.set(zipUrl(DEFAULT_RELEASE_REPO, plugin.manifest.version), { status: 200, body: zip });
-			plugin.website = new WebsitePreview(plugin, { sha256: sha(zip), devDist: '' });
-			const root = await plugin.website.prepare();
-			expect(root).toBe(path.join(tmp, 'xdg', 'osbase-cms', 'website', 'knifflig__osbase-cms', plugin.manifest.version));
-			expect(root).not.toContain(plugin.app.vault.configDir);
-			expect(fs.readFileSync(path.join(root, 'index.html'), 'utf8')).toBe('<title>Zipped</title>');
-		} finally {
-			if (saved === undefined) delete process.env['XDG_CACHE_HOME'];
-			else process.env['XDG_CACHE_HOME'] = saved;
-		}
-	});
-});
-
 test('an error of the running server is logged, not thrown', async ({ fileLog }) => {
 	const cjsHttp = createRequire(import.meta.url)('http') as typeof http;
 	const made: http.Server[] = [];
@@ -530,23 +334,4 @@ test('an error of the running server is logged, not thrown', async ({ fileLog })
 	} finally {
 		await server.close();
 	}
-});
-
-test('a second open while the new tab is still loading brings that tab forward, not a second one', async ({ app, plugin }) => {
-	app.enablePlugin('supabase-jump', '1.2.5', JUMP);
-	plugin.settings.website.publishableKey = 'k';
-	const start = async (root: string, ports: readonly number[]): Promise<WebsiteServer> => ({ port: ports[0]!, root, close: async () => undefined });
-	plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, start);
-	app.workspace.blankFirst = true;
-	await Promise.all([plugin.website.open(), plugin.website.open()]);
-	expect(webviewers(app)).toHaveLength(1);
-	expect(app.workspace.revealed).toEqual(webviewers(app));
-	// that tab closed or showing another site: a new tab
-	app.workspace.blankFirst = false;
-	await webviewers(app)[0]!.setViewState({ type: 'webviewer', state: { url: 'https://elsewhere.example/' } });
-	await plugin.website.open();
-	expect(webviewers(app)).toHaveLength(2);
-	webviewers(app).forEach((l) => l.detach());
-	await plugin.website.open();
-	expect(webviewers(app)).toHaveLength(1);
 });

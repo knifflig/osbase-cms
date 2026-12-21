@@ -18,7 +18,7 @@ Write your pages, blog posts, menus and authors as notes, and mark each one as D
 
 With most tools that publish from Obsidian, editing a note doesn't change your website yet. Someone first has to publish the whole site again, often in steps made for developers, and until then visitors see the old version. osBase CMS skips that step. Your notes wait in a database, and your website reads them when a visitor opens a page. Fix a typo or schedule a post, and the site shows it as soon as Obsidian has synced.
 
-osBase CMS comes with a website that does exactly that. It holds no content of its own and reads everything from your database when a visitor opens a page: texts, images, menus, languages and its look. **Open website** shows it inside Obsidian while you write.
+osBase CMS comes with a website that does exactly that. It holds no content of its own and reads everything from your database when a visitor opens a page: texts, images, menus, languages and its look. **Show on website** shows it inside Obsidian while you write.
 
 <div align="center">
 
@@ -42,7 +42,7 @@ The branch [`mockups`](https://github.com/knifflig/osbase-cms/tree/mockups) hold
 - **Links that keep working.** Rename or move a note and its old address leads to the new one.
 - **Books, courses and series.** Write one post with several chapters, each on its own page.
 - **Members only.** Mark a note for signed-in readers and everyone else won't see it.
-- **See your website while you write.** **Open website** shows your site in a tab in Obsidian, and an open page updates itself when you sync.
+- **See your website while you write.** **Show on website** shows the page of the note you are writing beside it in Obsidian, and an open page updates itself when you sync.
 - **Checks.** **Check all content** tells you what keeps a note from going online and how to fix it.
 - **Your own project.** Everything lives in your own Supabase project, and your website reads only what you published.
 
@@ -92,20 +92,17 @@ Under **Website**, give your site a title and sync again. If **Sync plugin** sho
 - **Check this note** and **Check all content** list problems and how to fix them.
 - **Create dashboard** and **Repair dashboard**.
 - **Autosetup** creates the folders, home page and footer pages you are missing.
-- **Open website** (also the globe in the ribbon) shows your website in a Web viewer tab.
+- **Show on website** (also the globe in the ribbon and in every note's header) shows the note's page of your website beside it or in its tab; **Switch this tab between note and website**, **Show on website beside the note** and **Open website** (the home page) go with it.
 - **Show setup SQL**, **Show removal SQL** and **Show debug report** open a box to copy from.
 - **Open log**.
 
 ### Your website in Obsidian
 
-**Open website** shows your website in a tab, with drafts if you sign in there with the account SupaBase Jump uses. It needs:
+**Show on website** shows the page of the note you are editing. On your computer it opens in a split beside the note by default and follows the note you open next; set **Settings → osBase CMS → Website → Preview in Obsidian → Show on website** to **In the same tab** to turn the note's tab into its page and back. On a phone or tablet it always takes the note's tab. **Edit note** in the page's header opens the note of the page shown. While SupaBase Jump is signed in, the page shows your drafts too: the plugin lends it Jump's sign-in.
 
-- Obsidian on desktop. Mobile comes later.
-- SupaBase Jump, set up and connected: the website reads from the Supabase project it syncs with.
-- The core plugin **Web viewer**, turned on in **Settings → Core plugins**.
-- Your Supabase project's publishable key in **Settings → osBase CMS → Website → Preview in Obsidian** (**Project settings → API keys** in Supabase). It is public by design, so it is safe to store there. Never enter a secret key.
+It needs SupaBase Jump, set up and connected: the website reads from the Supabase project it syncs with, with the project's publishable key Jump already has.
 
-The first time, the plugin downloads the website for its own version from this repository's GitHub release, checks it against the checksum built into the plugin, and keeps it in your computer's cache folder, outside your vault. It then serves it from your computer only, at `http://127.0.0.1` on a port between 47000 and 47999 that stays the same for each vault, so you stay signed in.
+The first time, the plugin downloads the website for its own version from this repository's GitHub release, checks it against the checksum built into the plugin, and keeps it in your computer's cache folder, outside your vault (on a phone or tablet, in the app's cache folder), and only the build of the current version. On a computer it then serves it from your computer only, at `http://127.0.0.1` on a port between 47000 and 47999 that stays the same for each vault.
 
 The website isn't tied to Obsidian. The same build runs on any static host; [app/README.md](app/README.md) says how to build and deploy it.
 
@@ -157,9 +154,9 @@ The documentation is this project's website, written with osBase CMS itself.
 
 Obsidian asks plugins to list what they do on the network. osBase CMS:
 
-- **Downloads the website from GitHub**, once per plugin version, when you first click **Open website**: `website-<version>.zip` from the release of this repository (`https://github.com/knifflig/osbase-cms/releases`), or from the repository set under **Release repository**. The zip of this repository must match the SHA-256 built into the plugin; a fork's must match the `.sha256` file of its release. A fork's website runs as it is, so set one only if you trust it.
-- **Runs a local web server** while the website is open, on `127.0.0.1` only, on a port between 47000 and 47999. Nothing outside your computer can reach it. It stops when the plugin unloads.
-- **Talks to your own Supabase project** only through the website in the Web viewer tab, with the publishable key you entered. The plugin itself sends nothing there; SupaBase Jump syncs your vault as before.
+- **Downloads the website from GitHub**, once per plugin version, when you first show a page: `website-<version>.zip` from the release of this repository (`https://github.com/knifflig/osbase-cms/releases`), or from the repository set under **Release repository**. The zip of this repository must match the SHA-256 built into the plugin; a fork's must match the `.sha256` file of its release. A fork's website runs as it is, so set one only if you trust it.
+- **Runs a local web server** (desktop) while the website is shown, on `127.0.0.1` only, on a port between 47000 and 47999. Nothing outside your computer can reach it. It stops when the plugin unloads.
+- **Talks to your own Supabase project** through the website in the preview, with SupaBase Jump's publishable key and, while Jump is signed in, its access token (never stored or logged). The plugin itself asks it only for the addresses of your notes (`cms_note_paths`), through SupaBase Jump's sign-in; SupaBase Jump syncs your vault as before.
 
 Nothing else: no telemetry, no other hosts. The website loads its fonts from its own files and sets no cookies for visitors who aren't signed in.
 
