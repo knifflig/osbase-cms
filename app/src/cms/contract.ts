@@ -105,5 +105,7 @@ export const appConfig = z.object({
 	key: z.string(),
 	site: z.string(),
 	preview: z.optional(z.boolean()),
+	/** How the router reads addresses: the History API (default) or the fragment (#/en/post). */
+	router: z.optional(z.enum(['history', 'hash'])),
 });
 export type AppConfig = z.infer<typeof appConfig>;

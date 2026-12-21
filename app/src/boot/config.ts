@@ -1,12 +1,10 @@
-// The app's validated config: the contract's appConfig (src/cms/contract.ts) plus how the router reads
-// addresses. `router: "hash"` puts the address in the fragment (#/en/post), for hosts or embeddings that
-// cannot serve index.html for every path; the default is the History API.
+// The app's validated config: the contract's appConfig (src/cms/contract.ts). `router: "hash"` puts the
+// address in the fragment (#/en/post), for hosts or embeddings that cannot serve index.html for every
+// path; the default is the History API.
 import * as z from 'zod/mini';
 import { appConfig } from '@/cms/contract';
 
-export const config = z.extend(appConfig, {
-	router: z.optional(z.enum(['history', 'hash'])),
-});
+export const config = appConfig;
 export type Config = z.infer<typeof config>;
 
 /** The config, or an error whose message names what is wrong (shown on the page, never the key). */
