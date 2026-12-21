@@ -6,6 +6,7 @@
  * `cms.locate`); supabase/fixtures/settings.json is the default settings as JSON, used by both tests.
  */
 import type { OptionalFeatureId } from '../features';
+import type { ThemeSettings } from './theme';
 
 /** Property types a collection property can have: Obsidian's own (`.obsidian/types.json`). */
 export const VALUE_TYPES = ['text', 'multitext', 'number', 'checkbox', 'date', 'datetime'] as const;
@@ -190,4 +191,8 @@ export interface CmsSettings {
 	/** The optional features (src/core/features.ts) that are on. */
 	features: Record<OptionalFeatureId, boolean>;
 	website: WebsiteSettings;
+	/** The website's theme (src/core/settings/theme.ts); the database builds its CSS. */
+	theme: ThemeSettings;
+	/** The database sends change broadcasts, so open pages of the website update themselves. */
+	live: boolean;
 }

@@ -8,7 +8,7 @@
 # `supabase start` (Supabase CLI) starts the whole stack (ten images) for tests that need the
 # database only.
 #
-# Order: storage stub + SupaBase Jump's setup (fixtures) ->
+# Order: storage and realtime stubs + SupaBase Jump's setup (fixtures) ->
 #   update: every released version with a site and its notes -> the latest -> the site, its notes and
 #   what is kept (addresses, logs) are still there -> removal;
 #   refuse: a schema older than the oldest released version -> the latest stops with an error -> removal;
@@ -35,6 +35,7 @@ done
 
 echo "== SupaBase Jump setup (fixture)"
 sql -f /work/fixtures/storage-stub.sql > /dev/null
+sql -f /work/fixtures/realtime-stub.sql > /dev/null
 sql -f /work/fixtures/jump-setup.sql > /dev/null
 failed=0
 check() { if [ "$2" = "$3" ]; then echo "ok - $1"; else echo "not ok - $1 (got '$2', want '$3')"; failed=1; fi; }
@@ -116,7 +117,8 @@ left=$(sql -At -c "
   union all select 'function ' || p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public' and p.proname like 'cms\_%'
   union all select 'trigger ' || tgname from pg_trigger where tgname like 'cms\_%'
-  union all select 'policy ' || policyname from pg_policies where schemaname = 'cms' or policyname like 'CMS%'")
+  union all select 'policy ' || policyname from pg_policies where schemaname = 'cms' or policyname like 'CMS%'
+  union all select 'domain */*' where to_regtype('public.\"*/*\"') is not null")
 if [ -n "$left" ]; then echo "left after removal:"; echo "$left"; failed=1; fi
 sql -At -c "select 'vault_files kept: ' || (to_regclass('public.vault_files') is not null)"
 echo "== cms.down.sql again"

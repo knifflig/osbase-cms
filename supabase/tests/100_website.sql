@@ -1,0 +1,272 @@
+-- The website's API 2.2: cms_shell (everything a site needs to start, as the reader may see it), the
+-- theme (normalising as src/core/settings/theme.ts, the CSS, its cleaning), cms_sitemap and cms_feed
+-- (XML; drafts, members-only and noindex never appear) and the change broadcasts (the public topic
+-- never names what only editors or members read; the editors' topic and its policy; the setting live;
+-- a sync never fails for a broadcast). Realtime is the stub of supabase/fixtures/realtime-stub.sql.
+-- Rolls everything back.
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path = extensions, public;
+select plan(56);
+
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
+  ('00000000-0000-0000-0000-0000000000b2', 'member@example.test');
+
+create function pg_temp.sign_in(p_user uuid) returns void language sql as $$
+  select set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true),
+         set_config('request.jwt.claim.sub', p_user::text, true);
+$$;
+create function pg_temp.sign_out() returns void language sql as $$
+  select set_config('request.jwt.claims', '', true), set_config('request.jwt.claim.sub', '', true);
+$$;
+create function pg_temp.put(p_path text, p_frontmatter jsonb, p_content text default '') returns void language sql as $$
+  insert into public.vault_files (id, vault_id, path, content, frontmatter, mtime, ctime, size, user_id)
+  values ('w1::' || p_path, 'w1', p_path, E'---\n' || p_frontmatter::text || E'\n---\n' || p_content, p_frontmatter,
+          0, 0, 0, '00000000-0000-0000-0000-0000000000a1')
+  on conflict (id) do update set content = excluded.content, frontmatter = excluded.frontmatter, deleted = false;
+$$;
+create function pg_temp.settings(p jsonb) returns void language sql as $$
+  insert into public.vault_files (id, vault_id, path, content, mtime, ctime, size, user_id)
+  values ('w1::data', 'w1', '.obsidian/plugins/osbase-cms/data.json', p::text, 0, 0, 0, '00000000-0000-0000-0000-0000000000a1')
+  on conflict (id) do update set content = excluded.content;
+$$;
+-- the site's settings: the defaults with a URL, two languages, a header menu and a theme
+create function pg_temp.config() returns jsonb language sql as $$
+  select jsonb_set(jsonb_set(jsonb_set(jsonb_set(pg_read_file('/work/fixtures/settings.json')::jsonb,
+    '{site,url}', '"https://crumb.example/"'),
+    '{site,languages}', '[{"code": "en", "name": "English", "title": "Crumb & Co", "description": "Bread", "home": "pages/home.md"},
+                          {"code": "de", "name": "Deutsch", "title": "Krume", "description": "Brot", "home": ""}]'),
+    '{menus}', '[{"key": "header", "items": [{"label": "", "target": "pages/About.md", "lang": "", "items": []},
+                                             {"label": "", "target": "pages/Members.md", "lang": "", "items": []}]},
+                 {"key": "footer", "items": []}]'),
+    '{theme}', '{"preset": "forest", "radius": "4px", "colors": {"accent": "#a63d12"},
+                 "customCss": "@import url(https://fonts.example/a.css); h1 { color: red; background: url(https://img.example/x.png) }"}');
+$$;
+-- the payloads sent to a topic (without the id realtime.send adds), oldest first
+create function pg_temp.sent(p_topic text) returns jsonb language sql as $$
+  select coalesce(jsonb_agg(payload - 'id' order by inserted_at, id), '[]') from realtime.messages where topic = p_topic;
+$$;
+create function pg_temp.last(p_topic text) returns jsonb language sql as $$
+  select payload - 'id' from realtime.messages where topic = p_topic order by inserted_at desc, id desc limit 1;
+$$;
+create function pg_temp.count(p_topic text) returns bigint language sql as $$
+  select count(*) from realtime.messages where topic = p_topic;
+$$;
+create function pg_temp.text(b bytea) returns text language sql as $$ select convert_from(b, 'UTF8') $$;
+
+select pg_temp.settings(pg_temp.config());
+select pg_temp.put('pages/home.md', '{"title": "Home", "draft": false}');
+select pg_temp.put('pages/About.md', '{"title": "About", "draft": false}');
+select pg_temp.put('pages/Ueber.md', '{"title": "Über", "draft": false, "lang": "de", "translationOf": "[[About]]"}');
+select pg_temp.put('pages/Draft.md', '{"title": "Draft"}');
+select pg_temp.put('pages/Members.md', '{"title": "Members", "draft": false, "access": "members"}');
+select pg_temp.put('pages/Hidden.md', '{"title": "Hidden", "draft": false, "noindex": true}');
+select pg_temp.put('content/posts/Hello.md', '{"title": "Hello & welcome", "date": "2026-01-02", "draft": false, "description": "The first post <b>"}');
+select pg_temp.put('content/posts/Older.md', '{"title": "Older", "date": "2025-01-01", "draft": false}');
+select pg_temp.put('content/posts/Wip.md', '{"title": "Wip", "date": "2025-06-01"}');
+select pg_temp.put('content/posts/Club.md', '{"title": "Club", "date": "2025-06-02", "draft": false, "access": "members"}');
+select pg_temp.put('content/posts/Quiet.md', '{"title": "Quiet", "date": "2025-06-03", "draft": false, "noindex": true}');
+select pg_temp.put('content/posts/Later.md', '{"title": "Later", "date": "2999-01-01", "draft": false}');
+select is(cms.register_site('w1', 'web'), 12, 'the site is registered');
+
+-- ---------------------------------------------------------------------------------------------
+-- the theme
+-- ---------------------------------------------------------------------------------------------
+select is((select count(*) from jsonb_array_elements(pg_read_file('/work/fixtures/theme-cases.json')::jsonb) c
+           where cms.normalize_theme(c -> 'in') is distinct from c -> 'out'), 0::bigint,
+  'the theme is normalised case by case as src/core/settings/theme.ts (supabase/fixtures/theme-cases.json)');
+select is((select count(*) from jsonb_array_elements(pg_read_file('/work/fixtures/theme-cases.json')::jsonb) c
+           where cms.normalize_config(jsonb_build_object('theme', c -> 'in')) -> 'theme' is distinct from c -> 'out'), 0::bigint,
+  'and so is it in the settings');
+select is((select array_agg(p order by p) from jsonb_array_elements_text(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'presets') p
+           where cms.normalize_theme(jsonb_build_object('preset', p)) ->> 'preset' = p
+             and (p = 'default') = (cms.theme_tokens('preset', p) = '{}')),
+          (select array_agg(p order by p) from jsonb_array_elements_text(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'presets') p),
+  'every preset of supabase/fixtures/theme.json is known, and only default has no tokens');
+select is((select array_agg(p order by p) from jsonb_array_elements_text(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'densities') p
+           where cms.normalize_theme(jsonb_build_object('density', p)) ->> 'density' = p
+             and (p = 'comfortable') = (cms.theme_tokens('density', p) = '{}')),
+          (select array_agg(p order by p) from jsonb_array_elements_text(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'densities') p),
+  'so is every density');
+select is((select array_agg(p order by p) from jsonb_array_elements_text(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'fonts') p
+           where cms.normalize_theme(jsonb_build_object('fonts', p)) ->> 'fonts' = p
+             and (p = 'default') = (cms.theme_tokens('fonts', p) = '{}')),
+          (select array_agg(p order by p) from jsonb_array_elements_text(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'fonts') p),
+  'and every font pair');
+select is((select array_agg(c order by c) from jsonb_object_keys(cms.normalize_theme(null) -> 'colors') c),
+          (select array_agg(c order by c) from jsonb_array_elements_text(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'colors') c),
+  'the colours are those of supabase/fixtures/theme.json');
+select is(cms.theme_css(cms.normalize_theme(null)), '', 'the default theme is no CSS: the website''s own look');
+select is(cms.theme_css(cms.normalize_theme('{"radius": "0", "colors": {"background": "#fff", "primaryForeground": "white"}}')),
+  ':root{--ground:#fff;--primary-foreground:white;--radius:0}', 'colours and the radius become the website''s tokens');
+select is(cms.clean_css($c$@import "https://a.example/x.css";
+a { background: url( 'https://b.example/i.png' ); mask: URL(//c.example/m.svg); list-style: url(data:image/png;base64,AA); cursor: url(/own.png) }
+b { background: image-set("https://d.example/i.png" 1x); content: "\2014" } /* note */ i { color: red }
+c { background: u\72 l(https://e.example/i.png) } </style><script>
+@IMPORT url(https://f.example/y.css)$c$),
+  $c$
+a { background: ; mask: ; list-style: url(data:image/png;base64,AA); cursor: url(/own.png) }
+b { background: image-set("" 1x); content: "2014" }  i { color: red }
+c { background: u72 l(https://e.example/i.png) } /style>script>
+$c$,
+  'custom CSS loses @import, url() and quoted addresses to other hosts, comments, backslashes and <');
+
+-- ---------------------------------------------------------------------------------------------
+-- cms_shell
+-- ---------------------------------------------------------------------------------------------
+set local role anon;
+select is((select array_agg(k order by k) from jsonb_object_keys(public.cms_shell('web')) k),
+  array['api_version', 'live', 'menus', 'sites', 'theme_css'], 'cms_shell: one object with the sites, menus, theme, live and the version');
+select is((select array_agg(x ->> 'lang' order by o) from jsonb_array_elements(public.cms_shell('web') -> 'sites') with ordinality t(x, o)),
+  array['en', 'de'], 'every language, the main one first');
+select is(public.cms_shell('web') #>> '{sites,0,title}', 'Crumb & Co', 'as cms_site has them');
+select is((select array_agg(x ->> 'path' order by x ->> 'lang') from jsonb_array_elements(public.cms_shell('web') -> 'menus') x
+           where x ->> 'menu' = 'header'),
+  array['/de/ueber', '/en/about'], 'the menus as an anonymous reader may see them (the members-only page is left out)');
+select ok(public.cms_shell('web') ->> 'theme_css' like ':root{--ground:light-dark(#f7f8f3, #141c17);%--signal:#a63d12;%--radius:4px}%',
+  'the theme: the preset''s tokens, the colours and the radius over them');
+select ok(public.cms_shell('web') ->> 'theme_css' like '%h1 { color: red; background:  }%'
+          and public.cms_shell('web') ->> 'theme_css' not like '%example%',
+  'and the custom CSS, without anything from another host');
+select is(public.cms_shell('web') -> 'live', 'true', 'live updates are on by default');
+select is(public.cms_shell('web') ->> 'api_version', '2.2', 'with the API version');
+select is(public.cms_shell('nowhere'), '{"sites": [], "menus": [], "theme_css": "", "live": false, "api_version": "2.2"}',
+  'an unknown site: empty');
+reset role;
+select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
+set local role authenticated;
+select is((select count(*) from jsonb_array_elements(public.cms_shell('web') -> 'menus') x where x ->> 'menu' = 'header'), 4::bigint,
+  'a member''s menus also have the members-only page (row level security applies)');
+reset role;
+select pg_temp.sign_out();
+
+-- ---------------------------------------------------------------------------------------------
+-- cms_sitemap, cms_feed
+-- ---------------------------------------------------------------------------------------------
+create temp table xml_out (name text primary key, body text) on commit drop;
+grant all on xml_out to anon, authenticated;
+set local role anon;
+insert into xml_out values ('sitemap', pg_temp.text(public.cms_sitemap('web')));
+select is(current_setting('response.headers')::jsonb,
+  '[{"Content-Type": "application/xml; charset=utf-8"}, {"Cache-Control": "public, max-age=600"}]',
+  'cms_sitemap answers application/xml, cached for ten minutes');
+select ok((select body from xml_out where name = 'sitemap') like
+  E'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n%</urlset>\n',
+  'a sitemap document');
+select ok((select body from xml_out where name = 'sitemap') like '%<url><loc>https://crumb.example/en/about</loc><lastmod>____-__-__T__:__:__Z</lastmod>%',
+  'with absolute addresses and lastmod');
+select ok((select body from xml_out where name = 'sitemap') like
+  '%<loc>https://crumb.example/en/about</loc>%<xhtml:link rel="alternate" hreflang="de" href="https://crumb.example/de/ueber"/><xhtml:link rel="alternate" hreflang="en" href="https://crumb.example/en/about"/></url>%',
+  'translations as hreflang alternates');
+select ok((select body from xml_out where name = 'sitemap') like '%<loc>https://crumb.example/en/posts</loc>%'
+          and (select body from xml_out where name = 'sitemap') like '%<loc>https://crumb.example/de/posts</loc>%'
+          and (select body from xml_out where name = 'sitemap') like '%<loc>https://crumb.example/en/posts/hello</loc>%',
+  'the listings and the posts');
+select is((select array_agg(w order by w) from unnest(array['/en/draft', '/en/members', '/en/hidden', '/en/posts/wip', '/en/posts/club',
+                                                          '/en/posts/quiet', '/en/posts/later']) w
+           where (select body from xml_out where name = 'sitemap') like '%' || w || '<%'),
+  null, 'no draft, members-only, noindex or scheduled address');
+reset role;
+select pg_temp.sign_in('00000000-0000-0000-0000-0000000000a1');
+set local role authenticated;
+select ok(pg_temp.text(public.cms_sitemap('web', 'a-key')) not like '%/en/draft<%', 'also not when the editor asks');
+reset role;
+select pg_temp.sign_out();
+set local role anon;
+select is(pg_temp.text(public.cms_sitemap('nowhere')),
+  E'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n</urlset>\n',
+  'an unknown site: an empty sitemap');
+
+insert into xml_out values ('feed', pg_temp.text(public.cms_feed('web', 'en', null)));
+select is(current_setting('response.headers')::jsonb,
+  '[{"Content-Type": "application/rss+xml; charset=utf-8"}, {"Cache-Control": "public, max-age=600"}]',
+  'cms_feed answers application/rss+xml');
+select ok((select body from xml_out where name = 'feed') like
+  E'<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Crumb &amp; Co</title><link>https://crumb.example/en</link><description>Bread</description><language>en</language><lastBuildDate>%',
+  'an RSS channel with the site''s title in the language');
+select ok((select body from xml_out where name = 'feed') like
+  '%<item><title>Hello &amp; welcome</title><link>https://crumb.example/en/posts/hello</link><guid isPermaLink="true">https://crumb.example/en/posts/hello</guid><pubDate>Fri, 02 Jan 2026 00:00:00 +0000</pubDate><description>The first post &lt;b&gt;</description></item>%<title>Older</title>%',
+  'the posts, newest first, escaped');
+select is((select array_agg(w order by w) from unnest(array['Wip', 'Club', 'Quiet', 'Later', 'About']) w
+           where (select body from xml_out where name = 'feed') like '%<title>' || w || '</title>%'),
+  null, 'no draft, members-only, noindex, scheduled post, and no page');
+select ok(pg_temp.text(public.cms_feed('web', 'de')) not like '%<item>%', 'a language without posts: no items');
+select ok(pg_temp.text(public.cms_feed('nowhere', 'en')) not like '%<item>%', 'an unknown site: no items');
+reset role;
+
+-- ---------------------------------------------------------------------------------------------
+-- change broadcasts
+-- ---------------------------------------------------------------------------------------------
+select is(pg_temp.last('cms:web'), '{"all": true}', 'registering a site tells its readers that everything changed');
+select is((select private from realtime.messages where topic = 'cms:web' order by inserted_at desc limit 1), false, 'on the public topic');
+select is((select private from realtime.messages where topic = 'cms-edit:web' order by inserted_at desc limit 1), true,
+  'and on the editors'' private topic');
+
+delete from realtime.messages;
+select pg_temp.put('pages/About.md', '{"title": "About us", "draft": false}');
+select is(pg_temp.sent('cms:web'), '[{"paths": ["/en/about"], "bases": []}]', 'a changed public page: its address, to everyone');
+select is(pg_temp.sent('cms-edit:web'), '[{"paths": ["/en/about"], "bases": []}]', 'and to the editors');
+
+delete from realtime.messages;
+select pg_temp.put('pages/Draft.md', '{"title": "Draft 2"}');
+select pg_temp.put('pages/Members.md', '{"title": "Members 2", "draft": false, "access": "members"}');
+select pg_temp.put('content/posts/Wip.md', '{"title": "Wip 2", "date": "2025-06-01"}');
+select is(pg_temp.count('cms:web'), 0::bigint, 'a draft or members-only change is never sent to everyone');
+select is(pg_temp.sent('cms-edit:web'),
+  '[{"paths": ["/en/draft"], "bases": []}, {"paths": ["/en/members"], "bases": []}, {"paths": ["/en/posts/wip"], "bases": ["posts"]}]',
+  'the editors hear of each, with the listing that changed');
+
+delete from realtime.messages;
+select pg_temp.put('content/posts/Hello.md', '{"title": "Hello again", "date": "2026-01-02", "draft": false, "description": "The first post <b>"}');
+select is(pg_temp.sent('cms:web'), '[{"paths": ["/en/posts/hello"], "bases": ["posts"]}]', 'a changed post: its address and its listing');
+delete from realtime.messages;
+select pg_temp.put('pages/About.md', '{"title": "About us", "draft": true}');
+select is(pg_temp.sent('cms:web'), '[{"paths": ["/en/about"], "bases": []}]',
+  'a page that is no longer published: its address, which everyone could read until now');
+delete from realtime.messages;
+update public.vault_files set deleted = true where id = 'w1::pages/Hidden.md';
+select is(pg_temp.sent('cms:web'), '[{"paths": ["/en/hidden"], "bases": []}]', 'a deleted page: its old address');
+delete from realtime.messages;
+update public.vault_files set mtime = 1 where id = 'w1::pages/Ueber.md';
+select is(pg_temp.count('cms-edit:web'), 0::bigint, 'a file synced again unchanged: nothing is sent');
+
+-- the editors' topic: our policy on realtime.messages
+insert into realtime.messages (topic, extension, payload, event, private) values ('cms-edit:web', 'broadcast', '{}', 'changed', true);
+select pg_temp.sign_in('00000000-0000-0000-0000-0000000000a1');
+set local realtime.topic to 'cms-edit:web';
+set local role authenticated;
+select is((select count(*) from realtime.messages where topic = 'cms-edit:web'), 1::bigint, 'the site''s editor receives the editors'' topic');
+reset role;
+select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
+set local role authenticated;
+select is((select count(*) from realtime.messages where topic = 'cms-edit:web'), 0::bigint, 'another signed-in user does not');
+reset role;
+select ok(not cms.can_receive('cms:web') and not cms.can_receive('cms-edit:nowhere') and not cms.can_receive(null),
+  'the policy covers only the editors'' topics of existing sites');
+select pg_temp.sign_out();
+reset realtime.topic;
+
+-- live off: nothing is sent, also not when the settings change
+delete from realtime.messages;
+select pg_temp.settings(jsonb_set(pg_temp.config(), '{live}', 'false'));
+select pg_temp.put('pages/About.md', '{"title": "About", "draft": false}');
+select is((select count(*) from realtime.messages), 0::bigint, 'with live off nothing is sent');
+select is((select live from cms.site_info where site = 'w1' and main), false, 'and cms_shell says so');
+select pg_temp.settings(pg_temp.config());
+select is(pg_temp.last('cms:web'), '{"all": true}', 'live on again: changed settings change everything');
+
+-- a sync never fails for a broadcast: realtime.send failing or missing
+create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void
+language plpgsql as $$ begin raise exception 'broken'; end $$;
+select lives_ok($$select pg_temp.put('pages/About.md', '{"title": "About (failing realtime)", "draft": false}')$$,
+  'a failing realtime.send does not fail the sync');
+select is((select title from cms.entries where file_path = 'pages/About.md' and site = 'w1'), 'About (failing realtime)', 'the note is processed');
+drop function realtime.send(jsonb, text, text, boolean);
+select lives_ok($$select pg_temp.put('pages/About.md', '{"title": "About (no realtime)", "draft": false}')$$,
+  'without realtime.send the sync works');
+select lives_ok($$select cms.reprocess('w1')$$, 'and so does a rebuild');
+select is((select count(*) from cms.issues where site = 'w1' and code = 'error'), 0::bigint, 'and nothing is reported as an error');
+
+select * from finish();
+rollback;

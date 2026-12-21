@@ -9,6 +9,7 @@ import { valueFits } from '../../../src/core/rules/values';
 import { DEFAULT_SETTINGS, DEFAULT_WEBSITE, isDefault, PLUGIN_ONLY_SETTINGS, newBase, newCollection, newLanguage, newMenu } from '../../../src/core/settings/defaults';
 import { languageName, listTitle, mainLanguage } from '../../../src/core/settings/names';
 import { normalizeFeatures, normalizeLogging, normalizeSettings, normalizeWebsite } from '../../../src/core/settings/normalize';
+import { DEFAULT_THEME, normalizeTheme, THEME_COLORS, THEME_DENSITIES, THEME_FONTS, THEME_PRESETS, themeColor, themeLength } from '../../../src/core/settings/theme';
 import { FEATURES, featureById, isOptionalFeature, OPTIONAL_FEATURES } from '../../../src/core/features';
 import { validateNote } from '../../../src/core/schema/validate';
 
@@ -36,6 +37,35 @@ describe('normalizeWebsite', () => {
 	});
 	it.each([['owner'], ['a/b/c'], ['https://github.com/a/b'], ['/b']])('drops the repository %s', (releaseRepo) => {
 		expect(normalizeWebsite({ releaseRepo }).releaseRepo).toBe('knifflig/osbase-cms');
+	});
+});
+
+describe('normalizeTheme', () => {
+	const cases = JSON.parse(readFileSync(new URL('../../../supabase/fixtures/theme-cases.json', import.meta.url), 'utf8')) as Array<{ why: string; in: unknown; out: unknown }>;
+	it.each(cases.map((c) => [c.why, c] as const))('%s (as cms.normalize_theme)', (_, c) => {
+		expect(normalizeTheme(c.in)).toEqual(c.out);
+		expect(normalizeSettings({ theme: c.in }).theme).toEqual(c.out);
+	});
+	it('has the names of supabase/fixtures/theme.json, which the database tests use', () => {
+		const names = JSON.parse(readFileSync(new URL('../../../supabase/fixtures/theme.json', import.meta.url), 'utf8')) as unknown;
+		expect(names).toEqual({ presets: [...THEME_PRESETS], densities: [...THEME_DENSITIES], fonts: [...THEME_FONTS], colors: [...THEME_COLORS] });
+	});
+	it('starts with the website\'s own look and live updates on', () => {
+		expect(normalizeTheme(undefined)).toEqual(DEFAULT_THEME);
+		expect(normalizeSettings({}).live).toBe(true);
+		expect(normalizeSettings({ live: false }).live).toBe(false);
+		expect(normalizeSettings({ live: 'no' }).live).toBe(true);
+	});
+	it('accepts only safe colour and length values', () => {
+		expect(themeColor('#0af')).toBe('#0af');
+		expect(themeColor(' rgb(0 0 0 / 50%) ')).toBe('rgb(0 0 0 / 50%)');
+		expect(themeColor('red;color:blue')).toBe('');
+		expect(themeColor('Url(x)')).toBe('');
+		expect(themeColor(1)).toBe('');
+		expect(themeLength('12px')).toBe('12px');
+		expect(themeLength('1.25em')).toBe('1.25em');
+		expect(themeLength('12')).toBe('');
+		expect(themeLength(null)).toBe('');
 	});
 });
 

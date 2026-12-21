@@ -15,8 +15,9 @@
 -- settings), cms.route_history (old addresses, for redirects), cms.logs (the plugin's log records),
 -- cms.notes and cms.revisions (each note's history) and cms.shares (drafts shared with others) are
 -- kept, and changed only by statements that may run again. It
--- never changes SupaBase Jump's tables; it adds two triggers to public.vault_files and one read
--- policy to storage.objects. To remove everything again, run the removal SQL (cms.down.sql).
+-- never changes SupaBase Jump's tables; it adds two triggers to public.vault_files, one read policy
+-- to storage.objects, one read policy to realtime.messages (the editors' change broadcasts) and the
+-- domain public."*/*" (the XML answers). To remove everything again, run the removal SQL (cms.down.sql).
 --
 -- After this script, register a vault as a site (the plugin's settings give you this line):
 --   select cms.register_site('<vault id>');
@@ -70,6 +71,14 @@ drop function if exists public.cms_unshare(uuid);
 drop function if exists public.cms_shares(text);
 drop function if exists public.cms_shared(text, text);
 drop function if exists public.cms_api_version();
+drop function if exists public.cms_shell(text);
+drop function if exists public.cms_sitemap(text, text);
+drop function if exists public.cms_feed(text, text, text);
+do $$ begin
+  if to_regclass('realtime.messages') is not null then
+    drop policy if exists "CMS: editors receive every change" on realtime.messages;
+  end if;
+end $$;
 drop table if exists cms.listings, cms.menu_items, cms.menus, cms.config_links, cms.site_info, cms.refs, cms.issues, cms.entries,
   cms.files, cms.media_types, cms.meta cascade;
 do $$ declare r record; begin
@@ -78,6 +87,8 @@ do $$ declare r record; begin
     execute 'drop function ' || r.sig || ' cascade';
   end loop;
 end $$;
+-- the media type of the XML answers (cms_sitemap, cms_feed), made again below with them
+drop domain if exists public."*/*";
 
 create table cms.meta (
   key   text primary key,
@@ -316,6 +327,8 @@ create table cms.site_info (
   logo_name   text,                                   -- site.logo (the same in every language); its file is a config link
   logo_alt    text,
   logo_wordmark boolean not null default false,
+  theme_css   text not null default '',               -- the theme's CSS (cms.theme_css), the same in every language
+  live        boolean not null default true,          -- the setting live: change broadcasts on (cms.broadcast)
   primary key (site, lang)
 );
 
@@ -763,7 +776,11 @@ language sql immutable set search_path = '' as $$
       {"name": "categories", "names": {}, "folder": "categories", "kind": "entries", "public": true, "route": "categories", "nested": true,
        "attachments": "_attachments", "properties": [{"name": "links", "type": "multitext"}]},
       {"name": "media", "names": {}, "folder": "media", "kind": "media", "public": false, "route": "media", "nested": false,
-       "attachments": "_attachments", "properties": [{"name": "links", "type": "multitext"}]}]}
+       "attachments": "_attachments", "properties": [{"name": "links", "type": "multitext"}]}]},
+    "theme": {"preset": "default", "colors": {"background": "", "foreground": "", "muted": "", "accent": "", "border": "",
+                                              "surface": "", "primary": "", "primaryForeground": ""},
+              "radius": "", "density": "comfortable", "fonts": "default", "customCss": ""},
+    "live": true
   }'::jsonb;
 $$;
 
@@ -853,6 +870,105 @@ language sql immutable set search_path = '' as $$
     'tableDays', case when jsonb_typeof(r -> 'tableDays') = 'number' and (r ->> 'tableDays')::numeric % 1 = 0 and (r ->> 'tableDays')::numeric >= 0
                       then to_jsonb((r ->> 'tableDays')::numeric::bigint) else d -> 'tableDays' end)
   from x;
+$$;
+
+-- The website's theme (normalizeTheme in src/core/settings/theme.ts; the names are
+-- supabase/fixtures/theme.json): unknown names fall back, a colour or radius that is no safe CSS value
+-- is '' (the preset's). A colour: hex, a name or a colour function, nothing that could end its
+-- declaration or load a file; a radius: 0 or a number of px, rem or em.
+create function cms.theme_color(v jsonb) returns text
+language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(v) = 'string'
+               and btrim(v #>> '{}', E' \t\r\n') ~ '^[#a-zA-Z0-9.,%/ ()+-]{1,200}$'
+               and btrim(v #>> '{}', E' \t\r\n') !~* '(url|image|src)\s*\('
+              then btrim(v #>> '{}', E' \t\r\n') else '' end;
+$$;
+
+create function cms.theme_length(v jsonb) returns text
+language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(v) = 'string' and btrim(v #>> '{}', E' \t\r\n') ~ '^(0|[0-9]{1,3}(\.[0-9]{1,3})?(px|rem|em))$'
+              then btrim(v #>> '{}', E' \t\r\n') else '' end;
+$$;
+
+create function cms.normalize_theme(v jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  with x as (select cms.j_obj(v) as r)
+  select jsonb_build_object(
+    'preset', case when cms.j_str(r -> 'preset', '') in ('default', 'mono', 'forest', 'ocean', 'plum') then r ->> 'preset' else 'default' end,
+    'colors', (select jsonb_object_agg(c, cms.theme_color(cms.j_obj(r -> 'colors') -> c))
+               from unnest(array['background', 'foreground', 'muted', 'accent', 'border', 'surface', 'primary', 'primaryForeground']) c),
+    'radius', cms.theme_length(r -> 'radius'),
+    'density', case when cms.j_str(r -> 'density', '') in ('compact', 'comfortable', 'spacious') then r ->> 'density' else 'comfortable' end,
+    'fonts', case when cms.j_str(r -> 'fonts', '') in ('default', 'sans', 'serif', 'classic', 'mono') then r ->> 'fonts' else 'default' end,
+    'customCss', cms.j_str(r -> 'customCss', ''))
+  from x;
+$$;
+
+-- The CSS custom properties of the theme's choices, by name (without --): the website's tokens
+-- (docs/app/globals.css). The palette tokens (ground, ink, ...) feed the component tokens
+-- (--background, --card, --link, ...), so a preset sets only those. default, comfortable: nothing.
+create function cms.theme_tokens(p_kind text, p_name text) returns jsonb
+language sql immutable set search_path = '' as $$
+  select coalesce(('{
+    "preset": {
+      "mono":   {"ground": "light-dark(#ffffff, #0a0a0a)", "ink": "light-dark(#0a0a0a, #fafafa)", "ink-muted": "light-dark(#525252, #a3a3a3)",
+                 "signal": "light-dark(#0a0a0a, #fafafa)", "rule": "light-dark(#e5e5e5, #262626)", "raised": "light-dark(#f5f5f5, #171717)"},
+      "forest": {"ground": "light-dark(#f7f8f3, #141c17)", "ink": "light-dark(#1b2a21, #eef2ea)", "ink-muted": "light-dark(#4f5e54, #a9b8ad)",
+                 "signal": "light-dark(#2f6b3a, #8fd19e)", "rule": "light-dark(#dfe5d8, #33443a)", "raised": "light-dark(#eef1e8, #1d2820)"},
+      "ocean":  {"ground": "light-dark(#f6f9fb, #0f1a24)", "ink": "light-dark(#102030, #e8f0f6)", "ink-muted": "light-dark(#4b5d6e, #a6b6c4)",
+                 "signal": "light-dark(#0b5f8a, #7cc4ec)", "rule": "light-dark(#d6e2ea, #2b3d4d)", "raised": "light-dark(#ecf2f6, #172533)"},
+      "plum":   {"ground": "light-dark(#fbf8fb, #1c1420)", "ink": "light-dark(#2a1830, #f4ecf6)", "ink-muted": "light-dark(#64516b, #bfaec5)",
+                 "signal": "light-dark(#7a2e8c, #d9a1e8)", "rule": "light-dark(#eadcef, #45334c)", "raised": "light-dark(#f4edf6, #261c2b)"}},
+    "density": {
+      "compact":  {"gutter": "clamp(0.75rem, 0.4rem + 1.6vw, 2rem)", "grid-gap": "clamp(0.75rem, 0.6rem + 0.6vw, 1rem)",
+                   "space-section": "clamp(2rem, 1.5rem + 2.2vw, 3.5rem)", "space-title": "1.5rem"},
+      "spacious": {"gutter": "clamp(1.25rem, 0.6rem + 3.2vw, 4rem)", "grid-gap": "clamp(1.25rem, 1rem + 1.1vw, 2rem)",
+                   "space-section": "clamp(4rem, 2.8rem + 5.6vw, 8rem)", "space-title": "3.5rem"}},
+    "fonts": {
+      "sans":    {"font-body": "ui-sans-serif, system-ui, sans-serif", "font-display": "ui-sans-serif, system-ui, sans-serif"},
+      "serif":   {"font-body": "ui-serif, Georgia, serif", "font-display": "ui-serif, Georgia, serif"},
+      "classic": {"font-body": "ui-sans-serif, system-ui, sans-serif", "font-display": "ui-serif, Georgia, serif"},
+      "mono":    {"font-body": "ui-sans-serif, system-ui, sans-serif", "font-display": "ui-monospace, SFMono-Regular, Menlo, monospace"}}
+  }'::jsonb) -> p_kind -> p_name, '{}');
+$$;
+
+-- Custom CSS as a website may load it without asking anyone else (the privacy rule): every @import,
+-- every url() to another host (data: and the site's own relative URLs stay) and every quoted http(s)
+-- address (image-set) removed; comments, backslashes (escapes could spell url or @import) and < (it
+-- could close the <style> element) removed too.
+create function cms.clean_css(t text) returns text
+language sql immutable set search_path = '' as $$
+  select regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+           replace(replace(coalesce(t, ''), E'\\', ''), '<', ''),
+           '/\*.*?\*/', '', 'g'),
+           '/\*.*$', ''),
+           '@import[^;]*(;|$)', '', 'gi'),
+           'url\(\s*[''"]?\s*(?!data:)([a-z][a-z0-9+.-]*:|//)[^)]*\)', '', 'gi'),
+           '([''"])\s*(https?:|//)[^''"]*\1', '""', 'gi');
+$$;
+
+-- The theme as CSS: :root{<the tokens of the preset, density and fonts, then the colours and the radius
+-- set over them>} and the cleaned custom CSS. '' when nothing is set. t: a normalised theme.
+create function cms.theme_css(t jsonb) returns text
+language sql immutable set search_path = '' as $$
+  with m as (
+    select cms.theme_tokens('preset', t ->> 'preset') || cms.theme_tokens('density', t ->> 'density')
+           || cms.theme_tokens('fonts', t ->> 'fonts')
+           || coalesce((select jsonb_object_agg(k.token, t #> array['colors', k.name])
+                        from (values ('background', 'ground'), ('foreground', 'ink'), ('muted', 'ink-muted'), ('accent', 'signal'),
+                                     ('border', 'rule'), ('surface', 'raised'), ('primary', 'primary'),
+                                     ('primaryForeground', 'primary-foreground')) k(name, token)
+                        where coalesce(t #>> array['colors', k.name], '') <> ''), '{}')
+           || case when coalesce(t ->> 'radius', '') <> '' then jsonb_build_object('radius', t ->> 'radius') else '{}' end as tokens
+  ), parts as (
+    select (select ':root{' || string_agg('--' || k || ':' || (m.tokens ->> k), ';' order by o) || '}'
+            from unnest(array['ground', 'ink', 'ink-muted', 'signal', 'rule', 'raised', 'primary', 'primary-foreground', 'radius',
+                              'font-body', 'font-display', 'gutter', 'grid-gap', 'space-section', 'space-title']) with ordinality u(k, o)
+            where m.tokens ? k) as vars,
+           nullif(btrim(cms.clean_css(t ->> 'customCss'), E' \t\r\n'), '') as custom
+    from m
+  )
+  select coalesce(array_to_string(array_remove(array[vars, custom], null), E'\n'), '') from parts;
 $$;
 
 create function cms.normalize_config(raw jsonb) returns jsonb
@@ -1011,7 +1127,10 @@ begin
       'items', v_items),
     'logging', cms.normalize_logging(r -> 'logging'),
     -- the optional features (src/core/features.ts): known ids only, each a boolean, default off
-    'features', jsonb_build_object('multipage', cms.j_bool(cms.j_obj(r -> 'features') -> 'multipage', false)));
+    'features', jsonb_build_object('multipage', cms.j_bool(cms.j_obj(r -> 'features') -> 'multipage', false)),
+    -- the website's theme (cms.normalize_theme) and its change broadcasts (cms.broadcast), on by default
+    'theme', cms.normalize_theme(r -> 'theme'),
+    'live', cms.j_bool(r -> 'live', true));
 end $$;
 
 -- a site's settings, normalised; null while the site has none
@@ -1452,6 +1571,104 @@ begin
   from cms.notes n where n.note_id = v_old and x.site = p_site and x.file_path = p_to;
 end $$;
 
+-- Change broadcasts (Realtime Broadcast from the database, event changed), so that open pages of the
+-- website update themselves: cms.process_file notes each note whose file changed with what the
+-- website showed of it before (cms.note_change, in the transaction's setting cms.changed); at the end of
+-- the statement, after cms.rebuild, cms.broadcast sends the addresses before and after:
+--   public topic cms:<site key>          {"paths": [...], "bases": [...]}: only addresses anyone may read
+--                                        (a draft or members-only address is never named; one that was
+--                                        public until this change is); {"all": true} after cms.reprocess
+--   private topic cms-edit:<site key>    the same with every changed address, drafts included; read by the
+--                                        site's editors (policy "CMS: editors receive every change")
+-- bases: the content bases and public collections whose listings changed. More than 100 addresses: all.
+-- Off while the setting live is off, and where Realtime is not installed (no realtime.send). Never raises.
+create function cms.note_change(p_site text, p_file_id text, old cms.entries) returns void
+language plpgsql set search_path = '' as $$
+begin
+  perform set_config('cms.changed', coalesce(current_setting('cms.changed', true), '')
+    || concat_ws(E'\x1f', p_site, p_file_id, coalesce(old.route, ''),
+                 case when old.id is not null and old.route_ok and cms.entry_is_public(old) then '1' else '0' end,
+                 case when old.id is not null and old.area <> 'page' and old.route_base is not null then old.base else '' end)
+    || E'\x1e', true);
+end $$;
+
+-- the changes noted for a site (cms.note_change), taken out of cms.changed: site, file id, its address
+-- before, whether that was public, its listing's base before
+create function cms.take_changes(p_site text)
+returns table (file_id text, old_route text, old_public boolean, old_base text)
+language plpgsql set search_path = '' as $$
+declare
+  v_all text[] := array_remove(string_to_array(coalesce(current_setting('cms.changed', true), ''), E'\x1e'), '');
+begin
+  perform set_config('cms.changed', coalesce((select string_agg(l, E'\x1e') || E'\x1e' from unnest(v_all) l
+                                              where split_part(l, E'\x1f', 1) <> p_site), ''), true);
+  return query
+    select split_part(l, E'\x1f', 2), nullif(split_part(l, E'\x1f', 3), ''), split_part(l, E'\x1f', 4) = '1',
+           nullif(split_part(l, E'\x1f', 5), '')
+    from unnest(v_all) l where split_part(l, E'\x1f', 1) = p_site;
+end $$;
+
+create function cms.broadcast(p_site text, p_all boolean default false) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  s cms.sites;
+  v_public jsonb;
+  v_edit jsonb;
+  v_changes jsonb;
+begin
+  -- taken in every case, so that they do not pile up in the transaction
+  v_changes := (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from cms.take_changes(p_site) t);
+  select * into s from cms.sites where vault_id = p_site;
+  if not found or to_regprocedure('realtime.send(jsonb, text, text, boolean)') is null
+     or not coalesce((cms.normalize_config(s.config) ->> 'live')::boolean, true) then
+    return;
+  end if;
+  if p_all then
+    v_public := '{"all": true}';
+    v_edit := v_public;
+  else
+    with x as (
+      select c.old_route as path, c.old_public as public, c.old_base as base
+      from jsonb_to_recordset(v_changes) c(file_id text, old_route text, old_public boolean, old_base text)
+      where c.old_route is not null
+      union all
+      select e.route, e.route_ok and cms.entry_is_public(e),
+             case when e.area <> 'page' and e.route_base is not null then e.base end
+      from jsonb_to_recordset(v_changes) c(file_id text, old_route text, old_public boolean, old_base text)
+      join cms.entries e on e.file_id = c.file_id and e.site = p_site
+      where e.route is not null
+    ), y as (
+      select jsonb_build_object('paths', coalesce(jsonb_agg(distinct x.path) filter (where x.public), '[]'),
+                                'bases', coalesce(jsonb_agg(distinct x.base) filter (where x.public and x.base is not null), '[]')) as pub,
+             jsonb_build_object('paths', coalesce(jsonb_agg(distinct x.path), '[]'),
+                                'bases', coalesce(jsonb_agg(distinct x.base) filter (where x.base is not null), '[]')) as edit
+      from x
+    )
+    select case when jsonb_array_length(y.pub -> 'paths') > 100 then '{"all": true}'
+                when jsonb_array_length(y.pub -> 'paths') + jsonb_array_length(y.pub -> 'bases') > 0 then y.pub end,
+           case when jsonb_array_length(y.edit -> 'paths') > 100 then '{"all": true}'
+                when jsonb_array_length(y.edit -> 'paths') + jsonb_array_length(y.edit -> 'bases') > 0 then y.edit end
+    into v_public, v_edit from y;
+  end if;
+  if v_public is not null then
+    execute 'select realtime.send($1, $2, $3, $4)' using v_public, 'changed', 'cms:' || s.key, false;
+  end if;
+  if v_edit is not null then
+    execute 'select realtime.send($1, $2, $3, $4)' using v_edit, 'changed', 'cms-edit:' || s.key, true;
+  end if;
+exception when others then
+  -- a broadcast is a courtesy to open pages: nothing of the sync may fail for it
+  null;
+end $$;
+
+-- may the caller receive the messages of this Realtime topic? The private topic cms-edit:<site key>: the
+-- site's editors (cms.can_edit). Asked by the policy "CMS: editors receive every change" on realtime.messages.
+create function cms.can_receive(p_topic text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(starts_with(p_topic, 'cms-edit:')
+                  and exists (select 1 from cms.sites s where s.key = substr(p_topic, 10) and cms.can_edit(s.vault_id)), false);
+$$;
+
 create function cms.process_file(f public.vault_files) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -1525,6 +1742,7 @@ begin
         delete from cms.notes where site = s.vault_id and file_path = old.file_path;
       end if;
       delete from cms.entries where file_id = f.id;
+      perform cms.note_change(s.vault_id, f.id, old);
     end if;
     return;
   end if;
@@ -1548,6 +1766,7 @@ begin
   select * into loc from cms.locate(c, f.path);
   if loc.area is null or coalesce(f.is_binary, false) then
     delete from cms.entries where file_id = f.id;
+    if old.id is not null then perform cms.note_change(s.vault_id, f.id, old); end if;
     return;
   end if;
   if loc.area = 'page' then
@@ -1584,6 +1803,7 @@ begin
   if v_slug = '' then
     perform cms.add_issue(s, f.id, f.path, 'note', 'bad-slug', 'No slug can be made from the file name; set the slug property.');
     delete from cms.entries where file_id = f.id;
+    if old.id is not null then perform cms.note_change(s.vault_id, f.id, old); end if;
     return;
   end if;
 
@@ -1693,6 +1913,10 @@ begin
 
   delete from cms.refs where file_id = f.id;
   perform cms.add_refs(s, e, fm, v_links, cms.j_bool(c #> '{features,multipage}', false));
+  -- a new note, or its file changed (text or properties) or moved: the website hears of it (cms.broadcast)
+  if old.id is null or old.content_hash is distinct from e.content_hash or old.file_path is distinct from e.file_path then
+    perform cms.note_change(s.vault_id, f.id, old);
+  end if;
 exception when others then
   begin
     insert into cms.issues (site, owner, file_id, path, scope, code, message)
@@ -1770,7 +1994,7 @@ begin
   else
     -- one row per language of site.languages, in their order; an empty title or description is the main language's
     insert into cms.site_info (site, site_key, owner, lang, name, position, main, prefix, title, description, url, links, favicon, cover_alt,
-                               logo_name, logo_alt, logo_wordmark)
+                               logo_name, logo_alt, logo_wordmark, theme_css, live)
     select s.vault_id, s.key, s.user_id, l.x ->> 'code', nullif(btrim(l.x ->> 'name'), ''), l.o::int, l.o = 1,
            cms.lang_prefix(c, l.x ->> 'code'),
            coalesce(nullif(l.x ->> 'title', ''), nullif(m.x ->> 'title', '')),
@@ -1779,7 +2003,8 @@ begin
            case when not cms.icon_is_link(c #>> '{site,favicon}') then nullif(btrim(c #>> '{site,favicon}'), '') end,
            nullif(btrim(c #>> '{site,coverAlt}'), ''),
            nullif(btrim(c #>> '{site,logo,name}'), ''), nullif(btrim(c #>> '{site,logo,alt}'), ''),
-           coalesce((c #>> '{site,logo,wordmark}')::boolean, false)
+           coalesce((c #>> '{site,logo,wordmark}')::boolean, false),
+           cms.theme_css(c -> 'theme'), coalesce((c ->> 'live')::boolean, true)
     from jsonb_array_elements(c #> '{site,languages}') with ordinality l(x, o)
     left join lateral (select y.x from jsonb_array_elements(c #> '{site,languages}') y(x)
                        where y.x ->> 'code' = v_main limit 1) m on true
@@ -2111,6 +2336,7 @@ begin
     perform cms.process_file(f);
   end loop;
   perform cms.rebuild(p_vault_id);
+  perform cms.broadcast(p_vault_id, true);
   select count(*) into n from cms.entries where site = p_vault_id and not media;
   return n;
 end $$;
@@ -2317,6 +2543,7 @@ begin
   for v_site in select distinct x from unnest(string_to_array(dirty, E'\n')) x
                 where x <> '' and x <> all (string_to_array(changed, E'\n')) loop
     perform cms.rebuild(v_site);
+    perform cms.broadcast(v_site);
   end loop;
   perform set_config('cms.full', '', true);
   return null;
@@ -2405,6 +2632,18 @@ do $$ begin
     create policy "CMS: media of published content" on storage.objects for select to anon, authenticated
       using (bucket_id = 'vault-attachments' and cms.is_readable_object(name));
   end if;
+end $$;
+
+-- The change broadcasts' private topic cms-edit:<site key> (cms.broadcast) is for the site's editors. Our
+-- own policy next to SupaBase Jump's (which stay untouched); where Realtime is not installed, none.
+grant execute on function cms.can_receive(text) to authenticated;
+do $$ begin
+  if to_regclass('realtime.messages') is not null and to_regprocedure('realtime.topic()') is not null then
+    create policy "CMS: editors receive every change" on realtime.messages for select to authenticated
+      using (extension = 'broadcast' and cms.can_receive((select realtime.topic())));
+  end if;
+exception when others then
+  raise warning 'osBase CMS: the editors'' change broadcasts are off, the policy on realtime.messages could not be made: %', sqlerrm;
 end $$;
 
 -- ---------------------------------------------------------------------------------------------
@@ -2704,7 +2943,7 @@ grant execute on function cms.members_only_at(text, text) to anon, authenticated
 -- (a rename, a removal, a new meaning) raises MAJOR. A website checks MAJOR when it builds.
 -- supabase/tests/050_contract.sql pins the API to this version.
 create function public.cms_api_version() returns text
-language sql immutable set search_path = '' as $$ select '2.1' $$;
+language sql immutable set search_path = '' as $$ select '2.2' $$;
 grant execute on function public.cms_api_version() to anon, authenticated;
 
 -- What is at an address, in one call (supabase.rpc('cms_resolve', {p_site, p_path})). The address is
@@ -2761,6 +3000,145 @@ exception when others then
   return jsonb_build_object('kind', 'not-found');
 end $$;
 grant execute on function public.cms_resolve(text, text) to anon, authenticated;
+
+-- Everything a website needs to start, in one call (supabase.rpc('cms_shell', {p_site})), as the reader
+-- may see it:
+--   {"sites": [<the cms_site rows, main language first>], "menus": [<the cms_menus rows>],
+--    "theme_css": <the theme as CSS (cms.theme_css), '' for none>, "live": <change broadcasts on>,
+--    "api_version": <cms_api_version()>}
+-- An unknown site: empty lists, '' and false. Never raises.
+create function public.cms_shell(p_site text) returns jsonb
+language plpgsql stable security invoker set search_path = '' as $$
+begin
+  return jsonb_build_object(
+    'sites', coalesce((select jsonb_agg(to_jsonb(x) order by x.main desc, x.position) from public.cms_site x where x.site = p_site), '[]'),
+    'menus', coalesce((select jsonb_agg(to_jsonb(m) order by m.lang, m.menu, m.position) from public.cms_menus m where m.site = p_site), '[]'),
+    'theme_css', coalesce((select i.theme_css from cms.site_info i where i.site_key = p_site and i.main limit 1), ''),
+    'live', coalesce((select i.live from cms.site_info i where i.site_key = p_site and i.main limit 1), false),
+    'api_version', public.cms_api_version());
+exception when others then
+  return jsonb_build_object('sites', '[]'::jsonb, 'menus', '[]'::jsonb, 'theme_css', '', 'live', false,
+                            'api_version', public.cms_api_version());
+end $$;
+grant execute on function public.cms_shell(text) to anon, authenticated;
+
+-- XML answers. PostgREST answers a function whose result is a domain named "*/*" for any Accept header
+-- (crawlers do not ask for XML), with the Content-Type the function sets in response.headers. The key
+-- travels in the query string (?apikey=, which the gateway reads), so the functions take an apikey
+-- argument they ignore: PostgREST refuses unknown arguments.
+create domain public."*/*" as bytea;
+
+-- text for an XML element or attribute
+create function cms.xml(t text) returns text
+language sql immutable set search_path = '' as $$
+  select replace(replace(replace(replace(replace(coalesce(t, ''), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;'), '''', '&apos;');
+$$;
+
+-- the answer: the document as UTF-8, with its Content-Type and ten minutes of caching
+create function cms.xml_answer(p_xml text, p_type text) returns public."*/*"
+language plpgsql volatile set search_path = '' as $$
+begin
+  perform set_config('response.headers',
+                     jsonb_build_array(jsonb_build_object('Content-Type', p_type || '; charset=utf-8'),
+                                       jsonb_build_object('Cache-Control', 'public, max-age=600'))::text, true);
+  return convert_to(p_xml, 'UTF8')::public."*/*";
+end $$;
+
+-- The sitemap of a site (GET /rest/v1/rpc/cms_sitemap?site=<site>&apikey=<key>): every address anyone may
+-- read that search engines may index: the published, public entries without noindex and without a
+-- canonical address elsewhere, and the listings; absolute (cms_site.url, none without it), with
+-- lastmod (updated) and the translations as hreflang alternates. Never raises.
+create function public.cms_sitemap(site text, apikey text default null) returns public."*/*"
+language plpgsql stable security invoker set search_path = '' as $$
+#variable_conflict use_column
+declare
+  v_site text := $1;
+  v_base text;
+  v_urls text;
+begin
+  select rtrim(btrim(i.url), '/') into v_base from public.cms_site i where i.site = v_site and i.main limit 1;
+  with u as (
+    select e.lang, e.path, coalesce(e.updated, e.date, e.created) as lastmod, coalesce(e.translations, '{}') as translations
+    from public.cms_entries e
+    where e.site = v_site and e.path is not null and e.published and not e.draft and e.access = 'public'
+      and not e.noindex and e.canonical is null
+    union all
+    select p.lang, p.path, null::timestamptz,
+           coalesce((select jsonb_object_agg(q.lang, q.path) from public.cms_paths q
+                     where q.site = p.site and q.kind = 'listing' and q.area = p.area and q.base = p.base and q.lang <> p.lang), '{}')
+    from public.cms_paths p where p.site = v_site and p.kind = 'listing'
+  )
+  select string_agg('<url><loc>' || cms.xml(v_base || u.path) || '</loc>'
+                    || coalesce('<lastmod>' || to_char(u.lastmod at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') || '</lastmod>', '')
+                    || coalesce(a.links, '') || '</url>', E'\n' order by u.path)
+  into v_urls
+  from u
+  left join lateral (
+    select string_agg('<xhtml:link rel="alternate" hreflang="' || cms.xml(t.lang) || '" href="' || cms.xml(v_base || t.path) || '"/>', ''
+                      order by t.lang) as links
+    from (select u.lang, u.path
+          union
+          select x.key, x.value from jsonb_each_text(u.translations) x where exists (select 1 from u o where o.path = x.value)) t
+    having count(*) > 1
+  ) a on true
+  where v_base is not null and v_base <> '';
+  return cms.xml_answer('<?xml version="1.0" encoding="UTF-8"?>' || E'\n'
+    || '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' || E'\n'
+    || coalesce(v_urls || E'\n', '') || '</urlset>' || E'\n', 'application/xml');
+exception when others then
+  return cms.xml_answer('<?xml version="1.0" encoding="UTF-8"?>' || E'\n'
+    || '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>' || E'\n', 'application/xml');
+end $$;
+
+-- The RSS 2.0 feed of a site's content in one language (GET /rest/v1/rpc/cms_feed?site=<site>&lang=<code>
+-- &apikey=<key>): the newest 50 published, public posts without noindex (single posts and the start
+-- pages of multipage posts), newest first, with absolute links (no items without cms_site.url). An
+-- unknown site or language: a channel without items. Never raises.
+create function public.cms_feed(site text, lang text, apikey text default null) returns public."*/*"
+language plpgsql stable security invoker set search_path = '' as $$
+#variable_conflict use_column
+declare
+  v_site text := $1;
+  v_lang text := lower(btrim(coalesce($2, '')));
+  v_base text;
+  i record;
+  v_known boolean;
+  v_items text;
+  v_last timestamptz;
+begin
+  select rtrim(btrim(m.url), '/') into v_base from public.cms_site m where m.site = v_site and m.main limit 1;
+  select x.title, x.name, x.description, x.prefix, x.home_path into i from public.cms_site x where x.site = v_site and x.lang = v_lang;
+  v_known := found;
+  select string_agg('<item><title>' || cms.xml(f.title) || '</title>'
+                    || '<link>' || cms.xml(v_base || f.path) || '</link>'
+                    || '<guid isPermaLink="true">' || cms.xml(v_base || f.path) || '</guid>'
+                    || '<pubDate>' || to_char(f.date at time zone 'UTC', 'Dy, DD Mon YYYY HH24:MI:SS') || ' +0000</pubDate>'
+                    || coalesce('<description>' || cms.xml(coalesce(f.description, f.excerpt)) || '</description>', '')
+                    || '</item>', E'\n' order by f.date desc, f.path),
+         max(coalesce(f.updated, f.date))
+  into v_items, v_last
+  from (
+    select e.title, e.path, e.date, e.updated, e.description, e.excerpt
+    from public.cms_entries e
+    where e.site = v_site and e.lang = v_lang and e.area = 'content' and e.path is not null and e.post = e.path
+      and e.published and not e.draft and e.access = 'public' and not e.noindex and e.date is not null
+      and v_base is not null and v_base <> '' and v_known
+    order by e.date desc, e.path limit 50
+  ) f;
+  return cms.xml_answer('<?xml version="1.0" encoding="UTF-8"?>' || E'\n' || '<rss version="2.0"><channel>'
+    || '<title>' || cms.xml(coalesce(i.title, i.name, v_site)) || '</title>'
+    || '<link>' || cms.xml(coalesce(v_base, '') || coalesce(i.home_path, nullif(i.prefix, ''), '/')) || '</link>'
+    || '<description>' || cms.xml(i.description) || '</description>'
+    || '<language>' || cms.xml(v_lang) || '</language>'
+    || coalesce('<lastBuildDate>' || to_char(v_last at time zone 'UTC', 'Dy, DD Mon YYYY HH24:MI:SS') || ' +0000</lastBuildDate>', '')
+    || coalesce(E'\n' || v_items, '') || E'\n</channel></rss>\n', 'application/rss+xml');
+exception when others then
+  return cms.xml_answer('<?xml version="1.0" encoding="UTF-8"?>' || E'\n'
+    || '<rss version="2.0"><channel><title></title><link></link><description></description></channel></rss>' || E'\n',
+    'application/rss+xml');
+end $$;
+grant execute on function public.cms_sitemap(text, text), public.cms_feed(text, text, text) to anon, authenticated;
+grant execute on function cms.xml(text), cms.xml_answer(text, text) to anon, authenticated;
 
 -- rebuild every registered site (a second run of this script, or an update)
 select vault_id, cms.reprocess(vault_id) as entries from cms.sites;

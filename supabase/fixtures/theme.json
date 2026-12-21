@@ -1,0 +1,6 @@
+{
+  "presets": ["default", "mono", "forest", "ocean", "plum"],
+  "densities": ["compact", "comfortable", "spacious"],
+  "fonts": ["default", "sans", "serif", "classic", "mono"],
+  "colors": ["background", "foreground", "muted", "accent", "border", "surface", "primary", "primaryForeground"]
+}

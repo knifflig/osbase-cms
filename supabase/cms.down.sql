@@ -10,6 +10,9 @@ do $$ begin
   if to_regclass('storage.objects') is not null then
     drop policy if exists "CMS: media of published content" on storage.objects;
   end if;
+  if to_regclass('realtime.messages') is not null then
+    drop policy if exists "CMS: editors receive every change" on realtime.messages;
+  end if;
 end $$;
 
 drop function if exists public.cms_resolve(text, text);
@@ -19,8 +22,13 @@ drop function if exists public.cms_unshare(uuid);
 drop function if exists public.cms_shares(text);
 drop function if exists public.cms_shared(text, text);
 drop function if exists public.cms_api_version();
+drop function if exists public.cms_shell(text);
+drop function if exists public.cms_sitemap(text, text);
+drop function if exists public.cms_feed(text, text, text);
 drop view if exists public.cms_paths, public.cms_relations, public.cms_entries, public.cms_issues, public.cms_links, public.cms_media,
   public.cms_menus, public.cms_site, public.cms_redirects, public.cms_tags, public.cms_collections, public.cms_logs, public.cms_revisions;
 drop schema if exists cms cascade;
+-- the media type of cms_sitemap and cms_feed (nothing else of SupaBase Jump or Supabase uses it)
+drop domain if exists public."*/*";
 
 notify pgrst, 'reload schema';

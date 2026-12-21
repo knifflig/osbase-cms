@@ -4,6 +4,7 @@
  */
 import { DEFAULT_FEATURES, OPTIONAL_FEATURES } from '../features';
 import { cleanFolder } from '../location/paths';
+import { normalizeTheme } from './theme';
 import { DEFAULT_BASE_PROPERTIES, DEFAULT_COLLECTION_PROPERTIES, DEFAULT_LOGGING, ATTACHMENTS, DEFAULT_SETTINGS, DEFAULT_WEBSITE, defaultHome, HEADER_MENU } from './defaults';
 import {
 	type CmsSettings,
@@ -269,6 +270,8 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 		},
 		logging: normalizeLogging(r['logging']),
 		features: normalizeFeatures(r['features']),
+		theme: normalizeTheme(r['theme']),
+		live: bool(r['live'], d.live),
 		website: normalizeWebsite(r['website']),
 	};
 }

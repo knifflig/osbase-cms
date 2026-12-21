@@ -132,5 +132,23 @@
   },
   "features": {
     "multipage": false
-  }
+  },
+  "theme": {
+    "preset": "default",
+    "colors": {
+      "background": "",
+      "foreground": "",
+      "muted": "",
+      "accent": "",
+      "border": "",
+      "surface": "",
+      "primary": "",
+      "primaryForeground": ""
+    },
+    "radius": "",
+    "density": "comfortable",
+    "fonts": "default",
+    "customCss": ""
+  },
+  "live": true
 }

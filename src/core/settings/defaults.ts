@@ -4,6 +4,7 @@
  */
 import { DEFAULT_FEATURES } from '../features';
 import { DEFAULT_LANGUAGE, languageName, mainLanguage } from './names';
+import { DEFAULT_LIVE, DEFAULT_THEME } from './theme';
 import type { CmsSettings, Collection, ContentBase, LinkProperty, LoggingSettings, Menu, MenuItem, SiteLanguage, TypedProperty, WebsiteSettings } from './types';
 
 /** Link properties every content base has. */
@@ -107,6 +108,8 @@ export const DEFAULT_SETTINGS: CmsSettings = {
 	logging: DEFAULT_LOGGING,
 	features: { ...DEFAULT_FEATURES },
 	website: DEFAULT_WEBSITE,
+	theme: DEFAULT_THEME,
+	live: DEFAULT_LIVE,
 };
 
 export type DefaultKind = 'language' | 'menu' | 'base' | 'baseProperty' | 'collection' | 'collectionProperty';

@@ -1,0 +1,213 @@
+[
+  {
+    "why": "missing",
+    "in": null,
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": "default",
+      "customCss": ""
+    }
+  },
+  {
+    "why": "wrong types give the defaults",
+    "in": {
+      "preset": 3,
+      "colors": [],
+      "radius": 6,
+      "density": true,
+      "fonts": null,
+      "customCss": {
+        "a": 1
+      }
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": "default",
+      "customCss": ""
+    }
+  },
+  {
+    "why": "unknown names fall back",
+    "in": {
+      "preset": "neon",
+      "density": "tight",
+      "fonts": "comic"
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": "default",
+      "customCss": ""
+    }
+  },
+  {
+    "why": "valid values are kept, colours and the radius trimmed",
+    "in": {
+      "preset": "forest",
+      "colors": {
+        "background": " #faf9f5 ",
+        "accent": "oklch(0.55 0.2 30)",
+        "border": "light-dark(#e7dece, #485466)",
+        "primary": "rebeccapurple",
+        "primaryForeground": "color-mix(in oklch, var(--ink) 80%, white)"
+      },
+      "radius": "\t0.5rem\n",
+      "density": "compact",
+      "fonts": "classic",
+      "customCss": "h1 { letter-spacing: -0.02em; }"
+    },
+    "out": {
+      "preset": "forest",
+      "colors": {
+        "background": "#faf9f5",
+        "foreground": "",
+        "muted": "",
+        "accent": "oklch(0.55 0.2 30)",
+        "border": "light-dark(#e7dece, #485466)",
+        "surface": "",
+        "primary": "rebeccapurple",
+        "primaryForeground": "color-mix(in oklch, var(--ink) 80%, white)"
+      },
+      "radius": "0.5rem",
+      "density": "compact",
+      "fonts": "classic",
+      "customCss": "h1 { letter-spacing: -0.02em; }"
+    }
+  },
+  {
+    "why": "a colour that could leave its declaration or load something is dropped; unknown colours are dropped",
+    "in": {
+      "colors": {
+        "background": "red; } body { display: none",
+        "foreground": "url(https://example.com/x.png)",
+        "muted": "image-set(\"a.png\" 1x)",
+        "accent": "#fff ",
+        "border": "",
+        "surface": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "glow": "#fff",
+        "primary": "SRC (x)"
+      }
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": "default",
+      "customCss": ""
+    }
+  },
+  {
+    "why": "the radius is a length: 0 or a number of px, rem or em",
+    "in": {
+      "radius": "0"
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "0",
+      "density": "comfortable",
+      "fonts": "default",
+      "customCss": ""
+    }
+  },
+  {
+    "why": "other lengths are dropped",
+    "in": {
+      "radius": "calc(1px + 1rem)"
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": "default",
+      "customCss": ""
+    }
+  },
+  {
+    "why": "custom CSS is kept as written (the database cleans it when it builds the CSS)",
+    "in": {
+      "customCss": "@import url(https://example.com/a.css);"
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": "default",
+      "customCss": "@import url(https://example.com/a.css);"
+    }
+  }
+]
