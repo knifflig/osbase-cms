@@ -276,6 +276,11 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 /** A GitHub repository as owner/name (GitHub's own characters for both). */
 const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/;
 
+/** Whether a text is a GitHub repository as owner/name. */
+export function isRepo(text: string): boolean {
+	return REPO.test(text.trim());
+}
+
 /** The website preview: the key trimmed, a repository as owner/name, a port of 1024–65535 or none. */
 export function normalizeWebsite(raw: unknown): WebsiteSettings {
 	const r = obj(raw);
@@ -284,7 +289,7 @@ export function normalizeWebsite(raw: unknown): WebsiteSettings {
 	const port = r['port'];
 	return {
 		publishableKey: name(r['publishableKey']),
-		releaseRepo: REPO.test(repo) ? repo : d.releaseRepo,
+		releaseRepo: isRepo(repo) ? repo : d.releaseRepo,
 		port: typeof port === 'number' && Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : d.port,
 	};
 }

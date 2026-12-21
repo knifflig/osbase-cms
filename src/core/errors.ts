@@ -31,6 +31,15 @@ export type ErrorCode =
 	| 'feature-plugin'
 	| 'menu-discover'
 	| 'plugin-setup'
+	| 'website-mobile'
+	| 'website-key'
+	| 'website-supabase'
+	| 'webviewer-off'
+	| 'website-dev-build'
+	| 'website-download'
+	| 'website-checksum'
+	| 'website-unpack'
+	| 'website-server'
 	| 'unexpected';
 
 export type ErrorContext = Readonly<Record<string, string | number | boolean | null>>;
@@ -213,6 +222,63 @@ export class LogWriteError extends CmsError {
 
 	constructor(path: string, cause?: unknown) {
 		super(`Could not write the log file ${path}.`, `Could not write the log file ${path}.`, { path }, cause);
+	}
+}
+
+/** "Open website" can't start: what is missing, and where to set it. */
+export class WebsiteSetupError extends CmsError {
+	readonly code: 'website-mobile' | 'website-key' | 'website-supabase' | 'webviewer-off' | 'website-dev-build';
+
+	constructor(reason: 'mobile' | 'key' | 'supabase' | 'webviewer' | 'dev-build', detail = '') {
+		const messages = {
+			mobile: ['The website preview runs on desktop only.', 'Opening the website is not available on mobile yet. Open it on your computer.'],
+			key: ['No publishable key is set.', 'Set the publishable key of your Supabase project first: Settings → osBase CMS → Website → Preview in Obsidian.'],
+			supabase: [
+				`SupaBase Jump has no ${detail === '' ? 'Supabase URL or vault ID' : detail}.`,
+				'The website reads from the Supabase project SupaBase Jump syncs with. Install SupaBase Jump and finish its setup first.',
+			],
+			webviewer: [
+				'The core plugin Web viewer is off.',
+				'The website opens in Web viewer. Turn it on in Settings → Core plugins → Web viewer, then try again.',
+			],
+			'dev-build': [
+				`The website is not built in ${detail}.`,
+				'This development build of osBase CMS shows the local website build: run npm run build in the app folder first.',
+			],
+		} as const;
+		super(messages[reason][0], messages[reason][1], { reason, detail });
+		this.code = ({ mobile: 'website-mobile', key: 'website-key', supabase: 'website-supabase', webviewer: 'webviewer-off', 'dev-build': 'website-dev-build' } as const)[reason];
+	}
+}
+
+/** The website build could not be fetched, did not match its checksum, or could not be unpacked. */
+export class WebsiteBuildError extends CmsError {
+	readonly code: 'website-download' | 'website-checksum' | 'website-unpack';
+
+	constructor(op: 'download' | 'checksum' | 'unpack', context: { url: string; version: string; repo: string }, cause?: unknown) {
+		const { version, repo } = context;
+		const messages = {
+			download: [
+				`Could not download ${context.url}.`,
+				`Could not download the website for version ${version} from ${repo}. Check your internet connection and the release repository in Settings → osBase CMS → Website, then try again.`,
+			],
+			checksum: [
+				`${context.url} does not match its checksum.`,
+				`The website downloaded from ${repo} does not match its checksum, so it was not used. Try again; if it happens again, check the release repository in the settings.`,
+			],
+			unpack: [`Could not unpack ${context.url}.`, `Could not unpack the website for version ${version}. Check that the plugin folder is writable, then try again.`],
+		} as const;
+		super(messages[op][0], messages[op][1], context, cause);
+		this.code = `website-${op}`;
+	}
+}
+
+/** The local server for the website could not start. */
+export class WebsiteServerError extends CmsError {
+	readonly code = 'website-server';
+
+	constructor(ports: string, cause?: unknown) {
+		super(`The website server could not listen on any of the ports ${ports}.`, `Could not start the website on this computer: the ports ${ports} are taken or blocked. Close the program using them, then try again.`, { ports }, cause);
 	}
 }
 

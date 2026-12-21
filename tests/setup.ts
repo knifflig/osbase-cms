@@ -4,7 +4,8 @@
  */
 import { resetSync } from '@logtape/logtape';
 import { afterEach, beforeEach } from 'vitest';
-import { createFragment, Modal, Notice, Platform } from './mocks/obsidian';
+import { createRequire } from 'node:module';
+import { createFragment, Modal, Notice, Platform, requested, responses } from './mocks/obsidian';
 
 /** Image sizes by resource path; a path missing here fails to decode. */
 export const images = new Map<string, [number, number]>();
@@ -25,6 +26,8 @@ export const opened: string[] = [];
 
 Object.assign(globalThis, {
 	window: globalThis,
+	// Obsidian's desktop renderer has Node's require (src/adapters/website-server.ts loads http with it)
+	require: createRequire(import.meta.url),
 	Image: FakeImage,
 	createFragment,
 	open: (url: string) => {
@@ -37,6 +40,9 @@ beforeEach(() => {
 	Notice.shown = [];
 	Platform.isMobile = false;
 	Platform.isDesktop = true;
+	Platform.isDesktopApp = true;
+	responses.clear();
+	requested.length = 0;
 	Modal.opened = [];
 	images.clear();
 	opened.length = 0;

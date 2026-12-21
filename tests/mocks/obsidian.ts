@@ -8,6 +8,9 @@
  * (`MockApp.note`, `Notice.shown`, `Modal.opened`, …) let tests set up a vault and look at the UI.
  */
 
+import * as nodeFs from 'node:fs';
+import * as nodePath from 'node:path';
+
 // --- files ------------------------------------------------------------------------------------
 
 export function normalizePath(path: string): string {
@@ -78,6 +81,66 @@ export class MemoryAdapter {
 	async remove(path: string): Promise<void> {
 		if (this.failing.has(path)) throw new Error(`EBUSY: ${path}`);
 		this.files.delete(path);
+	}
+}
+
+/**
+ * A vault folder on disk (Obsidian's desktop adapter), for the website tests: the website build is
+ * written through it and served from disk. Paths are below `basePath`.
+ */
+export class FileSystemAdapter extends MemoryAdapter {
+	constructor(public basePath: string) {
+		super();
+	}
+	getBasePath(): string {
+		return this.basePath;
+	}
+	getFullPath(path: string): string {
+		return nodePath.join(this.basePath, path);
+	}
+	private check(path: string): void {
+		if (this.failing.has(path) || [...this.failing].some((f) => path.startsWith(f + '/'))) throw new Error(`EACCES: ${path}`);
+	}
+	override async exists(path: string): Promise<boolean> {
+		return nodeFs.existsSync(this.getFullPath(path));
+	}
+	override async mkdir(path: string): Promise<void> {
+		this.check(path);
+		nodeFs.mkdirSync(this.getFullPath(path), { recursive: true });
+	}
+	override async read(path: string): Promise<string> {
+		return nodeFs.readFileSync(this.getFullPath(path), 'utf8');
+	}
+	override async append(path: string, text: string): Promise<void> {
+		this.check(path);
+		nodeFs.mkdirSync(nodePath.dirname(this.getFullPath(path)), { recursive: true });
+		nodeFs.appendFileSync(this.getFullPath(path), text);
+	}
+	async write(path: string, text: string): Promise<void> {
+		this.check(path);
+		nodeFs.writeFileSync(this.getFullPath(path), text);
+	}
+	async writeBinary(path: string, data: ArrayBuffer): Promise<void> {
+		this.check(path);
+		nodeFs.writeFileSync(this.getFullPath(path), new Uint8Array(data));
+	}
+	async rmdir(path: string, recursive: boolean): Promise<void> {
+		nodeFs.rmSync(this.getFullPath(path), { recursive });
+	}
+	async rename(from: string, to: string): Promise<void> {
+		this.check(to);
+		nodeFs.renameSync(this.getFullPath(from), this.getFullPath(to));
+	}
+	override async stat(path: string): Promise<{ size: number } | null> {
+		return nodeFs.existsSync(this.getFullPath(path)) ? { size: nodeFs.statSync(this.getFullPath(path)).size } : null;
+	}
+	override async list(dir: string): Promise<{ files: string[]; folders: string[] }> {
+		if (!nodeFs.existsSync(this.getFullPath(dir))) return { files: [], folders: [] };
+		const entries = nodeFs.readdirSync(this.getFullPath(dir), { withFileTypes: true });
+		return { files: entries.filter((e) => e.isFile()).map((e) => `${dir}/${e.name}`), folders: entries.filter((e) => e.isDirectory()).map((e) => `${dir}/${e.name}`) };
+	}
+	override async remove(path: string): Promise<void> {
+		nodeFs.rmSync(this.getFullPath(path), { force: true });
 	}
 }
 
@@ -300,13 +363,20 @@ export class Workspace {
 	getActiveFile(): TFile | null {
 		return this.activeFile;
 	}
-	getLeaf(): { openFile: (f: TFile) => Promise<void> } {
-		return {
+	/** View types setViewState can open (Web viewer's when its core plugin is on). */
+	viewTypes = new Set<string>(['webviewer']);
+	revealed: WorkspaceLeaf[] = [];
+	getLeaf(_where?: 'tab' | boolean): WorkspaceLeaf & { openFile: (f: TFile) => Promise<void> } {
+		const leaf = new WorkspaceLeaf(this);
+		return Object.assign(leaf, {
 			openFile: async (f: TFile) => {
 				if (this.failOpen) throw new Error('No view for this file');
 				this.opened.push(f.path);
 			},
-		};
+		});
+	}
+	async revealLeaf(leaf: WorkspaceLeaf): Promise<void> {
+		this.revealed.push(leaf);
 	}
 	on(name: string, cb: (...args: unknown[]) => void): { name: string } {
 		this.handlers.set(name, [...(this.handlers.get(name) ?? []), cb]);
@@ -341,8 +411,34 @@ export class Workspace {
 	}
 }
 
+/** A view opened by setViewState: its type and state (e.g. Web viewer's url). */
+export class StateView {
+	constructor(
+		private type: string,
+		private state: Record<string, unknown>,
+	) {}
+	getViewType(): string {
+		return this.type;
+	}
+	getState(): Record<string, unknown> {
+		return this.state;
+	}
+}
+
 export class WorkspaceLeaf {
-	view: ItemView | null = null;
+	view: ItemView | StateView | null = null;
+	detached = false;
+	constructor(private workspace?: Workspace) {}
+	/** As Obsidian's: an unknown view type leaves an empty view. */
+	async setViewState(vs: { type: string; state?: Record<string, unknown>; active?: boolean }): Promise<void> {
+		const known = this.workspace?.viewTypes.has(vs.type) === true;
+		this.view = new StateView(known ? vs.type : 'empty', known ? { ...vs.state } : {});
+		if (this.workspace !== undefined && !this.workspace.leaves.includes(this)) this.workspace.leaves.push(this);
+	}
+	detach(): void {
+		this.detached = true;
+		if (this.workspace !== undefined) this.workspace.leaves = this.workspace.leaves.filter((l) => l !== this);
+	}
 }
 
 export class App {
@@ -371,6 +467,11 @@ export class App {
 			return true;
 		},
 	};
+	/** Core plugins (internal): only what the plugin reads, whether one is on. */
+	internalPlugins: { getPluginById?: (id: string) => { enabled: boolean } | null } | undefined = {
+		getPluginById: (id: string) => (id === 'webviewer' ? { enabled: this.webviewerOn } : null),
+	};
+	webviewerOn = true;
 	metadataTypeManager: { types: Record<string, string>; setType?: (name: string, type: string) => void } = {
 		types: {},
 		setType(name: string, type: string) {
@@ -852,6 +953,11 @@ export abstract class Plugin extends Component {
 		this.statusBar.push(e);
 		return e;
 	}
+	ribbon: Array<{ icon: string; title: string; cb: () => unknown }> = [];
+	addRibbonIcon(icon: string, title: string, cb: () => unknown): El {
+		this.ribbon.push({ icon, title, cb });
+		return new El('div');
+	}
 	registerView(type: string, create: (leaf: WorkspaceLeaf) => ItemView): void {
 		(this.app.workspace as Workspace).viewCreators.set(type, create);
 	}
@@ -897,7 +1003,20 @@ export function debounce<T extends unknown[]>(cb: (...args: T) => unknown): ((..
 }
 
 export const apiVersion = '1.15.1';
-export const Platform = { isDesktop: true, isMobile: false };
+export const Platform = { isDesktop: true, isMobile: false, isDesktopApp: true };
+
+/** requestUrl's answers by URL (tests set them); a URL without one fails as a network error does. */
+export const responses = new Map<string, { status: number; body: Uint8Array | string }>();
+export const requested: string[] = [];
+
+export async function requestUrl(req: { url: string; throw?: boolean }): Promise<{ status: number; arrayBuffer: ArrayBuffer; text: string }> {
+	requested.push(req.url);
+	const r = responses.get(req.url);
+	if (r === undefined) throw new Error(`net::ERR_NAME_NOT_RESOLVED ${req.url}`);
+	const bytes = typeof r.body === 'string' ? new TextEncoder().encode(r.body) : r.body;
+	if (req.throw !== false && r.status >= 400) throw new Error(`Request failed, status ${r.status}`);
+	return { status: r.status, arrayBuffer: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, text: new TextDecoder().decode(bytes) };
+}
 
 /** The app of the last plugin made (views get it as Obsidian's do). */
 let currentApp: App;

@@ -22,12 +22,15 @@ import { registerNoteCommands } from './features/notes/commands';
 import { registerSetupCommands } from './features/setup/commands';
 import { registerStructureCommands } from './features/structure/commands';
 import { autosetup } from './features/structure/manage';
+import { BUILD_INFO } from './features/website/build-info';
+import { WebsitePreview } from './features/website/preview';
 import { logger } from './log/logger';
 import { errorData } from './log/record';
 import { LogRuntime } from './log/runtime';
 import { FileSink, FLUSH_MS } from './log/sinks/file';
 import { runAction } from './ui/action';
 import { PLUGIN_POLL_MS, OsbaseCmsSettingTab } from './ui/settings/tab';
+import { registerWebsite } from './ui/website';
 
 const log = logger('settings');
 const PRUNE_MS = 6 * 60 * 60 * 1000;
@@ -37,6 +40,8 @@ export default class OsbaseCmsPlugin extends Plugin {
 	logs!: LogRuntime;
 	/** CMS.base as last read, for the settings' warning that it needs a repair (null: no dashboard). */
 	dashboardText: string | null = null;
+	/** The website preview ("Open website"); its local server stops on unload. */
+	website = new WebsitePreview(this, BUILD_INFO);
 	private tab: OsbaseCmsSettingTab | null = null;
 
 	async onload(): Promise<void> {
@@ -71,6 +76,8 @@ export default class OsbaseCmsPlugin extends Plugin {
 			registerStructureCommands(this);
 			registerCheckCommands(this);
 			registerDashboardCommands(this);
+			registerWebsite(this);
+			this.register(() => void this.website.stop());
 			this.tab = new OsbaseCmsSettingTab(this.app, this);
 			this.addSettingTab(this.tab);
 			// the Features page shows other plugins' state; Obsidian has no event when a plugin is turned on or off
