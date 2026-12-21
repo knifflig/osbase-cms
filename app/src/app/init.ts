@@ -1,12 +1,11 @@
 // Boot, after the bundle has loaded: validates the config, takes the shell and the first page the boot
 // script asked for, sets up the CMS client and the router, and loads the page's messages meanwhile.
-import { parseConfig } from '@/boot/config';
 import type { Boot } from '@/boot/start';
 import { cmsPath, injectTheme } from '@/boot/start';
 import { initCms, type Cms } from '@/cms/client';
 import { createPages } from '@/cms/pages';
-import { loadShell } from '@/cms/shell';
 import { langOf } from '@/cms/site';
+import { validation } from '@/cms/validation';
 import { loadMessages } from '@/i18n/messages';
 import type { Prefetcher } from '@/router/prefetch';
 import { createRouter, type Router } from '@/router/router';
@@ -30,18 +29,20 @@ export type App = { cms: Cms; router: Router; prefetcher: Prefetcher };
 export const guessLang = (path: string) => /^\/([a-z]{2,3})(?:[-/]|$)/i.exec(path)?.[1]?.toLowerCase() ?? 'en';
 
 export async function init(boot: Boot, win: Window = window): Promise<App> {
-	// no waterfalls: the strings and the first page's view load while the config and the shell are awaited
+	// no waterfalls: the strings, the validation (zod) and the first page's view load while the config and
+	// the shell are awaited
+	const validate = validation();
 	const loc = win.location;
 	const messages = loadMessages(guessLang(cmsPath(loc, win.document.baseURI, loc.hash.startsWith('#/'))));
 	messages.catch(() => undefined);
 	void boot.resolve.then((answer) => answer.status === 200 && preloadView((answer.body as { kind?: unknown } | null)?.kind));
-	const config = parseConfig(await boot.config);
+	const config = (await validate).parseConfig(await boot.config);
 	// a share link (?share=, #share=) or a sign-in's answer (?code=, errors, old #access_token= links): it
 	// leaves the address before the router reads it (src/auth/share.ts)
 	const share = /[?&#](share|code|access_token|error_description)=/.test(win.location.href) ? (await import('@/auth/share')).takeShare(win, config) : null;
 	const router = createRouter(win, config.router);
 	const path = router.location().path;
-	const shell = await loadShell(config, boot.shell);
+	const shell = await (await validate).loadShell(config, boot.shell);
 	if (!shell.sites.length) throw new UnknownSiteError(config.site);
 	injectTheme(shell.theme_css, win.document);
 	const pages = createPages(config, share ?? {});

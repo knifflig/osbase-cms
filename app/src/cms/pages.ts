@@ -12,8 +12,9 @@
 import type { Config } from '@/boot/config';
 import type { Answer } from '@/boot/start';
 import { Lru } from './lru';
-import { bodyOf, rpc } from './rest';
-import { parseAs, resolved, type Resolved } from './schemas';
+import { rpc } from './rest';
+import type { Resolved } from './schemas';
+import { validation } from './validation';
 
 /** `seq`: requests started for this page; `done`: the newest of them whose answer was applied. */
 type Slot = { value?: Resolved; error?: unknown; pending?: Promise<Resolved>; at: number; seq: number; done: number };
@@ -24,9 +25,9 @@ const LOADING: PageState = { status: 'loading' };
 
 export type Pages = ReturnType<typeof createPages>;
 
-/** The answer of cms_resolve, validated. */
-export function parseResolved(answer: Answer): Resolved {
-	return parseAs('cms_resolve', resolved, bodyOf('cms_resolve', answer));
+/** The answer of cms_resolve, validated (zod comes in its own chunk, src/cms/validate.ts). */
+export async function parseResolved(answer: Answer): Promise<Resolved> {
+	return (await validation()).parseResolved(answer);
 }
 
 export function createPages(

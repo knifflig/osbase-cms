@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Config } from '@/boot/config';
 import type { Shell } from './contract';
 import { createPages, type Pages } from './pages';
-import { loadShell } from './shell';
+import { validation } from './validation';
 
 export type Cms = {
 	config: Config;
@@ -27,7 +27,7 @@ export function initCms(config: Config, shell: Shell, pages: Pages = createPages
 		pages,
 		shell: () => value,
 		async reloadShell() {
-			const next = await loadShell(config);
+			const next = await (await validation()).loadShell(config);
 			if (JSON.stringify(next) !== JSON.stringify(value)) {
 				value = next;
 				for (const listener of listeners) listener();
