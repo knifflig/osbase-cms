@@ -4,7 +4,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Config } from '@/boot/config';
 import { sessionKey } from '@/boot/start';
-import { borrowedToken, onBorrowedToken } from './borrowed';
+import { borrowedToken, borrowing, onBorrowedToken } from './borrowed';
 import { authStorage } from './storage';
 
 /** A Storage in memory: Realtime's transport (phoenix) may note a long-poll fallback in it, never in sessionStorage. */
@@ -23,7 +23,7 @@ export function memoryStorage(): Storage {
 }
 
 export function createSupabase(config: Pick<Config, 'supabaseUrl' | 'key'>): SupabaseClient {
-	if (borrowedToken()) {
+	if (borrowing()) {
 		// Obsidian's preview lends the editor's token (src/auth/borrowed.ts): supabase-js's `accessToken`
 		// option, its way for tokens managed outside; no auth client (supabase.auth throws), so nothing is
 		// stored or refreshed. Realtime takes each new token at once.

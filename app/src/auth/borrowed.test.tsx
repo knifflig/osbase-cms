@@ -15,13 +15,15 @@ import { connect, topics } from '@/live/realtime';
 import { startPrefetch } from '@/router/prefetch';
 import { createRouter } from '@/router/router';
 import { cmsFetch, config, crumb, crumbShell, ok } from '@/test/cms';
-import { borrowedToken, followHandoff, lendToken, returnToken } from './borrowed';
+import { borrowedToken, expiresAt, followHandoff, lendToken, returnToken } from './borrowed';
 import { createSupabase } from './supabase';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const encode = (value: unknown) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const bearer = (call?: { headers: Record<string, string> }) => new Headers(call?.headers).get('authorization');
+/** An unsigned JWT with this exp (seconds): only its payload is read. */
+const jwt = (exp: number) => `e30.${encode({ exp, role: 'authenticated' })}.sig`;
 const address = () => window.location.pathname + window.location.search + window.location.hash;
 
 let root: Root | undefined;
@@ -80,6 +82,29 @@ describe('the lent sign-in', () => {
 		expect(readerToken(config)).toBe('stored');
 		lendToken('lent-1');
 		expect(readerToken(config)).toBe('lent-1');
+	});
+
+	it('is not sent once expired: reads go anonymously (no 401 on every request) until a new one arrives', async () => {
+		localStorage.setItem(`sb-${config.supabaseUrl}-auth-token`, JSON.stringify({ access_token: 'stored', expires_at: Date.now() / 1000 + 3600 }));
+		const now = Math.floor(Date.now() / 1000);
+		const expired = jwt(now - 5);
+		expect(expiresAt(expired)).toBe((now - 5) * 1000);
+		lendToken(expired);
+		expect(borrowedToken()).toBeNull();
+		// anonymous: not the expired token, and not some other session stored on this device either
+		expect(readerToken(config)).toBeNull();
+		const { fetch, calls } = cmsFetch();
+		vi.stubGlobal('fetch', fetch);
+		await select(config, 'cms_entries', 'select=*');
+		expect(bearer(calls.at(-1))).toBe(`Bearer ${config.key}`);
+		const supabase = createSupabase(config);
+		await supabase.from('cms_entries').select('*');
+		expect(bearer(calls.at(-1))).toBe(`Bearer ${config.key}`);
+		const fresh = jwt(now + 300);
+		lendToken(fresh);
+		expect(readerToken(config)).toBe(fresh);
+		await supabase.from('cms_entries').select('*');
+		expect(bearer(calls.at(-1))).toBe(`Bearer ${fresh}`);
 	});
 
 	it('gives supabase-js the token through its accessToken option: no auth client, Realtime follows a new one', async () => {
@@ -160,6 +185,28 @@ describe('a new token in the fragment', () => {
 		returnToken();
 		arrive(`#/en${fragment({ ...config, accessToken: 'x' })}`);
 		expect(borrowedToken()).toBeNull();
+	});
+
+	it('keeps the anchor on screen in history mode, and adds no history entry', async () => {
+		vi.stubGlobal('fetch', cmsFetch().fetch);
+		window.history.replaceState(null, '', '/en/journal#what-changed');
+		const boot = {
+			config: Promise.resolve({ ...config, accessToken: 'lent-1' }),
+			shell: Promise.resolve(ok(crumbShell())),
+			resolve: Promise.resolve(ok({ kind: 'not-found' })),
+			path: '/en/journal',
+		};
+		const app = await init(boot, window);
+		const push = vi.spyOn(window.history, 'pushState');
+		const length = window.history.length;
+		window.history.replaceState(window.history.state, '', `/en/journal${fragment({ ...config, accessToken: 'lent-2' }).replace('&', '#')}`);
+		window.dispatchEvent(new Event('popstate'));
+		window.dispatchEvent(new Event('hashchange'));
+		expect(borrowedToken()).toBe('lent-2');
+		expect(address()).toBe('/en/journal#what-changed');
+		expect(app.router.location().anchor).toBe('what-changed');
+		expect(push).not.toHaveBeenCalled();
+		expect(window.history.length).toBe(length);
 	});
 
 	it('is followed from boot: the router never sees cms=, and requests carry the new token', async () => {

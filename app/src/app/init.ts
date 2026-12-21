@@ -46,7 +46,11 @@ export async function init(boot: Boot, win: Window = window): Promise<App> {
 	const router = createRouter(win, config.router);
 	// a new lent token arrives in the fragment; taken out before the router (started below) reads it
 	if (trustsFragment(win.location)) {
-		const keep = () => (config.router === 'hash' ? `#${router.location().path}${router.location().search}` : '');
+		// `#cms=…` alone: the route on screen (hash mode), or the anchor on screen (history mode)
+		const keep = () => {
+			const { path, search, anchor } = router.location();
+			return config.router === 'hash' ? `#${path}${search}` : anchor ? `#${encodeURIComponent(anchor)}` : '';
+		};
 		followHandoff(win, config, keep);
 	}
 	const path = router.location().path;

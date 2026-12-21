@@ -133,7 +133,10 @@ export function configFromHash(hash: string): { config: unknown; hash: string } 
 /**
  * Whether the fragment may carry the config here: in documents no link from outside can open. That is a
  * page on this device (the plugin's preview server listens on 127.0.0.1 and accepts localhost,
- * src/adapters/website-server.ts), and a `blob:` or `about:srcdoc` document, which only the page that
- * made it can show (the preview on iOS). One test on protocol + hostname, to keep the boot script small.
+ * src/adapters/website-server.ts), and any `blob:` or `about:` document (`about:srcdoc`, `about:blank`):
+ * the preview on iOS is one. These are safe because such a document has the origin of the page that made
+ * it (an opaque one, or the creator's): a link from outside cannot open this site's origin with them, so a
+ * fragment there can reach neither this site's stored session nor its visitors. One test on protocol +
+ * hostname, to keep the boot script small.
  */
 export const trustsFragment = (loc: Pick<Location, 'protocol' | 'hostname'>) => /^(blob:|about:|https?:(127\.0\.0\.1|localhost))$/.test(loc.protocol + loc.hostname);

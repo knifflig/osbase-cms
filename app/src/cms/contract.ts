@@ -98,7 +98,7 @@ export function feedUrl(supabaseUrl: string, key: string, site: string, lang: st
 /**
  * The app's configuration: `config.json` next to index.html on a host, or the URL fragment in Obsidian's
  * preview (`#/<cms path>&cms=<base64url JSON>`, read only on 127.0.0.1/localhost and in blob: and
- * about:srcdoc documents, src/boot/launch.ts trustsFragment). Never content; the publishable key is
+ * about: documents, src/boot/launch.ts trustsFragment). Never content; the publishable key is
  * public by design. The one exception is `accessToken`, which only the preview sends.
  */
 export const appConfig = z.object({

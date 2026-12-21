@@ -47,8 +47,8 @@ describe('the config in the fragment', () => {
 		await expect(readConfig(at('http://127.0.0.1:8123'), () => Promise.reject(new Error('no fetch')))).resolves.toEqual(config);
 		await expect(readConfig(at('http://127.0.0.1.evil.example'), () => Promise.reject(new Error('no fetch')))).rejects.toThrow('no fetch');
 	});
-	it('is read in blob: and about:srcdoc documents (the preview on iOS), keeping the hash route', async () => {
-		for (const href of ['blob:capacitor://localhost/6f1c2d3e-0000-4000-8000-000000000000', 'about:srcdoc']) {
+	it('is read in blob: and about: documents (the preview on iOS), keeping the hash route', async () => {
+		for (const href of ['blob:capacitor://localhost/6f1c2d3e-0000-4000-8000-000000000000', 'about:srcdoc', 'about:blank']) {
 			const replaced: string[] = [];
 			const loc = new URL(`${href}#/en/journal?x=1&cms=${encode(config)}`);
 			const win = {
@@ -66,6 +66,8 @@ describe('the config in the fragment', () => {
 		expect(at('http://localhost:5173/')).toBe(true);
 		expect(at('blob:http://127.0.0.1:8123/abc')).toBe(true);
 		expect(at('about:srcdoc')).toBe(true);
+		// every about: document: it has the origin of the page that made it, never this site's by a link
+		expect(at('about:blank')).toBe(true);
 		expect(at('https://site.example/')).toBe(false);
 		expect(at('http://127.0.0.1.evil.example/')).toBe(false);
 		expect(at('http://evil.example/127.0.0.1')).toBe(false);
