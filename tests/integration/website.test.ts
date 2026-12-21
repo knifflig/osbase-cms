@@ -8,18 +8,20 @@ import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { zipSync } from 'fflate';
-import { afterEach, beforeEach, describe } from 'vitest';
+import { createRequire } from 'node:module';
+import { afterEach, beforeEach, describe, vi } from 'vitest';
 import { WebsiteBuildError, WebsiteServerError, WebsiteSetupError } from '../../src/core/errors';
 import { DEFAULT_RELEASE_REPO } from '../../src/core/settings/defaults';
 import { checksumUrl, zipUrl } from '../../src/core/website/release';
 import { webviewerState, webviewerUrl } from '../../src/adapters/webviewer';
 import { isBuildFolder, startWebsiteServer, type WebsiteServer } from '../../src/adapters/website-server';
 import { prepareBuild, STAMP } from '../../src/features/website/build';
+import { cacheBase, websiteCacheDir } from '../../src/adapters/website-files';
 import { BUILD_INFO } from '../../src/features/website/build-info';
 import { WebsitePreview } from '../../src/features/website/preview';
 import { fromBase64url } from '../../src/core/website/url';
 import { expect, settle, test } from '../fixtures';
-import { FileSystemAdapter, type MockApp, Notice, Platform, requested, responses, StateView, type WorkspaceLeaf } from '../mocks/obsidian';
+import { type MockApp, Notice, Platform, requested, responses, StateView, type WorkspaceLeaf } from '../mocks/obsidian';
 
 let tmp: string;
 beforeEach(() => {
@@ -145,109 +147,113 @@ const zipBytes = (files: Record<string, string> = { 'index.html': '<title>Zipped
 	zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, new TextEncoder().encode(v)])));
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 
-function diskVault(app: MockApp): FileSystemAdapter {
-	const adapter = new FileSystemAdapter(path.join(tmp, 'vault'));
-	fs.mkdirSync(path.join(adapter.basePath, '.obsidian', 'plugins', 'osbase-cms'), { recursive: true });
-	(app.vault as unknown as { adapter: unknown }).adapter = adapter;
-	return adapter;
-}
-
-const PLUGIN_DIR = '.obsidian/plugins/osbase-cms';
-const req = (repo: string, sha256: string, version = VERSION) => ({ pluginDir: PLUGIN_DIR, version, repo, info: { sha256, devDist: '' } });
+/** The build's folder in a cache below the test's folder, as websiteCacheDir names it. */
+const cacheOf = (repo: string, version: string) => path.join(tmp, 'cache', repo.replace('/', '__'), version);
+const req = (repo: string, sha256: string, version = VERSION) => ({ dir: cacheOf(repo, version), version, repo, info: { sha256, devDist: '' } });
 
 describe('getting the build', () => {
-	test('downloads the zip of its version, checks it with the hash in main.js, unpacks it once', async ({ app }) => {
-		const adapter = diskVault(app);
+	test('downloads the zip of its version, checks it with the hash in main.js, unpacks it once', async () => {
 		const zip = zipBytes();
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: zip });
-		const root = await prepareBuild(app as never, req(DEFAULT_RELEASE_REPO, sha(zip)));
-		expect(root).toBe(path.join(adapter.basePath, PLUGIN_DIR, 'website'));
+		const root = await prepareBuild(req(DEFAULT_RELEASE_REPO, sha(zip)));
+		expect(root).toBe(cacheOf(DEFAULT_RELEASE_REPO, VERSION));
 		expect(fs.readFileSync(path.join(root, 'index.html'), 'utf8')).toBe('<title>Zipped</title>');
 		expect(fs.readFileSync(path.join(root, 'assets', 'a.js'), 'utf8')).toBe('a');
 		expect(JSON.parse(fs.readFileSync(path.join(root, STAMP), 'utf8'))).toEqual({ version: VERSION, sha256: sha(zip), repo: DEFAULT_RELEASE_REPO });
 		expect(requested).toEqual([zipUrl(DEFAULT_RELEASE_REPO, VERSION)]);
 		// the second open needs no network
-		await prepareBuild(app as never, req(DEFAULT_RELEASE_REPO, sha(zip)));
+		await prepareBuild(req(DEFAULT_RELEASE_REPO, sha(zip)));
 		expect(requested).toHaveLength(1);
 		// a new plugin version downloads its own build
 		const zip2 = zipBytes({ 'index.html': 'v2' });
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, '1.2.4'), { status: 200, body: zip2 });
-		await prepareBuild(app as never, req(DEFAULT_RELEASE_REPO, sha(zip2), '1.2.4'));
-		expect(fs.readFileSync(path.join(root, 'index.html'), 'utf8')).toBe('v2');
-		expect(fs.existsSync(path.join(root, 'assets'))).toBe(false);
+		const root2 = await prepareBuild(req(DEFAULT_RELEASE_REPO, sha(zip2), '1.2.4'));
+		expect(fs.readFileSync(path.join(root2, 'index.html'), 'utf8')).toBe('v2');
+		expect(fs.existsSync(path.join(root2, 'assets'))).toBe(false);
 	});
 
-	test('a zip that does not match the hash is not used; the old build stays', async ({ app }) => {
-		diskVault(app);
+	test('a zip that does not match the hash is not used; the old build stays', async () => {
 		const good = zipBytes();
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: good });
-		const root = await prepareBuild(app as never, req(DEFAULT_RELEASE_REPO, sha(good)));
-		responses.set(zipUrl(DEFAULT_RELEASE_REPO, '9.9.9'), { status: 200, body: zipBytes({ 'index.html': 'evil' }) });
-		const err = await prepareBuild(app as never, req(DEFAULT_RELEASE_REPO, sha(good), '9.9.9')).catch((e: unknown) => e);
+		const root = await prepareBuild(req(DEFAULT_RELEASE_REPO, sha(good)));
+		// main.js now expects another build of the same version (the stamp no longer matches): the download is checked
+		const err = await prepareBuild(req(DEFAULT_RELEASE_REPO, sha(zipBytes({ 'index.html': 'other' })))).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(WebsiteBuildError);
 		expect(err).toMatchObject({ code: 'website-checksum' });
 		expect(fs.readFileSync(path.join(root, 'index.html'), 'utf8')).toBe('<title>Zipped</title>');
 	});
 
-	test('another repository: the hash comes from its .sha256 file', async ({ app }) => {
-		diskVault(app);
+	test('another repository: the hash comes from its .sha256 file', async () => {
 		const zip = zipBytes();
 		responses.set(zipUrl('me/fork', VERSION), { status: 200, body: zip });
 		responses.set(checksumUrl('me/fork', VERSION), { status: 200, body: `${sha(zip)}  website-${VERSION}.zip\n` });
 		// the hash in main.js is for the plugin's own repository, not for the fork's build
-		await prepareBuild(app as never, req('me/fork', 'f'.repeat(64)));
+		await prepareBuild(req('me/fork', 'f'.repeat(64)));
 		expect(requested).toEqual([checksumUrl('me/fork', VERSION), zipUrl('me/fork', VERSION)]);
 		// the stamp says it: no network the next time
-		await prepareBuild(app as never, req('me/fork', 'f'.repeat(64)));
+		await prepareBuild(req('me/fork', 'f'.repeat(64)));
 		expect(requested).toHaveLength(2);
 	});
 
-	test('a missing or unreadable .sha256 file, a missing zip, no network', async ({ app }) => {
-		diskVault(app);
-		await expect(prepareBuild(app as never, req('me/fork', ''))).rejects.toMatchObject({ code: 'website-download' });
+	test('a missing or unreadable .sha256 file, a missing zip, no network', async () => {
+		await expect(prepareBuild(req('me/fork', ''))).rejects.toMatchObject({ code: 'website-download' });
 		responses.set(checksumUrl('me/fork', VERSION), { status: 200, body: 'not a hash' });
-		await expect(prepareBuild(app as never, req('me/fork', ''))).rejects.toMatchObject({ code: 'website-checksum' });
+		await expect(prepareBuild(req('me/fork', ''))).rejects.toMatchObject({ code: 'website-checksum' });
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 404, body: 'Not Found' });
-		const err = await prepareBuild(app as never, req(DEFAULT_RELEASE_REPO, 'a'.repeat(64))).catch((e: unknown) => e);
+		const err = await prepareBuild(req(DEFAULT_RELEASE_REPO, 'a'.repeat(64))).catch((e: unknown) => e);
 		expect(err).toMatchObject({ code: 'website-download', context: { url: `${zipUrl(DEFAULT_RELEASE_REPO, VERSION)} (HTTP 404)` } });
 		expect((err as WebsiteBuildError).userMessage).toContain('Check your internet connection');
 	});
 
-	test('a zip without index.html or a folder that is not writable: nothing unpacked', async ({ app }) => {
-		const adapter = diskVault(app);
+	test('a zip without index.html or a folder that is not writable: nothing unpacked', async () => {
 		const bad = zipBytes({ 'other.html': 'x' });
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bad });
-		await expect(prepareBuild(app as never, req(DEFAULT_RELEASE_REPO, sha(bad)))).rejects.toMatchObject({ code: 'website-unpack' });
+		await expect(prepareBuild(req(DEFAULT_RELEASE_REPO, sha(bad)))).rejects.toMatchObject({ code: 'website-unpack' });
 		const good = zipBytes();
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: good });
-		adapter.failing.add(`${PLUGIN_DIR}/website.new`);
-		await expect(prepareBuild(app as never, req(DEFAULT_RELEASE_REPO, sha(good)))).rejects.toMatchObject({ code: 'website-unpack' });
-		expect(fs.existsSync(path.join(adapter.basePath, PLUGIN_DIR, 'website'))).toBe(false);
+		// a file where the cache's folder should be: nothing can be written below it
+		fs.writeFileSync(path.join(tmp, 'blocker'), '');
+		const blocked = { ...req(DEFAULT_RELEASE_REPO, sha(good)), dir: path.join(tmp, 'blocker', 'website') };
+		await expect(prepareBuild(blocked)).rejects.toMatchObject({ code: 'website-unpack' });
+		expect(fs.existsSync(cacheOf(DEFAULT_RELEASE_REPO, VERSION))).toBe(false);
 	});
 
-	test('a damaged stamp counts as none: the build is downloaded again', async ({ app }) => {
-		diskVault(app);
+	test('a damaged stamp counts as none: the build is downloaded again', async () => {
 		const zip = zipBytes();
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: zip });
-		const root = await prepareBuild(app as never, req(DEFAULT_RELEASE_REPO, sha(zip)));
+		const root = await prepareBuild(req(DEFAULT_RELEASE_REPO, sha(zip)));
 		fs.writeFileSync(path.join(root, STAMP), '{');
-		await prepareBuild(app as never, req(DEFAULT_RELEASE_REPO, sha(zip)));
+		await prepareBuild(req(DEFAULT_RELEASE_REPO, sha(zip)));
 		expect(requested).toHaveLength(2);
 		// unreadable (a folder in its place) is the same
 		fs.rmSync(path.join(root, STAMP));
 		fs.mkdirSync(path.join(root, STAMP));
-		await prepareBuild(app as never, req(DEFAULT_RELEASE_REPO, sha(zip)));
+		await prepareBuild(req(DEFAULT_RELEASE_REPO, sha(zip)));
 		expect(requested).toHaveLength(3);
 	});
 
-	test('a vault that is no folder on disk (mobile) has no place for it', async ({ app }) => {
-		await expect(prepareBuild(app as never, req(DEFAULT_RELEASE_REPO, ''))).rejects.toMatchObject({ code: 'website-mobile' });
+	test("the build lives outside the vault, in the computer's cache folder (never synced by SupaBase Jump)", () => {
+		const join = (...p: string[]) => p.join('/');
+		expect(cacheBase('linux', {}, '/home/me', join)).toBe('/home/me/.cache');
+		expect(cacheBase('linux', { XDG_CACHE_HOME: '/xdg' }, '/home/me', join)).toBe('/xdg');
+		expect(cacheBase('linux', { XDG_CACHE_HOME: '' }, '/home/me', join)).toBe('/home/me/.cache');
+		expect(cacheBase('darwin', {}, '/Users/me', join)).toBe('/Users/me/Library/Caches');
+		expect(cacheBase('win32', { LOCALAPPDATA: 'C:/L' }, 'C:/me', join)).toBe('C:/L');
+		expect(cacheBase('win32', {}, 'C:/me', join)).toBe('C:/me/AppData/Local');
+		const dir = websiteCacheDir('me/fork', '1.2.3');
+		expect(dir.endsWith(path.join('osbase-cms', 'website', 'me__fork', '1.2.3'))).toBe(true);
+		expect(dir.startsWith(cacheBase(process.platform, process.env, os.homedir(), path.join))).toBe(true);
+	});
+
+	test('on mobile there is no place for it', () => {
+		Platform.isDesktopApp = false;
+		expect(() => websiteCacheDir(DEFAULT_RELEASE_REPO, VERSION)).toThrow(WebsiteSetupError);
 	});
 
 	test("a development build uses the checkout's app/dist, and says how to build it when missing", async ({ app }) => {
 		const dir = dist();
-		expect(await prepareBuild(app as never, { ...req(DEFAULT_RELEASE_REPO, ''), info: { sha256: '', devDist: dir } })).toBe(dir);
-		const err = await prepareBuild(app as never, { ...req(DEFAULT_RELEASE_REPO, ''), info: { sha256: '', devDist: path.join(tmp, 'none') } }).catch((e: unknown) => e);
+		expect(await prepareBuild({ ...req(DEFAULT_RELEASE_REPO, ''), info: { sha256: '', devDist: dir } })).toBe(dir);
+		const err = await prepareBuild({ ...req(DEFAULT_RELEASE_REPO, ''), info: { sha256: '', devDist: path.join(tmp, 'none') } }).catch((e: unknown) => e);
 		expect(err).toMatchObject({ code: 'website-dev-build' });
 		expect((err as WebsiteSetupError).userMessage).toContain('npm run build');
 		expect(requested).toEqual([]);
@@ -387,6 +393,9 @@ test('the settings show the website group', ({ plugin }) => {
 	const text = JSON.stringify(tab.getSettingDefinitions(), (_k, v: unknown) => (typeof v === 'function' ? undefined : v));
 	expect(text).toContain('Preview in Obsidian');
 	expect(text).toContain('Chosen when you first open the website.');
+	// a fork's website runs as it is: its checksum shows the download is whole, not who made it
+	expect(text).toContain('Change it only for a fork you trust');
+	expect(text).toContain('not who made it');
 	plugin.settings.website.port = 47123;
 	expect(JSON.stringify(tab.getSettingDefinitions(), (_k, v: unknown) => (typeof v === 'function' ? undefined : v))).toContain('http://127.0.0.1:47123');
 });
@@ -404,4 +413,119 @@ test('the release repository must be owner/name', ({ plugin }) => {
 	const validate = find(tab.getSettingDefinitions())!.control!.validate!;
 	expect(validate('me/fork')).toBeUndefined();
 	expect(validate('just-a-name')).toContain('owner/name');
+});
+
+describe('Open website, one at a time', () => {
+	type Pending = { root: string; ports: readonly number[]; resolve: (s: WebsiteServer) => void; closed: boolean };
+	function slowStart(): { pending: Pending[]; start: (root: string, ports: readonly number[]) => Promise<WebsiteServer> } {
+		const pending: Pending[] = [];
+		return {
+			pending,
+			start: (root, ports) =>
+				new Promise<WebsiteServer>((resolve) => {
+					pending.push({ root, ports, resolve, closed: false });
+				}),
+		};
+	}
+	const server = (p: Pending, port: number): WebsiteServer => ({ port, root: p.root, close: async () => void (p.closed = true) });
+
+	test('two quick opens start one server; the second waits and reuses it', async ({ app, plugin }) => {
+		app.enablePlugin('supabase-jump', '1.2.5', JUMP);
+		plugin.settings.website.publishableKey = 'k';
+		const { pending, start } = slowStart();
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, start);
+		const first = plugin.website.open();
+		const second = plugin.website.open();
+		await settle();
+		expect(pending).toHaveLength(1);
+		pending[0]!.resolve(server(pending[0]!, 47010));
+		await Promise.all([first, second]);
+		expect(pending).toHaveLength(1);
+		expect(plugin.settings.website.port).toBe(47010);
+		expect(webviewers(app)).toHaveLength(1);
+		expect(app.workspace.revealed).toHaveLength(1);
+	});
+
+	test('a failed open does not block the next one', async ({ app, plugin }) => {
+		app.enablePlugin('supabase-jump', '1.2.5', JUMP);
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, slowStart().start);
+		await expect(plugin.website.open()).rejects.toMatchObject({ code: 'website-key' });
+		plugin.settings.website.publishableKey = 'k';
+		app.webviewerOn = false;
+		await expect(plugin.website.open()).rejects.toMatchObject({ code: 'webviewer-off' });
+	});
+
+	test('unloaded while the server starts: the new server is closed, nothing opens, no port is kept', async ({ app, plugin }) => {
+		app.enablePlugin('supabase-jump', '1.2.5', JUMP);
+		plugin.settings.website.publishableKey = 'k';
+		const { pending, start } = slowStart();
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, start);
+		const opening = plugin.website.open();
+		await settle();
+		await plugin.website.stop();
+		pending[0]!.resolve(server(pending[0]!, 47011));
+		await opening;
+		expect(pending[0]!.closed).toBe(true);
+		expect(plugin.website.port).toBeNull();
+		expect(plugin.settings.website.port).toBeNull();
+		expect(webviewers(app)).toEqual([]);
+		// and it stays stopped
+		await plugin.website.open();
+		expect(pending).toHaveLength(1);
+	});
+
+	test('a release keeps its build in the cache folder, never in the synced plugin folder', async ({ plugin }) => {
+		const saved = process.env['XDG_CACHE_HOME'];
+		process.env['XDG_CACHE_HOME'] = path.join(tmp, 'xdg');
+		try {
+			const zip = zipBytes();
+			responses.set(zipUrl(DEFAULT_RELEASE_REPO, plugin.manifest.version), { status: 200, body: zip });
+			plugin.website = new WebsitePreview(plugin, { sha256: sha(zip), devDist: '' });
+			const root = await plugin.website.prepare();
+			expect(root).toBe(path.join(tmp, 'xdg', 'osbase-cms', 'website', 'knifflig__osbase-cms', plugin.manifest.version));
+			expect(root).not.toContain(plugin.app.vault.configDir);
+			expect(fs.readFileSync(path.join(root, 'index.html'), 'utf8')).toBe('<title>Zipped</title>');
+		} finally {
+			if (saved === undefined) delete process.env['XDG_CACHE_HOME'];
+			else process.env['XDG_CACHE_HOME'] = saved;
+		}
+	});
+});
+
+test('an error of the running server is logged, not thrown', async ({ fileLog }) => {
+	const cjsHttp = createRequire(import.meta.url)('http') as typeof http;
+	const made: http.Server[] = [];
+	const spy = vi.spyOn(cjsHttp, 'createServer').mockImplementation(((...args: Parameters<typeof http.createServer>) => {
+		spy.mockRestore();
+		const s = cjsHttp.createServer(...args);
+		made.push(s);
+		return s;
+	}) as typeof http.createServer);
+	const server = await startWebsiteServer(dist(), [await freePort()]);
+	try {
+		expect(() => made[0]!.emit('error', Object.assign(new Error('socket broke'), { code: 'ECONNRESET' }))).not.toThrow();
+		const records = await fileLog();
+		expect(records.some((r) => r.level === 'warning' && r.message.includes('socket broke'))).toBe(true);
+	} finally {
+		await server.close();
+	}
+});
+
+test('a second open while the new tab is still loading brings that tab forward, not a second one', async ({ app, plugin }) => {
+	app.enablePlugin('supabase-jump', '1.2.5', JUMP);
+	plugin.settings.website.publishableKey = 'k';
+	const start = async (root: string, ports: readonly number[]): Promise<WebsiteServer> => ({ port: ports[0]!, root, close: async () => undefined });
+	plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, start);
+	app.workspace.blankFirst = true;
+	await Promise.all([plugin.website.open(), plugin.website.open()]);
+	expect(webviewers(app)).toHaveLength(1);
+	expect(app.workspace.revealed).toEqual(webviewers(app));
+	// that tab closed or showing another site: a new tab
+	app.workspace.blankFirst = false;
+	await webviewers(app)[0]!.setViewState({ type: 'webviewer', state: { url: 'https://elsewhere.example/' } });
+	await plugin.website.open();
+	expect(webviewers(app)).toHaveLength(2);
+	webviewers(app).forEach((l) => l.detach());
+	await plugin.website.open();
+	expect(webviewers(app)).toHaveLength(1);
 });

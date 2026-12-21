@@ -1,51 +1,82 @@
 /**
- * The unpacked website build in the plugin's folder, written and read through the vault's DataAdapter
- * (public API, on desktop and mobile alike). A new build is written next to the old one and swapped in
- * only when complete, so a failed download never leaves half a website.
+ * Where the unpacked website build lives, and writing it there: outside the vault, in this computer's
+ * cache folder (`<cache>/osbase-cms/website/<owner>__<repo>/<version>`; cache: %LOCALAPPDATA% on
+ * Windows, ~/Library/Caches on macOS, $XDG_CACHE_HOME or ~/.cache elsewhere).
+ *
+ * Not in the plugin's folder: SupaBase Jump's "Sync settings, themes and plugins" (`syncConfigFolder`,
+ * checked in Jump 1.2.5's main.js: `shouldSkip`, `listAdapterFiles`) uploads every file below the
+ * vault's config folder except its own data.json and sync state, the workspace files and .trash, so a
+ * build there would be copied into public.vault_files and storage on every device, and downloaded by
+ * every other device. Jump's own exclusions are the user's settings, which the plugin does not change
+ * (src/adapters/jump.ts). The cache is also shared by the vaults of one computer, and safe to delete:
+ * the next "Open website" downloads it again.
+ *
+ * A new build is written next to the old one and swapped in only when complete, so a failed download
+ * never leaves half a website. Desktop only (Node's fs, ./node.ts).
  */
-import { type App, FileSystemAdapter, normalizePath } from 'obsidian';
+import { nodeModule } from './node';
 
-/** Reads a text file of the config folder; null if it is not there or can't be read. */
-export async function readConfigText(app: App, path: string): Promise<string | null> {
-	const adapter = app.vault.adapter;
+interface NodeFsPromises {
+	readFile(path: string, encoding: 'utf8'): Promise<string>;
+	writeFile(path: string, data: Uint8Array | string): Promise<void>;
+	mkdir(path: string, opts: { recursive: true }): Promise<unknown>;
+	rm(path: string, opts: { recursive: true; force: true }): Promise<void>;
+	rename(from: string, to: string): Promise<void>;
+}
+interface NodePath {
+	join(...parts: string[]): string;
+	dirname(path: string): string;
+}
+interface NodeOs {
+	homedir(): string;
+}
+interface NodeProcess {
+	platform: string;
+	env: Record<string, string | undefined>;
+}
+
+/** The cache folder of this computer for a platform, its environment and home folder. */
+export function cacheBase(platform: string, env: Record<string, string | undefined>, home: string, join: (...p: string[]) => string): string {
+	if (platform === 'win32') return env['LOCALAPPDATA'] ?? join(home, 'AppData', 'Local');
+	if (platform === 'darwin') return join(home, 'Library', 'Caches');
+	const xdg = env['XDG_CACHE_HOME'];
+	return xdg !== undefined && xdg !== '' ? xdg : join(home, '.cache');
+}
+
+/** The folder of one release's build (repo as owner/name). */
+export function websiteCacheDir(repo: string, version: string): string {
+	const path = nodeModule<NodePath>('path');
+	const proc = nodeModule<NodeProcess>('process');
+	const base = cacheBase(proc.platform, proc.env, nodeModule<NodeOs>('os').homedir(), (...p) => path.join(...p));
+	return path.join(base, 'osbase-cms', 'website', repo.replace('/', '__'), version);
+}
+
+/** A text file's content; null if it is not there or can't be read. */
+export async function readText(file: string): Promise<string | null> {
 	try {
-		return (await adapter.exists(path)) ? await adapter.read(path) : null;
+		return await nodeModule<{ promises: NodeFsPromises }>('fs').promises.readFile(file, 'utf8');
 	} catch {
-		// unreadable counts as missing: the caller downloads the build again
+		// missing or unreadable counts as missing: the caller downloads the build again
 		return null;
 	}
 }
 
-async function removeFolder(app: App, dir: string): Promise<void> {
-	if (await app.vault.adapter.exists(dir)) await app.vault.adapter.rmdir(dir, true);
-}
-
 /**
  * Writes `files` (relative path → bytes) and `stamp` (a text file, written last) as the folder `dir`,
- * replacing what was there. Throws the adapter's error; nothing is replaced then.
+ * replacing what was there. Throws fs's error; nothing is replaced then.
  */
-export async function writeBuild(app: App, dir: string, files: ReadonlyMap<string, Uint8Array>, stamp: { name: string; text: string }): Promise<void> {
-	const adapter = app.vault.adapter;
-	const next = normalizePath(`${dir}.new`);
-	await removeFolder(app, next);
-	await adapter.mkdir(next);
-	const made = new Set<string>([next]);
+export async function writeBuild(dir: string, files: ReadonlyMap<string, Uint8Array>, stamp: { name: string; text: string }): Promise<void> {
+	const fs = nodeModule<{ promises: NodeFsPromises }>('fs').promises;
+	const path = nodeModule<NodePath>('path');
+	const next = `${dir}.new`;
+	await fs.rm(next, { recursive: true, force: true });
+	await fs.mkdir(next, { recursive: true });
 	for (const [rel, data] of files) {
-		const path = normalizePath(`${next}/${rel}`);
-		const parent = path.slice(0, path.lastIndexOf('/'));
-		if (!made.has(parent)) {
-			await adapter.mkdir(parent);
-			made.add(parent);
-		}
-		await adapter.writeBinary(path, data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer);
+		const file = path.join(next, ...rel.split('/'));
+		await fs.mkdir(path.dirname(file), { recursive: true });
+		await fs.writeFile(file, data);
 	}
-	await adapter.write(normalizePath(`${next}/${stamp.name}`), stamp.text);
-	await removeFolder(app, dir);
-	await adapter.rename(next, dir);
-}
-
-/** The absolute path of a vault path on this device; null where the vault is no folder on disk (mobile). */
-export function absolutePath(app: App, path: string): string | null {
-	const adapter = app.vault.adapter;
-	return adapter instanceof FileSystemAdapter ? adapter.getFullPath(path) : null;
+	await fs.writeFile(path.join(next, stamp.name), stamp.text);
+	await fs.rm(dir, { recursive: true, force: true });
+	await fs.rename(next, dir);
 }

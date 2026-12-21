@@ -5,15 +5,17 @@
  * them, spike 0b), a `file://` URL (no origin for the sign-in, no deep links) and a server library
  * (serve-handler, sirv: a dependency for ~100 lines, and the traversal rules would still need tests).
  *
- * Node's modules exist only in the desktop app, so they are loaded with `window.require` behind
- * `Platform.isDesktopApp` (the plugin is not desktop-only); their few calls are typed here, as
- * tsconfig has no Node types. The server answers only GET and HEAD, only for its own host name (no
+ * Node's modules come from ./node.ts (desktop only); their few calls are typed here. The server answers only GET and HEAD, only for its own host name (no
  * DNS rebinding), and listens on 127.0.0.1 only.
  */
-import { Platform } from 'obsidian';
-import { WebsiteServerError, WebsiteSetupError } from '../core/errors';
+import { WebsiteServerError } from '../core/errors';
 import { answerFor, INDEX, mimeOf, safeRelative } from '../core/website/files';
 import { LOCAL_HOST } from '../core/website/url';
+import { logger } from '../log/logger';
+import { errorData } from '../log/record';
+import { nodeModule } from './node';
+
+const log = logger('website');
 
 interface IncomingMessage {
 	method?: string;
@@ -27,6 +29,7 @@ interface ServerResponse {
 interface HttpServer {
 	listen(port: number, host: string): void;
 	once(event: 'listening' | 'error', cb: (e?: Error & { code?: string }) => void): void;
+	on(event: 'error', cb: (e: Error & { code?: string }) => void): void;
 	removeAllListeners(event: string): void;
 	close(cb: () => void): void;
 	closeAllConnections?: () => void;
@@ -42,12 +45,6 @@ interface NodePath {
 	join(...parts: string[]): string;
 	resolve(...parts: string[]): string;
 	sep: string;
-}
-
-function nodeModule<T>(id: string): T {
-	const req = (window as unknown as { require?: (id: string) => unknown }).require;
-	if (!Platform.isDesktopApp || typeof req !== 'function') throw new WebsiteSetupError('mobile');
-	return req(id) as T;
 }
 
 export interface WebsiteServer {
@@ -98,6 +95,8 @@ function listen(server: HttpServer, port: number): Promise<boolean> {
 	return new Promise((resolve, reject) => {
 		server.once('listening', () => {
 			server.removeAllListeners('error');
+			// an error once it runs (e.g. a broken connection at the socket level): logged, never thrown
+			server.on('error', (e) => log.warning('The website server reported an error: {reason}', { reason: e.message, code: e.code ?? null, error: errorData(e) }));
 			resolve(true);
 		});
 		server.once('error', (e) => {

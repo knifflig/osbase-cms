@@ -7,9 +7,10 @@
  * Desktop: a local server on 127.0.0.1 (src/adapters/website-server.ts) on a port fixed per vault.
  * Mobile: not yet; the way for iOS is to come, and goes in `serve` (it returns the origin to open).
  */
-import { Platform } from 'obsidian';
+import { Platform, type WorkspaceLeaf } from 'obsidian';
 import { getJumpStatus } from '../../adapters/jump';
 import { openInWebviewer, webviewerState } from '../../adapters/webviewer';
+import { websiteCacheDir } from '../../adapters/website-files';
 import { startWebsiteServer, type WebsiteServer } from '../../adapters/website-server';
 import { WebsiteSetupError } from '../../core/errors';
 import { portCandidates } from '../../core/website/port';
@@ -27,11 +28,19 @@ export class WebsitePreview {
 	private server: WebsiteServer | null = null;
 	/** The folder the running server was started for. */
 	private root: string | null = null;
+	/** The last queued open or prepare: they run one after another (see serial). */
+	private queue: Promise<unknown> = Promise.resolve();
+	/** Set by stop() (plugin unload): a server that comes up afterwards is closed at once. */
+	private stopped = false;
+	/** The Web viewer tab opened last (a new tab knows its URL only once its page has loaded). */
+	private leaf: WorkspaceLeaf | null = null;
 
 	constructor(
 		private readonly plugin: OsbaseCmsPlugin,
 		private readonly info: BuildInfo,
 		private readonly start: StartServer = startWebsiteServer,
+		/** The folder of a release's build; the computer's cache by default (src/adapters/website-files.ts). */
+		private readonly cacheDir: (repo: string, version: string) => string = websiteCacheDir,
 	) {}
 
 	/** The running server's port, if one runs. */
@@ -39,9 +48,25 @@ export class WebsitePreview {
 		return this.server?.port ?? null;
 	}
 
+	/**
+	 * Runs `fn` after every earlier open and prepare has finished, so two quick clicks never start two
+	 * servers (the second would take the next port and lose the sign-in's origin) or unpack into the
+	 * same folder at once.
+	 */
+	private serial<T>(fn: () => Promise<T>): Promise<T> {
+		const run = this.queue.then(fn, fn);
+		this.queue = run.catch(() => undefined);
+		return run;
+	}
+
 	/** Opens the website in Web viewer. Throws WebsiteSetupError, WebsiteBuildError, WebsiteServerError. */
-	async open(): Promise<void> {
+	open(): Promise<void> {
+		return this.serial(() => this.openNow());
+	}
+
+	private async openNow(): Promise<void> {
 		const { app, settings } = this.plugin;
+		if (this.stopped) return;
 		if (!Platform.isDesktopApp) throw new WebsiteSetupError('mobile');
 		const key = settings.website.publishableKey;
 		if (key === '') throw new WebsiteSetupError('key');
@@ -51,32 +76,43 @@ export class WebsitePreview {
 		if (webviewerState(app) === 'off') throw new WebsiteSetupError('webviewer');
 
 		const origin = await this.serve(jump.vaultId);
+		// the plugin was unloaded meanwhile: nothing to show
+		if (origin === null) return;
 		const port = Number(new URL(origin).port);
 		const config = { supabaseUrl: jump.supabaseUrl.replace(/\/+$/, ''), key, site: siteKey(jump.vaultId), preview: true };
-		await openInWebviewer(app, previewUrl(port, homePath(settings), config), origin);
+		this.leaf = await openInWebviewer(app, previewUrl(port, homePath(settings), config), origin, this.leaf);
 		log.debug('Opened the website of {site} at {origin}.', { site: config.site, origin });
 	}
 
 	/** The folder of the website build, downloaded first if needed (also scripts/release-check.sh uses it). */
-	async prepare(): Promise<string> {
-		const { app, manifest, settings } = this.plugin;
-		return prepareBuild(app, {
-			pluginDir: manifest.dir ?? `${app.vault.configDir}/plugins/${manifest.id}`,
-			version: manifest.version,
-			repo: settings.website.releaseRepo,
-			info: this.info,
-		});
+	prepare(): Promise<string> {
+		return this.serial(() => this.prepareNow());
 	}
 
-	/** Serves the build on this computer (started once, kept until unload); returns its origin. */
-	private async serve(vaultId: string): Promise<string> {
+	private prepareNow(): Promise<string> {
+		const { manifest, settings } = this.plugin;
+		const repo = settings.website.releaseRepo;
+		return prepareBuild({ dir: this.info.devDist === '' ? this.cacheDir(repo, manifest.version) : '', version: manifest.version, repo, info: this.info });
+	}
+
+	/**
+	 * Serves the build on this computer (started once, kept until unload); returns its origin, or null
+	 * when the plugin was unloaded while it started (the new server is closed again).
+	 */
+	private async serve(vaultId: string): Promise<string | null> {
 		const { settings } = this.plugin;
-		const root = await this.prepare();
-		if (this.server !== null && this.root !== root) await this.stop();
+		const root = await this.prepareNow();
+		if (this.stopped) return null;
+		if (this.server !== null && this.root !== root) await this.closeServer();
 		if (this.server === null) {
-			this.server = await this.start(root, portCandidates(settings.website.port, vaultId));
+			const server = await this.start(root, portCandidates(settings.website.port, vaultId));
+			if (this.stopped) {
+				await server.close();
+				return null;
+			}
+			this.server = server;
 			this.root = root;
-			log.info('The website runs at {origin}.', { origin: localOrigin(this.server.port) });
+			log.info('The website runs at {origin}.', { origin: localOrigin(server.port) });
 		}
 		if (settings.website.port !== this.server.port) {
 			// the origin keeps the website's sign-in: the same port next time
@@ -86,11 +122,17 @@ export class WebsitePreview {
 		return localOrigin(this.server.port);
 	}
 
-	/** Stops the server (plugin unload). */
-	async stop(): Promise<void> {
+	private async closeServer(): Promise<void> {
 		const s = this.server;
 		this.server = null;
 		this.root = null;
 		if (s !== null) await s.close();
+	}
+
+	/** Stops the server for good (plugin unload), also one still starting. */
+	async stop(): Promise<void> {
+		this.stopped = true;
+		this.leaf = null;
+		await this.closeServer();
 	}
 }

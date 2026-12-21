@@ -31,12 +31,17 @@ export function webviewerUrl(leaf: WorkspaceLeaf): string | null {
 }
 
 /**
- * Shows `url` in Web viewer: brings forward a tab already showing a page of `origin`, else opens a new
- * tab. Throws WebsiteSetupError('webviewer') when the core plugin is off.
+ * Shows `url` in Web viewer: brings forward a tab already showing a page of `origin` (or `last`, the
+ * tab opened the last time, while it is still open and has no other page: a new tab says no URL until
+ * its page has loaded), else opens a new tab. Throws WebsiteSetupError('webviewer') when the core
+ * plugin is off.
  */
-export async function openInWebviewer(app: App, url: string, origin: string): Promise<WorkspaceLeaf> {
+export async function openInWebviewer(app: App, url: string, origin: string, last: WorkspaceLeaf | null = null): Promise<WorkspaceLeaf> {
 	if (webviewerState(app) === 'off') throw new WebsiteSetupError('webviewer');
-	const open = app.workspace.getLeavesOfType(WEBVIEWER).find((l) => webviewerUrl(l)?.startsWith(`${origin}/`) === true);
+	const leaves = app.workspace.getLeavesOfType(WEBVIEWER);
+	const ours = (l: WorkspaceLeaf) => webviewerUrl(l)?.startsWith(`${origin}/`) === true;
+	const lastShown = last !== null && leaves.includes(last) ? webviewerUrl(last) : undefined;
+	const open = last !== null && lastShown !== undefined && (lastShown === null || ours(last)) ? last : leaves.find(ours);
 	if (open !== undefined) {
 		await app.workspace.revealLeaf(open);
 		return open;

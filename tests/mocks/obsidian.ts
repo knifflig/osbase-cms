@@ -8,9 +8,6 @@
  * (`MockApp.note`, `Notice.shown`, `Modal.opened`, …) let tests set up a vault and look at the UI.
  */
 
-import * as nodeFs from 'node:fs';
-import * as nodePath from 'node:path';
-
 // --- files ------------------------------------------------------------------------------------
 
 export function normalizePath(path: string): string {
@@ -81,66 +78,6 @@ export class MemoryAdapter {
 	async remove(path: string): Promise<void> {
 		if (this.failing.has(path)) throw new Error(`EBUSY: ${path}`);
 		this.files.delete(path);
-	}
-}
-
-/**
- * A vault folder on disk (Obsidian's desktop adapter), for the website tests: the website build is
- * written through it and served from disk. Paths are below `basePath`.
- */
-export class FileSystemAdapter extends MemoryAdapter {
-	constructor(public basePath: string) {
-		super();
-	}
-	getBasePath(): string {
-		return this.basePath;
-	}
-	getFullPath(path: string): string {
-		return nodePath.join(this.basePath, path);
-	}
-	private check(path: string): void {
-		if (this.failing.has(path) || [...this.failing].some((f) => path.startsWith(f + '/'))) throw new Error(`EACCES: ${path}`);
-	}
-	override async exists(path: string): Promise<boolean> {
-		return nodeFs.existsSync(this.getFullPath(path));
-	}
-	override async mkdir(path: string): Promise<void> {
-		this.check(path);
-		nodeFs.mkdirSync(this.getFullPath(path), { recursive: true });
-	}
-	override async read(path: string): Promise<string> {
-		return nodeFs.readFileSync(this.getFullPath(path), 'utf8');
-	}
-	override async append(path: string, text: string): Promise<void> {
-		this.check(path);
-		nodeFs.mkdirSync(nodePath.dirname(this.getFullPath(path)), { recursive: true });
-		nodeFs.appendFileSync(this.getFullPath(path), text);
-	}
-	async write(path: string, text: string): Promise<void> {
-		this.check(path);
-		nodeFs.writeFileSync(this.getFullPath(path), text);
-	}
-	async writeBinary(path: string, data: ArrayBuffer): Promise<void> {
-		this.check(path);
-		nodeFs.writeFileSync(this.getFullPath(path), new Uint8Array(data));
-	}
-	async rmdir(path: string, recursive: boolean): Promise<void> {
-		nodeFs.rmSync(this.getFullPath(path), { recursive });
-	}
-	async rename(from: string, to: string): Promise<void> {
-		this.check(to);
-		nodeFs.renameSync(this.getFullPath(from), this.getFullPath(to));
-	}
-	override async stat(path: string): Promise<{ size: number } | null> {
-		return nodeFs.existsSync(this.getFullPath(path)) ? { size: nodeFs.statSync(this.getFullPath(path)).size } : null;
-	}
-	override async list(dir: string): Promise<{ files: string[]; folders: string[] }> {
-		if (!nodeFs.existsSync(this.getFullPath(dir))) return { files: [], folders: [] };
-		const entries = nodeFs.readdirSync(this.getFullPath(dir), { withFileTypes: true });
-		return { files: entries.filter((e) => e.isFile()).map((e) => `${dir}/${e.name}`), folders: entries.filter((e) => e.isDirectory()).map((e) => `${dir}/${e.name}`) };
-	}
-	override async remove(path: string): Promise<void> {
-		nodeFs.rmSync(this.getFullPath(path), { force: true });
 	}
 }
 
@@ -365,6 +302,8 @@ export class Workspace {
 	}
 	/** View types setViewState can open (Web viewer's when its core plugin is on). */
 	viewTypes = new Set<string>(['webviewer']);
+	/** As Web viewer does: a new tab's state has no URL until its page has loaded (tests call load()). */
+	blankFirst = false;
 	revealed: WorkspaceLeaf[] = [];
 	getLeaf(_where?: 'tab' | boolean): WorkspaceLeaf & { openFile: (f: TFile) => Promise<void> } {
 		const leaf = new WorkspaceLeaf(this);
@@ -432,7 +371,7 @@ export class WorkspaceLeaf {
 	/** As Obsidian's: an unknown view type leaves an empty view. */
 	async setViewState(vs: { type: string; state?: Record<string, unknown>; active?: boolean }): Promise<void> {
 		const known = this.workspace?.viewTypes.has(vs.type) === true;
-		this.view = new StateView(known ? vs.type : 'empty', known ? { ...vs.state } : {});
+		this.view = new StateView(known ? vs.type : 'empty', known ? (this.workspace?.blankFirst === true ? { mode: 'blank' } : { ...vs.state }) : {});
 		if (this.workspace !== undefined && !this.workspace.leaves.includes(this)) this.workspace.leaves.push(this);
 	}
 	detach(): void {

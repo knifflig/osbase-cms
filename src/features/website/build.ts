@@ -2,12 +2,13 @@
  * Getting the website build: a development build uses its checkout's `app/dist`; a release downloads
  * `website-<version>.zip` of its own version from the release repository (requestUrl), checks its
  * SHA-256 (the hash written into main.js for the plugin's own repository, else the release's
- * `.sha256` file), and unpacks it (fflate) into `<plugin folder>/website`. A stamp there says which
- * release it holds, so the next open needs no network, and a new plugin version downloads again.
+ * `.sha256` file), and unpacks it (fflate) into a folder outside the vault (src/adapters/website-files.ts
+ * says why). A stamp there says which release it holds, so the next open needs no network, and a new
+ * plugin version downloads again.
  */
-import { type App, requestUrl } from 'obsidian';
+import { requestUrl } from 'obsidian';
 import { isBuildFolder } from '../../adapters/website-server';
-import { absolutePath, readConfigText, writeBuild } from '../../adapters/website-files';
+import { readText, writeBuild } from '../../adapters/website-files';
 import { WebsiteBuildError, WebsiteSetupError } from '../../core/errors';
 import { DEFAULT_RELEASE_REPO } from '../../core/settings/defaults';
 import { checksumUrl, parseChecksum, parseStamp, toHex, unpackZip, type WebsiteStamp, zipUrl } from '../../core/website/release';
@@ -16,13 +17,12 @@ import type { BuildInfo } from './build-info';
 
 const log = logger('website');
 
-/** The unpacked build's folder in the plugin's folder, and its stamp file. */
-export const WEBSITE_DIR = 'website';
+/** The stamp file in the unpacked build's folder. */
 export const STAMP = '.release.json';
 
 export interface BuildRequest {
-	/** The plugin's folder in the vault, e.g. .obsidian/plugins/osbase-cms. */
-	pluginDir: string;
+	/** The absolute folder the build is unpacked into (websiteCacheDir). */
+	dir: string;
 	version: string;
 	repo: string;
 	info: BuildInfo;
@@ -57,18 +57,16 @@ function current(stamp: WebsiteStamp | null, req: BuildRequest): boolean {
 
 /**
  * The absolute folder of the website build to serve, downloaded first if needed. Throws
- * WebsiteSetupError (no build in a development checkout; no folder on disk), WebsiteBuildError.
+ * WebsiteSetupError (no build in a development checkout; not the desktop app), WebsiteBuildError.
  */
-export async function prepareBuild(app: App, req: BuildRequest): Promise<string> {
+export async function prepareBuild(req: BuildRequest): Promise<string> {
 	if (req.info.devDist !== '') {
 		if (!isBuildFolder(req.info.devDist)) throw new WebsiteSetupError('dev-build', req.info.devDist);
 		log.debug('Development build: the website comes from {dir}.', { dir: req.info.devDist });
 		return req.info.devDist;
 	}
-	const dir = `${req.pluginDir}/${WEBSITE_DIR}`;
-	const abs = absolutePath(app, dir);
-	if (abs === null) throw new WebsiteSetupError('mobile');
-	if (current(parseStamp(await readConfigText(app, `${dir}/${STAMP}`)), req) && isBuildFolder(abs)) return abs;
+	const dir = req.dir;
+	if (current(parseStamp(await readText(`${dir}/${STAMP}`)), req) && isBuildFolder(dir)) return dir;
 
 	const url = zipUrl(req.repo, req.version);
 	const ctx = { url, version: req.version, repo: req.repo };
@@ -83,10 +81,10 @@ export async function prepareBuild(app: App, req: BuildRequest): Promise<string>
 	let files;
 	try {
 		files = unpackZip(new Uint8Array(zip));
-		await writeBuild(app, dir, files, { name: STAMP, text: JSON.stringify({ version: req.version, sha256, repo: req.repo } satisfies WebsiteStamp) });
+		await writeBuild(dir, files, { name: STAMP, text: JSON.stringify({ version: req.version, sha256, repo: req.repo } satisfies WebsiteStamp) });
 	} catch (e) {
 		throw new WebsiteBuildError('unpack', ctx, e);
 	}
 	log.info('Unpacked the website {version} ({count} files) into {dir}.', { version: req.version, count: files.size, dir });
-	return abs;
+	return dir;
 }

@@ -21,7 +21,7 @@ export function previewGroup(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 			},
 			{
 				name: 'Release repository',
-				desc: 'The GitHub repository whose release of this plugin version has the website. Change it only for your own fork; its release needs a .sha256 file next to the zip.',
+				desc: "The GitHub repository whose release of this plugin version has the website. Change it only for a fork you trust: its website runs as it is. Its release needs a .sha256 file next to the zip, which only shows the download arrived whole, not who made it.",
 				control: { type: 'text', key: 'website.releaseRepo', placeholder: DEFAULT_RELEASE_REPO, validate: (v: string) => (isRepo(v) ? undefined : 'Enter the repository as owner/name, e.g. knifflig/osbase-cms.') },
 			},
 			{
