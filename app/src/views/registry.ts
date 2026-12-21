@@ -8,12 +8,13 @@ import type { ViewKind, ViewProps } from './types';
 type Views = { [K in ViewKind]: LazyView<ViewProps<K>> };
 
 const placeholder = lazyView(() => import('./placeholder'));
+const signIn = lazyView(() => import('@/auth/sign-in-view'));
 
 export const views: Views = {
 	entry: placeholder,
 	listing: placeholder,
 	'not-found': placeholder,
-	'login-required': placeholder,
+	'login-required': signIn,
 };
 
 /** Starts loading the chunk of a kind's view (nothing for a kind without one); never rejects. */

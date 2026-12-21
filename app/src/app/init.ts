@@ -36,13 +36,15 @@ export async function init(boot: Boot, win: Window = window): Promise<App> {
 	messages.catch(() => undefined);
 	void boot.resolve.then((answer) => answer.status === 200 && preloadView((answer.body as { kind?: unknown } | null)?.kind));
 	const config = parseConfig(await boot.config);
+	// a share link (?share=<token>): the token leaves the address before the router reads it
+	const share = /[?&#]share=/.test(win.location.href) ? (await import('@/auth/share')).takeShare(win, config) : null;
 	const router = createRouter(win, config.router);
 	const path = router.location().path;
 	const shell = await loadShell(config, boot.shell);
 	if (!shell.sites.length) throw new UnknownSiteError(config.site);
 	injectTheme(shell.theme_css, win.document);
-	const pages = createPages(config);
-	if (boot.path) pages.seed(boot.path, boot.resolve);
+	const pages = createPages(config, share ?? {});
+	if (boot.path && !share) pages.seed(boot.path, boot.resolve);
 	const cms = initCms(config, shell, pages);
 	await Promise.all([messages, loadMessages(langOf(shell, path))]);
 	router.start();

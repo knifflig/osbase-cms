@@ -52,13 +52,16 @@ export function cms(): Cms {
 /**
  * supabase-js (auth, realtime, storage) for the parts that need the full client: sign-in, live updates,
  * media signing. A dynamic import, so it is its own chunk and never in the first page's JavaScript;
- * created once. supabase-js stores a session only after someone signs in.
+ * created once. It stores a session only after someone signs in (src/auth/storage.ts).
  */
 export function getSupabase(): Promise<SupabaseClient> {
 	const { config } = cms();
-	supabase ??= import('@supabase/supabase-js').then(({ createClient }) =>
-		// the boot script reads the session supabase-js stores here (src/boot/start.ts, sessionKey)
-		createClient(config.supabaseUrl, config.key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: sessionKey(config.supabaseUrl) } }),
+	supabase ??= Promise.all([import('@supabase/supabase-js'), import('@/auth/storage')]).then(([{ createClient }, { authStorage }]) =>
+		// the boot script reads the session supabase-js stores here (src/boot/start.ts, sessionKey); the
+		// storage writes nothing before someone signs in (src/auth/storage.ts)
+		createClient(config.supabaseUrl, config.key, {
+			auth: { persistSession: true, autoRefreshToken: true, storageKey: sessionKey(config.supabaseUrl), storage: authStorage(config.supabaseUrl) },
+		}),
 	);
 	return supabase;
 }

@@ -1,0 +1,51 @@
+// Share links (API 2.1+): `/<path>?share=<token>` opens a draft its owner shared. The token is taken out
+// of the address bar at once (replaceState) and kept in memory only, so it is never stored, bookmarked
+// from the bar or sent as a Referer. While it is held, pages are read with cms_shared(p_token, p_path);
+// an address the share does not cover (another note, an expired token) is read with cms_resolve as usual.
+// A shared answer is marked `shared: true`: the head manager sets noindex, the preview banner shows.
+// Own code: the share is a CMS function (supabase/versions/cms.v5.sql, cms_shared); nothing upstream reads it.
+import type { Config } from '@/boot/config';
+import type { Answer } from '@/boot/start';
+import { rpc } from '@/cms/rest';
+
+const PARAM = /([?&])share=([^&#]*)&?/;
+
+/** The share token of the address, removed from it (history mode: the query; hash mode: the fragment's). */
+export function takeShareToken(win: Pick<Window, 'location' | 'history'>, hashMode: boolean): string | null {
+	const { pathname, search, hash } = win.location;
+	const part = hashMode ? hash : search;
+	const match = PARAM.exec(part);
+	if (!match) return null;
+	let token: string;
+	try {
+		token = decodeURIComponent(match[2] ?? '');
+	} catch {
+		// a malformed escape: the token as it is (cms_shared answers not-found for a wrong one)
+		token = match[2] ?? '';
+	}
+	const rest = part.replace(PARAM, (_all, lead: string) => lead).replace(/[?&]$/, '');
+	win.history.replaceState(win.history.state, '', hashMode ? pathname + search + rest : pathname + rest + hash);
+	return token || null;
+}
+
+/**
+ * The page request while a share token is held: cms_shared first; its answer stands when it is the note
+ * at this address, else (another note of a one-note share, not-found) cms_resolve answers.
+ */
+export function sharedRequest(config: Config, token: string, resolve: (path: string) => Promise<Answer> = (path) => rpc(config, 'cms_resolve', { p_site: config.site, p_path: path })) {
+	return async (path: string): Promise<Answer> => {
+		const answer = await rpc(config, 'cms_shared', { p_token: token, p_path: path });
+		const body = answer.body as { kind?: unknown; entry?: { path?: unknown }; media?: unknown } | null;
+		if (answer.status === 200 && body?.kind === 'entry' && body.entry?.path === path) {
+			// cms_shared has no media list: a draft's files stay private (the storage policy has no token)
+			return { status: 200, body: { media: [], ...body, shared: true } };
+		}
+		return resolve(path);
+	};
+}
+
+/** At boot, for an address with ?share=: the token taken out of it, and the page request that uses it. */
+export function takeShare(win: Window, config: Config): { request: (path: string) => Promise<Answer> } | null {
+	const token = takeShareToken(win, config.router === 'hash');
+	return token ? { request: sharedRequest(config, token) } : null;
+}

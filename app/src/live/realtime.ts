@@ -1,0 +1,90 @@
+// Live updates over Supabase Realtime (supabase-js, its own chunk, loaded after the first paint). Joins the
+// private topic cms:<site> for everyone and, while someone is signed in, cms-edit:<site> (Realtime's
+// policy lets only the site's editors in; for anyone else the join fails quietly). A batch of changes
+// (src/live/changes.ts) fetches the named pages again in the background (cms().pages.invalidate: the page
+// on screen swaps without a flash, only when it changed), reloads the shell when a menu item changed, and
+// tells listings which bases changed (src/live/bus.ts). After the connection dropped, the page on screen
+// is fetched again when the window gets the focus.
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import { cmsPath } from '@/boot/start';
+import { getSupabase, type Cms } from '@/cms/client';
+import { CHANGE_EVENT, editorTopic, publicTopic } from '@/cms/contract';
+import { emitListingChange } from './bus';
+import { asChange, createChangeQueue, touchesMenus, type Batch } from './changes';
+
+const DROPPED = new Set(['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED']);
+
+export function applyBatch(cms: Cms, batch: Batch): void {
+	cms.pages.invalidate(batch.all ? 'all' : batch.paths);
+	if (touchesMenus(batch, cms.shell().menus.map((m) => m.path))) cms.reloadShell().catch(() => undefined);
+	if (batch.all) emitListingChange('all');
+	else if (batch.bases.length) emitListingChange(batch.bases);
+}
+
+export function connect(cms: Cms, win: Window = window, supabaseOf: () => Promise<SupabaseClient> = getSupabase): () => void {
+	const { site } = cms.config;
+	const queue = createChangeQueue((batch) => applyBatch(cms, batch));
+	let stopped = false;
+	let missed = false;
+	let connected = false;
+	let editor: RealtimeChannel | null = null;
+	let pub: RealtimeChannel | null = null;
+	let client: SupabaseClient | null = null;
+
+	const join = (supabase: SupabaseClient, topic: string, onStatus?: (status: string) => void) =>
+		supabase
+			.channel(topic, { config: { private: true } })
+			.on('broadcast', { event: CHANGE_EVENT }, ({ payload }) => {
+				const change = asChange(payload);
+				if (change) queue.push(change);
+			})
+			.subscribe((status) => onStatus?.(status));
+
+	// the editors' topic follows the session (supabase-js's own auth events, also for a stored session)
+	const syncEditor = (signedIn: boolean) => {
+		if (!client || stopped) return;
+		if (signedIn && !editor) editor = join(client, editorTopic(site));
+		else if (!signedIn && editor) {
+			void client.removeChannel(editor).catch(() => undefined);
+			editor = null;
+		}
+	};
+
+	const onFocus = () => {
+		if (!missed) return;
+		missed = !connected;
+		cms.pages.invalidate([cmsPath(win.location, win.document.baseURI, cms.config.router === 'hash')]);
+		cms.reloadShell().catch(() => undefined);
+	};
+
+	let unsubscribeAuth: () => void = () => undefined;
+	win.addEventListener('focus', onFocus);
+	supabaseOf().then(
+		(supabase) => {
+			if (stopped) return;
+			client = supabase;
+			pub = join(supabase, publicTopic(site), (status) => {
+				if (stopped) return;
+				if (status === 'SUBSCRIBED') connected = true;
+				else if (DROPPED.has(status)) {
+					connected = false;
+					missed = true;
+				}
+			});
+			const { data } = supabase.auth.onAuthStateChange((_event, session) => syncEditor(!!session));
+			unsubscribeAuth = () => data.subscription.unsubscribe();
+		},
+		() => {
+			// supabase-js did not load (offline): the page stays as it is; focus reloads it later
+			missed = true;
+		},
+	);
+
+	return () => {
+		stopped = true;
+		queue.stop();
+		unsubscribeAuth();
+		win.removeEventListener('focus', onFocus);
+		for (const channel of [pub, editor]) if (channel && client) void client.removeChannel(channel).catch(() => undefined);
+	};
+}

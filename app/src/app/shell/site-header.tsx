@@ -4,7 +4,7 @@
 // scheme. From lg up everything sits in the bar; below, and whenever the menu does not fit the bar, a menu
 // button opens the whole menu in a sheet. The logo is a cms_media key: it needs media signing, which the
 // views package adds (until then a logo given as a URL shows, a media key shows the title).
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { useTranslations } from 'use-intl';
 import { DesktopNavLazy } from '@/components/site/desktop-nav-lazy';
 import { HeaderBar } from '@/components/site/header-bar';
@@ -15,6 +15,9 @@ import { HEADER_MENU, menuTree } from '@/cms/menu';
 import { homePath, siteFor } from '@/cms/site';
 import { textDirection } from '@/i18n/direction';
 import { useRouter } from '@/router/context';
+
+// sign-in: its own chunk, so the first page's JavaScript stays within its budget
+const AccountButton = lazy(() => import('@/auth/account-button'));
 
 const isUrl = (value: string | null | undefined): value is string => !!value && /^https?:\/\//.test(value);
 
@@ -54,6 +57,9 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 						</div>
 					</MobileNav>
 				</div>
+				<Suspense>
+					<AccountButton />
+				</Suspense>
 			</HeaderBar>
 		</header>
 	);

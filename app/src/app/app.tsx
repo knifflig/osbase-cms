@@ -9,6 +9,7 @@
 // its own goes to the home it borrows before asking the CMS.
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
 import { IntlProvider, useTranslations } from 'use-intl';
+import { PreviewBanner } from '@/auth/preview-banner';
 import { injectTheme } from '@/boot/start';
 import type { Cms } from '@/cms/client';
 import type { Resolved } from '@/cms/schemas';
@@ -110,6 +111,7 @@ function Site({ cms, prefetcher }: { cms: Cms; prefetcher: Prefetcher }) {
 			<SiteHeader shell={shell} lang={lang} path={path} languages={languages} />
 			<main id="main" tabIndex={-1} aria-busy={busy || undefined} className="min-h-[60vh] outline-none">
 				{busy && <Progress />}
+				<PreviewBanner page={page} />
 				{Gallery && path === '/_ui' ? (
 					<Suspense>
 						<Gallery />

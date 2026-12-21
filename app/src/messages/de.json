@@ -93,5 +93,37 @@
   "LoginRequired": {
     "title": "Nur für Mitglieder",
     "text": "Melde dich an, um diese Seite zu lesen."
+  },
+  "Auth": {
+    "signIn": "Anmelden",
+    "account": "Konto",
+    "signedInAs": "Angemeldet als {email}",
+    "signedIn": "Du bist angemeldet.",
+    "signOut": "Abmelden",
+    "email": "E-Mail",
+    "password": "Passwort",
+    "newPassword": "Neues Passwort",
+    "submit": "Anmelden",
+    "withPassword": "Mit Passwort",
+    "withLink": "Mit einem Link per E-Mail",
+    "sendLink": "Link senden",
+    "linkSent": "Sieh in dein Postfach: der Link meldet dich an.",
+    "forgot": "Passwort vergessen?",
+    "sendReset": "Link zum Zurücksetzen senden",
+    "resetSent": "Sieh in dein Postfach: mit dem Link setzt du ein neues Passwort.",
+    "setPassword": "Passwort setzen",
+    "passwordSet": "Dein neues Passwort ist gesetzt.",
+    "recoveryTitle": "Neues Passwort setzen",
+    "back": "Zurück zur Anmeldung",
+    "or": "oder",
+    "provider": "Weiter mit {provider}",
+    "failed": "Das hat nicht geklappt: {detail}",
+    "dialogTitle": "Bei dieser Website anmelden",
+    "dialogText": "Mitglieder lesen Seiten nur für Mitglieder, Redakteure auch Entwürfe.",
+    "close": "Schließen"
+  },
+  "Preview": {
+    "unpublished": "Nicht veröffentlicht: nur Redakteure sehen diese Seite (Entwurf, geplant oder abgelaufen).",
+    "shared": "Vorschau eines geteilten Entwurfs: nicht veröffentlicht, nur wer den Link hat, sieht ihn."
   }
 }

@@ -93,5 +93,37 @@
   "LoginRequired": {
     "title": "Members only",
     "text": "Sign in to read this page."
+  },
+  "Auth": {
+    "signIn": "Sign in",
+    "account": "Account",
+    "signedInAs": "Signed in as {email}",
+    "signedIn": "You are signed in.",
+    "signOut": "Sign out",
+    "email": "E-mail",
+    "password": "Password",
+    "newPassword": "New password",
+    "submit": "Sign in",
+    "withPassword": "With a password",
+    "withLink": "With a link by e-mail",
+    "sendLink": "Send the link",
+    "linkSent": "Check your e-mail: the link signs you in.",
+    "forgot": "Forgot your password?",
+    "sendReset": "Send a reset link",
+    "resetSent": "Check your e-mail: the link lets you set a new password.",
+    "setPassword": "Set the password",
+    "passwordSet": "Your new password is set.",
+    "recoveryTitle": "Set a new password",
+    "back": "Back to sign-in",
+    "or": "or",
+    "provider": "Continue with {provider}",
+    "failed": "That did not work: {detail}",
+    "dialogTitle": "Sign in to this site",
+    "dialogText": "Members read members-only pages; editors also read drafts.",
+    "close": "Close"
+  },
+  "Preview": {
+    "unpublished": "Not published: only editors see this page (a draft, scheduled or expired).",
+    "shared": "Preview of a shared draft: not published, and only people with the link see it."
   }
 }
