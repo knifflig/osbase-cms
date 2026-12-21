@@ -1,5 +1,7 @@
 // A small least-recently-used map: reading or writing a key makes it the newest; past `max` keys the
 // oldest goes. In memory only (the privacy rule: no storage for anonymous visitors).
+// Own code: lru-cache and quick-lru were checked; both are bigger for features this needs none of (TTL,
+// size accounting, disposal), and a Map, which keeps insertion order, already does the work.
 export class Lru<K, V> {
 	readonly #map = new Map<K, V>();
 	constructor(readonly max: number) {

@@ -4,13 +4,19 @@
 // - prefetch(path): fetches a page that is not cached or is older than `fresh` (hover, focus, viewport)
 // - invalidate(paths | 'all'): fetches those pages again (live updates, src/live); subscribers hear of
 //   every page whose content changed
+// - an answer older than the newest one applied to a page is dropped; the page last load()ed (the one on
+//   screen) is never evicted by prefetching
+// Own code: TanStack Query and SWR were checked; both bring a React layer and options this needs none of,
+// several kB gzip more on a first page that has no room for them (.size-limit.js), against about a hundred
+// lines here on top of src/cms/lru.ts.
 import type { Config } from '@/boot/config';
 import type { Answer } from '@/boot/start';
 import { Lru } from './lru';
 import { bodyOf, rpc } from './rest';
 import { parseAs, resolved, type Resolved } from './schemas';
 
-type Slot = { value?: Resolved; error?: unknown; pending?: Promise<Resolved>; at: number };
+/** `seq`: requests started for this page; `done`: the newest of them whose answer was applied. */
+type Slot = { value?: Resolved; error?: unknown; pending?: Promise<Resolved>; at: number; seq: number; done: number };
 
 export type PageState = { status: 'loading' } | { status: 'ready'; page: Resolved } | { status: 'error'; error: unknown };
 
@@ -30,6 +36,7 @@ export function createPages(
 	const cache = new Lru<string, Slot>(max);
 	const states = new Map<string, PageState>();
 	const listeners = new Set<(path: string) => void>();
+	let pinned: string | undefined;
 
 	const notify = (path: string) => {
 		states.delete(path);
@@ -37,18 +44,26 @@ export function createPages(
 	};
 
 	function fetchInto(path: string, answer: Promise<Answer>): Promise<Resolved> {
-		const slot: Slot = cache.peek(path) ?? { at: 0 };
+		const slot: Slot = cache.peek(path) ?? { at: 0, seq: 0, done: 0 };
+		const seq = ++slot.seq;
+		const settle = () => {
+			if (seq === slot.seq) slot.pending = undefined;
+			// an answer that overtook this one was applied already: this one is out of date
+			if (seq < slot.done) return false;
+			slot.done = seq;
+			return true;
+		};
 		const pending = answer.then(parseResolved).then(
 			(value) => {
+				if (!settle()) return slot.value ?? value;
 				const changed = JSON.stringify(value) !== JSON.stringify(slot.value);
-				Object.assign(slot, { value, error: undefined, pending: undefined, at: now() });
+				Object.assign(slot, { value, error: undefined, at: now() });
 				if (changed) notify(path);
 				return value;
 			},
 			(error: unknown) => {
-				slot.pending = undefined;
 				// a failed revalidation keeps the page the reader has; a first load shows the error
-				if (!slot.value) {
+				if (settle() && !slot.value) {
 					slot.error = error;
 					notify(path);
 				}
@@ -56,7 +71,10 @@ export function createPages(
 			},
 		);
 		slot.pending = pending;
+		// the page on screen becomes the newest first, so adding this one cannot evict it
+		if (pinned !== undefined) cache.get(pinned);
 		cache.set(path, slot);
+		for (const key of states.keys()) if (!cache.has(key)) states.delete(key);
 		return pending;
 	}
 
@@ -69,6 +87,7 @@ export function createPages(
 		},
 		/** The page: from the cache at once (and revalidated in the background), else fetched. */
 		load(path: string): Promise<Resolved> {
+			pinned = path;
 			const slot = cache.get(path);
 			if (slot?.pending) return slot.pending;
 			if (slot?.value) {

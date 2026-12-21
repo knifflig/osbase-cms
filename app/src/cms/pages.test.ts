@@ -73,4 +73,28 @@ describe('the page cache', () => {
 		expect(pages.peek('/a')).toBeUndefined();
 		expect(pages.peek('/d')?.kind).toBe('not-found');
 	});
+	it('forgets the state of an evicted page and never evicts the page on screen', async () => {
+		const { pages } = setup();
+		await pages.load('/en');
+		await pages.load('/a');
+		expect(pages.state('/a').status).toBe('ready');
+		await pages.load('/en');
+		for (const path of ['/b', '/c', '/d']) pages.prefetch(path);
+		await vi.waitFor(() => expect(pages.peek('/d')).toBeDefined());
+		expect(pages.peek('/en')?.kind).toBe('entry');
+		expect(pages.peek('/a')).toBeUndefined();
+		expect(pages.state('/a').status).toBe('loading');
+	});
+	it('drops an answer that is older than the one already applied', async () => {
+		const { pages, request } = setup();
+		let answerOld: (a: Answer) => void = () => undefined;
+		pages.seed('/en', new Promise<Answer>((r) => (answerOld = r)));
+		request.mockResolvedValueOnce(ok({ kind: 'not-found' }));
+		pages.invalidate(['/en']);
+		await vi.waitFor(() => expect(pages.peek('/en')?.kind).toBe('not-found'));
+		answerOld(ok(answers['/en']));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(pages.peek('/en')?.kind).toBe('not-found');
+		expect(pages.state('/en')).toMatchObject({ status: 'ready', page: { kind: 'not-found' } });
+	});
 });
