@@ -1,8 +1,10 @@
 # <div align="center">osBase CMS</div>
 
-<div align="center">
-Write in Obsidian. Publish on your site. Your notes become the pages, posts and menus of your website, stored in your own Supabase project.
-</div>
+osBase CMS is a realtime website editor, right in your Obsidian vault. Write your pages, blog posts, menus and authors as notes, and mark each one as Draft, Scheduled or Published. SupaBase Jump copies them to your own Supabase project, and the plugin keeps them in order there.
+
+With most tools that publish from Obsidian, editing a note doesn't change your website yet. Someone first has to publish the whole site again, often in steps made for developers, and until then visitors see the old version. osBase CMS doesn't need that step. Your notes wait in a database, and your website reads them the moment a visitor opens a page. Fix a typo or schedule a post, and the site shows it as soon as Obsidian has synced.
+
+You still need a website on top, built once. That part is simple, because osBase CMS already delivers everything it shows: texts, images, menus and languages. I'm working on a ready-made website template that will make starting even easier.
 
 <br />
 
