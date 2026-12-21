@@ -7,7 +7,7 @@ import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from './account-button';
-import { auth } from './state';
+import { auth, OTHER_BROWSER } from './state';
 import { oauthProviders, sendMagicLink, sendPasswordReset, setNewPassword, signInWithPassword, signInWithProvider } from './session';
 
 type Mode = 'password' | 'link' | 'reset';
@@ -46,7 +46,7 @@ function Message({ status, done }: { status: Status; done?: string }) {
 	if (status.kind === 'error')
 		return (
 			<p role="alert" className="text-sm text-destructive">
-				{t('failed', { detail: status.detail })}
+				{status.detail === OTHER_BROWSER ? t('otherBrowser') : t('failed', { detail: status.detail })}
 			</p>
 		);
 	if (status.kind === 'done' && done)

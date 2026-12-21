@@ -4,6 +4,9 @@
 import { sessionKey } from '@/boot/start';
 
 export type Reader = { email: string | null };
+
+/** `error` of a sign-in link opened in a browser that did not ask for it (src/auth/storage.ts takeAuthReturn); the form says so in words. */
+export const OTHER_BROWSER = 'cms:other-browser';
 /** recovery: a password reset link came back (new-password form); error: a sign-in that failed on its way back */
 type State = { reader: Reader | null; recovery: boolean; error: string | null };
 

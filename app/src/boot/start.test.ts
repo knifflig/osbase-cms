@@ -61,9 +61,9 @@ describe('rpc', () => {
 
 describe('injectTheme', () => {
 	it('keeps one <style id="cms-theme">, replaces its text and keeps it after the app\'s styles', () => {
-		injectTheme(':root{--a:1}');
+		injectTheme(':root{--a:1}', document);
 		document.head.append(document.createElement('link'));
-		injectTheme(':root{--a:2}');
+		injectTheme(':root{--a:2}', document);
 		expect(document.head.lastElementChild?.id).toBe('cms-theme');
 		const styles = document.querySelectorAll('style#cms-theme');
 		expect(styles).toHaveLength(1);

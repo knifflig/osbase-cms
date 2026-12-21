@@ -7,6 +7,7 @@
 // screen and the shell are fetched again as soon as it joins again, or when the window gets the focus.
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { cmsPath } from '@/boot/start';
+import { borrowedToken } from '@/auth/borrowed';
 import { getSupabase, type Cms } from '@/cms/client';
 import { emitListingChange } from './bus';
 import { asChange, createChangeQueue, touchesMenus, type Batch } from './changes';
@@ -95,8 +96,12 @@ export function connect(cms: Cms, win: Window = window, supabaseOf: () => Promis
 			if (stopped) return;
 			client = supabase;
 			pub = join(supabase, topics.public(site));
-			const { data } = supabase.auth.onAuthStateChange((_event, session) => syncEditor(!!session));
-			unsubscribeAuth = () => data.subscription.unsubscribe();
+			// a lent sign-in (Obsidian's preview) is an editor's, and supabase-js has no auth client then
+			if (borrowedToken()) syncEditor(true);
+			else {
+				const { data } = supabase.auth.onAuthStateChange((_event, session) => syncEditor(!!session));
+				unsubscribeAuth = () => data.subscription.unsubscribe();
+			}
 		},
 		() => {
 			// supabase-js did not load (offline): the page stays as it is; focus reloads it later

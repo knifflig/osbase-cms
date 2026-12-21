@@ -2,11 +2,15 @@
 // first page never waits for supabase-js (src/cms/supabase.ts loads it later, for auth, realtime and
 // storage).
 import type { Config } from '@/boot/config';
+import { borrowedToken } from '@/auth/borrowed';
 import { rpc as bootRpc, storedToken, type Answer } from '@/boot/start';
 
-/** The reader's token while a stored session is valid, else null (the key is used). */
+/**
+ * The reader's token: the one Obsidian's preview lends (src/auth/borrowed.ts), else a stored session's
+ * while it is valid, else null (the key is used).
+ */
 export function readerToken(config: Pick<Config, 'supabaseUrl'>): string | null {
-	return storedToken(config.supabaseUrl, () => window.localStorage);
+	return borrowedToken() ?? storedToken(config.supabaseUrl, () => window.localStorage);
 }
 
 export class CmsRequestError extends Error {

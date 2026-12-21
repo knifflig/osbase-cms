@@ -6,6 +6,7 @@
 // no switch of its own that keeps it from writing before a sign-in.
 import type { SupportedStorage } from '@supabase/supabase-js';
 import { sessionKey } from '@/boot/start';
+import { auth, OTHER_BROWSER } from './state';
 
 let armed = false;
 let pending: URLSearchParams | null = null;
@@ -24,11 +25,19 @@ export function arm(): void {
 /** The query parameters Supabase Auth adds to the address it sends the reader back to (PKCE, and errors). */
 const RETURN_KEYS = ['code', 'sb_flow_id', 'error', 'error_code', 'error_description'];
 
+/** Supabase Auth's PKCE codes are UUIDs (auth's flow state: uuid.NewV4). */
+const AUTH_CODE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * At boot, before the router reads the address (src/app/init.ts): the answer of a sign-in (magic link,
  * password reset, OAuth: `?code=…` with PKCE, or `?error_description=…`) leaves the address and is kept in
  * memory for src/auth/session.ts. A `code` counts only when this browser started that sign-in (its code
- * verifier is stored), so a page's own `?code=` stays. Old implicit-flow links (`#access_token=…`) are
+ * verifier is stored), so a page's own `?code=` stays. A sign-in link opened in another browser (or after
+ * the verifier was cleared) cannot complete: when the code still looks like Supabase's (a UUID, or with
+ * auth-js's `sb_flow_id` beside it) it leaves the address too and the sign-in form says to open the link
+ * in the browser that asked for it. A page's own `?code=` that is neither stays, and nothing is said:
+ * supabase-js adds `sb_flow_id` only with an experimental option this app leaves off, so the UUID is the
+ * mark that is there. Old implicit-flow links (`#access_token=…`) are
  * removed and answered with an error: their tokens are never used, and in hash mode the fragment is the
  * route, so it must not be read as one.
  */
@@ -37,7 +46,15 @@ export function takeAuthReturn(win: Pick<Window, 'location' | 'history' | 'local
 	const query = url.searchParams;
 	let found: URLSearchParams | null = null;
 	const started = () => [verifierKey(supabaseUrl, query.get('sb_flow_id')), verifierKey(supabaseUrl)].some((key) => win.localStorage.getItem(key) !== null);
-	if (query.has('error_description') || (query.has('code') && started())) {
+	const code = query.get('code');
+	if (code !== null && !started() && (AUTH_CODE.test(code) || query.has('sb_flow_id'))) {
+		query.delete('code');
+		query.delete('sb_flow_id');
+		win.history.replaceState(win.history.state, '', url.href);
+		auth.set({ error: OTHER_BROWSER });
+		return;
+	}
+	if (query.has('error_description') || (code !== null && started())) {
 		found = new URLSearchParams();
 		for (const key of RETURN_KEYS) {
 			const value = query.get(key);

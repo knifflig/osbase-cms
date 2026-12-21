@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cmsFetch, config } from '@/test/cms';
-import { configFromHash, fromBase64Url, readConfig, start } from './launch';
+import { readConfig, start } from './launch';
+import { configFromHash, fromBase64Url, trustsFragment } from './start';
 
 const encode = (value: unknown) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -45,6 +46,34 @@ describe('the config in the fragment', () => {
 			}) as unknown as Window;
 		await expect(readConfig(at('http://127.0.0.1:8123'), () => Promise.reject(new Error('no fetch')))).resolves.toEqual(config);
 		await expect(readConfig(at('http://127.0.0.1.evil.example'), () => Promise.reject(new Error('no fetch')))).rejects.toThrow('no fetch');
+	});
+	it('is read in blob: and about:srcdoc documents (the preview on iOS), keeping the hash route', async () => {
+		for (const href of ['blob:capacitor://localhost/6f1c2d3e-0000-4000-8000-000000000000', 'about:srcdoc']) {
+			const replaced: string[] = [];
+			const loc = new URL(`${href}#/en/journal?x=1&cms=${encode(config)}`);
+			const win = {
+				location: loc,
+				history: { state: null, replaceState: (_s: unknown, _t: string, url: string) => replaced.push(url) },
+				document: { baseURI: 'capacitor://localhost/_capacitor_file_/vault/app/' },
+			} as unknown as Window;
+			await expect(readConfig(win, () => Promise.reject(new Error('no fetch')))).resolves.toEqual(config);
+			expect(replaced).toEqual([`${href}#/en/journal?x=1`]);
+		}
+	});
+	it('trusts the fragment only on this device and in blob:/about: documents', () => {
+		const at = (href: string) => trustsFragment(new URL(href));
+		expect(at('http://127.0.0.1:8123/')).toBe(true);
+		expect(at('http://localhost:5173/')).toBe(true);
+		expect(at('blob:http://127.0.0.1:8123/abc')).toBe(true);
+		expect(at('about:srcdoc')).toBe(true);
+		expect(at('https://site.example/')).toBe(false);
+		expect(at('http://127.0.0.1.evil.example/')).toBe(false);
+		expect(at('http://evil.example/127.0.0.1')).toBe(false);
+		expect(at('file:///index.html')).toBe(false);
+	});
+	it('keeps the route before &cms= (the plugin sends #/<path>&cms=…)', () => {
+		expect(configFromHash(`#/en/journal/post&cms=${encode(config)}`)).toEqual({ config, hash: '#/en/journal/post' });
+		expect(configFromHash(`#/en/post?share=t&cms=${encode(config)}`)).toEqual({ config, hash: '#/en/post?share=t' });
 	});
 	it('falls back to config.json on 127.0.0.1 when the fragment has none (a sign-in coming back)', async () => {
 		const { fetch, calls } = cmsFetch();

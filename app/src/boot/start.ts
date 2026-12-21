@@ -52,6 +52,9 @@ export function storedToken(supabaseUrl: string, storage: () => Pick<Storage, 'g
 	return typeof token === 'string' && expires > now + 30_000 ? token : null;
 }
 
+/** The answer of a request that failed (or could not start): status 0 with the reason. */
+export const failed = (error: unknown): Answer => ({ status: 0, body: String(error) });
+
 /** POST /rest/v1/rpc/<name>, never rejecting: a failed request answers status 0 with the reason. */
 export function rpc(config: { supabaseUrl: string; key: string }, name: string, args: object, token: string | null, fetchFn: Fetch = fetch): Promise<Answer> {
 	return fetchFn(`${config.supabaseUrl.replace(/\/$/, '')}/rest/v1/rpc/${name}`, {
@@ -60,7 +63,7 @@ export function rpc(config: { supabaseUrl: string; key: string }, name: string, 
 		body: JSON.stringify(args),
 	}).then(
 		(r) => r.json().catch(() => null).then((body: unknown) => ({ status: r.status, body })),
-		(error: unknown) => ({ status: 0, body: String(error) }),
+		failed,
 	);
 }
 
@@ -94,7 +97,7 @@ export function cmsPath(loc: Pick<Location, 'pathname' | 'hash'>, baseURI: strin
  * of <head>: theme_css sets the same :root tokens as the app's stylesheet and wins by coming after it
  * (the dev server adds its styles later, so the app calls this again once it has mounted).
  */
-export function injectTheme(css: string, doc: Document = document): void {
+export function injectTheme(css: string, doc: Document): void {
 	const style = doc.getElementById('cms-theme') ?? Object.assign(doc.createElement('style'), { id: 'cms-theme' });
 	if (style.textContent !== css) style.textContent = css;
 	if (doc.head.lastElementChild !== style) doc.head.append(style);
@@ -108,3 +111,29 @@ export function injectTheme(css: string, doc: Document = document): void {
 export function inDocument(loc: Pick<Location, 'href'>, tail: string): string {
 	return loc.href.replace(/[?#].*$/, '') + tail;
 }
+
+/** base64url (RFC 4648 §5, padding optional) to text, as UTF-8. */
+export function fromBase64Url(text: string): string {
+	const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+	return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
+}
+
+/**
+ * The config in the URL fragment, and the fragment without it (null when the fragment has none). Obsidian's
+ * preview opens the app with `#/<cms path>&cms=<base64url JSON>` (or `#cms=…` alone) and sends a new
+ * access token the same way (src/auth/borrowed.ts): the route before `&cms=` stays.
+ */
+export function configFromHash(hash: string): { config: unknown; hash: string } | null {
+	const match = /[#&]cms=([\w-]+)/.exec(hash);
+	if (!match) return null;
+	const rest = hash.replace(match[0], '').replace(/^#?&?/, '');
+	return { config: JSON.parse(fromBase64Url(match[1] as string)), hash: rest ? `#${rest}` : '' };
+}
+
+/**
+ * Whether the fragment may carry the config here: in documents no link from outside can open. That is a
+ * page on this device (the plugin's preview server listens on 127.0.0.1 and accepts localhost,
+ * src/adapters/website-server.ts), and a `blob:` or `about:srcdoc` document, which only the page that
+ * made it can show (the preview on iOS). One test on protocol + hostname, to keep the boot script small.
+ */
+export const trustsFragment = (loc: Pick<Location, 'protocol' | 'hostname'>) => /^(blob:|about:|https?:(127\.0\.0\.1|localhost))$/.test(loc.protocol + loc.hostname);

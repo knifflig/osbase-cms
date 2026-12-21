@@ -96,9 +96,10 @@ export function feedUrl(supabaseUrl: string, key: string, site: string, lang: st
 }
 
 /**
- * The app's configuration: `config.json` next to index.html on a host, or the URL fragment of the
- * first URL in Obsidian's preview (`#cms=<base64url JSON>`). Never content, never a secret: the
- * publishable key is public by design.
+ * The app's configuration: `config.json` next to index.html on a host, or the URL fragment in Obsidian's
+ * preview (`#/<cms path>&cms=<base64url JSON>`, read only on 127.0.0.1/localhost and in blob: and
+ * about:srcdoc documents, src/boot/launch.ts trustsFragment). Never content; the publishable key is
+ * public by design. The one exception is `accessToken`, which only the preview sends.
  */
 export const appConfig = z.object({
 	supabaseUrl: z.string(),
@@ -107,5 +108,13 @@ export const appConfig = z.object({
 	preview: z.optional(z.boolean()),
 	/** How the router reads addresses: the History API (default) or the fragment (#/en/post). */
 	router: z.optional(z.enum(['history', 'hash'])),
+	/**
+	 * Preview only: a short-lived access token of the editor's SupaBase Jump sign-in, which Obsidian lends
+	 * the preview so it reads as that editor (members-only pages, drafts, the editors' live topic). The app
+	 * sends it as the bearer of every request and to Realtime, never refreshes it and never stores it; the
+	 * plugin sends a new one before it expires as a new fragment (src/auth/borrowed.ts). Never the refresh
+	 * token: two clients refreshing one token would trip Supabase's reuse detection and sign Jump out.
+	 */
+	accessToken: z.optional(z.string()),
 });
 export type AppConfig = z.infer<typeof appConfig>;

@@ -74,7 +74,7 @@ function Site({ cms, prefetcher }: { cms: Cms; prefetcher: Prefetcher }) {
 		() => cms.pages.state(path),
 	);
 
-	useEffect(() => injectTheme(shell.theme_css), [shell.theme_css]);
+	useEffect(() => injectTheme(shell.theme_css, document), [shell.theme_css]);
 	useEffect(() => {
 		if (redirect) router.navigate(redirect, { replace: true });
 		else if (!(import.meta.env.DEV && path === '/_ui')) cms.pages.load(path).catch(() => undefined);

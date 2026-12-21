@@ -120,7 +120,8 @@
     "failed": "That did not work: {detail}",
     "dialogTitle": "Sign in to this site",
     "dialogText": "Members read members-only pages; editors also read drafts.",
-    "close": "Close"
+    "close": "Close",
+    "otherBrowser": "Open the sign-in link in the browser where you asked for it: it works only there."
   },
   "Preview": {
     "unpublished": "Not published: only editors see this page (a draft, scheduled or expired).",

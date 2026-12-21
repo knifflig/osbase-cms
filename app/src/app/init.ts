@@ -1,7 +1,8 @@
 // Boot, after the bundle has loaded: validates the config, takes the shell and the first page the boot
 // script asked for, sets up the CMS client and the router, and loads the page's messages meanwhile.
 import type { Boot } from '@/boot/start';
-import { cmsPath, injectTheme } from '@/boot/start';
+import { followHandoff, lendToken } from '@/auth/borrowed';
+import { cmsPath, injectTheme, trustsFragment } from '@/boot/start';
 import { initCms, type Cms } from '@/cms/client';
 import { createPages } from '@/cms/pages';
 import { langOf } from '@/cms/site';
@@ -36,11 +37,18 @@ export async function init(boot: Boot, win: Window = window): Promise<App> {
 	const messages = loadMessages(guessLang(cmsPath(loc, win.document.baseURI, loc.hash.startsWith('#/'))));
 	messages.catch(() => undefined);
 	void boot.resolve.then((answer) => answer.status === 200 && preloadView((answer.body as { kind?: unknown } | null)?.kind));
-	const config = (await validate).parseConfig(await boot.config);
+	// the preview's lent sign-in leaves the config: src/auth/borrowed.ts holds (and refreshes) it
+	const { accessToken, ...config } = (await validate).parseConfig(await boot.config);
+	if (accessToken) lendToken(accessToken);
 	// a share link (?share=, #share=) or a sign-in's answer (?code=, errors, old #access_token= links): it
 	// leaves the address before the router reads it (src/auth/share.ts)
 	const share = /[?&#](share|code|access_token|error_description)=/.test(win.location.href) ? (await import('@/auth/share')).takeShare(win, config) : null;
 	const router = createRouter(win, config.router);
+	// a new lent token arrives in the fragment; taken out before the router (started below) reads it
+	if (trustsFragment(win.location)) {
+		const keep = () => (config.router === 'hash' ? `#${router.location().path}${router.location().search}` : '');
+		followHandoff(win, config, keep);
+	}
 	const path = router.location().path;
 	const shell = await (await validate).loadShell(config, boot.shell);
 	if (!shell.sites.length) throw new UnknownSiteError(config.site);

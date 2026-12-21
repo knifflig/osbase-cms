@@ -70,7 +70,7 @@ Upload the contents of `dist/` and add a `config.json` next to `index.html`:
 
 **Unknown paths.** With history routing, the host must answer every path with `index.html`. The best hosts do that with status 200; `dist/_redirects` (`/* /index.html 200`) sets it up on Netlify and Cloudflare Pages. Hosts that only offer a 404 page, such as GitHub Pages, use `dist/404.html`, a copy of `index.html`: the page works, but deep links come back with status 404, which search engines don't index. Prefer a host with a 200 fallback, or use hash routing.
 
-**Sign-in.** Sign-in links and OAuth return to the page the reader started from. Add your site's address to the redirect URLs in your Supabase project's Auth settings (for the preview in Obsidian: `http://127.0.0.1:<port>`, the address in **Settings → osBase CMS → Website → Preview in Obsidian**).
+**Sign-in.** Sign-in links and OAuth return to the page the reader started from. Add your site's address to the redirect URLs in your Supabase project's Auth settings (for the preview in Obsidian: `http://127.0.0.1:<port>`, the address in **Settings → osBase CMS → Website → Preview in Obsidian**). A sign-in link works only in the browser where the reader asked for it; opened anywhere else, the app takes the code out of the address and says so.
 
 **Sitemap.** `dist/robots.txt` is a template: replace `%SITEMAP_URL%` with your site's sitemap and remove the `#`:
 
@@ -78,7 +78,9 @@ Upload the contents of `dist/` and add a `config.json` next to `index.html`:
 Sitemap: https://your-project.supabase.co/rest/v1/rpc/cms_sitemap?site=your-site&apikey=sb_publishable_your-publishable-key
 ```
 
-On the local preview server and on `localhost`, a `#cms=` fragment can carry the configuration instead of `config.json`. Anywhere else the app ignores it, so a link can't point a deployed site at another server.
+**Preview in Obsidian.** The plugin opens this same build in its own tab and passes the configuration in the fragment instead of `config.json`: `#/<cms path>&cms=<base64url JSON>` (or `#cms=…` alone). The app reads it only on `127.0.0.1` and `localhost` and in `blob:` and `about:srcdoc` documents, which no link from outside can open; it takes `cms=` out of the address at once and keeps the route. Anywhere else the app removes and ignores it, so a link can't point a deployed site at another server.
+
+The preview's configuration may carry `accessToken`, a short-lived access token of the editor's SupaBase Jump sign-in, so the preview reads as that editor (members-only pages, drafts, the editors' live updates). The app sends it with every request, signs media and joins Realtime with it, hides **Sign in** and **Account**, and never stores or refreshes it. Before it expires, the plugin sets a new fragment, `#<current route>&cms=<base64url JSON>` with the same `supabaseUrl` and `site` and the new `accessToken`; the app swaps the token without a reload. A fragment for another server or site is ignored. The plugin never sends the refresh token: two clients refreshing one token would trip Supabase's reuse detection and sign Jump out.
 
 ## Search engines and link previews
 
@@ -91,7 +93,7 @@ The app renders in the browser, and that has costs:
 
 ## Privacy
 
-An anonymous visitor gets no cookies and nothing in web storage, and the app makes no requests to third parties: fonts are bundled. After someone signs in, Supabase keeps their session in `localStorage`. That is needed for the sign-in and needs no consent banner. Share tokens (`?share=` or `#share=`) are taken out of the address at once and kept in memory only. `npm run check:bundle` fails when a built module writes web storage or names a third-party host, other than the listed exceptions.
+An anonymous visitor gets no cookies and nothing in web storage, and the app makes no requests to third parties: fonts are bundled. After someone signs in, Supabase keeps their session in `localStorage`. That is needed for the sign-in and needs no consent banner. Share tokens (`?share=` or `#share=`) and the preview's lent `accessToken` are taken out of the address at once and kept in memory only. `npm run check:bundle` fails when a built module writes web storage or names a third-party host, other than the listed exceptions.
 
 ## Budgets
 
