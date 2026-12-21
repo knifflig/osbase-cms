@@ -35,6 +35,10 @@ window.localStorage?.setItem('k', 'v');`;
 		expect(writesStorage).toBe(true);
 		expect(scanSource(`// localStorage.setItem('a', 'b')\nconst s = sessionStorage.getItem('a');`, 'src/y.ts').writesStorage).toBe(false);
 		expect(scanSource(`sessionStorage['setItem']('a', 'b');`, 'src/z.tsx').writesStorage).toBe(true);
+		// indirect writes: through a helper, a variable or a destructured method
+		expect(scanSource(`const store = () => window.localStorage;\nstore().setItem('a', 'b');`, 'src/w.ts').writesStorage).toBe(true);
+		expect(scanSource(`const s = localStorage; s.setItem('a', 'b');`, 'src/v.ts').writesStorage).toBe(true);
+		expect(scanSource(`const { setItem } = localStorage;`, 'src/u.ts').writesStorage).toBe(true);
 	});
 	it('takes class-like tokens from string literals and finds them as escaped selectors', () => {
 		expect([...classTokens(`cn("data-[state=open]:bg-muted size-4", 'hover:text-signal plain')`)]).toEqual(['data-[state=open]:bg-muted', 'size-4', 'hover:text-signal', 'plain']);

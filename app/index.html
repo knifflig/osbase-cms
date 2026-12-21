@@ -6,6 +6,9 @@
 		<base href="/" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="color-scheme" content="light dark" />
+		<!-- no Referer on any request: nothing needs it (Supabase checks Origin; sign-in sends redirectTo
+		     itself), and an address can hold a share token or a sign-in code -->
+		<meta name="referrer" content="no-referrer" />
 		<title>Website</title>
 		<!-- cms:site-head: the export writes the site-level tags here (title, description, Open Graph) -->
 		<!--cms:boot-->

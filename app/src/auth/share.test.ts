@@ -17,6 +17,14 @@ describe('share links', () => {
 		takeShareToken(alone, false);
 		expect(alone.history.replaceState).toHaveBeenCalledWith({ key: 'k' }, '', '/en/draft');
 	});
+	it('take a #share= fragment out of the address (history mode), keeping another fragment', () => {
+		const w = win('https://site.example/en/draft#share=f%2B2');
+		expect(takeShareToken(w, false)).toBe('f+2');
+		expect(w.history.replaceState).toHaveBeenCalledWith({ key: 'k' }, '', '/en/draft');
+		const mixed = win('https://site.example/en/draft?x=1#top&share=t');
+		expect(takeShareToken(mixed, false)).toBe('t');
+		expect(mixed.history.replaceState).toHaveBeenCalledWith({ key: 'k' }, '', '/en/draft?x=1#top');
+	});
 	it('take the token out of the fragment (hash mode)', () => {
 		const w = win('https://site.example/#/en/draft?share=t9');
 		expect(takeShareToken(w, true)).toBe('t9');

@@ -37,6 +37,11 @@ export const STORAGE_WRITERS = [
 	// supabase-js's storage (auth.storage): it passes auth-js's writes on, and refuses them until the
 	// reader starts to sign in or already has a session (the privacy rule; src/auth/storage.test.ts)
 	'src/auth/storage.ts',
+	// Realtime's transport notes a long-poll fallback in the sessionStorage realtime-js hands it;
+	// src/auth/supabase.ts hands it one in memory (memoryStorage), so it never reaches the browser's
+	'node_modules/@supabase/phoenix/',
+	// that memory storage itself: a Map, no web storage
+	'src/auth/supabase.ts',
 ];
 
 const isLibrary = (file) => LIBRARY.some((dir) => file.startsWith(dir));
@@ -63,12 +68,16 @@ export function scanSource(text, fileName = 'module.tsx') {
 	const kind = /\.tsx$/.test(fileName) ? ts.ScriptKind.TSX : /\.jsx?$|\.mjs$|\.cjs$/.test(fileName) ? ts.ScriptKind.JSX : ts.ScriptKind.TS;
 	const visit = (node) => {
 		if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) strings.push(node.text);
-		// localStorage.setItem(...), window.sessionStorage?.setItem(...), storage['setItem'](...)
-		if (ts.isCallExpression(node)) {
-			const callee = node.expression;
-			const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isElementAccessExpression(callee) && ts.isStringLiteralLike(callee.argumentExpression) ? callee.argumentExpression.text : '';
-			if (name === 'setItem' && /\b(local|session)Storage\b/.test(callee.expression.getText(source))) writesStorage = true;
-		}
+		// any use of setItem, on any receiver (the whole module counts): localStorage.setItem(...),
+		// store().setItem(...), storage?.['setItem'](...), const { setItem } = localStorage
+		const name = ts.isPropertyAccessExpression(node)
+			? node.name.text
+			: ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)
+				? node.argumentExpression.text
+				: ts.isBindingElement(node)
+					? (node.propertyName ?? node.name).getText(source)
+					: '';
+		if (name === 'setItem') writesStorage = true;
 		ts.forEachChild(node, visit);
 	};
 	const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, kind);

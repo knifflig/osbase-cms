@@ -12,8 +12,9 @@ export type HeadInput = { shell: Shell; lang: string; path: string; page: Resolv
 
 export function useHead({ shell, lang, path, page }: HeadInput): void {
 	const router = useRouter();
-	// while the next address loads, the last page stays on screen: its head stays until the new one is there
-	const stale = page?.kind === 'entry' && page.entry.path !== path.toLowerCase();
+	// while the next address loads, the last page stays on screen: its head stays until the page resolved
+	// for this address (the page cache's own entry) is there
+	const stale = !page || cms().pages.peek(path) !== page;
 	useEffect(() => {
 		if (stale) return;
 		let current = true;

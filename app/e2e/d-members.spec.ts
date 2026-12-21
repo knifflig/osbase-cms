@@ -1,10 +1,10 @@
 // Members-only pages: anonymously the sign-in view (and nothing stored), after signing in the page, with
-// the session stored. Needs a member of the dev stack: CMS_E2E_EMAIL and CMS_E2E_PASSWORD.
+// the session stored. Needs a member of the dev stack: E2E_MEMBER_EMAIL and E2E_MEMBER_PASSWORD.
 import { expect, test } from '@playwright/test';
 
 const MEMBERS = '/en/journal/croissants';
-const email = process.env.CMS_E2E_EMAIL;
-const password = process.env.CMS_E2E_PASSWORD;
+const email = process.env.E2E_MEMBER_EMAIL;
+const password = process.env.E2E_MEMBER_PASSWORD;
 
 const stored = (page: import('@playwright/test').Page) => page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length, cookie: document.cookie }));
 
@@ -19,7 +19,7 @@ test('a members-only page asks an anonymous visitor to sign in, and stores nothi
 });
 
 test('after signing in, the members-only page shows its content', async ({ page }) => {
-	test.skip(!email || !password, 'set CMS_E2E_EMAIL and CMS_E2E_PASSWORD (a member of the dev stack)');
+	test.skip(!email || !password, 'set E2E_MEMBER_EMAIL and E2E_MEMBER_PASSWORD (a member of the dev stack)');
 	await page.goto(MEMBERS);
 	const form = page.locator('[data-view="login-required"] [data-auth-form="password"]');
 	await form.locator('input[type="email"]').fill(email ?? '');

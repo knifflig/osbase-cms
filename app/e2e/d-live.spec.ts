@@ -1,12 +1,12 @@
 // Live updates: the page joins the private topic cms:<site> and fetches the page on screen again when a
 // change is broadcast. The broadcast comes from the database, which this test cannot reach: run it with
-// CMS_E2E_LIVE=1 and send, while it waits,
+// E2E_LIVE=1 and send, while it waits,
 //   select realtime.send(jsonb_build_object('all', true), 'changed', 'cms:<site>', true);
 import { expect, test } from '@playwright/test';
 import { site } from './global-setup';
 
 test('a broadcast makes the open page fetch itself again', async ({ page }) => {
-	test.skip(!process.env.CMS_E2E_LIVE, 'set CMS_E2E_LIVE=1 and send the broadcast while the test waits');
+	test.skip(!process.env.E2E_LIVE, 'set E2E_LIVE=1 and send the broadcast while the test waits');
 	test.setTimeout(150_000);
 	const joined = new Promise<void>((resolve) => {
 		page.on('websocket', (ws) => ws.on('framesent', (frame) => String(frame.payload).includes(`realtime:cms:${site}`) && resolve()));

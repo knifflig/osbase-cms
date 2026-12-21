@@ -53,8 +53,12 @@ export function titleOf(shell: Shell, lang: string, page: Resolved | null): stri
 	return own && own !== site ? `${own} – ${site}` : site;
 }
 
-/** A CMS address as an absolute URL: under cms_site.url (with a path kept), else under this document. */
-export function absoluteUrl(siteUrl: string | null | undefined, path: string, href: (path: string) => string, baseURI: string): string {
+/**
+ * A CMS address as an absolute URL: under cms_site.url (with a path kept), else under this document. null
+ * in hash mode without a site URL: a `#/` address is no URL a search engine indexes, so the page gets no
+ * canonical, og:url or hreflang alternates instead.
+ */
+export function absoluteUrl(siteUrl: string | null | undefined, path: string, href: (path: string) => string, baseURI: string): string | null {
 	if (siteUrl) {
 		try {
 			return new URL(path.replace(/^\/+/, ''), siteUrl.endsWith('/') ? siteUrl : `${siteUrl}/`).href;
@@ -62,7 +66,8 @@ export function absoluteUrl(siteUrl: string | null | undefined, path: string, hr
 			// not a URL: fall back to this document's address
 		}
 	}
-	return new URL(href(path), baseURI).href;
+	const own = href(path);
+	return own.includes('#') ? null : new URL(own, baseURI).href;
 }
 
 export function buildHead({ shell, lang, path, page, config, href, baseURI }: HeadInput): HeadSpec {
@@ -77,7 +82,7 @@ export function buildHead({ shell, lang, path, page, config, href, baseURI }: He
 		const e = page.entry;
 		const shared = (page as { shared?: unknown }).shared === true;
 		const membersOnly = (e as { access?: unknown }).access === 'members';
-		const canonical = isUrl(e.canonical) ? e.canonical : e.canonical ? toUrl(e.canonical) : toUrl(path);
+		const canonical = isUrl(e.canonical) ? e.canonical : toUrl(e.canonical || path);
 		const versions: Record<string, string> = { ...(e.translations ?? {}), [page.lang]: path };
 		const description = e.description ?? e.excerpt ?? site?.description ?? null;
 		const imageKey = e.og_image ?? e.cover;
@@ -109,19 +114,20 @@ export function buildHead({ shell, lang, path, page, config, href, baseURI }: He
 	return base;
 }
 
-function alternatesOf(versions: Record<string, string>, mainLang: string | undefined, toUrl: (p: string) => string) {
+function alternatesOf(versions: Record<string, string>, mainLang: string | undefined, toUrl: (p: string) => string | null) {
 	const list = Object.entries(versions)
 		.sort(([a], [b]) => a.localeCompare(b))
 		.map(([lang, p]) => ({ lang, href: toUrl(p) }));
 	const fallback = mainLang ? versions[mainLang] : undefined;
-	// one language alone needs no alternates
-	if (list.length < 2) return [];
+	// one language alone needs no alternates, and addresses that are no URLs give none
+	if (list.length < 2 || list.some((a) => a.href === null)) return [];
 	if (fallback) list.push({ lang: 'x-default', href: toUrl(fallback) });
-	return list;
+	return list as { lang: string; href: string }[];
 }
 
-function og(v: { type: string; title: string; description: string | null; url: string; site: string; lang: string; image: string | null }): Record<string, string> {
-	const out: Record<string, string> = { 'og:type': v.type, 'og:title': v.title, 'og:url': v.url, 'og:locale': v.lang.replace('-', '_') };
+function og(v: { type: string; title: string; description: string | null; url: string | null; site: string; lang: string; image: string | null }): Record<string, string> {
+	const out: Record<string, string> = { 'og:type': v.type, 'og:title': v.title, 'og:locale': v.lang.replace('-', '_') };
+	if (v.url) out['og:url'] = v.url;
 	if (v.site) out['og:site_name'] = v.site;
 	if (v.description) out['og:description'] = v.description;
 	if (v.image) {

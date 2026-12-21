@@ -1,10 +1,10 @@
 import type { Session } from '@supabase/supabase-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sessionKey } from '@/boot/start';
-import { initCms } from '@/cms/client';
+import { getSupabase, initCms } from '@/cms/client';
 import { createPages } from '@/cms/pages';
 import { config, crumbShell, json, ok } from '@/test/cms';
-import { completeSignIn, oauthProviders, onAuthChange } from './session';
+import { completeSignIn, isUnknownUser, oauthProviders, onAuthChange, sendMagicLink, signOut } from './session';
 import { auth, storedReader } from './state';
 
 const session = (email: string) => ({ user: { email } }) as unknown as Session;
@@ -18,7 +18,8 @@ function setup() {
 }
 
 afterEach(() => {
-	auth.set({ reader: null, recovery: false });
+	auth.set({ reader: null, recovery: false, error: null });
+	vi.restoreAllMocks();
 	localStorage.clear();
 });
 
@@ -40,15 +41,30 @@ describe('the session', () => {
 		onAuthChange('PASSWORD_RECOVERY', session('mia@crumb.example'));
 		expect(auth.get(() => null).recovery).toBe(true);
 	});
-	it('turns a sign-in link answer into the session; a reset link opens the new-password form', async () => {
-		const setSession = vi.fn(async () => ({ error: null }));
-		const supabase = { auth: { setSession } } as unknown as Parameters<typeof completeSignIn>[0];
-		await completeSignIn(supabase, new URLSearchParams('access_token=a&refresh_token=r&type=recovery'));
-		expect(setSession).toHaveBeenCalledWith({ access_token: 'a', refresh_token: 'r' });
-		expect(auth.get(() => null).recovery).toBe(true);
-		await completeSignIn(supabase, new URLSearchParams('error_description=expired'));
+	it('exchanges a returned PKCE code for the session (with its flow id)', async () => {
+		const exchangeCodeForSession = vi.fn(async () => ({ error: null }));
+		const supabase = { auth: { exchangeCodeForSession } } as unknown as Parameters<typeof completeSignIn>[0];
+		await completeSignIn(supabase, new URLSearchParams('code=c&sb_flow_id=f'));
+		expect(exchangeCodeForSession).toHaveBeenCalledWith('c', { flowId: 'f' });
+		expect(auth.get(() => null).error).toBeNull();
 		await completeSignIn(supabase, null);
-		expect(setSession).toHaveBeenCalledTimes(1);
+		expect(exchangeCodeForSession).toHaveBeenCalledTimes(1);
+	});
+	it('shows a returned error and a failed exchange in the form', async () => {
+		const exchangeCodeForSession = vi.fn(async () => ({ error: new Error('code verifier missing') }));
+		const supabase = { auth: { exchangeCodeForSession } } as unknown as Parameters<typeof completeSignIn>[0];
+		await completeSignIn(supabase, new URLSearchParams('error=access_denied&error_description=Email+link+is+invalid+or+has+expired'));
+		expect(auth.get(() => null).error).toBe('Email link is invalid or has expired');
+		expect(exchangeCodeForSession).not.toHaveBeenCalled();
+		await completeSignIn(supabase, new URLSearchParams('code=c'));
+		expect(auth.get(() => null).error).toBe('code verifier missing');
+	});
+	it('never tells whether an e-mail address belongs to a member', () => {
+		const disabled = Object.assign(new Error('Signups not allowed for otp'), { code: 'otp_disabled' });
+		expect(isUnknownUser(disabled)).toBe(true);
+		expect(isUnknownUser(new Error('Signups not allowed for otp'))).toBe(true);
+		expect(isUnknownUser(Object.assign(new Error('Too many requests'), { code: 'over_email_send_rate_limit' }))).toBe(false);
+		expect(isUnknownUser(null)).toBe(false);
 	});
 	it('lists the OAuth providers the stack turned on', async () => {
 		setup();
@@ -56,6 +72,23 @@ describe('the session', () => {
 		expect(await oauthProviders(fetchFn as unknown as typeof fetch)).toEqual(['apple', 'github']);
 		expect(fetchFn).toHaveBeenCalledWith('https://cms.example/auth/v1/settings', { headers: { apikey: config.key } });
 		expect(await oauthProviders((async () => json({}, 500)) as unknown as typeof fetch)).toEqual([]);
+	});
+	it('sends a magic link without revealing membership, and signs out on this device only', async () => {
+		setup();
+		const calls: { url: string; body: string }[] = [];
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+			const url = String(input);
+			calls.push({ url, body: String(init?.body ?? '') });
+			if (url.includes('/otp')) return json({ code: 'otp_disabled', msg: 'Signups not allowed for otp', error_code: 'otp_disabled' }, 422);
+			return json({});
+		});
+		await expect(sendMagicLink('nobody@example.com')).resolves.toBeUndefined();
+		const otp = calls.find((c) => c.url.includes('/otp'));
+		expect(otp?.url).toMatch(/redirect_to=/);
+		expect(JSON.parse(otp?.body ?? '{}')).toMatchObject({ code_challenge_method: 's256' });
+		const out = vi.spyOn((await getSupabase()).auth, 'signOut');
+		await signOut();
+		expect(out).toHaveBeenCalledWith({ scope: 'local' });
 	});
 	it('reads the reader of a stored session (a refresh token, even with an expired access token)', () => {
 		const key = sessionKey(config.supabaseUrl);

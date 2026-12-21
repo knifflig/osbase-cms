@@ -4,7 +4,8 @@
 import { sessionKey } from '@/boot/start';
 
 export type Reader = { email: string | null };
-type State = { reader: Reader | null; recovery: boolean };
+/** recovery: a password reset link came back (new-password form); error: a sign-in that failed on its way back */
+type State = { reader: Reader | null; recovery: boolean; error: string | null };
 
 let state: State | undefined;
 const listeners = new Set<() => void>();
@@ -25,11 +26,11 @@ export function storedReader(supabaseUrl: string, storage: () => Pick<Storage, '
 export const auth = {
 	/** The state now; `init` reads the stored session the first time. */
 	get(init: () => Reader | null): State {
-		state ??= { reader: init(), recovery: false };
+		state ??= { reader: init(), recovery: false, error: null };
 		return state;
 	},
 	set(next: Partial<State>): void {
-		state = { reader: null, recovery: false, ...state, ...next };
+		state = { reader: null, recovery: false, error: null, ...state, ...next };
 		for (const listener of listeners) listener();
 	},
 	subscribe(listener: () => void): () => void {

@@ -1,4 +1,5 @@
-// Share links (API 2.1+): `/<path>?share=<token>` opens a draft its owner shared. The token is taken out
+// Share links (API 2.1+): `/<path>?share=<token>` or `/<path>#share=<token>` (a fragment never reaches a
+// server or its logs; hash mode: `#/<path>?share=<token>`) opens a draft its owner shared. The token is taken out
 // of the address bar at once (replaceState) and kept in memory only, so it is never stored, bookmarked
 // from the bar or sent as a Referer. While it is held, pages are read with cms_shared(p_token, p_path);
 // an address the share does not cover (another note, an expired token) is read with cms_resolve as usual.
@@ -11,10 +12,14 @@ import { takeAuthReturn } from './storage';
 
 const PARAM = /([?&])share=([^&#]*)&?/;
 
-/** The share token of the address, removed from it (history mode: the query; hash mode: the fragment's). */
+/**
+ * The share token of the address, removed from it: history mode: the query, else a fragment that is not a
+ * route (`#share=`); hash mode: the hash route's query (`#/en/post?share=`).
+ */
 export function takeShareToken(win: Pick<Window, 'location' | 'history'>, hashMode: boolean): string | null {
 	const { pathname, search, hash } = win.location;
-	const part = hashMode ? hash : search;
+	const inHash = hashMode || (!PARAM.test(search) && !hash.startsWith('#/'));
+	const part = inHash ? hash.replace(/^#(?!\/)/, '#&') : search;
 	const match = PARAM.exec(part);
 	if (!match) return null;
 	let token: string;
@@ -24,8 +29,9 @@ export function takeShareToken(win: Pick<Window, 'location' | 'history'>, hashMo
 		// a malformed escape: the token as it is (cms_shared answers not-found for a wrong one)
 		token = match[2] ?? '';
 	}
-	const rest = part.replace(PARAM, (_all, lead: string) => lead).replace(/[?&]$/, '');
-	win.history.replaceState(win.history.state, '', hashMode ? pathname + search + rest : pathname + rest + hash);
+	let rest = part.replace(PARAM, (_all, lead: string) => lead).replace(/[?&]$/, '');
+	if (inHash) rest = rest.replace(/^#&/, '#').replace(/^#$/, '');
+	win.history.replaceState(win.history.state, '', inHash ? pathname + search + rest : pathname + rest + hash);
 	return token || null;
 }
 
@@ -46,11 +52,11 @@ export function sharedRequest(config: Config, token: string, resolve: (path: str
 }
 
 /**
- * At boot, for an address with ?share= or a sign-in link's answer (src/app/init.ts, before the router reads
+ * At boot, for an address with a share token or a sign-in's answer (src/app/init.ts, before the router reads
  * the address): both leave the address; a share token gives the page request that uses it.
  */
 export function takeShare(win: Window, config: Config): { request: (path: string) => Promise<Answer> } | null {
-	takeAuthReturn(win);
+	takeAuthReturn(win, config.supabaseUrl);
 	const token = takeShareToken(win, config.router === 'hash');
 	return token ? { request: sharedRequest(config, token) } : null;
 }

@@ -19,7 +19,7 @@ export function useAuth() {
 
 export default function AccountButton() {
 	const t = useTranslations('Auth');
-	const { reader, recovery } = useAuth();
+	const { reader, recovery, error } = useAuth();
 	const [open, setOpen] = useState(false);
 	useEffect(() => {
 		if (reader || hasAuthReturn()) import('./session').then((m) => m.connectAuth()).catch(() => undefined);
@@ -31,7 +31,8 @@ export default function AccountButton() {
 			<button type="button" className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'shrink-0' })} onClick={() => setOpen(true)} data-auth={reader ? 'signed-in' : 'signed-out'}>
 				{reader ? t('account') : t('signIn')}
 			</button>
-			{(open || recovery) && (
+			{/* a reset link or a sign-in that failed on its way back opens the dialog by itself */}
+			{(open || recovery || (!!error && !reader)) && (
 				<Suspense>
 					<AccountDialog onClose={() => setOpen(false)} />
 				</Suspense>

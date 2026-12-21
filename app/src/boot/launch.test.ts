@@ -46,6 +46,16 @@ describe('the config in the fragment', () => {
 		await expect(readConfig(at('http://127.0.0.1:8123'), () => Promise.reject(new Error('no fetch')))).resolves.toEqual(config);
 		await expect(readConfig(at('http://127.0.0.1.evil.example'), () => Promise.reject(new Error('no fetch')))).rejects.toThrow('no fetch');
 	});
+	it('falls back to config.json on 127.0.0.1 when the fragment has none (a sign-in coming back)', async () => {
+		const { fetch, calls } = cmsFetch();
+		const win = {
+			location: new URL('http://127.0.0.1:8123/?code=c#/en/members'),
+			history: { state: null, replaceState: () => undefined },
+			document: { baseURI: 'http://127.0.0.1:8123/' },
+		} as unknown as Window;
+		await expect(readConfig(win, fetch)).resolves.toEqual(config);
+		expect(calls[0]?.url).toBe('http://127.0.0.1:8123/config.json');
+	});
 	it('else comes from config.json next to index.html', async () => {
 		const { fetch, calls } = cmsFetch();
 		const { win } = fakeWindow('/en/journal');

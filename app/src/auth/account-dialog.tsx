@@ -15,7 +15,7 @@ export default function AccountDialog({ onClose }: { onClose: () => void }) {
 	const { reader, recovery } = useAuth();
 	const [failed, setFailed] = useState<string | null>(null);
 	const close = () => {
-		if (recovery) auth.set({ recovery: false });
+		auth.set({ recovery: false, error: null });
 		onClose();
 	};
 	return (

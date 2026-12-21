@@ -91,14 +91,43 @@ describe('live updates', () => {
 		stop();
 		expect(fake.removeChannel).toHaveBeenCalledTimes(2);
 	});
-	it('reload the page on screen when the window gets the focus after a drop', async () => {
+	it('reload the page on screen and the shell as soon as a dropped channel joins again', async () => {
+		const { invalidate, reloadShell, fake, stop } = setup();
+		await vi.waitFor(() => expect(fake.channels).toHaveLength(1));
+		const pub = fake.channels[0];
+		pub?.status?.('SUBSCRIBED');
+		expect(invalidate).not.toHaveBeenCalled();
+		pub?.status?.('CHANNEL_ERROR');
+		pub?.status?.('SUBSCRIBED');
+		expect(invalidate).toHaveBeenCalledWith(['/en/journal']);
+		expect(reloadShell).toHaveBeenCalledTimes(1);
+		stop();
+	});
+	it('reload on focus while a channel stays down', async () => {
 		const { invalidate, fake, stop } = setup();
 		await vi.waitFor(() => expect(fake.channels).toHaveLength(1));
 		fake.channels[0]?.status?.('SUBSCRIBED');
 		window.dispatchEvent(new Event('focus'));
 		expect(invalidate).not.toHaveBeenCalled();
-		fake.channels[0]?.status?.('CHANNEL_ERROR');
+		fake.channels[0]?.status?.('TIMED_OUT');
 		window.dispatchEvent(new Event('focus'));
+		expect(invalidate).toHaveBeenCalledWith(['/en/journal']);
+		stop();
+	});
+	it('watch the editors topic too, but not count a join it was refused as a drop', async () => {
+		const { invalidate, fake, stop } = setup();
+		await vi.waitFor(() => expect(fake.channels).toHaveLength(1));
+		fake.channels[0]?.status?.('SUBSCRIBED');
+		fake.signIn({ user: {} });
+		const edit = fake.channels[1];
+		// a reader who is no editor: Realtime refuses the join
+		edit?.status?.('CHANNEL_ERROR');
+		window.dispatchEvent(new Event('focus'));
+		expect(invalidate).not.toHaveBeenCalled();
+		// an editor whose channel joined and then dropped: reloaded when it is back
+		edit?.status?.('SUBSCRIBED');
+		edit?.status?.('CLOSED');
+		edit?.status?.('SUBSCRIBED');
 		expect(invalidate).toHaveBeenCalledWith(['/en/journal']);
 		stop();
 	});

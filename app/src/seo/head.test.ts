@@ -70,6 +70,17 @@ describe('the head of a page', () => {
 		expect(absoluteUrl('https://a.example/sub', '/en/x', href, 'https://h.example/')).toBe('https://a.example/sub/en/x');
 		expect(absoluteUrl(null, '/en/x', (p) => `/base${p}`, 'https://h.example/base/')).toBe('https://h.example/base/en/x');
 	});
+	it('gives no canonical, og:url or hreflang in hash mode without a site URL (no #/ URLs)', () => {
+		const shell = crumbShell();
+		const noUrl = { ...shell, sites: shell.sites.map((site) => ({ ...site, url: null })) };
+		const spec = buildHead({ shell: noUrl, lang: 'en', path: '/en', page: answers['/en'] ?? null, config, href: (p) => `/#${p}`, baseURI: 'https://host.example/' });
+		expect(spec.canonical).toBeNull();
+		expect(spec.og['og:url']).toBeUndefined();
+		expect(spec.alternates).toEqual([]);
+		expect(JSON.stringify(spec)).not.toContain('#/');
+		// history mode without a site URL: this document's address
+		expect(buildHead({ shell: noUrl, lang: 'en', path: '/en', page: answers['/en'] ?? null, config, href, baseURI: 'https://host.example/' }).canonical).toBe('https://host.example/en');
+	});
 	it('titles a page with its meta title and the site', () => {
 		expect(titleOf(crumbShell(), 'en', entry(POST, { meta_title: 'Dough' }))).toBe('Dough – Crumb & Co');
 		expect(titleOf(crumbShell(), 'en', { kind: 'not-found' })).toBe('Crumb & Co');

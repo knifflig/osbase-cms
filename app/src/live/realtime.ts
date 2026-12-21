@@ -3,8 +3,8 @@
 // policy lets only the site's editors in; for anyone else the join fails quietly). A batch of changes
 // (src/live/changes.ts) fetches the named pages again in the background (cms().pages.invalidate: the page
 // on screen swaps without a flash, only when it changed), reloads the shell when a menu item changed, and
-// tells listings which bases changed (src/live/bus.ts). After the connection dropped, the page on screen
-// is fetched again when the window gets the focus.
+// tells listings which bases changed (src/live/bus.ts). After a joined channel dropped, the page on
+// screen and the shell are fetched again as soon as it joins again, or when the window gets the focus.
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { cmsPath } from '@/boot/start';
 import { getSupabase, type Cms } from '@/cms/client';
@@ -32,35 +32,60 @@ export function connect(cms: Cms, win: Window = window, supabaseOf: () => Promis
 	const queue = createChangeQueue((batch) => applyBatch(cms, batch));
 	let stopped = false;
 	let missed = false;
-	let connected = false;
+	// the channels that are joined now (a channel that never joined, e.g. cms-edit for a reader who is no
+	// editor, is no drop)
+	const joined = new Set<string>();
+	const dropped = new Set<string>();
 	let editor: RealtimeChannel | null = null;
 	let pub: RealtimeChannel | null = null;
 	let client: SupabaseClient | null = null;
 
-	const join = (supabase: SupabaseClient, topic: string, onStatus?: (status: string) => void) =>
+	const reload = () => {
+		cms.pages.invalidate([cmsPath(win.location, win.document.baseURI, cms.config.router === 'hash')]);
+		cms.reloadShell().catch(() => undefined);
+	};
+
+	/**
+	 * A channel's status: a drop means changes may be missed; when it joins again, the page on screen and
+	 * the shell are fetched again at once (and on focus while it stays down).
+	 */
+	const onStatus = (topic: string, status: string) => {
+		if (stopped) return;
+		if (status === 'SUBSCRIBED') {
+			joined.add(topic);
+			dropped.delete(topic);
+			if (missed && !dropped.size) {
+				missed = false;
+				reload();
+			}
+		} else if (DROPPED.has(status) && joined.delete(topic)) {
+			dropped.add(topic);
+			missed = true;
+		}
+	};
+	const join = (supabase: SupabaseClient, topic: string) =>
 		supabase
 			.channel(topic, { config: { private: true } })
 			.on('broadcast', { event: topics.event }, ({ payload }) => {
 				const change = asChange(payload);
 				if (change) queue.push(change);
 			})
-			.subscribe((status) => onStatus?.(status));
+			.subscribe((status) => onStatus(topic, status));
 
 	// the editors' topic follows the session (supabase-js's own auth events, also for a stored session)
 	const syncEditor = (signedIn: boolean) => {
 		if (!client || stopped) return;
 		if (signedIn && !editor) editor = join(client, topics.editor(site));
 		else if (!signedIn && editor) {
+			joined.delete(topics.editor(site));
+			dropped.delete(topics.editor(site));
 			void client.removeChannel(editor).catch(() => undefined);
 			editor = null;
 		}
 	};
 
 	const onFocus = () => {
-		if (!missed) return;
-		missed = !connected;
-		cms.pages.invalidate([cmsPath(win.location, win.document.baseURI, cms.config.router === 'hash')]);
-		cms.reloadShell().catch(() => undefined);
+		if (missed) reload();
 	};
 
 	let unsubscribeAuth: () => void = () => undefined;
@@ -69,14 +94,7 @@ export function connect(cms: Cms, win: Window = window, supabaseOf: () => Promis
 		(supabase) => {
 			if (stopped) return;
 			client = supabase;
-			pub = join(supabase, topics.public(site), (status) => {
-				if (stopped) return;
-				if (status === 'SUBSCRIBED') connected = true;
-				else if (DROPPED.has(status)) {
-					connected = false;
-					missed = true;
-				}
-			});
+			pub = join(supabase, topics.public(site));
 			const { data } = supabase.auth.onAuthStateChange((_event, session) => syncEditor(!!session));
 			unsubscribeAuth = () => data.subscription.unsubscribe();
 		},

@@ -4,3 +4,4 @@ tsconfig.tsbuildinfo
 public/config.json
 test-results
 playwright-report
+e2e/.site

@@ -32,11 +32,30 @@ test('not found carries noindex, set by the app and not by index.html', async ({
 	expect(html).not.toContain('noindex');
 });
 
-test('another page replaces the head without doubling tags', async ({ page }) => {
+test('navigating by a link replaces the head, with no tags left over', async ({ page }) => {
 	await page.goto(POST);
-	await expect(page.locator('head link[hreflang]')).toHaveCount(3);
-	await page.goto('/en/journal');
-	await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute('href', /\/en\/journal$/);
-	await expect(page.locator('head link[rel="canonical"]')).toHaveCount(1);
-	await expect(page.locator('head link[hreflang]')).toHaveCount(0);
+	const head = page.locator('head');
+	await expect(head.locator('link[hreflang]')).toHaveCount(3);
+	await page.locator('header nav a', { hasText: 'Journal' }).first().click();
+	await expect(page).toHaveURL(/\/en\/journal$/);
+	await expect(head.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/en\/journal$/);
+	await expect(page).toHaveTitle(/^Journal/);
+	await expect(head.locator('link[rel="canonical"]')).toHaveCount(1);
+	await expect(head.locator('link[hreflang]')).toHaveCount(0);
+	await expect(head.locator('meta[property="og:type"]')).toHaveAttribute('content', 'website');
+	await expect(head.locator('script[type="application/ld+json"]')).toHaveCount(0);
+	await expect(head.locator('meta[name="description"]')).toHaveCount(1);
+});
+
+test('no request carries the page address (or a share token) as Referer', async ({ page }) => {
+	const referers: string[] = [];
+	page.on('request', (r) => {
+		const referer = r.headers().referer;
+		if (referer) referers.push(referer);
+	});
+	await page.goto(`${POST}?share=nothing`);
+	await expect(page.locator('[data-view]')).toBeVisible();
+	// a stylesheet's own requests (fonts) name the stylesheet: its own policy, not the page address
+	expect(referers.filter((r) => r.includes('/en/') || r.includes('share='))).toEqual([]);
+	await expect(page).toHaveURL(new RegExp(`${POST}$`));
 });

@@ -39,23 +39,30 @@ export function connectAuth(): Promise<SupabaseClient> {
 }
 
 /**
- * The answer of a sign-in link, taken from the address at boot (src/auth/storage.ts takeAuthReturn, so
- * the router never sees it): its tokens become the session; a password reset link opens the new-password
- * form. An error answer (an expired link) leaves the reader signed out.
+ * The answer of a sign-in, taken from the address at boot (src/auth/storage.ts takeAuthReturn, so the
+ * router never sees it): a PKCE code becomes the session (auth-js emits PASSWORD_RECOVERY for a reset
+ * link, which opens the new-password form); an error (an expired link, a refused OAuth sign-in, a failed
+ * exchange) is shown in the sign-in form.
  */
 export async function completeSignIn(supabase: SupabaseClient, answer: URLSearchParams | null): Promise<void> {
-	const access_token = answer?.get('access_token');
-	const refresh_token = answer?.get('refresh_token');
-	if (!access_token || !refresh_token) return;
-	const { error } = await supabase.auth.setSession({ access_token, refresh_token });
-	if (!error && answer?.get('type') === 'recovery') auth.set({ recovery: true });
+	const failed = answer?.get('error_description') ?? answer?.get('error');
+	if (failed) {
+		auth.set({ error: failed });
+		return;
+	}
+	const code = answer?.get('code');
+	if (!code) return;
+	const flowId = answer?.get('sb_flow_id');
+	const { error } = await supabase.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined);
+	if (error) auth.set({ error: error.message });
 }
 
-/** The address a sign-in link or OAuth leads back to: this page, without a fragment. */
-const here = () => window.location.href.split('#')[0] ?? window.location.href;
+/** The address a sign-in link or OAuth leads back to: this very address, the hash route included. */
+const here = () => window.location.href;
 
 async function client(): Promise<SupabaseClient['auth']> {
 	arm();
+	auth.set({ error: null });
 	return (await connectAuth()).auth;
 }
 
@@ -64,12 +71,20 @@ const check = <T extends { error: Error | null }>(result: T): T => {
 	return result;
 };
 
+/**
+ * Whether a magic-link error only says there is no such user (sign-ups are off: shouldCreateUser false).
+ * Treated as sent, so the form never tells who is a member.
+ */
+export const isUnknownUser = (error: Error | null): boolean =>
+	!!error && ((error as { code?: unknown }).code === 'otp_disabled' || /signups not allowed for otp/i.test(error.message));
+
 export async function signInWithPassword(email: string, password: string): Promise<void> {
 	check(await (await client()).signInWithPassword({ email, password }));
 }
 
 export async function sendMagicLink(email: string): Promise<void> {
-	check(await (await client()).signInWithOtp({ email, options: { emailRedirectTo: here(), shouldCreateUser: false } }));
+	const { error } = await (await client()).signInWithOtp({ email, options: { emailRedirectTo: here(), shouldCreateUser: false } });
+	if (error && !isUnknownUser(error)) throw error;
 }
 
 export async function sendPasswordReset(email: string): Promise<void> {
@@ -86,7 +101,9 @@ export async function signInWithProvider(provider: string): Promise<void> {
 }
 
 export async function signOut(): Promise<void> {
-	check(await (await connectAuth()).auth.signOut());
+	// this device only: the reader's other devices stay signed in
+	check(await (await connectAuth()).auth.signOut({ scope: 'local' }));
+	// TODO: clear the media signer's cache (package C's src/cms media signing) once it exports a clear function
 }
 
 /**

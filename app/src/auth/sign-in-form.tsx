@@ -6,6 +6,8 @@ import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'reac
 import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useAuth } from './account-button';
+import { auth } from './state';
 import { oauthProviders, sendMagicLink, sendPasswordReset, setNewPassword, signInWithPassword, signInWithProvider } from './session';
 
 type Mode = 'password' | 'link' | 'reset';
@@ -74,6 +76,9 @@ export function SignInForm() {
 	}, []);
 	const [status, submit] = useSubmit(() => (mode === 'password' ? signInWithPassword(email, password) : mode === 'link' ? sendMagicLink(email) : sendPasswordReset(email)));
 	const busy = status.kind === 'busy';
+	// a sign-in that failed on its way back (an expired link, a refused OAuth sign-in) shows here
+	const returned = useAuth().error;
+	const shown: Status = status.kind === 'idle' && returned ? { kind: 'error', detail: returned } : status;
 	const done = mode === 'link' ? t('linkSent') : mode === 'reset' ? t('resetSent') : undefined;
 	const switchTo = (next: Mode) => () => setMode(next);
 	return (
@@ -85,7 +90,7 @@ export function SignInForm() {
 						{(id) => <Input id={id} type="password" name="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}
 					</Field>
 				)}
-				<Message status={status} done={done} />
+				<Message status={shown} done={done} />
 				<Button type="submit" disabled={busy}>
 					{mode === 'password' ? t('submit') : mode === 'link' ? t('sendLink') : t('sendReset')}
 				</Button>
@@ -111,7 +116,7 @@ export function SignInForm() {
 				<div className="grid gap-2 border-t pt-4">
 					<p className="text-xs text-muted-foreground">{t('or')}</p>
 					{providers.map((provider) => (
-						<Button key={provider} variant="outline" onClick={() => signInWithProvider(provider).catch(() => undefined)}>
+						<Button key={provider} variant="outline" onClick={() => signInWithProvider(provider).catch((error: unknown) => auth.set({ error: detailOf(error) }))}>
 							{t('provider', { provider: provider.charAt(0).toUpperCase() + provider.slice(1) })}
 						</Button>
 					))}
