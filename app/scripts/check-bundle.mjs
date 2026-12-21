@@ -1,22 +1,35 @@
 #!/usr/bin/env node
-// npm run check:bundle (after npm run build): only components the app uses reach the build.
+// npm run check:bundle (after npm run build): only components the app uses reach the build, and the
+// build keeps the privacy rule.
 //
 // The component library (src/components/ui, src/components/reui, src/hooks: everything npm run ui:sync
 // puts in the source) is there to be tried out in the gallery (/_ui). This check fails when
 // - JavaScript: a library module that nothing outside the gallery imports is in a built chunk (read from
 //   Vite's manifest, dist/.vite/manifest.json, and each chunk's source map, which lists its modules);
 // - CSS: a class that only such unused modules use is in the built CSS (vite/tailwind-sources.ts limits
-//   Tailwind to the production module graph; this proves it);
-// - supabase-js is in the first page's JavaScript (the entry and its static imports): it must load later.
+//   Tailwind to the production module graph; this proves it); classes are compared as whole tokens;
+// - supabase-js is in the first page's JavaScript (the entry and its static imports): it must load later;
+// - privacy: an app module that is built names a third-party http(s) host (ALLOWED_HOSTS aside), or any
+//   built module writes localStorage or sessionStorage (STORAGE_WRITERS aside: the reader's session).
 // "Used" is worked out from the source itself: every import (static or dynamic) from the app's own
-// files outside the gallery, followed through the library.
+// files outside the gallery, followed through the library. Sources are read with TypeScript's own
+// parser (ts.preProcessFile, ts.createSourceFile), so imports, URLs or calls in comments do not count.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
 export const LIBRARY = ['src/components/ui/', 'src/components/reui/', 'src/hooks/'];
 const GALLERY = 'src/gallery/';
 const EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx'];
+
+/** Hosts an app module may name: XML namespaces (SVG), which are identifiers, not requests. */
+export const ALLOWED_HOSTS = ['www.w3.org'];
+/**
+ * The only built modules that may write web storage: supabase-js keeps a signed-in reader's session
+ * (src/cms/client.ts, storageKey). The auth package adds its own module here when it needs one.
+ */
+export const STORAGE_WRITERS = ['node_modules/@supabase/auth-js/'];
 
 const isLibrary = (file) => LIBRARY.some((dir) => file.startsWith(dir));
 const isTest = (file) => /\.test\.[jt]sx?$/.test(file);
@@ -29,13 +42,42 @@ function walk(dir, root) {
 	});
 }
 
-/** The import specifiers of a source text (static, dynamic, re-exports, side-effect imports). */
+/** The import specifiers of a source text (static, dynamic, re-exports, side-effect imports); not comments. */
 export function importsOf(text) {
-	const found = new Set();
-	for (const pattern of [/\bfrom\s*['"]([^'"]+)['"]/g, /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g, /\bimport\s+['"]([^'"]+)['"]/g]) {
-		for (const match of text.matchAll(pattern)) found.add(match[1]);
+	const { importedFiles } = ts.preProcessFile(text, true, true);
+	return [...new Set(importedFiles.map((f) => f.fileName))];
+}
+
+/** What the privacy check needs from a source: its string literals and whether it writes web storage. */
+export function scanSource(text, fileName = 'module.tsx') {
+	const strings = [];
+	let writesStorage = false;
+	const kind = /\.tsx$/.test(fileName) ? ts.ScriptKind.TSX : /\.jsx?$|\.mjs$|\.cjs$/.test(fileName) ? ts.ScriptKind.JSX : ts.ScriptKind.TS;
+	const visit = (node) => {
+		if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) strings.push(node.text);
+		// localStorage.setItem(...), window.sessionStorage?.setItem(...), storage['setItem'](...)
+		if (ts.isCallExpression(node)) {
+			const callee = node.expression;
+			const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isElementAccessExpression(callee) && ts.isStringLiteralLike(callee.argumentExpression) ? callee.argumentExpression.text : '';
+			if (name === 'setItem' && /\b(local|session)Storage\b/.test(callee.expression.getText(source))) writesStorage = true;
+		}
+		ts.forEachChild(node, visit);
+	};
+	const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, kind);
+	visit(source);
+	return { strings, writesStorage };
+}
+
+/** The third-party hosts in a list of strings (http and https URLs; this device and ALLOWED_HOSTS aside). */
+export function hostsIn(strings) {
+	const hosts = new Set();
+	for (const text of strings) {
+		for (const match of text.matchAll(/\bhttps?:\/\/([^/\s'"`:?#\\]+)/gi)) {
+			const host = match[1].toLowerCase();
+			if (!ALLOWED_HOSTS.includes(host) && !/^(localhost|127\.0\.0\.1)$/.test(host) && !host.includes('${')) hosts.add(host);
+		}
 	}
-	return [...found];
+	return [...hosts];
 }
 
 /** The app files (relative to root) that import `spec` from `from` resolves to, or null (a package). */
@@ -79,7 +121,8 @@ export function builtModules(root, outDir = 'dist') {
 		// without its source map a chunk's modules are unknown: reported, so the check fails closed
 		const map = existsSync(mapFile) ? JSON.parse(readFileSync(mapFile, 'utf8')) : null;
 		const sources = map ? map.sources.map((s) => relative(root, resolve(dirname(mapFile), s)).split('\\').join('/')) : null;
-		chunks.set(entry.file, { key, isEntry: !!entry.isEntry, imports: entry.imports ?? [], sources });
+		const contents = map ? (map.sourcesContent ?? []) : [];
+		chunks.set(entry.file, { key, isEntry: !!entry.isEntry, imports: entry.imports ?? [], sources, contents });
 	}
 	return { manifest, chunks };
 }
@@ -96,15 +139,29 @@ export function firstPage(manifest) {
 	return [...keys].map((k) => manifest[k].file);
 }
 
-/** Class-like tokens in a source's string literals (what Tailwind would take as candidates). */
+/** Class-like tokens in a source's string literals (what Tailwind would take as candidates), one word or more. */
 export function classTokens(text) {
 	const tokens = new Set();
 	for (const match of text.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)) {
 		for (const token of match[2].split(/\s+/)) {
-			if (/^[!-]?[a-z][\w:/.[\]()%#,=&>*~+'"@-]*$/.test(token) && /[-:]/.test(token)) tokens.add(token);
+			if (/^[!-]?[a-z][\w:/.[\]()%#,=&>*~+'"@-]*$/.test(token)) tokens.add(token);
 		}
 	}
 	return tokens;
+}
+
+/**
+ * Every word of a text, for whole-token comparison: split at whitespace, quotes and brackets, and each
+ * also without a leading `.` (a CSS selector) or trailing sentence punctuation ("its contents.").
+ */
+export function wordsOf(text) {
+	const words = new Set();
+	for (const word of text.split(/[\s"'`{};,()<>]+/)) {
+		words.add(word);
+		words.add(word.replace(/^\./, ''));
+		words.add(word.replace(/[.:!?]+$/, ''));
+	}
+	return words;
 }
 
 /** A class as it appears in a CSS selector (Tailwind escapes every character but [A-Za-z0-9_-]). */
@@ -122,6 +179,16 @@ export function cssHasClass(css, token) {
 		at = css.indexOf(escaped, at + 1);
 	}
 	return false;
+}
+
+/**
+ * The files Tailwind read for the last production build: the @source list vite/tailwind-sources.ts wrote
+ * from the build's module graph (messages included); `fallback` when it holds the dev server's catch-all.
+ */
+export function tailwindInput(root, fallback) {
+	const file = join(root, 'src/generated/sources.css');
+	const listed = existsSync(file) ? [...readFileSync(file, 'utf8').matchAll(/@source "([^"]+)"/g)].map((m) => relative(root, resolve(root, 'src/generated', m[1])).split('\\').join('/')) : [];
+	return listed.length && listed.every((f) => /\.\w+$/.test(f)) ? listed : fallback;
 }
 
 export function checkBundle(root, outDir = 'dist') {
@@ -145,10 +212,25 @@ export function checkBundle(root, outDir = 'dist') {
 		if (chunks.get(file)?.sources?.some((s) => s.includes('node_modules/@supabase/'))) problems.push(`${file}: supabase-js is in the first page's JavaScript`);
 	}
 
+	// privacy: no third-party host named by an app module, no web storage written outside STORAGE_WRITERS
+	for (const [file, chunk] of chunks) {
+		(chunk.sources ?? []).forEach((source, i) => {
+			const text = chunk.contents[i];
+			if (typeof text !== 'string') return;
+			const { strings, writesStorage } = scanSource(text, source);
+			if (source.startsWith('src/')) {
+				const hosts = hostsIn(strings);
+				if (hosts.length) problems.push(`${file}: ${source} names a third-party host (${hosts.join(', ')}): the privacy rule allows none`);
+			}
+			if (writesStorage && !STORAGE_WRITERS.some((dir) => source.includes(dir))) problems.push(`${file}: ${source} writes localStorage or sessionStorage: only STORAGE_WRITERS may (scripts/check-bundle.mjs)`);
+		});
+	}
+
 	// CSS: no class that only unused library modules use
-	const usedText = [...appFiles, ...used, 'index.html', 'src/styles.css'].map((f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), 'utf8') : '')).join('\n');
+	const usedText = [...tailwindInput(root, [...appFiles, ...used, 'index.html']), 'src/styles.css'].map((f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), 'utf8') : '')).join('\n');
 	const usedTokens = classTokens(usedText);
-	const handWritten = readFileSync(join(root, 'src/styles.css'), 'utf8');
+	// index.html and src/styles.css are in usedText: their hand-written classes count as used
+	const usedWords = wordsOf(usedText);
 	const css = Object.values(manifest)
 		.flatMap((e) => [...(e.css ?? []), ...(e.file.endsWith('.css') ? [e.file] : [])])
 		.filter((f, i, list) => list.indexOf(f) === i)
@@ -156,7 +238,7 @@ export function checkBundle(root, outDir = 'dist') {
 		.join('\n');
 	const unused = all.filter((f) => isLibrary(f) && !used.has(f));
 	for (const file of unused) {
-		const leaked = [...classTokens(readFileSync(join(root, file), 'utf8'))].filter((t) => !usedTokens.has(t) && !handWritten.includes(t) && !usedText.includes(t) && cssHasClass(css, t));
+		const leaked = [...classTokens(readFileSync(join(root, file), 'utf8'))].filter((t) => !usedTokens.has(t) && !usedWords.has(t) && cssHasClass(css, t));
 		if (leaked.length) problems.push(`CSS: classes only ${file} uses are built: ${leaked.slice(0, 5).join(' ')}${leaked.length > 5 ? ` (+${leaked.length - 5})` : ''}`);
 	}
 	return { problems, used: [...used].sort(), unused: unused.length, chunks: chunks.size };

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { afterAll, describe, expect, it } from 'vitest';
-import { checkBundle, classTokens, cssEscape, cssHasClass, firstPage, importsOf } from './check-bundle.mjs';
+import { checkBundle, classTokens, cssEscape, cssHasClass, firstPage, hostsIn, importsOf, scanSource, wordsOf } from './check-bundle.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
 
@@ -13,8 +13,31 @@ describe('check-bundle, the parts', () => {
 	it('reads every kind of import', () => {
 		expect(importsOf(`import a from '@/a';\nexport { b } from "./b";\nimport './c.css';\nconst d = import('./d');`).sort()).toEqual(['./b', './c.css', './d', '@/a']);
 	});
+	it('does not take imports in comments', () => {
+		expect(importsOf(`// import x from '@/components/ui/card';\n/* await import('./y') */\nimport z from './z';`)).toEqual(['./z']);
+	});
+	it('counts one-word classes and compares whole tokens', () => {
+		expect([...classTokens(`"flex table hover:x"`)]).toEqual(['flex', 'table', 'hover:x']);
+		const words = wordsOf('cn("flex-col") // its contents.\n.page-width { }');
+		expect(words.has('flex')).toBe(false);
+		expect(words.has('flex-col')).toBe(true);
+		expect(words.has('contents')).toBe(true);
+		expect(words.has('page-width')).toBe(true);
+	});
+	it('finds third-party hosts and web storage writes in code, not in comments', () => {
+		const code = `// see https://docs.example/x and localStorage.setItem('a', 'b')
+const svg = 'http://www.w3.org/2000/svg';
+const local = 'http://127.0.0.1:8123/';
+fetch(\`https://cdn.example/\${name}.js\`);
+window.localStorage?.setItem('k', 'v');`;
+		const { strings, writesStorage } = scanSource(code, 'src/x.ts');
+		expect(hostsIn(strings)).toEqual(['cdn.example']);
+		expect(writesStorage).toBe(true);
+		expect(scanSource(`// localStorage.setItem('a', 'b')\nconst s = sessionStorage.getItem('a');`, 'src/y.ts').writesStorage).toBe(false);
+		expect(scanSource(`sessionStorage['setItem']('a', 'b');`, 'src/z.tsx').writesStorage).toBe(true);
+	});
 	it('takes class-like tokens from string literals and finds them as escaped selectors', () => {
-		expect([...classTokens(`cn("data-[state=open]:bg-muted size-4", 'hover:text-signal plain')`)]).toEqual(['data-[state=open]:bg-muted', 'size-4', 'hover:text-signal']);
+		expect([...classTokens(`cn("data-[state=open]:bg-muted size-4", 'hover:text-signal plain')`)]).toEqual(['data-[state=open]:bg-muted', 'size-4', 'hover:text-signal', 'plain']);
 		expect(cssEscape('data-[state=open]:bg-muted')).toBe('data-\\[state\\=open\\]\\:bg-muted');
 		const css = '.size-4{width:1rem}.hover\\:text-signal:hover{color:red}.size-40{width:10rem}';
 		expect(cssHasClass(css, 'size-4')).toBe(true);
@@ -56,8 +79,16 @@ describe('check-bundle, on a real build', () => {
 		const clean = await run();
 		expect(clean.problems).toEqual([]);
 
-		// a static import of the gallery: what a forgotten import.meta.env.DEV guard would do
+		// a tracker and a stored value in an app module: what the privacy rule forbids
 		const main = join(dir, 'src/main.tsx');
+		const original = readFileSync(main, 'utf8');
+		writeFileSync(main, `${original}\nvoid fetch('https://tracker.example/hit');\nlocalStorage.setItem('seen', '1');\n`);
+		const tracked = await run();
+		expect(tracked.problems.some((p) => p.includes('src/main.tsx names a third-party host (tracker.example)'))).toBe(true);
+		expect(tracked.problems.some((p) => p.includes('src/main.tsx writes localStorage or sessionStorage'))).toBe(true);
+		writeFileSync(main, original);
+
+		// a static import of the gallery: what a forgotten import.meta.env.DEV guard would do
 		writeFileSync(main, `${readFileSync(main, 'utf8')}\nimport Gallery from '@/gallery/gallery';\n(window as unknown as { g: unknown }).g = Gallery;\n`);
 		const leaked = await run();
 		expect(leaked.problems.some((p) => p.includes('the gallery (src/gallery/gallery.tsx) is built'))).toBe(true);
