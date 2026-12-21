@@ -26,9 +26,13 @@ declare global {
 
 export type Fetch = typeof fetch;
 
-/** supabase-js's storage key for a project URL (its default `sb-<first host label>-auth-token`). */
+/**
+ * The storage key of the reader's session for a project URL: `sb-<full origin>-auth-token`. src/cms/client.ts
+ * gives it to supabase-js as `storageKey` (its default, `sb-<first host label>-auth-token`, is the same for
+ * https://abc.supabase.co and https://abc.example.net, so a token could be sent to another server).
+ */
 export function sessionKey(supabaseUrl: string): string {
-	return `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`;
+	return `sb-${new URL(supabaseUrl).origin}-auth-token`;
 }
 
 /**
@@ -60,23 +64,29 @@ export function rpc(config: { supabaseUrl: string; key: string }, name: string, 
 	);
 }
 
+/** decodeURIComponent that keeps a malformed escape (`%E0%A4%A`, a bare `%`) as it is instead of throwing. */
+export function decode(text: string): string {
+	try {
+		return decodeURIComponent(text);
+	} catch {
+		// a malformed escape: use the text as it is
+		return text;
+	}
+}
+
 /**
- * The CMS address of a location: in history mode the path below document.baseURI's path, in hash mode the
- * fragment (`#/en/post`). Decoded, with a leading slash and without a trailing one.
+ * The CMS address of a location: in history mode the path below document.baseURI's path (the base itself
+ * also without its trailing slash), in hash mode a fragment that starts with `#/` (`#/en/post`; any other
+ * fragment is an anchor inside the page). Decoded, with a leading slash and without a trailing one.
  */
 export function cmsPath(loc: Pick<Location, 'pathname' | 'hash'>, baseURI: string, hashMode: boolean): string {
-	let path = hashMode ? loc.hash.slice(1).split('#')[0] ?? '' : loc.pathname;
-	if (!hashMode) {
+	let path = loc.pathname;
+	if (hashMode) path = loc.hash.startsWith('#/') ? (loc.hash.slice(1).split(/[?#]/)[0] ?? '') : '';
+	else {
 		const base = new URL(baseURI).pathname;
-		path = path.startsWith(base) ? path.slice(base.length) : path;
+		path = path.startsWith(base) ? path.slice(base.length) : `${path}/` === base ? '' : path;
 	}
-	try {
-		path = decodeURIComponent(path);
-	} catch {
-		// a malformed escape: ask the CMS for the address as it is
-		path = path.trim();
-	}
-	return `/${path.split('?')[0]?.replace(/^\/+|\/+$/g, '') ?? ''}`;
+	return `/${decode(path).replace(/^\/+|\/+$/g, '')}`;
 }
 
 /**

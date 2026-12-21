@@ -21,16 +21,22 @@ export function configFromHash(hash: string): { config: unknown; hash: string } 
 	return { config: JSON.parse(fromBase64Url(match[1] ?? '')), hash: rest ? `#${rest}` : '' };
 }
 
+/** Hosts of this device: the only ones where the fragment may carry the config (Obsidian's preview). */
+export const isLoopback = (hostname: string) => /^(127\.0\.0\.1|localhost|\[::1\])$/.test(hostname);
+
 /**
- * The raw config: from the fragment of the first URL (then removed from the address bar with
- * replaceState and kept only in memory), else config.json next to index.html (document.baseURI).
+ * The raw config: on a loopback host (the plugin's preview on 127.0.0.1, which passes it only this way)
+ * from the fragment of the first URL, then removed from the address bar with replaceState and kept only
+ * in memory; else config.json next to index.html (document.baseURI). Anywhere else a `#cms=` fragment is
+ * removed and ignored: a link could otherwise point a deployed site, and a signed-in reader's token, at
+ * someone else's server.
  */
 export async function readConfig(win: Window, fetchFn: Fetch = fetch): Promise<unknown> {
 	const loc = win.location;
 	const fromHash = configFromHash(loc.hash);
 	if (fromHash) {
 		win.history.replaceState(win.history.state, '', loc.pathname + loc.search + fromHash.hash);
-		return fromHash.config;
+		if (isLoopback(loc.hostname)) return fromHash.config;
 	}
 	const response = await fetchFn(new URL('config.json', win.document.baseURI), { cache: 'no-cache' });
 	if (!response.ok) throw new Error(`config.json: HTTP ${response.status}`);

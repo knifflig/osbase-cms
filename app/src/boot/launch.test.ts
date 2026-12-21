@@ -24,6 +24,28 @@ describe('the config in the fragment', () => {
 		expect(win.location.hash).toBe('');
 		expect(win.location.pathname).toBe('/en/journal');
 	});
+	it('is ignored (and removed) on any host but this device, where config.json is read instead', async () => {
+		const { fetch, calls } = cmsFetch();
+		const replaced: string[] = [];
+		const win = {
+			location: new URL(`https://site.example/en#top&cms=${encode({ ...config, supabaseUrl: 'https://evil.example' })}`),
+			history: { state: null, replaceState: (_s: unknown, _t: string, url: string) => replaced.push(url) },
+			document: { baseURI: 'https://site.example/' },
+		} as unknown as Window;
+		await expect(readConfig(win, fetch)).resolves.toEqual(config);
+		expect(calls[0]?.url).toBe('https://site.example/config.json');
+		expect(replaced).toEqual(['/en#top']);
+	});
+	it('is read on 127.0.0.1 and [::1] (the preview)', async () => {
+		for (const host of ['http://127.0.0.1:8123', 'http://[::1]:8123']) {
+			const win = {
+				location: new URL(`${host}/en#cms=${encode(config)}`),
+				history: { state: null, replaceState: () => undefined },
+				document: { baseURI: `${host}/` },
+			} as unknown as Window;
+			await expect(readConfig(win, () => Promise.reject(new Error('no fetch')))).resolves.toEqual(config);
+		}
+	});
 	it('else comes from config.json next to index.html', async () => {
 		const { fetch, calls } = cmsFetch();
 		const { win } = fakeWindow('/en/journal');

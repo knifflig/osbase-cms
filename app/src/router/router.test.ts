@@ -69,6 +69,8 @@ describe('history mode', () => {
 			['/en/journal', { 'data-router-ignore': '' }, {}],
 			['/en/journal', {}, { ctrlKey: true }],
 			['/en#heading', {}, {}],
+			['/media/menu.pdf', {}, {}],
+			['/en/feed.xml', {}, {}],
 		] as const) {
 			expect(click(link(href, attrs), init).defaultPrevented).toBe(false);
 		}
@@ -97,6 +99,22 @@ describe('history mode', () => {
 		expect(scrollTo).toHaveBeenLastCalledWith(0, 640);
 		scrollTo.mockRestore();
 	});
+	it('reads a malformed escape as it is instead of throwing (start and back/forward)', async () => {
+		window.history.replaceState(null, '', '/en#100%');
+		const router = createRouter(window);
+		expect(router.location()).toMatchObject({ path: '/en', anchor: '100%' });
+		stop = router.start();
+		router.navigate('/en/journal');
+		window.history.replaceState(null, '', '/en/%E0%A4%A#50%');
+		window.history.back();
+		await vi.waitFor(() => expect(router.location().path).toBe('/en'));
+		expect(router.location().anchor).toBe('100%');
+	});
+	it('treats the base without its trailing slash as the home', () => {
+		setBase('/site/');
+		window.history.replaceState(null, '', '/site');
+		expect(createRouter(window).location().path).toBe('/');
+	});
 	it('replaces the entry for redirects', () => {
 		const router = createRouter(window);
 		stop = router.start();
@@ -119,5 +137,28 @@ describe('hash mode', () => {
 		expect(router.location().path).toBe('/de');
 		window.location.hash = '#/en/recipes';
 		await vi.waitFor(() => expect(router.location().path).toBe('/en/recipes'));
+	});
+	it('keeps the query and the anchor of a link', () => {
+		window.history.replaceState(null, '', '/#/en');
+		const router = createRouter(window, 'hash');
+		stop = router.start();
+		expect(click(link('#/en/recipes?page=2#list')).defaultPrevented).toBe(true);
+		expect(router.location()).toMatchObject({ path: '/en/recipes', search: '?page=2', anchor: 'list' });
+		expect(window.location.hash).toBe('#/en/recipes?page=2#list');
+		expect(click(link('/en/journal?q=1#top')).defaultPrevented).toBe(true);
+		expect(router.location()).toMatchObject({ path: '/en/journal', search: '?q=1', anchor: 'top' });
+	});
+	it('takes a fragment without #/ as an anchor in the page and keeps the route', async () => {
+		window.history.replaceState(null, '', '/#main');
+		expect(createRouter(window, 'hash').location()).toMatchObject({ path: '/', anchor: 'main' });
+		window.history.replaceState(null, '', '/#/en/journal?q=1');
+		const router = createRouter(window, 'hash');
+		stop = router.start();
+		// a skip link or heading link: the browser goes to the anchor itself
+		expect(click(link('#main')).defaultPrevented).toBe(false);
+		window.location.hash = '#main';
+		await vi.waitFor(() => expect(router.location().anchor).toBe('main'));
+		expect(router.location()).toMatchObject({ path: '/en/journal', search: '?q=1' });
+		expect(window.location.hash).toBe('#/en/journal?q=1#main');
 	});
 });

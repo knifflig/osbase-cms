@@ -2,9 +2,11 @@
 // would add only weight). One catch-all; every address is relative to document.baseURI (index.html's
 // <base href>), so the site works under any base path.
 // - history mode: the History API, with clicks on same-origin links under the base intercepted
-// - hash mode: the address in the fragment (#/en/post), for hosts that cannot serve index.html everywhere
+// - hash mode: the address in the fragment (#/en/post), for hosts that cannot serve index.html everywhere;
+//   a fragment without `#/` (#main, a heading's id) is an anchor inside the page, and the route stays
+// - links to files (a path whose last segment has an extension) are left to the browser
 // - back/forward, and the scroll position of each history entry restored (in memory only)
-import { cmsPath } from '@/boot/start';
+import { cmsPath, decode } from '@/boot/start';
 
 export type Mode = 'history' | 'hash';
 
@@ -35,10 +37,11 @@ export function createRouter(win: Window, mode: Mode = 'history') {
 	function read(): Location {
 		const loc = win.location;
 		const state = win.history.state as { key?: unknown } | null;
-		const inner = hashMode ? loc.hash.slice(1) : '';
-		const search = hashMode ? (/\?[^#]*/.exec(inner)?.[0] ?? '') : loc.search;
-		const anchor = hashMode ? (inner.split('#')[1] ?? '') : loc.hash.slice(1);
-		return { path: cmsPath(loc, win.document.baseURI, hashMode), search, anchor: decodeURIComponent(anchor), key: typeof state?.key === 'string' ? state.key : 'initial' };
+		const inner = loc.hash.slice(1);
+		const routed = hashMode && inner.startsWith('/');
+		const search = hashMode ? (routed ? (/\?[^#]*/.exec(inner)?.[0] ?? '') : '') : loc.search;
+		const anchor = routed ? (inner.split('#')[1] ?? '') : inner;
+		return { path: cmsPath(loc, win.document.baseURI, hashMode), search, anchor: decode(anchor), key: typeof state?.key === 'string' ? state.key : 'initial' };
 	}
 
 	let current = read();
@@ -62,6 +65,7 @@ export function createRouter(win: Window, mode: Mode = 'history') {
 	function toPath(url: URL): string | null {
 		const b = base();
 		if (url.origin !== b.origin) return null;
+		if (/\.\w+$/.test(url.pathname) && !(hashMode && url.hash.startsWith('#/'))) return null;
 		if (hashMode) {
 			if (url.hash.startsWith('#/')) return cmsPath(url, b.href, true);
 			return url.pathname === b.pathname ? null : url.pathname.startsWith(b.pathname) ? cmsPath(url, b.href, false) : null;
@@ -80,6 +84,9 @@ export function createRouter(win: Window, mode: Mode = 'history') {
 	}
 
 	function onPop() {
+		const hash = win.location.hash;
+		// hash mode, the browser went to an anchor (#main): put the route back in front of it
+		if (hashMode && hash.length > 1 && hash[1] !== '/') win.history.replaceState({ key: newKey() }, '', href(`${current.path}${current.search}${hash}`));
 		const state = win.history.state as { key?: unknown } | null;
 		const key = typeof state?.key === 'string' ? state.key : 'initial';
 		pending = { key, y: scrolls.get(key) };
@@ -97,9 +104,9 @@ export function createRouter(win: Window, mode: Mode = 'history') {
 		// a link to an anchor of this same page: the browser scrolls (and keeps history) itself
 		if (!hashMode && url.pathname === win.location.pathname && url.search === win.location.search && url.hash) return;
 		event.preventDefault();
-		const search = hashMode ? '' : url.search;
-		const anchor = hashMode ? '' : url.hash;
-		navigate(`${path}${search}${anchor}`);
+		// the query and the anchor: inside the fragment of a hash-mode address, else the URL's own
+		const rest = hashMode && url.hash.startsWith('#/') ? url.hash.slice(1).replace(/^[^?#]*/, '') : url.search + url.hash;
+		navigate(path + rest);
 	}
 
 	return {

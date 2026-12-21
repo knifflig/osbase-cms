@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cmsPath, injectTheme, rpc, sessionKey, storedToken } from './start';
 
-const storage = (value: unknown) => () => ({ getItem: (key: string) => (key === 'sb-cms-auth-token' ? JSON.stringify(value) : null) });
+const storage = (value: unknown) => () => ({ getItem: (key: string) => (key === 'sb-https://cms.example-auth-token' ? JSON.stringify(value) : null) });
 
 describe('storedToken', () => {
 	const now = 1_800_000_000_000;
@@ -16,8 +16,11 @@ describe('storedToken', () => {
 		};
 		expect(storedToken('https://cms.example', blocked, now)).toBeNull();
 	});
-	it('reads supabase-js own storage key (sb-<first host label>-auth-token)', () => {
-		expect(sessionKey('https://8000--main--stack.coder.example')).toBe('sb-8000--main--stack-auth-token');
+	it('keys the session by the full origin, so a token is sent only to the server it came from', () => {
+		expect(sessionKey('https://8000--main--stack.coder.example/')).toBe('sb-https://8000--main--stack.coder.example-auth-token');
+		// same first host label, another server: no token
+		expect(storedToken('https://cms.evil.example', storage({ access_token: 'jwt', expires_at: now / 1000 + 60 }), now)).toBeNull();
+		expect(storedToken('http://cms.example', storage({ access_token: 'jwt', expires_at: now / 1000 + 60 }), now)).toBeNull();
 	});
 });
 
@@ -28,13 +31,16 @@ describe('cmsPath', () => {
 		expect(cmsPath(loc('/site/en/caf%C3%A9'), 'http://x/site/', false)).toBe('/en/café');
 		expect(cmsPath(loc('/site/'), 'http://x/site/', false)).toBe('/');
 		expect(cmsPath(loc('/'), 'http://x/', false)).toBe('/');
+		expect(cmsPath(loc('/site'), 'http://x/site/', false)).toBe('/');
 	});
 	it('reads the fragment in hash mode', () => {
 		expect(cmsPath(loc('/', '#/en/post?x=1#h'), 'http://x/', true)).toBe('/en/post');
 		expect(cmsPath(loc('/', ''), 'http://x/', true)).toBe('/');
+		expect(cmsPath(loc('/', '#main'), 'http://x/', true)).toBe('/');
 	});
 	it('keeps a malformed escape as it is', () => {
 		expect(cmsPath(loc('/en/%E0%A4%A'), 'http://x/', false)).toBe('/en/%E0%A4%A');
+		expect(cmsPath(loc('/', '#/en/100%'), 'http://x/', true)).toBe('/en/100%');
 	});
 });
 
