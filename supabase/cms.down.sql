@@ -11,6 +11,7 @@ do $$ begin
     drop policy if exists "CMS: media of published content" on storage.objects;
   end if;
   if to_regclass('realtime.messages') is not null then
+    drop policy if exists "CMS: change broadcasts" on realtime.messages;
     drop policy if exists "CMS: editors receive every change" on realtime.messages;
   end if;
 end $$;
@@ -28,7 +29,12 @@ drop function if exists public.cms_feed(text, text, text);
 drop view if exists public.cms_paths, public.cms_relations, public.cms_entries, public.cms_issues, public.cms_links, public.cms_media,
   public.cms_menus, public.cms_site, public.cms_redirects, public.cms_tags, public.cms_collections, public.cms_logs, public.cms_revisions;
 drop schema if exists cms cascade;
--- the media type of cms_sitemap and cms_feed (nothing else of SupaBase Jump or Supabase uses it)
-drop domain if exists public."*/*";
+-- the media type of cms_sitemap and cms_feed, unless something else uses it too
+do $$ begin
+  if to_regtype('public."*/*"') is not null
+     and not exists (select 1 from pg_depend d where d.refobjid = to_regtype('public."*/*"')::oid and d.deptype = 'n') then
+    drop domain public."*/*";
+  end if;
+end $$;
 
 notify pgrst, 'reload schema';

@@ -17,7 +17,7 @@
 -- kept, and changed only by statements that may run again. It
 -- never changes SupaBase Jump's tables; it adds two triggers to public.vault_files, one read policy
 -- to storage.objects, one read policy to realtime.messages (the editors' change broadcasts) and the
--- domain public."*/*" (the XML answers). To remove everything again, run the removal SQL (cms.down.sql).
+-- domain public."*/*" (the XML answers) where it is missing. To remove everything again, run the removal SQL (cms.down.sql).
 --
 -- After this script, register a vault as a site (the plugin's settings give you this line):
 --   select cms.register_site('<vault id>');
@@ -76,7 +76,8 @@ drop function if exists public.cms_sitemap(text, text);
 drop function if exists public.cms_feed(text, text, text);
 do $$ begin
   if to_regclass('realtime.messages') is not null then
-    drop policy if exists "CMS: editors receive every change" on realtime.messages;
+    drop policy if exists "CMS: change broadcasts" on realtime.messages;
+    drop policy if exists "CMS: editors receive every change" on realtime.messages;  -- its name in earlier builds of v5
   end if;
 end $$;
 drop table if exists cms.listings, cms.menu_items, cms.menus, cms.config_links, cms.site_info, cms.refs, cms.issues, cms.entries,
@@ -87,8 +88,6 @@ do $$ declare r record; begin
     execute 'drop function ' || r.sig || ' cascade';
   end loop;
 end $$;
--- the media type of the XML answers (cms_sitemap, cms_feed), made again below with them
-drop domain if exists public."*/*";
 
 create table cms.meta (
   key   text primary key,
@@ -932,20 +931,48 @@ language sql immutable set search_path = '' as $$
   }'::jsonb) -> p_kind -> p_name, '{}');
 $$;
 
--- Custom CSS as a website may load it without asking anyone else (the privacy rule): every @import,
--- every url() to another host (data: and the site's own relative URLs stay) and every quoted http(s)
--- address (image-set) removed; comments, backslashes (escapes could spell url or @import) and < (it
--- could close the <style> element) removed too.
-create function cms.clean_css(t text) returns text
+-- Whether an address in custom CSS (a url() argument or a quoted string) may stay: a data: URL or a
+-- relative address on the site's own host. Anything with a colon (a scheme) or starting with // or /\
+-- (another host) goes; white space inside does not hide either (the URL parser drops tabs and line breaks).
+create function cms.css_url_ok(u text) returns boolean
 language sql immutable set search_path = '' as $$
-  select regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
-           replace(replace(coalesce(t, ''), E'\\', ''), '<', ''),
-           '/\*.*?\*/', '', 'g'),
-           '/\*.*$', ''),
-           '@import[^;]*(;|$)', '', 'gi'),
-           'url\(\s*[''"]?\s*(?!data:)([a-z][a-z0-9+.-]*:|//)[^)]*\)', '', 'gi'),
-           '([''"])\s*(https?:|//)[^''"]*\1', '""', 'gi');
+  select x like 'data:%' or (strpos(x, ':') = 0 and left(x, 2) not in ('//', '/\'))
+  from (select lower(regexp_replace(coalesce(u, ''), '\s', '', 'g')) as x) y;
 $$;
+
+-- Custom CSS as a website may load it without asking anyone else (the privacy rule). An allowlist: every
+-- quoted string and every url() whose address is not a data: URL or relative (cms.css_url_ok) is
+-- emptied, and every @import removed, again until nothing changes (a removal must not join the pieces
+-- around it into a new url() or @import). Before that: control characters (tabs and line breaks too)
+-- become spaces, comments become a space, backslashes (escapes could spell url or @import) and <
+-- (it could close the <style> element) are removed.
+create function cms.clean_css(t text) returns text
+language plpgsql immutable set search_path = '' as $$
+declare
+  v text;
+  prev text;
+  n integer := 0;
+begin
+  v := translate(regexp_replace(coalesce(t, ''), '[\x01-\x1f\x7f]', ' ', 'g'), E'\\<', '');
+  v := regexp_replace(regexp_replace(v, '/\*.*?\*/', ' ', 'g'), '/\*.*$', '');
+  loop
+    prev := v;
+    -- token by token: "…", '…', url(…) (each possibly unterminated), or other text
+    select coalesce(string_agg(case
+             when left(x.m[1], 1) = '"' then case when cms.css_url_ok(btrim(x.m[1], '"')) then x.m[1] else '""' end
+             when left(x.m[1], 1) = '''' then case when cms.css_url_ok(btrim(x.m[1], '''')) then x.m[1] else '''''' end
+             when lower(left(x.m[1], 4)) = 'url(' and length(x.m[1]) > 1
+               then case when cms.css_url_ok(btrim(regexp_replace(x.m[1], '^url\(|\)$', '', 'gi'), ' "''')) then x.m[1] else '' end
+             else x.m[1] end, '' order by x.o), '')
+    into v
+    from regexp_matches(v, '("[^"]*"?|''[^'']*''?|url\([^)]*\)?|[^"''u]+|u)', 'gi') with ordinality x(m, o);
+    v := regexp_replace(v, '@import[^;]*(;|$)', '', 'gi');
+    exit when v = prev;
+    n := n + 1;
+    if n > 20 then return ''; end if;
+  end loop;
+  return v;
+end $$;
 
 -- The theme as CSS: :root{<the tokens of the preset, density and fonts, then the colours and the radius
 -- set over them>} and the cleaned custom CSS. '' when nothing is set. t: a normalised theme.
@@ -1573,39 +1600,41 @@ end $$;
 
 -- Change broadcasts (Realtime Broadcast from the database, event changed), so that open pages of the
 -- website update themselves: cms.process_file notes each note whose file changed with what the
--- website showed of it before (cms.note_change, in the transaction's setting cms.changed); at the end of
+-- website showed of it before (cms.note_change, in the transaction's temporary table cms_changed); at the end of
 -- the statement, after cms.rebuild, cms.broadcast sends the addresses before and after:
---   public topic cms:<site key>          {"paths": [...], "bases": [...]}: only addresses anyone may read
---                                        (a draft or members-only address is never named; one that was
---                                        public until this change is); {"all": true} after cms.reprocess
---   private topic cms-edit:<site key>    the same with every changed address, drafts included; read by the
---                                        site's editors (policy "CMS: editors receive every change")
+--   topic cms:<site key>        {"paths": [...], "bases": [...]}: only addresses anyone may read (a draft
+--                               or members-only address is never named; one that was public until this
+--                               change is); {"all": true} after cms.reprocess. Received by anyone.
+--   topic cms-edit:<site key>   the same with every changed address, drafts included. Received by the
+--                               site's editors.
+-- Both are private channels (clients join with config: {private: true}): the policy "CMS: change
+-- broadcasts" on realtime.messages lets them receive (cms.can_receive), and no policy lets anyone send,
+-- so a client cannot broadcast on them.
 -- bases: the content bases and public collections whose listings changed. More than 100 addresses: all.
 -- Off while the setting live is off, and where Realtime is not installed (no realtime.send). Never raises.
 create function cms.note_change(p_site text, p_file_id text, old cms.entries) returns void
-language plpgsql set search_path = '' as $$
+language plpgsql security definer set search_path = '' as $$
 begin
-  perform set_config('cms.changed', coalesce(current_setting('cms.changed', true), '')
-    || concat_ws(E'\x1f', p_site, p_file_id, coalesce(old.route, ''),
-                 case when old.id is not null and old.route_ok and cms.entry_is_public(old) then '1' else '0' end,
-                 case when old.id is not null and old.area <> 'page' and old.route_base is not null then old.base else '' end)
-    || E'\x1e', true);
+  -- cms.reprocess sends {"all": true} instead
+  if current_setting('cms.reprocessing', true) = p_site then return; end if;
+  if to_regclass('pg_temp.cms_changed') is null then
+    create temporary table cms_changed (site text, file_id text, old_route text, old_public boolean, old_base text) on commit drop;
+  end if;
+  insert into pg_temp.cms_changed values (p_site, p_file_id, old.route,
+    old.id is not null and old.route_ok and cms.entry_is_public(old),
+    case when old.id is not null and old.area <> 'page' and old.route_base is not null then old.base end);
 end $$;
 
--- the changes noted for a site (cms.note_change), taken out of cms.changed: site, file id, its address
--- before, whether that was public, its listing's base before
+-- the changes noted for a site (cms.note_change), taken out of the transaction's table cms_changed: file
+-- id, its address before, whether that was public, its listing's base before
 create function cms.take_changes(p_site text)
 returns table (file_id text, old_route text, old_public boolean, old_base text)
-language plpgsql set search_path = '' as $$
-declare
-  v_all text[] := array_remove(string_to_array(coalesce(current_setting('cms.changed', true), ''), E'\x1e'), '');
+language plpgsql security definer set search_path = '' as $$
 begin
-  perform set_config('cms.changed', coalesce((select string_agg(l, E'\x1e') || E'\x1e' from unnest(v_all) l
-                                              where split_part(l, E'\x1f', 1) <> p_site), ''), true);
+  if to_regclass('pg_temp.cms_changed') is null then return; end if;
   return query
-    select split_part(l, E'\x1f', 2), nullif(split_part(l, E'\x1f', 3), ''), split_part(l, E'\x1f', 4) = '1',
-           nullif(split_part(l, E'\x1f', 5), '')
-    from unnest(v_all) l where split_part(l, E'\x1f', 1) = p_site;
+    delete from pg_temp.cms_changed c where c.site = p_site
+    returning c.file_id, c.old_route, coalesce(c.old_public, false), c.old_base;
 end $$;
 
 create function cms.broadcast(p_site text, p_all boolean default false) returns void
@@ -1651,7 +1680,7 @@ begin
     into v_public, v_edit from y;
   end if;
   if v_public is not null then
-    execute 'select realtime.send($1, $2, $3, $4)' using v_public, 'changed', 'cms:' || s.key, false;
+    execute 'select realtime.send($1, $2, $3, $4)' using v_public, 'changed', 'cms:' || s.key, true;
   end if;
   if v_edit is not null then
     execute 'select realtime.send($1, $2, $3, $4)' using v_edit, 'changed', 'cms-edit:' || s.key, true;
@@ -1661,12 +1690,14 @@ exception when others then
   null;
 end $$;
 
--- may the caller receive the messages of this Realtime topic? The private topic cms-edit:<site key>: the
--- site's editors (cms.can_edit). Asked by the policy "CMS: editors receive every change" on realtime.messages.
+-- may the caller receive the messages of this Realtime topic? cms:<site key>: anyone; cms-edit:<site key>:
+-- the site's editors (cms.can_edit). Asked by the policy "CMS: change broadcasts" on realtime.messages.
 create function cms.can_receive(p_topic text) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select coalesce(starts_with(p_topic, 'cms-edit:')
-                  and exists (select 1 from cms.sites s where s.key = substr(p_topic, 10) and cms.can_edit(s.vault_id)), false);
+  select coalesce(
+    (starts_with(p_topic, 'cms:') and exists (select 1 from cms.sites s where s.key = substr(p_topic, 5)))
+    or (starts_with(p_topic, 'cms-edit:')
+        and exists (select 1 from cms.sites s where s.key = substr(p_topic, 10) and cms.can_edit(s.vault_id))), false);
 $$;
 
 create function cms.process_file(f public.vault_files) returns void
@@ -2332,9 +2363,12 @@ begin
   delete from cms.entries where site = p_vault_id;
   delete from cms.files where site = p_vault_id;
   delete from cms.issues where site = p_vault_id;
+  -- every note is new here: no change is noted one by one (cms.note_change), the broadcast says all
+  perform set_config('cms.reprocessing', p_vault_id, true);
   for f in select * from public.vault_files where vault_id = p_vault_id order by path loop
     perform cms.process_file(f);
   end loop;
+  perform set_config('cms.reprocessing', '', true);
   perform cms.rebuild(p_vault_id);
   perform cms.broadcast(p_vault_id, true);
   select count(*) into n from cms.entries where site = p_vault_id and not media;
@@ -2634,16 +2668,17 @@ do $$ begin
   end if;
 end $$;
 
--- The change broadcasts' private topic cms-edit:<site key> (cms.broadcast) is for the site's editors. Our
--- own policy next to SupaBase Jump's (which stay untouched); where Realtime is not installed, none.
-grant execute on function cms.can_receive(text) to authenticated;
+-- The change broadcasts (cms.broadcast) go to private topics: this policy lets anyone receive cms:<site key>
+-- and the site's editors cms-edit:<site key> (cms.can_receive); no policy of ours lets anyone send. Our own
+-- policy next to SupaBase Jump's (which stay untouched); where Realtime is not installed, none.
+grant execute on function cms.can_receive(text) to anon, authenticated;
 do $$ begin
   if to_regclass('realtime.messages') is not null and to_regprocedure('realtime.topic()') is not null then
-    create policy "CMS: editors receive every change" on realtime.messages for select to authenticated
+    create policy "CMS: change broadcasts" on realtime.messages for select to anon, authenticated
       using (extension = 'broadcast' and cms.can_receive((select realtime.topic())));
   end if;
 exception when others then
-  raise warning 'osBase CMS: the editors'' change broadcasts are off, the policy on realtime.messages could not be made: %', sqlerrm;
+  raise warning 'osBase CMS: the change broadcasts are off, the policy on realtime.messages could not be made: %', sqlerrm;
 end $$;
 
 -- ---------------------------------------------------------------------------------------------
@@ -3026,12 +3061,19 @@ grant execute on function public.cms_shell(text) to anon, authenticated;
 -- (crawlers do not ask for XML), with the Content-Type the function sets in response.headers. The key
 -- travels in the query string (?apikey=, which the gateway reads), so the functions take an apikey
 -- argument they ignore: PostgREST refuses unknown arguments.
-create domain public."*/*" as bytea;
+-- Made only where it is missing and never dropped on an update: another API of the database may use it too.
+do $$ begin
+  if to_regtype('public."*/*"') is null then
+    create domain public."*/*" as bytea;
+  end if;
+end $$;
 
--- text for an XML element or attribute
+-- text for an XML element or attribute: escaped, without the characters XML 1.0 does not allow
 create function cms.xml(t text) returns text
 language sql immutable set search_path = '' as $$
-  select replace(replace(replace(replace(replace(coalesce(t, ''), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;'), '''', '&apos;');
+  select replace(replace(replace(replace(replace(
+           regexp_replace(coalesce(t, ''), '[\x01-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]', '', 'g'),
+           '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;'), '''', '&apos;');
 $$;
 
 -- the answer: the document as UTF-8, with its Content-Type and ten minutes of caching
@@ -3046,42 +3088,48 @@ end $$;
 
 -- The sitemap of a site (GET /rest/v1/rpc/cms_sitemap?site=<site>&apikey=<key>): every address anyone may
 -- read that search engines may index: the published, public entries without noindex and without a
--- canonical address elsewhere, and the listings; absolute (cms_site.url, none without it), with
--- lastmod (updated) and the translations as hreflang alternates. Never raises.
+-- canonical address elsewhere, and the listings; absolute (cms_site.url + the address, as the website's
+-- canonical; none without a URL; a language's home page is its language's address), with lastmod
+-- (updated) and the translations as hreflang alternates, x-default on the main language's. Read once from
+-- the tables (with the reader's rights), so a large site stays one pass. Never raises.
 create function public.cms_sitemap(site text, apikey text default null) returns public."*/*"
 language plpgsql stable security invoker set search_path = '' as $$
 #variable_conflict use_column
 declare
   v_site text := $1;
   v_base text;
+  v_main text;
   v_urls text;
 begin
-  select rtrim(btrim(i.url), '/') into v_base from public.cms_site i where i.site = v_site and i.main limit 1;
-  with u as (
-    select e.lang, e.path, coalesce(e.updated, e.date, e.created) as lastmod, coalesce(e.translations, '{}') as translations
-    from public.cms_entries e
-    where e.site = v_site and e.path is not null and e.published and not e.draft and e.access = 'public'
-      and not e.noindex and e.canonical is null
-    union all
-    select p.lang, p.path, null::timestamptz,
-           coalesce((select jsonb_object_agg(q.lang, q.path) from public.cms_paths q
-                     where q.site = p.site and q.kind = 'listing' and q.area = p.area and q.base = p.base and q.lang <> p.lang), '{}')
-    from public.cms_paths p where p.site = v_site and p.kind = 'listing'
-  )
-  select string_agg('<url><loc>' || cms.xml(v_base || u.path) || '</loc>'
-                    || coalesce('<lastmod>' || to_char(u.lastmod at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') || '</lastmod>', '')
-                    || coalesce(a.links, '') || '</url>', E'\n' order by u.path)
-  into v_urls
-  from u
-  left join lateral (
-    select string_agg('<xhtml:link rel="alternate" hreflang="' || cms.xml(t.lang) || '" href="' || cms.xml(v_base || t.path) || '"/>', ''
-                      order by t.lang) as links
-    from (select u.lang, u.path
-          union
-          select x.key, x.value from jsonb_each_text(u.translations) x where exists (select 1 from u o where o.path = x.value)) t
-    having count(*) > 1
-  ) a on true
-  where v_base is not null and v_base <> '';
+  select rtrim(btrim(i.url), '/'), i.lang into v_base, v_main from cms.site_info i where i.site_key = v_site and i.main limit 1;
+  if coalesce(v_base, '') <> '' then
+    with u as materialized (
+      -- grp: the translations of an entry, or the listings of one base in every language
+      select e.locale as lang, e.route as path, coalesce(e.updated, e.date, e.created) as lastmod, 'e' || e.translation_group as grp
+      from cms.entries e
+      where e.site_key = v_site and e.route_base is not null and e.route_ok and e.locale is not null
+        and cms.entry_is_public(e) and not e.noindex and e.canonical is null
+      union all
+      select i.lang, i.prefix || '/' || l.route, null, 'l' || l.area || ':' || l.base
+      from cms.listings l join cms.site_info i on i.site = l.site
+      where l.site_key = v_site
+    ), alt as (
+      select distinct on (u.grp, u.lang) u.grp, u.lang, u.path from u order by u.grp, u.lang, u.path
+    ), links as (
+      select a.grp,
+             string_agg('<xhtml:link rel="alternate" hreflang="' || cms.xml(a.lang) || '" href="' || cms.xml(v_base || a.path) || '"/>', ''
+                        order by a.lang)
+             || coalesce(max(case when a.lang = v_main
+                                  then '<xhtml:link rel="alternate" hreflang="x-default" href="' || cms.xml(v_base || a.path) || '"/>' end), '')
+             as x
+      from alt a group by a.grp having count(*) > 1
+    )
+    select string_agg('<url><loc>' || cms.xml(v_base || u.path) || '</loc>'
+                      || coalesce('<lastmod>' || to_char(u.lastmod at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') || '</lastmod>', '')
+                      || coalesce(k.x, '') || '</url>', E'\n' order by u.path)
+    into v_urls
+    from u left join links k on k.grp = u.grp;
+  end if;
   return cms.xml_answer('<?xml version="1.0" encoding="UTF-8"?>' || E'\n'
     || '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' || E'\n'
     || coalesce(v_urls || E'\n', '') || '</urlset>' || E'\n', 'application/xml');
@@ -3106,8 +3154,8 @@ declare
   v_items text;
   v_last timestamptz;
 begin
-  select rtrim(btrim(m.url), '/') into v_base from public.cms_site m where m.site = v_site and m.main limit 1;
-  select x.title, x.name, x.description, x.prefix, x.home_path into i from public.cms_site x where x.site = v_site and x.lang = v_lang;
+  select rtrim(btrim(m.url), '/') into v_base from cms.site_info m where m.site_key = v_site and m.main limit 1;
+  select x.title, x.name, x.description, x.prefix into i from cms.site_info x where x.site_key = v_site and x.lang = v_lang;
   v_known := found;
   select string_agg('<item><title>' || cms.xml(f.title) || '</title>'
                     || '<link>' || cms.xml(v_base || f.path) || '</link>'
@@ -3118,16 +3166,19 @@ begin
          max(coalesce(f.updated, f.date))
   into v_items, v_last
   from (
-    select e.title, e.path, e.date, e.updated, e.description, e.excerpt
-    from public.cms_entries e
-    where e.site = v_site and e.lang = v_lang and e.area = 'content' and e.path is not null and e.post = e.path
-      and e.published and not e.draft and e.access = 'public' and not e.noindex and e.date is not null
+    -- single posts and start pages of multipage posts (cms_entries.post = path), read from the table
+    select e.title, e.route as path, e.date, e.updated, e.description, e.excerpt
+    from cms.entries e
+    where e.site_key = v_site and e.locale = v_lang and e.area = 'content' and e.route_base is not null and e.route_ok
+      and (e.post_folder is null or e.post_id = e.id)
+      and cms.entry_is_public(e) and not e.noindex and e.date is not null
       and v_base is not null and v_base <> '' and v_known
-    order by e.date desc, e.path limit 50
+    order by e.date desc, e.route limit 50
   ) f;
   return cms.xml_answer('<?xml version="1.0" encoding="UTF-8"?>' || E'\n' || '<rss version="2.0"><channel>'
     || '<title>' || cms.xml(coalesce(i.title, i.name, v_site)) || '</title>'
-    || '<link>' || cms.xml(coalesce(v_base, '') || coalesce(i.home_path, nullif(i.prefix, ''), '/')) || '</link>'
+    -- the language's own address (the website sends it on to the home page; sitemaps list the home page itself)
+    || '<link>' || cms.xml(coalesce(v_base, '') || coalesce(nullif(i.prefix, ''), '/')) || '</link>'
     || '<description>' || cms.xml(i.description) || '</description>'
     || '<language>' || cms.xml(v_lang) || '</language>'
     || coalesce('<lastBuildDate>' || to_char(v_last at time zone 'UTC', 'Dy, DD Mon YYYY HH24:MI:SS') || ' +0000</lastBuildDate>', '')

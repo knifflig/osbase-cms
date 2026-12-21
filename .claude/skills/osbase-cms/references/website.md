@@ -72,9 +72,12 @@ pair and the colours and radius set over them, then the custom CSS. The tokens a
 the component tokens `--background`, `--card`, `--link`, … are made of), `--primary`,
 `--primary-foreground`, `--radius`, `--font-body`, `--font-display`, `--gutter`, `--grid-gap`,
 `--space-section`, `--space-title`. Put it in one `<style>` after the website's own stylesheet. The
-database cleans the custom CSS: every `@import`, every `url()` with a scheme other than `data:` or
-starting with `//`, every quoted `http(s)://` or `//` address, comments, backslashes and `<` are
-removed, so the theme loads nothing from another host. `''` when nothing is set.
+database cleans the custom CSS so that the theme loads nothing from another host: control characters
+and line breaks become spaces; comments, backslashes and `<` go; every `@import` goes; a `url()` stays
+only with a `data:` or same-site address (no `:` and not starting with `//`), any other is removed; a
+quoted string with a `:` (other than `data:`) or starting with `//` is emptied (`content: "a: b"`
+becomes `content: ""`). It repeats until nothing changes, so no removal can join a new `@import` or
+`url()`. `''` when nothing is set.
 
 ## Sitemap and feed: `cms_sitemap`, `cms_feed`
 
@@ -84,26 +87,32 @@ argument they ignore:
 
 - `GET <supabase>/rest/v1/rpc/cms_sitemap?site=<site>&apikey=<key>` (`application/xml`): every published,
   public entry without `noindex` and without `canonical`, and every listing, as absolute addresses
-  (`cms_site.url`; no URL, no entries), with `<lastmod>` (`updated`) and the translations as
-  `xhtml:link` hreflang alternates. Name it in `robots.txt` (`Sitemap: …`): a sitemap on another host is
+  (`cms_site.url`; no URL, no entries), with `<lastmod>` (`updated`) and the translations (a listing:
+  its other languages) as `xhtml:link` hreflang alternates, `x-default` on the main language's. A home
+  page is listed at its own address; the language's address (`/en`) only sends readers on to it. Name it in `robots.txt` (`Sitemap: …`): a sitemap on another host is
   fine when `robots.txt` points to it.
 - `GET <supabase>/rest/v1/rpc/cms_feed?site=<site>&lang=<code>&apikey=<key>` (`application/rss+xml`): RSS
   2.0 of the newest 50 published, public posts of a language without `noindex` (single posts and start
-  pages of multipage posts), newest first.
+  pages of multipage posts), newest first; the channel's `<link>` is the language's address (`/en`, or
+  `/` without a prefix).
 
-Drafts, scheduled, members-only and `noindex` notes never appear, whoever asks.
+Drafts, scheduled, members-only and `noindex` notes never appear, whoever asks. Characters XML 1.0 does
+not allow are left out.
 
 ## Live updates: change broadcasts
 
 While the setting `live` is on, the database sends a Realtime Broadcast (event `changed`) at the end of
 every sync that changed a note (and `{"all": true}` after the site is processed again, e.g. when the
-settings change). Subscribe with supabase-js (`supabase.channel('cms:<site>').on('broadcast', { event:
-'changed' }, …)`):
+settings change). Both topics are private channels, so that only the database sends on them: join with
+`config: { private: true }` (`supabase.channel('cms:<site>', { config: { private: true } }).on('broadcast',
+{ event: 'changed' }, …)`); a public join hears nothing. The policy `CMS: change broadcasts` on
+`realtime.messages` lets readers receive (anon and authenticated, `cms.can_receive`); there is no policy to
+send:
 
 | Topic | Who | Payload |
 |---|---|---|
-| `cms:<site>` (public) | anyone | `{paths, bases}`: the addresses before and after the change that anyone may read (a draft or members-only address is never named; one that was public until this change is), and the content bases and public collections whose listings changed; or `{all: true}` |
-| `cms-edit:<site>` (private: `config: { private: true }`, signed in) | the site's editors (policy `CMS: editors receive every change` on `realtime.messages`, `cms.can_edit`) | the same with every changed address, drafts included |
+| `cms:<site>` (private, anon key is enough) | anyone | `{paths, bases}`: the addresses before and after the change that anyone may read (a draft or members-only address is never named; one that was public until this change is), and the content bases and public collections whose listings changed; or `{all: true}` |
+| `cms-edit:<site>` (private, signed in) | the site's editors (`cms.can_edit`) | the same with every changed address, drafts included |
 
 More than 100 addresses become `{all: true}`. Realtime adds an `id` to each payload. Nothing is sent
 where Realtime is not installed; a sync never fails for a broadcast.

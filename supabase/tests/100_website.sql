@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(56);
+select plan(66);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -105,12 +105,30 @@ a { background: url( 'https://b.example/i.png' ); mask: URL(//c.example/m.svg); 
 b { background: image-set("https://d.example/i.png" 1x); content: "\2014" } /* note */ i { color: red }
 c { background: u\72 l(https://e.example/i.png) } </style><script>
 @IMPORT url(https://f.example/y.css)$c$),
-  $c$
-a { background: ; mask: ; list-style: url(data:image/png;base64,AA); cursor: url(/own.png) }
-b { background: image-set("" 1x); content: "2014" }  i { color: red }
-c { background: u72 l(https://e.example/i.png) } /style>script>
-$c$,
-  'custom CSS loses @import, url() and quoted addresses to other hosts, comments, backslashes and <');
+  ' a { background: ; mask: ; list-style: url(data:image/png;base64,AA); cursor: url(/own.png) }'
+  || ' b { background: image-set("" 1x); content: "2014" }   i { color: red }'
+  || ' c { background: u72 l(https://e.example/i.png) } /style>script> ',
+  'custom CSS loses @import, url() and quoted addresses to other hosts, comments, backslashes, < and line breaks');
+-- what is left must not reach another host: control characters inside a string, the other quote
+-- inside a string, a removal that joins the pieces of a new @import or url()
+select is((select array_agg(c order by c) from unnest(array[
+    E'a { background: url("ht\ttps://evil.example/x") }',
+    E'a { background: url("/\t/evil.example/x") }',
+    E'a { background: url("\x01//evil.example/x") }',
+    E'a { background: url(\n//evil.example/x) }',
+    $c$a { background: image-set('https://evil.example/a"b.png' 1x) }$c$,
+    $c$a { background: image-set("https://evil.example/a'b.png" 1x) }$c$,
+    $c$@impurl(//x)ort 'https://evil.example/a"c.css';$c$,
+    $c$a { background: ur@import x;l(//evil.example/x) }$c$,
+    $c$a { background: url(HTTPS://evil.example/x) }$c$,
+    $c$a { background: url(/\/evil.example/x) }$c$,
+    $c$a { background: "//evil.example/x" }$c$,
+    $c$@import url(/own.css);$c$]) c
+  where cms.clean_css(c) ~* 'evil|@import'), null,
+  'no trick brings back an address of another host or an @import');
+select is(cms.clean_css($c$a { background: url("/img/a.png"), url('data:image/svg+xml;utf8,<svg/>'), url(i.png) } b::before { content: "x" }$c$),
+  $c$a { background: url("/img/a.png"), url('data:image/svg+xml;utf8,svg/>'), url(i.png) } b::before { content: "x" }$c$,
+  'addresses on the same site and data: are kept');
 
 -- ---------------------------------------------------------------------------------------------
 -- cms_shell
@@ -157,8 +175,11 @@ select ok((select body from xml_out where name = 'sitemap') like
 select ok((select body from xml_out where name = 'sitemap') like '%<url><loc>https://crumb.example/en/about</loc><lastmod>____-__-__T__:__:__Z</lastmod>%',
   'with absolute addresses and lastmod');
 select ok((select body from xml_out where name = 'sitemap') like
-  '%<loc>https://crumb.example/en/about</loc>%<xhtml:link rel="alternate" hreflang="de" href="https://crumb.example/de/ueber"/><xhtml:link rel="alternate" hreflang="en" href="https://crumb.example/en/about"/></url>%',
-  'translations as hreflang alternates');
+  '%<loc>https://crumb.example/en/about</loc>%<xhtml:link rel="alternate" hreflang="de" href="https://crumb.example/de/ueber"/><xhtml:link rel="alternate" hreflang="en" href="https://crumb.example/en/about"/><xhtml:link rel="alternate" hreflang="x-default" href="https://crumb.example/en/about"/></url>%',
+  'translations as hreflang alternates, x-default on the main language''s');
+select ok((select body from xml_out where name = 'sitemap') like
+  '%<loc>https://crumb.example/de/posts</loc><xhtml:link rel="alternate" hreflang="de" href="https://crumb.example/de/posts"/><xhtml:link rel="alternate" hreflang="en" href="https://crumb.example/en/posts"/><xhtml:link rel="alternate" hreflang="x-default" href="https://crumb.example/en/posts"/></url>%',
+  'and a listing''s other languages');
 select ok((select body from xml_out where name = 'sitemap') like '%<loc>https://crumb.example/en/posts</loc>%'
           and (select body from xml_out where name = 'sitemap') like '%<loc>https://crumb.example/de/posts</loc>%'
           and (select body from xml_out where name = 'sitemap') like '%<loc>https://crumb.example/en/posts/hello</loc>%',
@@ -174,6 +195,7 @@ select ok(pg_temp.text(public.cms_sitemap('web', 'a-key')) not like '%/en/draft<
 reset role;
 select pg_temp.sign_out();
 set local role anon;
+select is(cms.xml(E'a\x01b\x0bc\x1fd\uffffe\tf\ng'), E'abcde\tf\ng', 'text in XML loses the characters XML 1.0 does not allow');
 select is(pg_temp.text(public.cms_sitemap('nowhere')),
   E'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n</urlset>\n',
   'an unknown site: an empty sitemap');
@@ -199,7 +221,8 @@ reset role;
 -- change broadcasts
 -- ---------------------------------------------------------------------------------------------
 select is(pg_temp.last('cms:web'), '{"all": true}', 'registering a site tells its readers that everything changed');
-select is((select private from realtime.messages where topic = 'cms:web' order by inserted_at desc limit 1), false, 'on the public topic');
+select is((select private from realtime.messages where topic = 'cms:web' order by inserted_at desc limit 1), true,
+  'on the public topic, as a private message: only the database sends on it');
 select is((select private from realtime.messages where topic = 'cms-edit:web' order by inserted_at desc limit 1), true,
   'and on the editors'' private topic');
 
@@ -242,10 +265,30 @@ select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
 set local role authenticated;
 select is((select count(*) from realtime.messages where topic = 'cms-edit:web'), 0::bigint, 'another signed-in user does not');
 reset role;
-select ok(not cms.can_receive('cms:web') and not cms.can_receive('cms-edit:nowhere') and not cms.can_receive(null),
-  'the policy covers only the editors'' topics of existing sites');
+select ok(cms.can_receive('cms:web') and not cms.can_receive('cms:nowhere') and not cms.can_receive('cms-edit:nowhere')
+          and not cms.can_receive('other:web') and not cms.can_receive(null),
+  'the policy covers only the topics of existing sites');
 select pg_temp.sign_out();
+insert into realtime.messages (topic, extension, payload, event, private) values ('cms:web', 'broadcast', '{}', 'changed', true);
+set local realtime.topic to 'cms:web';
+set local role anon;
+select ok((select count(*) from realtime.messages where topic = 'cms:web') > 0, 'anyone receives the public topic');
+reset role;
+set local realtime.topic to 'cms-edit:web';
+set local role anon;
+select is((select count(*) from realtime.messages where topic = 'cms-edit:web'), 0::bigint, 'but not the editors''');
+reset role;
 reset realtime.topic;
+select is((select array_agg(cmd::text) from pg_policies where schemaname = 'realtime' and tablename = 'messages' and policyname like 'CMS%'),
+  array['SELECT'], 'receive only: nobody may send on the CMS topics but the database');
+
+-- the changes of a transaction are noted in a temporary table, not in a setting that grows with each file
+select is(current_setting('cms.changed', true), null, 'no setting cms.changed');
+select ok(to_regclass('pg_temp.cms_changed') is not null and not exists (select 1 from pg_temp.cms_changed),
+  'but the transaction''s table cms_changed, emptied by the broadcast');
+delete from realtime.messages;
+select cms.reprocess('w1');
+select is(pg_temp.sent('cms:web'), '[{"all": true}]', 'a rebuild notes no single change: it sends that everything changed');
 
 -- live off: nothing is sent, also not when the settings change
 delete from realtime.messages;

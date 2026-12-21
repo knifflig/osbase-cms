@@ -67,8 +67,10 @@ export type Shell = z.infer<typeof shell>;
 
 /**
  * Change broadcasts (Realtime Broadcast from the database, event `changed`).
- * - public topic `cms:<site>`: paths anyone may read, or all: true after a rebuild
- * - private topic `cms-edit:<site>` (editor only): every changed path, drafts included
+ * Both topics are private channels (only the database sends): join each with
+ * `supabase.channel(topic, { config: { private: true } })`; a public join hears nothing.
+ * - `cms:<site>` (anyone, the anon key is enough): paths anyone may read, or all: true after a rebuild
+ * - `cms-edit:<site>` (the site's editors, signed in): every changed path, drafts included
  * `bases`: the content bases and collections whose listings changed (listing pages reload).
  */
 export const CHANGE_EVENT = 'changed';

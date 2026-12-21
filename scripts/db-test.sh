@@ -13,7 +13,8 @@
 #   what is kept (addresses, logs) are still there -> removal;
 #   refuse: a schema older than the oldest released version -> the latest stops with an error -> removal;
 #   fresh: the latest -> the latest again (must be repeatable) -> pgTAP files in supabase/tests ->
-#   removal -> nothing of ours may be left -> removal again.
+#   another function on the domain "*/*" (setup again, removal keeps the domain) -> removal -> nothing of
+#   ours may be left -> removal again.
 set -euo pipefail
 
 IMAGE=${CMS_TEST_IMAGE:-ghcr.io/supabase/postgres:17.6.1.136@sha256:f371b5f3f2ac0a05703f33d6e6134515fb2498cab708fb948a0aeb7481467c00}
@@ -108,6 +109,17 @@ locks=$(sql -At -c "begin; select cms.process_file(f) from public.vault_files f 
 if [ "$locks" = 1 ]; then echo "ok - cms.process_file takes the site's lock"; else echo "not ok - cms.process_file takes the site's lock ($locks)"; failed=1; fi
 sql -c "delete from public.vault_files where vault_id = 'cc'; delete from cms.sites where vault_id = 'cc';
   delete from auth.users where id = '00000000-0000-0000-0000-0000000000c3';" > /dev/null
+
+echo "== the domain \"*/*\" when something else uses it"
+# PostgREST's media type domain may belong to the site's own functions too: the setup creates it only
+# where it is missing, never drops it, and the removal leaves it while anything else uses it.
+sql -c "create function public.other_xml() returns public.\"*/*\" language sql as \$\$ select null::public.\"*/*\" \$\$;" > /dev/null
+if sql -f "/work/versions/cms.v$latest.sql" > /dev/null 2>&1; then echo "ok - v$latest runs again beside another user of the domain"
+else echo "not ok - v$latest runs again beside another user of the domain"; failed=1; fi
+sql -f /work/cms.down.sql > /dev/null
+check "the removal keeps the domain while something else uses it" "$(sql -At -c "select to_regtype('public.\"*/*\"') is not null and to_regprocedure('public.other_xml()') is not null")" t
+sql -c "drop function public.other_xml();" > /dev/null
+sql -f "/work/versions/cms.v$latest.sql" > /dev/null
 
 echo "== cms.down.sql"
 sql -f /work/cms.down.sql > /dev/null
