@@ -38,7 +38,7 @@ const context = await esbuild.context({
 	sourcemap: prod ? false : 'inline',
 	treeShaking: true,
 	outfile: 'main.js',
-	// supabase/cms.sql and cms.down.sql are bundled as text: one source for the plugin and the tests
+	// the setup SQL (supabase/versions/cms.vN.sql) and cms.down.sql are bundled as text: one source for the plugin and the tests
 	loader: { '.sql': 'text' },
 	minify: prod,
 });

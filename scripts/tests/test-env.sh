@@ -82,7 +82,7 @@ out=$(probe nope 2>&1); code=$?
 set -e
 [ "$code" = 2 ] || fail "unknown stack exit $code: $out"
 
-# admin_sql sends large SQL (cms.sql is over 128 KB, more than one command-line argument may hold)
+# admin_sql sends large SQL (the setup SQL is over 128 KB, more than one command-line argument may hold)
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/curl" << EOF
 #!/usr/bin/env bash

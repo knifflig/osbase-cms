@@ -17,7 +17,7 @@
 #   --no-site        no web app in the workspace
 #   --redeploy       rebuild the web app even when it runs and docs/ is unchanged (also gives it a new
 #                    FLAGS_SECRET); a rerun otherwise keeps a running, unchanged web app
-#   --apply-sql --yes  apply this checkout's supabase/cms.sql to the stack (affects every session on it;
+#   --apply-sql --yes  apply this checkout's latest supabase/versions/cms.vN.sql to the stack (affects every session on it;
 #                    registered sites are kept)
 #
 # Steps of `up`: dependencies and build, the vault seeded from the pinned commit MOCKUPS_REF of the
@@ -186,10 +186,11 @@ say "vault $vault_id synced"
 
 if [ "$apply_sql" = 1 ]; then
   [ "$yes" = 1 ] || die "--apply-sql changes the CMS of every session on stack $stack: add --yes"
-  # cms.sql makes everything derived again and keeps the registered sites (cms.sites), so the other
-  # sessions on the stack keep working with the new version
-  admin_sql < supabase/cms.sql > /dev/null || die "supabase/cms.sql failed"
-  say "stack $stack: supabase/cms.sql of this checkout applied"
+  # the setup SQL updates the stack's schema in place, makes everything derived again and keeps the
+  # registered sites (cms.sites), so the other sessions on the stack keep working with the new version
+  setup=$(latest_sql) || die "no setup SQL in supabase/versions"
+  admin_sql < "$setup" > /dev/null || die "$setup failed"
+  say "stack $stack: $setup of this checkout applied"
 fi
 admin_sql <<< "select cms.register_site('$vault_id', '$vault_id') as entries" > /dev/null ||
   die "cms.register_site failed for $vault_id"

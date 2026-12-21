@@ -15,10 +15,10 @@ calls=$tmp/calls
 : > "$calls"
 
 repo=$tmp/repo
-mkdir -p "$repo/scripts/lib" "$repo/docs/scripts" "$repo/supabase" "$tmp/bin"
+mkdir -p "$repo/scripts/lib" "$repo/docs/scripts" "$repo/supabase/versions" "$tmp/bin"
 cp "$root/scripts/session.sh" "$root/scripts/cleanup.sh" "$repo/scripts/"
 cp "$root/scripts/lib/env.sh" "$root/scripts/lib/deps.sh" "$repo/scripts/lib/"
-echo 'select 1;' > "$repo/supabase/cms.sql"
+echo 'select 1;' > "$repo/supabase/versions/cms.v5.sql"
 echo '{}' > "$repo/package-lock.json"
 git -C "$repo" init -q -b feature/x
 git -C "$repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m base

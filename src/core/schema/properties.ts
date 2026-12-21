@@ -1,6 +1,6 @@
 /**
  * The built-in CMS properties. Single source for the plugin (templates, validation, property types)
- * and the reference for what supabase/cms.sql reads from Jump's `frontmatter` column.
+ * and the reference for what the setup SQL (supabase/versions) reads from Jump's `frontmatter` column.
  *
  * Every property is a flat scalar or a simple list: SupaBase Jump's frontmatter parser keeps
  * nothing else intact (no nested maps, no multi-line scalars). Link values are wikilinks written
@@ -61,7 +61,6 @@ export const PROPERTIES: readonly PropertyDef[] = [
 	// publishing
 	{ name: 'draft', type: 'checkbox', initial: true, for: PUBLISHED, description: 'Drafts are never public. A page or content note without this property is a draft; a collection entry is live.' },
 	{ name: 'date', type: 'datetime', for: PUBLISHED, description: 'Publish date. In the future, the note is scheduled; content notes need it.' },
-	{ name: 'updated', type: 'datetime', for: ARTICLES, description: 'Date of the last substantial change.' },
 	{ name: 'expires', type: 'datetime', for: PUBLISHED, description: 'The note is hidden again after this date.' },
 	{ name: 'access', type: 'text', for: PUBLISHED, description: 'Who reads the published note: public (default) or members (signed-in readers only).' },
 	{ name: 'featured', type: 'checkbox', for: ARTICLES, description: 'Highlight in lists.' },
@@ -99,7 +98,7 @@ export function propertiesFor(kind: NoteKind): PropertyDef[] {
 /** Properties written by Obsidian or the optional plugins; never reported as unregistered. */
 export const FOREIGN_PROPERTIES: readonly string[] = ['cssclasses', 'cover_shape', 'cover_position', 'banner_position', 'publish', 'permalink'];
 
-/** Attachments by extension: MIME type and kind. The same table is in cms.media_types (cms.sql). */
+/** Attachments by extension: MIME type and kind. The same table is in cms.media_types (the setup SQL). */
 export const MEDIA_TYPES: Readonly<Record<string, readonly [string, 'image' | 'video' | 'audio' | 'document' | 'other']>> = {
 	png: ['image/png', 'image'],
 	jpg: ['image/jpeg', 'image'],

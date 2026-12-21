@@ -5,6 +5,22 @@ All notable changes to osBase CMS will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It updates a database set up with osBase CMS 1.0.3 in place and keeps your sites, old addresses and logs.
+
+### Added
+
+- Each note's history: the database keeps a version every time what your website shows of a note changes (the newest 100 per note), readable as `cms_revisions`
+- Share a draft without publishing it: with a signed-in person by e-mail address, or with a link, for one note or the whole site, with an optional end date
+- `created` on every entry, set by the database
+
+### Changed
+
+- `updated` is set by the database from each note's history. The property `updated` is no longer read (Check this note reports it as `not-registered`); remove it from your notes. Only `date` and `expires` decide when a note is public
+- The website API is version 2.1
+- The setup SQL is one file per database version, and each new version updates the earlier ones in place
+
 ## [1.0.3] - 2026-12-21
 
 Initial public release. osBase CMS is a realtime website editor, right in your Obsidian vault. Write your pages, blog posts, menus and authors as notes and mark each one as Draft, Scheduled or Published. SupaBase Jump copies them to your own Supabase project, and your website reads them from there when a visitor opens a page, so a fixed typo or a new post shows up as soon as Obsidian has synced.

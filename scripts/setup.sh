@@ -6,7 +6,7 @@
 #   3. the stack (scripts/devstack.conf, --stack NAME or DEVSTACK) and its credentials
 #      (scripts/lib/env.sh: environment, then Coder account secrets, then .env.local)
 #   4. the website's dependencies and the pinned Coder CLI (docs/scripts/setup.sh)
-#   5. the stack's database, once: SupaBase Jump's setup SQL and supabase/cms.sql when they are
+#   5. the stack's database, once: SupaBase Jump's setup SQL and the latest supabase/versions/cms.vN.sql when they are
 #      missing, and the Supabase user SUPABASE_EMAIL
 #   6. this checkout's session: scripts/session.sh (its own vault, CMS site and web app)
 # Run: scripts/setup.sh [--stack NAME] [session.sh options]
@@ -61,7 +61,7 @@ if [ "$(uname -s)" = Linux ] && ! command -v Xvfb > /dev/null; then
 fi
 
 # the stack's database: SupaBase Jump's tables and the CMS, each only when missing (both scripts are
-# safe to run again; a branch with another cms.sql uses its own stack or `session.sh --apply-sql`),
+# safe to run again; a branch with another setup SQL uses its own stack or `session.sh --apply-sql`),
 # and the Supabase user SupaBase Jump signs in with (422: it exists already)
 bootstrap_stack() {
   local user
@@ -71,8 +71,10 @@ bootstrap_stack() {
     admin_sql < supabase/fixtures/jump-setup.sql > /dev/null || { say "SupaBase Jump's setup SQL failed"; return 0; }
   fi
   if ! has cms.sites; then
-    say "stack $DEVSTACK: setting up the CMS (supabase/cms.sql)"
-    admin_sql < supabase/cms.sql > /dev/null || { say "supabase/cms.sql failed"; return 0; }
+    local setup
+    setup=$(latest_sql) || return 0
+    say "stack $DEVSTACK: setting up the CMS ($setup)"
+    admin_sql < "$setup" > /dev/null || { say "$setup failed"; return 0; }
   fi
   user=$(node -e 'process.stdout.write(JSON.stringify({ email: process.env.SUPABASE_EMAIL, password: process.env.SUPABASE_PASSWORD, email_confirm: true }))' |
     auth_admin POST users | tail -1 || true)

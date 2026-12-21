@@ -62,6 +62,8 @@ export const entryRow = z.looseObject({
   description: text,
   excerpt: text,
   date: text,
+  // set by the CMS since API 2.1 (the note's first sync); older CMS versions do not have it
+  created: text.optional(),
   updated: text,
   published: z.boolean(),
   featured: z.boolean().nullable(),

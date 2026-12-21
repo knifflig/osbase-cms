@@ -1,4 +1,4 @@
--- osBase CMS: database setup (schema version 4).
+-- osBase CMS: database setup (schema version 5).
 --
 -- Turns the files SupaBase Jump syncs into public.vault_files into a content model:
 --   public.vault_files --triggers--> cms.* --> public.cms_* views (read with the anon key)
@@ -9,9 +9,12 @@
 -- option "Sync settings, themes and plugins" is on. Without that file no note is processed.
 --
 -- Run it in the SQL editor after SupaBase Jump's own database setup. It is one script, safe to run
--- again: everything derived from your notes is dropped and rebuilt; only cms.sites (which vaults
--- are sites, and their settings), cms.route_history (old addresses, for redirects) and cms.logs (the
--- plugin's log records) are kept. It
+-- again, that sets up a new database and updates one of schema version 4 or later in place (one full
+-- file per schema version in supabase/versions; released files never change): everything derived
+-- from your notes is dropped and rebuilt; only cms.sites (which vaults are sites, and their
+-- settings), cms.route_history (old addresses, for redirects), cms.logs (the plugin's log records),
+-- cms.notes and cms.revisions (each note's history) and cms.shares (drafts shared with others) are
+-- kept, and changed only by statements that may run again. It
 -- never changes SupaBase Jump's tables; it adds two triggers to public.vault_files and one read
 -- policy to storage.objects. To remove everything again, run the removal SQL (cms.down.sql).
 --
@@ -21,6 +24,24 @@
 do $$ begin
   if to_regclass('public.vault_files') is null then
     raise exception 'public.vault_files does not exist. Run the database setup of SupaBase Jump first.';
+  end if;
+end $$;
+
+-- The schema version of this database, if it has one: this file updates 4 and later. An older one
+-- (before osBase CMS 1.0.3) is removed first; a newer one belongs to a newer plugin.
+do $$ declare v text; begin
+  if to_regclass('cms.meta') is not null then
+    select value into v from cms.meta where key = 'schema_version';
+    v := coalesce(v, '0');
+  elsif to_regclass('cms.sites') is not null then
+    v := '0';
+  end if;
+  if v is null then return; end if;
+  if v !~ '^\d+$' or v::integer < 4 then
+    raise exception 'This database has osBase CMS schema version %, older than 4, which this setup cannot update. Run the removal SQL (osBase CMS: Show database removal SQL), then this setup SQL again.', v;
+  end if;
+  if v::integer > 5 then
+    raise exception 'This database has osBase CMS schema version %, newer than this setup SQL (5). Update the osBase CMS plugin and use its setup SQL.', v;
   end if;
 end $$;
 
@@ -41,8 +62,13 @@ do $$ begin
 end $$;
 drop view if exists public.cms_entries, public.cms_issues, public.cms_links, public.cms_media,
   public.cms_menus, public.cms_site, public.cms_redirects, public.cms_tags, public.cms_collections, public.cms_logs;
-drop view if exists public.cms_paths, public.cms_relations;
+drop view if exists public.cms_paths, public.cms_relations, public.cms_revisions;
 drop function if exists public.cms_resolve(text, text);
+drop function if exists public.cms_share(text, text, text, timestamptz);
+drop function if exists public.cms_share_link(text, text, timestamptz);
+drop function if exists public.cms_unshare(uuid);
+drop function if exists public.cms_shares(text);
+drop function if exists public.cms_shared(text, text);
 drop function if exists public.cms_api_version();
 drop table if exists cms.listings, cms.menu_items, cms.menus, cms.config_links, cms.site_info, cms.refs, cms.issues, cms.entries,
   cms.files, cms.media_types, cms.meta cascade;
@@ -57,7 +83,7 @@ create table cms.meta (
   key   text primary key,
   value text not null
 );
-insert into cms.meta (key, value) values ('schema_version', '4');
+insert into cms.meta (key, value) values ('schema_version', '5');
 
 -- Which synced vaults are sites, with their settings. Kept across runs.
 create table if not exists cms.sites (
@@ -67,9 +93,6 @@ create table if not exists cms.sites (
   config       jsonb,                                 -- the plugin's data.json as synced; null: none or not valid
   created_at   timestamptz not null default now()
 );
--- schema version 2 had a content folder instead of settings
-alter table cms.sites add column if not exists config jsonb;
-alter table cms.sites drop column if exists content_root;
 
 -- Every address a published entry had, so that old links keep working. Kept across runs.
 create table if not exists cms.route_history (
@@ -97,6 +120,52 @@ create table if not exists cms.logs (
   unique (site, device, session, seq)
 );
 create index if not exists logs_site_ts on cms.logs (site, ts desc);
+
+-- Every note of the CMS, under an id that stays when the note is renamed or moved (cms.move_note):
+-- what its history and its shares belong to. created: when the note was written, the earlier of the
+-- file's created and modified time when the CMS first saw it (a copy or a new device resets a file's
+-- created time, but not its modified time). Kept across runs.
+create table if not exists cms.notes (
+  note_id   uuid primary key default gen_random_uuid(),
+  site      text not null references cms.sites (vault_id) on delete cascade,
+  file_path text not null,
+  created   timestamptz not null default now(),
+  unique (site, file_path)
+);
+
+-- The history of each note: one row each time what the website shows of it changed (its text or a
+-- processed property) with that state; the newest 100 per note are kept. The first row's time is the
+-- file's modified time, the others the time of the sync. A note's updated time is its newest row.
+-- Kept across runs.
+create table if not exists cms.revisions (
+  id          bigint generated always as identity primary key,
+  note_id     uuid not null references cms.notes (note_id) on delete cascade,
+  site        text not null references cms.sites (vault_id) on delete cascade,
+  at          timestamptz not null default now(),
+  file_path   text not null,                        -- where the note was then
+  source_hash text not null,                        -- md5 of the synced file
+  hash        text not null,                        -- md5 of what the website shows (body and props)
+  body        text not null,
+  props       jsonb not null                        -- the processed properties: title, date, draft, data, ...
+);
+create index if not exists revisions_note_at on cms.revisions (note_id, at desc, id desc);
+
+-- Drafts the site's owner shares without publishing them: one note (note_id) or every note of the site
+-- (null), with one signed-in user by e-mail address (lower case; the share waits for an account that
+-- does not exist yet) or with whoever has a link (token_hash: sha256 of the token, which only its
+-- creator sees). expires_at: null for no end. Kept across runs; the owner manages them with
+-- public.cms_share, cms_share_link, cms_unshare and cms_shares.
+create table if not exists cms.shares (
+  id          uuid primary key default gen_random_uuid(),
+  site        text not null references cms.sites (vault_id) on delete cascade,
+  note_id     uuid references cms.notes (note_id) on delete cascade,
+  email       text,
+  token_hash  text unique,
+  created_at  timestamptz not null default now(),
+  expires_at  timestamptz,
+  check ((email is null) <> (token_hash is null))
+);
+create index if not exists shares_site on cms.shares (site);
 
 -- Attachments by extension. SupaBase Jump stores every upload as text/plain, so the type comes
 -- from here. The same table is MEDIA_TYPES in src/core/schema/properties.ts.
@@ -180,6 +249,7 @@ create table cms.entries (
   word_count    integer not null default 0,
   reading_time  integer not null default 0,           -- minutes, 200 words a minute
   content_hash  text,
+  note_id       uuid,                                 -- cms.notes: the note's id across renames
   created       timestamptz,
   synced_at     timestamptz not null default now(),
   -- set by cms.rebuild from the whole site
@@ -1081,6 +1151,25 @@ language sql stable security definer set search_path = '' as $$
       or cms.can_edit(p_site);
 $$;
 
+-- The caller's e-mail address as the API's token has it (lower case), or null.
+create function cms.caller_email() returns text
+language sql stable set search_path = '' as $$
+  select nullif(lower(btrim(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'email')), '');
+$$;
+
+-- cms.can_read_draft(site, note): may the caller read this note while it is a draft, and its history?
+-- The site's editors, and the signed-in users the owner shared it with (cms.shares: this note or the
+-- whole site, by e-mail, not expired). Share links are read through public.cms_shared instead.
+create function cms.can_read_draft(p_site text, p_note uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select cms.can_edit(p_site) or exists (
+    select 1 from cms.shares sh
+    where sh.site = p_site and (sh.note_id is null or sh.note_id = p_note)
+      and sh.email is not null and sh.email = cms.caller_email()
+      and (sh.expires_at is null or sh.expires_at > now())
+  );
+$$;
+
 -- Whether an entry is published. Pages and content: not a draft, has its address, published (content
 -- needs a date), not expired. Entries of a collection: not a draft, published, not expired, and their
 -- address if the collection is public. Media notes: see cms.media_note_is_readable.
@@ -1119,7 +1208,8 @@ create function cms.is_readable_file(p_file_id text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
     select 1 from cms.refs r join cms.entries e on e.file_id = r.file_id
-    where r.target_file = p_file_id and r.kind <> 'file' and cms.entry_is_readable(e)
+    where r.target_file = p_file_id and r.kind <> 'file'
+      and (cms.entry_is_readable(e) or cms.can_read_draft(e.site, e.note_id))
   ) or exists (
     select 1 from cms.config_links c where c.target_file = p_file_id and c.kind in ('favicon', 'logo', 'cover')
   ) or exists (
@@ -1297,6 +1387,71 @@ begin
   end if;
 end $$;
 
+-- The note's id, history and dates (cms.notes, cms.revisions), after its entry was written. A new
+-- row of history only when both the synced file and what the website shows changed: a changed
+-- setting or a new version of this script reprocesses notes nobody edited, and a property that is not
+-- processed changes nothing the website shows; both only refresh the newest row.
+create function cms.note_history(s cms.sites, f public.vault_files, e cms.entries) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_note uuid;
+  v_src  text := md5(coalesce(f.content, ''));
+  v_snap jsonb;
+  v_hash text;
+  r      cms.revisions;
+begin
+  insert into cms.notes (site, file_path, created)
+  values (s.vault_id, f.path, least(to_timestamp(least(f.ctime, f.mtime) / 1000.0), now()))
+  on conflict (site, file_path) do nothing;
+  select note_id into v_note from cms.notes where site = s.vault_id and file_path = f.path;
+
+  v_snap := jsonb_build_object('title', e.title, 'metaTitle', e.meta_title, 'description', e.description,
+    'excerpt', e.excerpt, 'date', e.date, 'expires', e.expires, 'draft', e.draft, 'access', e.access,
+    'featured', e.featured, 'noindex', e.noindex, 'canonical', e.canonical, 'order', e.sort_order,
+    'tags', to_jsonb(e.tags), 'aliases', to_jsonb(e.aliases), 'coverAlt', e.cover_alt,
+    'bannerAlt', e.banner_alt, 'icon', e.icon, 'lang', e.lang, 'slug', e.slug, 'data', e.data);
+  v_hash := md5(e.body || v_snap::text);
+
+  select * into r from cms.revisions where note_id = v_note order by at desc, id desc limit 1;
+  if r.id is null then
+    insert into cms.revisions (note_id, site, at, file_path, source_hash, hash, body, props)
+    values (v_note, s.vault_id, least(to_timestamp(f.mtime / 1000.0), now()), f.path, v_src, v_hash, e.body, v_snap);
+  elsif r.source_hash <> v_src and r.hash <> v_hash then
+    insert into cms.revisions (note_id, site, file_path, source_hash, hash, body, props)
+    values (v_note, s.vault_id, f.path, v_src, v_hash, e.body, v_snap);
+    delete from cms.revisions where note_id = v_note and id not in (
+      select id from cms.revisions where note_id = v_note order by at desc, id desc limit 100);
+  elsif r.source_hash <> v_src or r.hash <> v_hash or r.file_path <> f.path then
+    update cms.revisions set source_hash = v_src, hash = v_hash, body = e.body, props = v_snap, file_path = f.path
+    where id = r.id;
+  end if;
+
+  update cms.entries x set note_id = n.note_id, created = n.created,
+         updated = (select max(v.at) from cms.revisions v where v.note_id = n.note_id)
+  from cms.notes n where n.note_id = v_note and x.id = e.id;
+end $$;
+
+-- A renamed or moved note keeps its id, history and shares: the row the new path got when its file
+-- arrived (with a copy of the same history) gives way to the old one.
+create function cms.move_note(p_site text, p_from text, p_to text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_old uuid;
+  v_new uuid;
+begin
+  select note_id into v_old from cms.notes where site = p_site and file_path = p_from;
+  if v_old is null then return; end if;
+  select note_id into v_new from cms.notes where site = p_site and file_path = p_to;
+  if v_new is not null and v_new <> v_old then
+    update cms.shares set note_id = v_old where note_id = v_new;
+    delete from cms.notes where note_id = v_new;
+  end if;
+  update cms.notes set file_path = p_to where note_id = v_old;
+  update cms.entries x set note_id = n.note_id, created = n.created,
+         updated = (select max(v.at) from cms.revisions v where v.note_id = n.note_id)
+  from cms.notes n where n.note_id = v_old and x.site = p_site and x.file_path = p_to;
+end $$;
+
 create function cms.process_file(f public.vault_files) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -1322,6 +1477,7 @@ declare
   v_desc   text;
   v_access text;
   v_ext    text;
+  v_moved  text;
 begin
   select * into s from cms.sites where vault_id = f.vault_id;
   if not found then return; end if;
@@ -1356,12 +1512,18 @@ begin
     delete from cms.files where file_id = f.id;
     if old.id is not null then
       -- a rename in SupaBase Jump: the new file (same content) arrives first, then this tombstone.
-      -- The new note inherits the old addresses, so they redirect to it.
-      update cms.route_history h set file_path = n.file_path
-      from (select x.file_path from cms.entries x
-            where x.site = s.vault_id and x.content_hash = old.content_hash and x.file_id <> f.id
-            order by x.created desc nulls last limit 1) n
-      where h.site = s.vault_id and h.file_path = old.file_path;
+      -- The new note inherits the old addresses, so they redirect to it, and the old note's id, history
+      -- and shares. Without a new file it was deleted, and its history with it.
+      select x.file_path into v_moved from cms.entries x
+      where x.site = s.vault_id and x.content_hash = old.content_hash and x.file_id <> f.id
+      order by x.synced_at desc, x.id desc limit 1;
+      if v_moved is not null then
+        update cms.route_history h set file_path = v_moved
+        where h.site = s.vault_id and h.file_path = old.file_path;
+        perform cms.move_note(s.vault_id, old.file_path, v_moved);
+      else
+        delete from cms.notes where site = s.vault_id and file_path = old.file_path;
+      end if;
       delete from cms.entries where file_id = f.id;
     end if;
     return;
@@ -1436,9 +1598,6 @@ begin
   if cms.is_bad_date(fm ->> 'date') then
     perform cms.add_issue(s, f.id, f.path, 'note', 'bad-date', 'date is not a date (YYYY-MM-DD, optionally with a time).');
   end if;
-  if cms.is_bad_date(fm ->> 'updated') then
-    perform cms.add_issue(s, f.id, f.path, 'note', 'bad-date', 'updated is not a date (YYYY-MM-DD, optionally with a time).');
-  end if;
   if cms.is_bad_date(fm ->> 'expires') then
     perform cms.add_issue(s, f.id, f.path, 'note', 'bad-date', 'expires is not a date (YYYY-MM-DD, optionally with a time).');
   end if;
@@ -1500,7 +1659,7 @@ begin
      nullif(lower(btrim(fm ->> 'lang')), ''), v_slug, v_title,
      nullif(btrim(fm ->> 'metaTitle'), ''), nullif(btrim(fm ->> 'description'), ''),
      coalesce(nullif(btrim(fm ->> 'excerpt'), ''), cms.excerpt(v_body)),
-     cms.to_date(fm ->> 'date'), cms.to_date(fm ->> 'updated'), cms.to_date(fm ->> 'expires'),
+     cms.to_date(fm ->> 'date'), null, cms.to_date(fm ->> 'expires'),
      -- pages and content are drafts unless they say `draft: false`; collection entries are live unless `draft: true`
      coalesce(lower(fm ->> 'draft'), case when loc.area = 'collection' then 'false' else 'true' end) in ('true', 'yes'),
      v_access,
@@ -1514,7 +1673,7 @@ begin
      (select value from cms.prop_values(fm, 'icon') where n = 1 and not cms.icon_is_link(value)),
      v_body, v_data,
      v_words, case when v_words = 0 then 0 else ceil(v_words / 200.0)::integer end,
-     md5(coalesce(f.content, '')), to_timestamp(f.ctime / 1000.0), now())
+     md5(coalesce(f.content, '')), null, now())
   on conflict (file_id) do update set
     site_key = excluded.site_key, owner = excluded.owner, file_path = excluded.file_path, area = excluded.area,
     base = excluded.base, media = excluded.media, route_base = excluded.route_base, nested = excluded.nested,
@@ -1529,6 +1688,8 @@ begin
     reading_time = excluded.reading_time, content_hash = excluded.content_hash,
     created = excluded.created, synced_at = excluded.synced_at
   returning * into e;
+  -- created and updated come from the note's history, not from properties
+  perform cms.note_history(s, f, e);
 
   delete from cms.refs where file_id = f.id;
   perform cms.add_refs(s, e, fm, v_links, cms.j_bool(c #> '{features,multipage}', false));
@@ -1978,6 +2139,139 @@ end $$;
 -- The reverse of register_site: forgets the site and everything derived from it (its rows in every cms
 -- table go with it, on delete cascade). The synced files in public.vault_files stay. Used by
 -- scripts/cleanup.sh for a development session's site. Never raises: an unknown vault id returns false.
+-- ---------------------------------------------------------------------------------------------
+-- Sharing drafts. The owner of a site (cms.can_edit) shares one note, by its address, or the whole
+-- site (address null) with a signed-in user by e-mail, or with a link; anyone else is refused.
+-- ---------------------------------------------------------------------------------------------
+
+-- the site (vault id) of a public site key, if the caller may edit it; else an error
+create function cms.owned_site(p_site text) returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v text;
+begin
+  select vault_id into v from cms.sites where key = p_site;
+  if v is null or not cms.can_edit(v) then
+    raise exception 'Only the owner of the site % may share its notes.', p_site using errcode = '42501';
+  end if;
+  return v;
+end $$;
+
+-- the note at an address of a site (null: the whole site); an error if no note has it
+create function cms.note_at(p_vault text, p_path text) returns uuid
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v uuid;
+begin
+  if p_path is null then return null; end if;
+  select note_id into v from cms.entries where site = p_vault and route = p_path and note_id is not null
+  order by route_ok desc, id limit 1;
+  if v is null then
+    raise exception 'No note has the address %. Use the address the note has on the website.', p_path using errcode = 'P0002';
+  end if;
+  return v;
+end $$;
+
+-- share a note (p_path: its address) or the whole site (null) with a signed-in user; returns the share's id
+create function public.cms_share(p_site text, p_path text, p_email text, p_expires_at timestamptz default null)
+returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_site text := cms.owned_site(p_site);
+  v_email text := nullif(lower(btrim(p_email)), '');
+  v_id uuid;
+begin
+  if v_email is null or v_email !~ '^[^@\s]+@[^@\s]+$' then
+    raise exception 'Give the e-mail address of the person to share with.' using errcode = '22023';
+  end if;
+  insert into cms.shares (site, note_id, email, expires_at)
+  values (v_site, cms.note_at(v_site, p_path), v_email, p_expires_at)
+  returning id into v_id;
+  return v_id;
+end $$;
+
+-- share a note (p_path: its address) or the whole site (null) with a link; returns the link's token,
+-- which is not stored and cannot be shown again
+create function public.cms_share_link(p_site text, p_path text, p_expires_at timestamptz default null)
+returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_site text := cms.owned_site(p_site);
+  v_token text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+begin
+  insert into cms.shares (site, note_id, token_hash, expires_at)
+  values (v_site, cms.note_at(v_site, p_path), encode(sha256(convert_to(v_token, 'UTF8')), 'hex'), p_expires_at);
+  return v_token;
+end $$;
+
+-- end a share; false if there is no such share
+create function public.cms_unshare(p_id uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_site text;
+begin
+  select site into v_site from cms.shares where id = p_id;
+  if v_site is null then return false; end if;
+  perform cms.owned_site(cms.site_key(v_site));
+  delete from cms.shares where id = p_id;
+  return true;
+end $$;
+
+-- the shares of a site, newest first: path null for the whole site, link true for a share link
+create function public.cms_shares(p_site text)
+returns table (id uuid, path text, title text, email text, link boolean, created_at timestamptz, expires_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_site text := cms.owned_site(p_site);
+begin
+  return query
+    select sh.id, e.route, e.title, sh.email, sh.token_hash is not null, sh.created_at, sh.expires_at
+    from cms.shares sh
+    left join cms.entries e on e.site = sh.site and e.note_id = sh.note_id and sh.note_id is not null
+    where sh.site = v_site
+    order by sh.created_at desc, sh.id;
+end $$;
+
+-- What a share link shows, for anyone who has its token: {"kind": "entry", "site", "entry", "links"}
+-- like cms_resolve, for the shared note (p_path is not needed) or, for a shared site, the note at
+-- p_path; {"kind": "not-found"} for an unknown or expired token or an address outside the share.
+-- Never raises. The attachments of a draft that nothing published uses stay private (the storage
+-- policy has no token to check).
+create function public.cms_shared(p_token text, p_path text default null) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  sh cms.shares;
+  e cms.entries;
+  v_row jsonb;
+begin
+  select * into sh from cms.shares
+  where token_hash = encode(sha256(convert_to(coalesce(p_token, ''), 'UTF8')), 'hex')
+    and (expires_at is null or expires_at > now());
+  if sh.id is null then return jsonb_build_object('kind', 'not-found'); end if;
+  if sh.note_id is not null then
+    select * into e from cms.entries where site = sh.site and note_id = sh.note_id order by id limit 1;
+  else
+    select * into e from cms.entries where site = sh.site and route = p_path and route_base is not null
+    order by route_ok desc, id limit 1;
+  end if;
+  if e.id is null or e.route_base is null then return jsonb_build_object('kind', 'not-found'); end if;
+  select to_jsonb(x) into v_row from public.cms_entries x
+  where x.site = e.site_key and x.path is not distinct from e.route and x.slug = e.slug and x.area = e.area
+    and x.base = e.base limit 1;
+  if v_row is null then return jsonb_build_object('kind', 'not-found'); end if;
+  return jsonb_build_object('kind', 'entry', 'site', e.site_key, 'lang', v_row ->> 'lang', 'entry', v_row,
+    'links', (select coalesce(jsonb_agg(to_jsonb(l) order by l.position), '[]'::jsonb)
+              from public.cms_links l where l.site = e.site_key and l.source = e.route));
+exception when others then
+  return jsonb_build_object('kind', 'not-found');
+end $$;
+
+revoke all on function public.cms_share(text, text, text, timestamptz), public.cms_share_link(text, text, timestamptz),
+  public.cms_unshare(uuid), public.cms_shares(text), public.cms_shared(text, text) from public, anon, authenticated;
+grant execute on function public.cms_share(text, text, text, timestamptz), public.cms_share_link(text, text, timestamptz),
+  public.cms_unshare(uuid), public.cms_shares(text) to authenticated;
+grant execute on function public.cms_shared(text, text) to anon, authenticated;
+
 create function cms.unregister_site(p_vault_id text)
 returns boolean
 language plpgsql security definer set search_path = '' as $$
@@ -2042,7 +2336,7 @@ create trigger cms_vault_files_rebuild
 -- ---------------------------------------------------------------------------------------------
 revoke all on all functions in schema cms from public, anon, authenticated;
 revoke all on all tables in schema cms from public, anon, authenticated;
-grant execute on function cms.can_edit(text), cms.is_member(text), cms.entry_is_published(cms.entries),
+grant execute on function cms.can_edit(text), cms.is_member(text), cms.can_read_draft(text, uuid), cms.entry_is_published(cms.entries),
   cms.entry_is_public(cms.entries), cms.entry_is_readable(cms.entries), cms.is_readable_file(text),
   cms.is_readable_object(text), cms.media_note_is_readable(text), cms.slugify(text) to anon, authenticated;
 grant execute on function cms.site_key(text) to authenticated;
@@ -2060,6 +2354,9 @@ alter table cms.listings enable row level security;
 alter table cms.config_links enable row level security;
 alter table cms.issues enable row level security;
 alter table cms.logs enable row level security;
+alter table cms.notes enable row level security;
+alter table cms.revisions enable row level security;
+alter table cms.shares enable row level security;
 
 grant select on cms.entries, cms.files, cms.refs, cms.site_info, cms.menus, cms.listings, cms.config_links, cms.route_history to anon, authenticated;
 grant select on cms.issues, cms.logs to authenticated;
@@ -2068,6 +2365,8 @@ create policy "Published entries are readable" on cms.entries for select to anon
   using (cms.entry_is_readable(entries) or (media and cms.media_note_is_readable(file_id)));
 create policy "Editors read every entry" on cms.entries for select to authenticated
   using (cms.can_edit(site));
+create policy "Shared drafts are readable" on cms.entries for select to authenticated
+  using (cms.can_read_draft(site, note_id));
 create policy "Media of readable entries are readable" on cms.files for select to anon, authenticated
   using (not is_note and cms.is_readable_file(file_id));
 create policy "Editors read every file" on cms.files for select to authenticated
@@ -2090,6 +2389,13 @@ create policy "Editors read the issues" on cms.issues for select to authenticate
 drop policy if exists "Editors read the logs" on cms.logs;
 create policy "Editors read the logs" on cms.logs for select to authenticated
   using (cms.can_edit(site));
+grant select on cms.notes, cms.revisions to authenticated;
+drop policy if exists "Who may read a draft reads its note" on cms.notes;
+create policy "Who may read a draft reads its note" on cms.notes for select to authenticated
+  using (cms.can_read_draft(site, note_id));
+drop policy if exists "Who may read a draft reads its history" on cms.revisions;
+create policy "Who may read a draft reads its history" on cms.revisions for select to authenticated
+  using (cms.can_read_draft(site, note_id));
 
 -- The bucket stays private: an object is readable while content the caller may read uses it, and
 -- by the site's editors (download: /storage/v1/object/authenticated/vault-attachments/<key>, resize:
@@ -2130,7 +2436,7 @@ create view cms.first_refs with (security_invoker = on) as
 create view public.cms_entries with (security_invoker = on) as
   select e.site_key as site, e.area, e.base, e.locale as lang, e.slug, e.route as path,
          e.title, e.meta_title, e.description, e.excerpt,
-         e.date, e.updated, e.expires, e.draft, e.featured, e.noindex, e.canonical,
+         e.date, e.created, e.updated, e.expires, e.draft, e.featured, e.noindex, e.canonical,
          -- access: public or members; published: false for what only an editor sees (a draft, a scheduled
          -- or an expired note), for a preview banner
          e.access, cms.entry_is_published(e) as published,
@@ -2341,14 +2647,25 @@ create view public.cms_logs with (security_invoker = on) as
   select cms.site_key(site) as site, ts, level, category, message, props, device, session, seq, file_path
   from cms.logs order by ts desc, seq desc;
 
+-- The history of the notes the reader may read as drafts (cms.revisions), newest first: path is the
+-- note's address now (null: none), file_path where the note was at the time, props its processed
+-- properties then (title, date, draft, data, ...).
+create view public.cms_revisions with (security_invoker = on) as
+  select cms.site_key(r.site) as site, e.route as path, r.file_path, r.at, r.props ->> 'title' as title,
+         r.body, r.props
+  from cms.revisions r
+  join cms.notes n on n.note_id = r.note_id
+  left join cms.entries e on e.site = n.site and e.file_path = n.file_path
+  order by r.at desc, r.id desc;
+
 revoke all on public.cms_entries, public.cms_collections, public.cms_links, public.cms_media, public.cms_menus,
-  public.cms_site, public.cms_redirects, public.cms_tags, public.cms_relations, public.cms_issues, public.cms_logs
-  from public, anon, authenticated;
+  public.cms_site, public.cms_redirects, public.cms_tags, public.cms_relations, public.cms_issues, public.cms_logs,
+  public.cms_revisions from public, anon, authenticated;
 grant select on cms.first_refs to anon, authenticated;
 grant select on public.cms_entries, public.cms_collections, public.cms_links, public.cms_media, public.cms_menus,
   public.cms_site, public.cms_redirects, public.cms_tags, public.cms_relations to anon, authenticated;
 grant execute on function cms.home_route(text, text) to anon, authenticated;
-grant select on public.cms_issues, public.cms_logs to authenticated;
+grant select on public.cms_issues, public.cms_logs, public.cms_revisions to authenticated;
 
 -- Every address the reader may open: the entries with their own page, and per language the
 -- listing of every content base and public collection. For a static build (generateStaticParams)
@@ -2387,7 +2704,7 @@ grant execute on function cms.members_only_at(text, text) to anon, authenticated
 -- (a rename, a removal, a new meaning) raises MAJOR. A website checks MAJOR when it builds.
 -- supabase/tests/050_contract.sql pins the API to this version.
 create function public.cms_api_version() returns text
-language sql immutable set search_path = '' as $$ select '2.0' $$;
+language sql immutable set search_path = '' as $$ select '2.1' $$;
 grant execute on function public.cms_api_version() to anon, authenticated;
 
 -- What is at an address, in one call (supabase.rpc('cms_resolve', {p_site, p_path})). The address is

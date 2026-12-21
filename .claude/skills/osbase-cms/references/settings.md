@@ -327,8 +327,10 @@ plugin** → **Database**):
 
 1. In SupaBase Jump, switch on **Sync settings, themes and plugins** first: the database reads these
    settings from the synced `data.json`; without it every note stays unprocessed (`no-settings`).
-2. **Show setup SQL**, copy it and run it in Supabase's SQL editor (`supabase/cms.sql`). Safe to run again after
-   an update: everything derived is rebuilt; registered sites and old addresses are kept.
+2. **Show setup SQL**, copy it and run it in Supabase's SQL editor (the latest `supabase/versions/cms.vN.sql`). Run it
+   again after each update of the plugin: it updates a database of schema version 4 (osBase CMS 1.0.3)
+   or later in place; everything derived is rebuilt; registered sites, old addresses, logs, the notes'
+   history and shares are kept. An older schema is refused: run the removal SQL first.
 3. Sync the vault once, then **Show registration SQL**, copy it and run it: `select
    cms.register_site('<vault id>');` makes the vault a site. The site's public key is the slugified vault
    ID (a second argument sets another key).

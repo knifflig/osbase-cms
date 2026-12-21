@@ -1,4 +1,4 @@
-/** Where a note belongs (same rule as cms.locate in supabase/cms.sql). */
+/** Where a note belongs (same rule as cms.locate in the setup SQL (supabase/versions)). */
 import { isConflictCopy } from '../rules/slug';
 import type { CmsSettings, Collection, LinkProperty } from '../settings/types';
 import { attachmentsFolder, postAttachmentsFolder } from './folders';

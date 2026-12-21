@@ -1,5 +1,5 @@
 /**
- * Pure rules shared in meaning with supabase/cms.sql (cms.slugify, cms.is_conflict_copy,
+ * Pure rules shared in meaning with the setup SQL (supabase/versions) (cms.slugify, cms.is_conflict_copy,
  * cms.parse_link, the note issues in cms.process_file; the shared rules are in ../rules and `locate` in
  * ../location/locate.ts). Change one side only together with the other; the unit tests and
  * supabase/tests cover the same examples.
@@ -100,7 +100,7 @@ export function validateNote(
 	if (title === null && type !== 'media') {
 		issues.push({ code: 'missing-title', message: 'title is missing; the file name is used.' });
 	}
-	for (const name of ['date', 'updated', 'expires']) {
+	for (const name of ['date', 'expires']) {
 		const value = frontmatter[name];
 		if (value !== undefined && value !== null && value !== '' && !isDate(value)) {
 			issues.push({ code: 'bad-date', message: `${name} is not a date (YYYY-MM-DD, optionally with a time).` });

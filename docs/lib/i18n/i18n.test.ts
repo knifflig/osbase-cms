@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { alternates } from "./alternates";
+import { shownUpdate } from "./dates";
 import { textDirection } from "./direction";
 import { languageName } from "./names";
 
@@ -35,5 +36,21 @@ describe("alternates", () => {
       canonical: "https://x.example/b",
       languages: { de: "/de/b/" },
     });
+  });
+});
+
+describe("shownUpdate", () => {
+  it("shows an update on a later day than the publish date", () => {
+    expect(shownUpdate({ date: "2026-01-01T09:00:00Z", updated: "2026-01-03T08:00:00Z" })).toBe("2026-01-03T08:00:00Z");
+  });
+
+  it("hides an update on the publish day or before it (the CMS sets updated on every note)", () => {
+    expect(shownUpdate({ date: "2026-01-01T09:00:00Z", updated: "2026-01-01T18:00:00Z" })).toBeNull();
+    expect(shownUpdate({ date: "2026-02-01T09:00:00Z", updated: "2026-01-20T18:00:00Z" })).toBeNull();
+    expect(shownUpdate({ date: "2026-01-01T09:00:00Z", updated: null })).toBeNull();
+  });
+
+  it("shows the update of a note without a publish date", () => {
+    expect(shownUpdate({ date: null, updated: "2026-01-03T08:00:00Z" })).toBe("2026-01-03T08:00:00Z");
   });
 });

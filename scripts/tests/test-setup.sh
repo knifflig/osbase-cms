@@ -8,12 +8,14 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 repo=$tmp/repo
-mkdir -p "$repo/scripts/lib" "$repo/docs/scripts" "$repo/supabase/fixtures" "$tmp/bin"
+mkdir -p "$repo/scripts/lib" "$repo/docs/scripts" "$repo/supabase/fixtures" "$repo/supabase/versions" "$tmp/bin"
 cp "$root/scripts/setup.sh" "$repo/scripts/"
 cp "$root/scripts/lib/env.sh" "$root/scripts/lib/deps.sh" "$repo/scripts/lib/"
 echo '{}' > "$repo/package-lock.json"
 echo '-- jump' > "$repo/supabase/fixtures/jump-setup.sql"
-echo '-- cms' > "$repo/supabase/cms.sql"
+echo '-- old v1' > "$repo/supabase/versions/cms.v1.sql"
+echo '-- cms' > "$repo/supabase/versions/cms.v10.sql"
+echo '-- old v9' > "$repo/supabase/versions/cms.v9.sql"
 cat > "$repo/scripts/devstack.conf" << 'EOF'
 DEVSTACK=dev
 stack_dev_WORKSPACE=ws-dev
@@ -90,6 +92,7 @@ out=$(run "${creds[@]}" T_CODER=tok)
 grep -q "npm ci" "$calls" && fail "second run must not reinstall"
 grep -qF 'curl {"query":"-- jump' "$calls" || fail "an empty stack gets SupaBase Jump's tables"
 grep -qF 'curl {"query":"-- cms' "$calls" || fail "and the CMS"
+grep -q 'curl {"query":"-- old' "$calls" && fail "it applies the highest version (v10), not an older one"
 grep -q "email_confirm" "$calls" || fail "and the Supabase user"
 echo "$out" | grep -q "created the Supabase user" || fail "it says that it created the user"
 echo "$out" | grep -qE "s3cret|anon-k" && fail "no secret is printed"

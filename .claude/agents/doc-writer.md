@@ -23,7 +23,7 @@ Before you write, read these files (you cannot start them as skills):
 4. `.claude/skills/humanizer/SKILL.md`: apply it to every page before you hand it back.
 
 Facts come from osbase-cms and the code, never from memory. If osbase-cms and the code (`src/`,
-`supabase/cms.sql`) disagree, the code is right; say so in your report. Existing pages may still
+the setup SQL (`supabase/versions/cms.vN.sql`)) disagree, the code is right; say so in your report. Existing pages may still
 describe an older model (note types, site notes, menu notes, `audience`, `prev`/`next`): do not copy
 facts from them unchecked.
 

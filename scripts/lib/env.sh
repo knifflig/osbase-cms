@@ -139,9 +139,23 @@ _service_key() {
   fi
 }
 
+# the setup SQL this checkout ships: the highest supabase/versions/cms.vN.sql (one full file per schema
+# version; the latest sets up a new database and updates every released version)
+latest_sql() {
+  local f best="" n max=-1
+  for f in supabase/versions/cms.v*.sql; do
+    [ -e "$f" ] || continue
+    n=${f##*/cms.v}; n=${n%.sql}
+    case $n in '' | *[!0-9]*) continue ;; esac
+    if [ "$n" -gt "$max" ]; then max=$n best=$f; fi
+  done
+  [ -n "$best" ] || { echo "env: no supabase/versions/cms.vN.sql" >&2; return 1; }
+  echo "$best"
+}
+
 admin_sql() {
   _service_key || return 1
-  # the body goes through stdin: cms.sql is larger than a command line may be
+  # the body goes through stdin: the setup SQL is larger than a command line may be
   node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.stringify({query:s})))' |
     curl -fsS -m 300 -X POST "$SUPABASE_URL/pg/query" \
       -H "apikey: $_SERVICE_KEY" -H "Authorization: Bearer $_SERVICE_KEY" -H 'Content-Type: application/json' \

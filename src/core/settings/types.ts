@@ -2,7 +2,7 @@
  * The plugin settings: the site, pages, menus, content bases, collections and logging. They are the
  * CMS configuration for the database too: SupaBase Jump syncs this plugin's `data.json` (with its
  * option "Sync settings, themes and plugins") into `public.vault_files`, and `cms.process_file` reads
- * it into `cms.sites.config`. The same defaults and rules are in supabase/cms.sql (`cms.config_*`,
+ * it into `cms.sites.config`. The same defaults and rules are in the setup SQL (supabase/versions) (`cms.config_*`,
  * `cms.locate`); supabase/fixtures/settings.json is the default settings as JSON, used by both tests.
  */
 import type { OptionalFeatureId } from '../features';

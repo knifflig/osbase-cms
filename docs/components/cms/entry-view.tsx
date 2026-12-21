@@ -36,7 +36,7 @@ import {
   relatedPosts,
 } from "@/lib/cms/queries";
 import type { EntryRow, LinkRow, MediaRow } from "@/lib/cms/types";
-import { formatDate } from "@/lib/i18n/dates";
+import { formatDate, shownUpdate } from "@/lib/i18n/dates";
 import { headingsOf, type Heading } from "@/lib/markdown/headings";
 import { LatestPosts } from "./language-home";
 import { MarkdownBody } from "./markdown-body";
@@ -100,9 +100,9 @@ async function Dates({ entry }: { entry: EntryRow }) {
       {entry.reading_time ? (
         <span className="block">{t("readingTime", { minutes: entry.reading_time })}</span>
       ) : null}
-      {entry.updated && entry.updated !== entry.date && (
-        <time dateTime={entry.updated} className="block">
-          {t("updated", { date: formatDate(entry.updated, locale) })}
+      {shownUpdate(entry) && (
+        <time dateTime={shownUpdate(entry)!} className="block">
+          {t("updated", { date: formatDate(shownUpdate(entry)!, locale) })}
         </time>
       )}
     </>
@@ -137,7 +137,7 @@ async function PostMeta({ entry, authors }: { entry: EntryRow; authors: Person[]
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4 lg:grid-cols-1">
       {entry.date && item(t("datePublished"), date(entry.date))}
-      {entry.updated && entry.updated !== entry.date && item(t("dateUpdated"), date(entry.updated))}
+      {shownUpdate(entry) && item(t("dateUpdated"), date(shownUpdate(entry)!))}
       {entry.reading_time ? item(t("readingTimeLabel"), t("minutes", { minutes: entry.reading_time })) : null}
       {authors.length > 0 && item(t("authorsLabel"), <People people={authors} className="flex-col gap-2" />)}
       {categories.length > 0 &&

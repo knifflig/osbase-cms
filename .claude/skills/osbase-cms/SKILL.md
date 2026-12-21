@@ -1,12 +1,12 @@
 ---
 name: osbase-cms
-description: The source of truth for how to use osBase CMS (this repo's Obsidian plugin `osbase-cms` plus supabase/cms.sql, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, their attachments folders), the settings (Sync plugin and database setup, website with favicon, logo and languages, pages, the header and footer menus with sub-items and Autodiscover, content bases, collections, registered properties, defaults, Autosetup), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses and the language prefix, publishing (draft, date, expires) and members-only notes (access), Check all content and the issue codes, the dashboard CMS.base and the complementary plugins' Autosetup, debug mode and the plugin's logs (cms_logs), and reading a site from the public cms_* views and cms_resolve (signed-in readers, draft previews). It also says where the docs live (the pages of the plugin's own website in the development vault) and how they are saved as CMS pages. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with osBase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "osbase".
+description: The source of truth for how to use osBase CMS (this repo's Obsidian plugin `osbase-cms` plus the setup SQL in supabase/versions, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, their attachments folders), the settings (Sync plugin and database setup, website with favicon, logo and languages, pages, the header and footer menus with sub-items and Autodiscover, content bases, collections, registered properties, defaults, Autosetup), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses and the language prefix, publishing (draft, date, expires) and members-only notes (access), Check all content and the issue codes, the dashboard CMS.base and the complementary plugins' Autosetup, debug mode and the plugin's logs (cms_logs), and reading a site from the public cms_* views and cms_resolve (signed-in readers, draft previews). It also says where the docs live (the pages of the plugin's own website in the development vault) and how they are saved as CMS pages. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with osBase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "osbase".
 ---
 
 # osBase CMS: how to use it
 
 osBase CMS turns an Obsidian vault into the content of a website. The writer works in Obsidian;
-SupaBase Jump syncs every file to `public.vault_files` in Supabase; triggers from `supabase/cms.sql`
+SupaBase Jump syncs every file to `public.vault_files` in Supabase; triggers from the setup SQL (the latest `supabase/versions/cms.vN.sql`)
 turn the files into entries; a website reads them from the public `cms_*` views with the anon key.
 The plugin `osbase-cms` holds the settings, writes new notes and checks them.
 
@@ -22,7 +22,7 @@ code disagree, the code wins, and you fix this skill (and say so). Where to look
 |---|---|
 | Settings, defaults, which folder makes a note what | `src/core/settings/` (`DEFAULT_SETTINGS`, `normalizeSettings`), `src/core/location/locate.ts`, `src/core/rules/` (`valueFits`, `nameProblem`) |
 | Attachments folders, where new attachments go | `src/core/location/folders.ts` (`attachmentFolderFor`), `src/adapters/attachments.ts` |
-| Menus, Autodiscover | `src/ui/settings/pages.ts`, `src/core/menus.ts`, `src/features/structure/menus.ts`; `public.cms_menus` in `supabase/cms.sql` |
+| Menus, Autodiscover | `src/ui/settings/pages.ts`, `src/core/menus.ts`, `src/features/structure/menus.ts`; `public.cms_menus` in the setup SQL |
 | Autosetup (folders, home and footer pages), complementary plugins' Autosetup | `src/features/structure/manage.ts` (`autosetup`), `src/features/setup/plugins.ts` |
 | Dashboard `CMS.base`, Repair dashboard | `src/core/dashboard/base.ts`, `src/features/dashboard/commands.ts` |
 | Built-in properties per kind of note | `src/core/schema/properties.ts` (`PROPERTIES`) |
@@ -30,10 +30,10 @@ code disagree, the code wins, and you fix this skill (and say so). Where to look
 | Command names | `src/features/*/commands.ts` |
 | Settings tab | `src/ui/settings/` (`tab.ts` and a file per page) |
 | New notes' starting properties | `src/core/templates.ts` |
-| Addresses, visibility, views, issues across notes | `supabase/cms.sql` |
+| Addresses, visibility, views, issues across notes, created/updated and history, sharing drafts | the latest `supabase/versions/cms.vN.sql` (one full file per schema version; released ones never change) |
 | The website API (views, columns, functions, version), its types | `supabase/tests/050_contract.sql`, `supabase/types.ts` |
 | A real site's settings, the defaults | `vault/.obsidian/plugins/osbase-cms/data.json` (the plugin's own site), `supabase/fixtures/settings.json` (defaults) |
-| Debug mode, log levels, log files, Show debug report | `src/core/settings/normalize.ts` (`normalizeLogging`), `src/log/`, `src/ui/settings/logging.ts`; `cms.ingest_log` in `supabase/cms.sql` |
+| Debug mode, log levels, log files, Show debug report | `src/core/settings/normalize.ts` (`normalizeLogging`), `src/log/`, `src/ui/settings/logging.ts`; `cms.ingest_log` in the setup SQL |
 
 ## The model in one screen
 
@@ -105,7 +105,9 @@ vault/
 | Media note | while the attachment it describes is used by public content |
 
 New pages and content notes start with `draft: true`. Missing `draft` on a page or content note also
-means draft. `access: members` keeps a published note for signed-in readers. Details, addresses and
+means draft. `access: members` keeps a published note for signed-in readers. There is no `created`
+or `updated` property: the database records both and each note's history; the owner can share drafts
+with other users or by link without publishing them (`references/website.md`). Details, addresses and
 ordering: `references/cms-syntax.md`.
 
 ## References: read the one you need
