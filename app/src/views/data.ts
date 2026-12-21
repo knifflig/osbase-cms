@@ -1,0 +1,108 @@
+// The CMS reads the views need besides cms_resolve (the starter's docs/lib/cms/queries.ts and
+// supabase.ts read them on the server; here the browser reads the same views with plain fetch, through
+// src/cms/rest.ts, so a signed-in reader's token counts). Each answer is one promise, kept in memory for
+// this visit (privacy: nothing is stored) and for `fresh` ms, so React's use() gets the same promise on
+// every render, and so pages that share a query (a blog's posts) ask once.
+import { cms } from '@/cms/client';
+import { bodyOf, select } from '@/cms/rest';
+import { entryRow, mediaRow, parseRows, type MediaRow } from '@/cms/schemas';
+import { newestFirst } from './queries';
+import { LIST_COLUMNS, pathRow, relationRow, withoutBody, type ListEntry, type PathRow, type RelationRow } from './rows';
+
+type Slot = { promise: Promise<unknown>; at: number };
+
+const FRESH = 60_000;
+const MAX = 200;
+const cache = new Map<string, Slot>();
+// one promise each for empty answers: use() needs the same promise on every render
+const NO_ENTRIES: Promise<ListEntry[]> = Promise.resolve([]);
+const NO_MEDIA: Promise<Map<string, MediaRow>> = Promise.resolve(new Map());
+export { NO_ENTRIES };
+
+/** Forgets every answer (live updates: the content changed). */
+export function clearQueries(): void {
+	cache.clear();
+}
+
+function cached<T>(key: string, run: () => Promise<T>, now = Date.now()): Promise<T> {
+	const slot = cache.get(key);
+	if (slot && now - slot.at < FRESH) return slot.promise as Promise<T>;
+	const promise = run();
+	// a failed read is not kept: the next render asks again
+	promise.catch(() => cache.delete(key));
+	cache.set(key, { promise, at: now });
+	if (cache.size > MAX) cache.delete(cache.keys().next().value as string);
+	return promise;
+}
+
+/** A PostgREST filter value: eq.<value>, or is.null. */
+const eq = (value: string | number | null) => (value === null ? 'is.null' : `eq.${encodeURIComponent(String(value))}`);
+/** A PostgREST in.(…) list, each value quoted (keys and paths have dots, slashes and commas). */
+export const inList = (values: readonly string[]) => `in.(${values.map((v) => encodeURIComponent(`"${v.replace(/["\\]/g, '\\$&')}"`)).join(',')})`;
+
+async function read<T>(view: string, schema: Parameters<typeof parseRows<T>>[1], query: string, adapt = (rows: unknown) => rows): Promise<T[]> {
+	const { config } = cms();
+	const answer = await select(config, view, `site=eq.${encodeURIComponent(config.site)}&${query}`);
+	return parseRows(view, schema, adapt(bodyOf(view, answer)));
+}
+
+export type EntryFilter = Partial<Record<'area' | 'base' | 'lang' | 'post' | 'parent' | 'depth', string | number | null>>;
+
+/** cms_entries without bodies, by column values, in the CMS's order (position). */
+export function entries(filter: EntryFilter): Promise<ListEntry[]> {
+	const where = Object.entries(filter)
+		.filter(([, v]) => v !== undefined)
+		.sort(([a], [b]) => a.localeCompare(b))
+		.map(([k, v]) => `${k}=${eq(v as string | number | null)}`)
+		.join('&');
+	return cached(`entries?${where}`, () => read('cms_entries', entryRow, `select=${LIST_COLUMNS}&${where}&order=position`, withoutBody));
+}
+
+/** cms_entries at these addresses (titles of the previous and next page). */
+export function entriesAt(paths: readonly string[]): Promise<ListEntry[]> {
+	const list = [...new Set(paths)].sort();
+	if (!list.length) return NO_ENTRIES;
+	return cached(`entriesAt?${list.join('\n')}`, () => read('cms_entries', entryRow, `select=${LIST_COLUMNS}&path=${inList(list)}`, withoutBody));
+}
+
+/** Every public address of the site (cms_paths). */
+export function paths(): Promise<PathRow[]> {
+	return cached('paths', () => read('cms_paths', pathRow, 'order=path'));
+}
+
+/** The link properties that point at `target` (cms_relations). */
+export function relationsTo(target: string): Promise<RelationRow[]> {
+	return cached(`relationsTo?${target}`, () => read('cms_relations', relationRow, `target=${eq(target)}&order=position`));
+}
+
+// keys per cms_media request: `key=in.(…)` goes into the URL, and keys are long
+const MEDIA_CHUNK = 40;
+
+/** The cms_media rows of these storage keys (see queries.ts storageKeys), by key. */
+export function mediaFor(keys: readonly string[]): Promise<Map<string, MediaRow>> {
+	const list = [...new Set(keys)].sort();
+	if (!list.length) return NO_MEDIA;
+	return cached(`media?${list.join('\n')}`, async () => {
+		const chunks: string[][] = [];
+		for (let i = 0; i < list.length; i += MEDIA_CHUNK) chunks.push(list.slice(i, i + MEDIA_CHUNK));
+		const rows = await Promise.all(chunks.map((k) => read('cms_media', mediaRow, `key=${inList(k)}`)));
+		return new Map(rows.flat().map((m) => [m.key, m]));
+	});
+}
+
+/** The content entries in `lang` whose link properties point at `path`, newest first. */
+export function postsLinkingTo(path: string, lang: string): Promise<ListEntry[]> {
+	return cached(`postsLinkingTo?${lang}\n${path}`, async () => {
+		const sources = new Set((await relationsTo(path)).filter((r) => r.lang === lang).map((r) => r.source));
+		if (!sources.size) return [];
+		return (await entries({ area: 'content', lang })).filter((e) => sources.has(e.path)).sort(newestFirst);
+	});
+}
+
+/**
+ * A derived answer (worked out from other reads), kept like a read so use() gets one promise per key.
+ * `key` must name everything `run` depends on.
+ */
+export function derived<T>(key: string, run: () => Promise<T>): Promise<T> {
+	return cached(`derived?${key}`, run);
+}

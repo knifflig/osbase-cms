@@ -1,7 +1,8 @@
 // The rows of the CMS read API (API 2.1, cms_api_version()) that the website reads, ported from the
 // starter's lib/cms/types.ts (docs/lib/cms/types.ts) to zod/mini. Parsed at the boundary: when the API
 // changes, the error names the view and the field. Unknown columns pass through. What API 2.2 adds is in
-// contract.ts.
+// contract.ts. The cms_paths and cms_relations rows only the views read are in src/views/rows.ts, so they
+// stay out of the first page's JavaScript.
 import * as z from 'zod/mini';
 
 const text = z.nullable(z.string());
@@ -30,18 +31,6 @@ export const siteRow = z.looseObject({
 	home_path: text,
 });
 export type SiteRow = z.infer<typeof siteRow>;
-
-export const pathRow = z.looseObject({
-	lang: z.string(),
-	path: z.string(),
-	kind: z.enum(['entry', 'listing']),
-	area: z.string(),
-	base: z.string(),
-	access: z.string(),
-	title: text,
-	description: text,
-});
-export type PathRow = z.infer<typeof pathRow>;
 
 const relation = z.looseObject({ path: text, slug: z.string(), title: z.string() });
 
@@ -155,15 +144,6 @@ export const redirectRow = z.looseObject({
 	lang: text,
 });
 export type RedirectRow = z.infer<typeof redirectRow>;
-
-export const relationRow = z.looseObject({
-	lang: z.string(),
-	source: z.string(),
-	property: z.string(),
-	position: z.number(),
-	target: z.string(),
-});
-export type RelationRow = z.infer<typeof relationRow>;
 
 export const resolvedEntry = z.looseObject({
 	kind: z.literal('entry'),

@@ -36,6 +36,9 @@ export function cmsFetch(routes: Route[] = [], { shell = true } = {}) {
 		if (url.pathname.endsWith('/cms_site')) return json(crumb.cms_site);
 		if (url.pathname.endsWith('/cms_menus')) return json(crumb.cms_menus);
 		if (url.pathname.endsWith('/config.json')) return json(config);
+		// the views' other reads (src/views/data.ts) and media signing: nothing in the snapshot
+		if (/\/rest\/v1\/cms_(entries|paths|relations|media)$/.test(url.pathname)) return json([]);
+		if (url.pathname.includes('/storage/v1/object/sign/')) return json([]);
 		return json({ message: 'not found' }, 404);
 	};
 	return { fetch: fetchFn as typeof fetch, calls };

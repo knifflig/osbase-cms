@@ -1,0 +1,124 @@
+// Signed URLs for CMS files (own code: supabase-js's storage.from(bucket).createSignedUrls does the same
+// request, but it is a 50 KB chunk the first page should not wait for; checked 2.121.0). Storage's batch
+// endpoint, POST /storage/v1/object/sign/<bucket> with { expiresIn, paths }, signs every file of a page
+// in one request; anon may sign the media of published content (the CMS's storage policy, verified on
+// the dev stack). Signed URLs are kept in memory for this visit only (privacy: nothing is stored) and
+// signed again shortly before they expire. A file in a public bucket needs no signature.
+import type { MediaRow } from '@/cms/schemas';
+
+export type Signable = Pick<MediaRow, 'key' | 'download'>;
+
+/** The bucket and object path of a cms_media row, from its `download` path; null when it has none. */
+export function storageObject(row: Signable): { bucket: string; path: string; public: boolean } | null {
+	const match = /(?:^|\/)object\/(authenticated|public|sign)\/([^/?]+)\/([^?]+)/.exec(row.download ?? '');
+	if (!match?.[2] || !match[3]) return null;
+	return { bucket: match[2], path: match[3], public: match[1] === 'public' };
+}
+
+type Signed = { url: string | null; until: number };
+
+export type SignerOptions = {
+	supabaseUrl: string;
+	key: string;
+	/** the signed-in reader's token, or null (the publishable key is used) */
+	token?: () => string | null;
+	fetch?: typeof fetch;
+	/** seconds a signature lasts */
+	expiresIn?: number;
+	now?: () => number;
+};
+
+export type Signer = ReturnType<typeof createSigner>;
+
+export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetchFn = (...args) => fetch(...args), expiresIn = 6 * 3600, now = Date.now }: SignerOptions) {
+	const base = supabaseUrl.replace(/\/+$/, '');
+	const signed = new Map<string, Signed>();
+	const queued = new Map<string, Signable>();
+	const pending = new Set<string>();
+	const listeners = new Set<() => void>();
+	let scheduled = false;
+	// a minute's margin, so a URL never expires between rendering and loading
+	const valid = (s: Signed | undefined) => !!s && s.until - 60_000 > now();
+
+	const notify = () => {
+		for (const listener of listeners) listener();
+	};
+
+	async function signBucket(bucket: string, rows: { key: string; path: string }[]): Promise<void> {
+		const until = now() + expiresIn * 1000;
+		const auth = token() ?? key;
+		let answer: unknown;
+		try {
+			const response = await fetchFn(`${base}/storage/v1/object/sign/${encodeURIComponent(bucket)}`, {
+				method: 'POST',
+				headers: { apikey: key, Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
+				body: JSON.stringify({ expiresIn, paths: rows.map((r) => r.path) }),
+			});
+			answer = response.ok ? await response.json() : null;
+		} catch {
+			// no answer: the images show their alt text; the next page asks again
+			answer = null;
+		}
+		const byPath = new Map<string, string | null>();
+		if (Array.isArray(answer)) {
+			for (const item of answer as { path?: unknown; signedURL?: unknown }[]) {
+				if (typeof item.path === 'string') byPath.set(item.path, typeof item.signedURL === 'string' ? `${base}/storage/v1${item.signedURL.startsWith('/') ? '' : '/'}${item.signedURL}` : null);
+			}
+		}
+		for (const row of rows) {
+			pending.delete(row.key);
+			const url = byPath.get(row.path) ?? null;
+			// a failure is kept for a minute only, so a later page tries again
+			signed.set(row.key, { url, until: url ? until : now() + 61_000 });
+		}
+	}
+
+	async function flush(): Promise<void> {
+		scheduled = false;
+		const byBucket = new Map<string, { key: string; path: string }[]>();
+		for (const row of queued.values()) {
+			const object = storageObject(row);
+			if (!object) {
+				signed.set(row.key, { url: null, until: Number.POSITIVE_INFINITY });
+				continue;
+			}
+			if (object.public) {
+				signed.set(row.key, { url: `${base}/storage/v1/object/public/${object.bucket}/${object.path}`, until: Number.POSITIVE_INFINITY });
+				continue;
+			}
+			pending.add(row.key);
+			byBucket.set(object.bucket, [...(byBucket.get(object.bucket) ?? []), { key: row.key, path: object.path }]);
+		}
+		queued.clear();
+		notify();
+		await Promise.all([...byBucket].map(([bucket, rows]) => signBucket(bucket, rows)));
+		notify();
+	}
+
+	return {
+		/**
+		 * Asks for URLs of these files. Every request of the same task goes into one batch (one POST per
+		 * bucket); files already signed, or on their way, are not asked again.
+		 */
+		request(rows: readonly (Signable | undefined | null)[]): void {
+			for (const row of rows) {
+				if (!row || queued.has(row.key) || pending.has(row.key) || valid(signed.get(row.key))) continue;
+				queued.set(row.key, row);
+			}
+			if (queued.size && !scheduled) {
+				scheduled = true;
+				queueMicrotask(() => void flush());
+			}
+		},
+		/** The URL of a file: a string, null when it cannot be loaded, undefined while it is being signed. */
+		get(key: string): string | null | undefined {
+			// an expired URL stays until its new one arrives (request() signs it again)
+			const s = signed.get(key);
+			return s ? s.url : undefined;
+		},
+		subscribe(listener: () => void): () => void {
+			listeners.add(listener);
+			return () => listeners.delete(listener);
+		},
+	};
+}

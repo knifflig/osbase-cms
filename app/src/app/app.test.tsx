@@ -6,7 +6,7 @@ import { createPages } from '@/cms/pages';
 import { loadMessages } from '@/i18n/messages';
 import { startPrefetch } from '@/router/prefetch';
 import { createRouter } from '@/router/router';
-import { config, crumb, crumbShell, ok } from '@/test/cms';
+import { cmsFetch, config, crumb, crumbShell, ok } from '@/test/cms';
 import { App } from './app';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -14,6 +14,7 @@ import { App } from './app';
 let root: Root | undefined;
 let stops: (() => void)[] = [];
 afterEach(() => {
+	vi.unstubAllGlobals();
 	act(() => root?.unmount());
 	for (const stop of stops) stop();
 	stops = [];
@@ -21,6 +22,7 @@ afterEach(() => {
 });
 
 async function mount(path: string, extra: Record<string, unknown> = {}) {
+	vi.stubGlobal('fetch', cmsFetch().fetch);
 	window.history.replaceState(null, '', path);
 	const answers = { ...(crumb.resolve as Record<string, unknown>), ...extra };
 	const request = vi.fn(async (p: string) => ok(answers[p] ?? { kind: 'not-found' }));
@@ -50,7 +52,6 @@ describe('the app shell', () => {
 		expect(element.querySelector('[data-here]')?.textContent).toContain('Journal');
 		expect([...element.querySelectorAll('footer a')].map((a) => text(a))).toEqual(expect.arrayContaining(['Contact', 'Imprint', 'Privacy policy']));
 		expect(element.querySelector('[data-view]')?.getAttribute('data-view')).toBe('entry');
-		expect(text(element.querySelector('[data-view] p'))).toBe('View: entry');
 		expect(document.documentElement.lang).toBe('en');
 		expect(document.title).toContain('Mix the dough');
 	});

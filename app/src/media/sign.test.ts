@@ -1,0 +1,79 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createSigner, storageObject } from './sign';
+
+const row = (name: string, bucket = 'vault-attachments', mode = 'authenticated') => ({ key: `u/site/${name}`, download: `storage/v1/object/${mode}/${bucket}/u/site/${name}` });
+
+function storage() {
+	const calls: { url: string; body: { expiresIn: number; paths: string[] }; auth: string | null }[] = [];
+	const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+		const body = JSON.parse(String(init?.body)) as { expiresIn: number; paths: string[] };
+		calls.push({ url: String(input), body, auth: new Headers(init?.headers).get('Authorization') });
+		return new Response(
+			JSON.stringify(body.paths.map((path) => (path.includes('missing') ? { path, error: 'Either the object does not exist', signedURL: null } : { path, error: null, signedURL: `/object/sign/b/${path}?token=t` }))),
+			{ status: 200 },
+		);
+	});
+	return { calls, fetch: fetchFn as unknown as typeof fetch };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+describe('media signing', () => {
+	it('reads the bucket and path from cms_media.download', () => {
+		expect(storageObject(row('a.jpg'))).toEqual({ bucket: 'vault-attachments', path: 'u/site/a.jpg', public: false });
+		expect(storageObject(row('a.jpg', 'pub', 'public'))?.public).toBe(true);
+		expect(storageObject({ key: 'x', download: null })).toBeNull();
+	});
+
+	it('signs every file asked for in one task in one request per bucket', async () => {
+		const { calls, fetch } = storage();
+		const signer = createSigner({ supabaseUrl: 'https://cms.example/', key: 'k', fetch });
+		const listener = vi.fn();
+		signer.subscribe(listener);
+		signer.request([row('a.jpg'), row('b.jpg')]);
+		signer.request([row('a.jpg'), row('c.jpg'), null]);
+		expect(signer.get('u/site/a.jpg')).toBeUndefined();
+		await tick();
+		expect(calls).toHaveLength(1);
+		expect(calls[0]?.url).toBe('https://cms.example/storage/v1/object/sign/vault-attachments');
+		expect(calls[0]?.body.paths).toEqual(['u/site/a.jpg', 'u/site/b.jpg', 'u/site/c.jpg']);
+		expect(calls[0]?.auth).toBe('Bearer k');
+		expect(signer.get('u/site/a.jpg')).toBe('https://cms.example/storage/v1/object/sign/b/u/site/a.jpg?token=t');
+		expect(listener).toHaveBeenCalled();
+	});
+
+	it('keeps signed URLs for the visit and signs again shortly before they expire', async () => {
+		const { calls, fetch } = storage();
+		let now = 0;
+		const signer = createSigner({ supabaseUrl: 'https://cms.example', key: 'k', fetch, expiresIn: 3600, now: () => now });
+		signer.request([row('a.jpg')]);
+		await tick();
+		signer.request([row('a.jpg')]);
+		await tick();
+		expect(calls).toHaveLength(1);
+		now = 3600_000 - 30_000;
+		signer.request([row('a.jpg')]);
+		await tick();
+		expect(calls).toHaveLength(2);
+	});
+
+	it('gives null for files it cannot sign, public files without a request, and the reader token', async () => {
+		const { calls, fetch } = storage();
+		const signer = createSigner({ supabaseUrl: 'https://cms.example', key: 'k', token: () => 'reader', fetch });
+		signer.request([row('missing.jpg'), row('p.jpg', 'pub', 'public'), { key: 'nowhere', download: null }]);
+		await tick();
+		expect(signer.get('u/site/missing.jpg')).toBeNull();
+		expect(signer.get('u/site/p.jpg')).toBe('https://cms.example/storage/v1/object/public/pub/u/site/p.jpg');
+		expect(signer.get('nowhere')).toBeNull();
+		expect(calls).toHaveLength(1);
+		expect(calls[0]?.auth).toBe('Bearer reader');
+	});
+
+	it('gives null when storage does not answer', async () => {
+		const signer = createSigner({ supabaseUrl: 'https://cms.example', key: 'k', fetch: (async () => Promise.reject(new Error('offline'))) as typeof fetch });
+		signer.request([row('a.jpg')]);
+		await tick();
+		await tick();
+		expect(signer.get('u/site/a.jpg')).toBeNull();
+	});
+});
