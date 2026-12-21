@@ -254,7 +254,10 @@ export type Database = {
     }
     Functions: {
       cms_api_version: { Args: Record<PropertyKey, never>; Returns: string }
-      cms_feed: { Args: { apikey?: string; lang: string; site: string }; Returns: string }
+      cms_feed: {
+        Args: { apikey?: string; lang: string; site: string }
+        Returns: unknown
+      }
       cms_resolve: { Args: { p_path: string; p_site: string }; Returns: Json }
       cms_share: {
         Args: { p_email: string; p_expires_at?: string; p_path: string; p_site: string }
@@ -278,7 +281,7 @@ export type Database = {
           title: string
         }[]
       }
-      cms_sitemap: { Args: { apikey?: string; site: string }; Returns: string }
+      cms_sitemap: { Args: { apikey?: string; site: string }; Returns: unknown }
       cms_unshare: { Args: { p_id: string }; Returns: boolean }
     }
     Enums: {
