@@ -36,15 +36,15 @@ describe('the config in the fragment', () => {
 		expect(calls[0]?.url).toBe('https://site.example/config.json');
 		expect(replaced).toEqual(['/en#top']);
 	});
-	it('is read on 127.0.0.1 and [::1] (the preview)', async () => {
-		for (const host of ['http://127.0.0.1:8123', 'http://[::1]:8123']) {
-			const win = {
+	it('is read on 127.0.0.1 (the preview), not on another address of that form', async () => {
+		const at = (host: string) =>
+			({
 				location: new URL(`${host}/en#cms=${encode(config)}`),
 				history: { state: null, replaceState: () => undefined },
 				document: { baseURI: `${host}/` },
-			} as unknown as Window;
-			await expect(readConfig(win, () => Promise.reject(new Error('no fetch')))).resolves.toEqual(config);
-		}
+			}) as unknown as Window;
+		await expect(readConfig(at('http://127.0.0.1:8123'), () => Promise.reject(new Error('no fetch')))).resolves.toEqual(config);
+		await expect(readConfig(at('http://127.0.0.1.evil.example'), () => Promise.reject(new Error('no fetch')))).rejects.toThrow('no fetch');
 	});
 	it('else comes from config.json next to index.html', async () => {
 		const { fetch, calls } = cmsFetch();

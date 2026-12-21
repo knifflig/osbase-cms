@@ -81,7 +81,7 @@ export function decode(text: string): string {
  */
 export function cmsPath(loc: Pick<Location, 'pathname' | 'hash'>, baseURI: string, hashMode: boolean): string {
 	let path = loc.pathname;
-	if (hashMode) path = loc.hash.startsWith('#/') ? (loc.hash.slice(1).split(/[?#]/)[0] ?? '') : '';
+	if (hashMode) path = /^#(\/[^?#]*)/.exec(loc.hash)?.[1] ?? '';
 	else {
 		const base = new URL(baseURI).pathname;
 		path = path.startsWith(base) ? path.slice(base.length) : `${path}/` === base ? '' : path;

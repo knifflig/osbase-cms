@@ -21,8 +21,11 @@ export function configFromHash(hash: string): { config: unknown; hash: string } 
 	return { config: JSON.parse(fromBase64Url(match[1] ?? '')), hash: rest ? `#${rest}` : '' };
 }
 
-/** Hosts of this device: the only ones where the fragment may carry the config (Obsidian's preview). */
-export const isLoopback = (hostname: string) => /^(127\.0\.0\.1|localhost|\[::1\])$/.test(hostname);
+/**
+ * Hosts of this device, the only ones where the fragment may carry the config: the plugin's preview server
+ * listens on 127.0.0.1 and accepts localhost (src/adapters/website-server.ts).
+ */
+export const isLoopback = (hostname: string) => /^(127\.0\.0\.1|localhost)$/.test(hostname);
 
 /**
  * The raw config: on a loopback host (the plugin's preview on 127.0.0.1, which passes it only this way)
@@ -45,11 +48,7 @@ export async function readConfig(win: Window, fetchFn: Fetch = fetch): Promise<u
 
 /** Adds <link rel="preconnect"> to the Supabase origin, so the connection is open before the bundle asks. */
 export function preconnect(supabaseUrl: string, doc: Document = document): void {
-	const link = doc.createElement('link');
-	link.rel = 'preconnect';
-	link.href = new URL(supabaseUrl).origin;
-	link.crossOrigin = '';
-	doc.head.append(link);
+	doc.head.append(Object.assign(doc.createElement('link'), { rel: 'preconnect', href: new URL(supabaseUrl).origin, crossOrigin: '' }));
 }
 
 type Raw = { supabaseUrl: string; key: string; site: string; router?: string };
