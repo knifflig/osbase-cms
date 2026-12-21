@@ -230,7 +230,7 @@ browser (`app/README.md` for building, testing and deploying). What it does with
 - **Config**: `config.json` next to `index.html`: `{supabaseUrl, key, site}` (`key` the publishable key),
   optional `router: "hash"` (addresses in the fragment, `#/en/about`, for hosts without a fallback to
   `index.html`; default `history`) and `preview`. On a loopback host (`127.0.0.1`, `localhost`) the first
-  URL's fragment `#cms=<base64url JSON>` may carry it instead (how **Open website** opens it); anywhere
+  URL's fragment `#cms=<base64url JSON>` may carry it instead (how **Show on website** opens it in Obsidian); anywhere
   else that fragment is removed and ignored. `<base href="/">` in `index.html` says where the site lives.
 - **Start**: an inline boot script calls `cms_shell` and `cms_resolve` with plain `fetch` before the bundle
   loads (with a stored, unexpired token when a reader is signed in) and puts `theme_css` in a `<style>`.
