@@ -1,7 +1,7 @@
 {
 	"id": "osbase-cms",
 	"name": "osBase CMS",
-	"version": "1.0.2",
+	"version": "1.0.3",
 	"minAppVersion": "1.13.2",
 	"description": "Realtime website editor, right from your vault. Edit a note and your site shows it as soon as it syncs, no republishing. Pages, posts and menus live in your own Supabase.",
 	"author": "Henry Zehe",

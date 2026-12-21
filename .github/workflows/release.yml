@@ -1,7 +1,14 @@
 name: Release Obsidian plugin
 
+# Publishes the version in manifest.json as a release, with RELEASE_NOTES.md as its description:
+# on a push to main that changes the version (the workflow then creates the tag), or on a pushed tag.
+# A version that already has a release is skipped.
 on:
     push:
+        branches:
+            - main
+        paths:
+            - manifest.json
         tags:
             - '*'
 
@@ -16,30 +23,46 @@ jobs:
             - uses: actions/checkout@v6
 
             # Obsidian finds a release by the version in manifest.json: the tag must be exactly that, without a "v"
-            - name: Tag matches manifest.json
+            - name: Version to release
+              id: version
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: |
-                  tag="${GITHUB_REF#refs/tags/}"
                   version="$(jq -r .version manifest.json)"
-                  [ "$tag" = "$version" ] || { echo "Tag $tag does not match manifest.json version $version"; exit 1; }
+                  if [ "$GITHUB_REF_TYPE" = tag ]; then
+                      [ "$GITHUB_REF_NAME" = "$version" ] || { echo "Tag $GITHUB_REF_NAME does not match manifest.json version $version"; exit 1; }
+                  fi
                   jq -e --arg v "$version" 'has($v)' versions.json >/dev/null || { echo "versions.json has no entry for $version"; exit 1; }
+                  [ -s RELEASE_NOTES.md ] || { echo "RELEASE_NOTES.md is missing or empty"; exit 1; }
+                  if gh release view "$version" >/dev/null 2>&1; then
+                      echo "::notice::Release $version exists already; nothing to do."
+                      echo "new=false" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "new=true" >> "$GITHUB_OUTPUT"
+                  fi
+                  echo "tag=$version" >> "$GITHUB_OUTPUT"
 
             - name: Use Node.js
+              if: steps.version.outputs.new == 'true'
               uses: actions/setup-node@v6
               with:
                   node-version: 24
                   cache: 'npm'
 
             - name: Build plugin
+              if: steps.version.outputs.new == 'true'
               run: |
                   npm ci
                   npm run build
 
             - name: Check for optional styles
+              if: steps.version.outputs.new == 'true'
               id: styles
               run: |
                   [ -f styles.css ] && echo "exists=true" >> "$GITHUB_OUTPUT" || echo "exists=false" >> "$GITHUB_OUTPUT"
 
             - name: Attest build provenance
+              if: steps.version.outputs.new == 'true'
               uses: actions/attest@v4
               with:
                   subject-path: |
@@ -47,11 +70,14 @@ jobs:
                       ${{ steps.styles.outputs.exists == 'true' && 'styles.css' || '' }}
 
             - name: Create release
+              if: steps.version.outputs.new == 'true'
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  TAG: ${{ steps.version.outputs.tag }}
+              # on main, --target makes gh create the tag on this commit
               run: |
-                  tag="${GITHUB_REF#refs/tags/}"
-
-                  gh release create "$tag" \
-                    --title="$tag" \
+                  gh release create "$TAG" \
+                    --title="$TAG" \
+                    --target="$GITHUB_SHA" \
+                    --notes-file=RELEASE_NOTES.md \
                     main.js manifest.json ${{ steps.styles.outputs.exists == 'true' && 'styles.css' || '' }}
