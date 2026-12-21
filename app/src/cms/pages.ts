@@ -96,11 +96,14 @@ export function createPages(
 			}
 			return fetchInto(path, request(path));
 		},
-		/** Fetches a page the reader may open next, unless a fresh copy is cached or on its way. */
-		prefetch(path: string): void {
+		/** Fetches a page the reader may open next, unless a fresh copy is cached or on its way; never rejects. */
+		prefetch(path: string): Promise<void> {
 			const slot = cache.peek(path);
-			if (slot?.pending || (slot?.value && now() - slot.at < fresh)) return;
-			quiet(fetchInto(path, request(path)));
+			if (slot?.pending || (slot?.value && now() - slot.at < fresh)) return Promise.resolve();
+			return fetchInto(path, request(path)).then(
+				() => undefined,
+				() => undefined,
+			);
 		},
 		/** The cached page, if any. */
 		peek(path: string): Resolved | undefined {
