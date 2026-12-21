@@ -25,6 +25,8 @@ export default defineConfig(
 		'mockups',
 		// the website: a subtree of obase-cms-starter with its own lint (.github/workflows/checks.yml, job docs)
 		'docs',
+		// the website app: its own package with its own lint (.github/workflows/checks.yml, job app)
+		'app',
 		'.worktrees',
 		'.obsidian-cache',
 		'.obsidian-userdata',

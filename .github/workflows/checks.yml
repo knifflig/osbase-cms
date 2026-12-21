@@ -55,6 +55,24 @@ jobs:
             - run: npm test
             - run: npm run build
 
+    # the website app in app/: a content-free static app that loads the CMS at runtime
+    app:
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: app
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/setup-node@v6
+              with:
+                  node-version-file: app/.nvmrc
+                  cache: 'npm'
+                  cache-dependency-path: app/package-lock.json
+            - run: npm ci
+            - run: npm run lint
+            - run: npm test
+            - run: npm run build
+
     database:
         runs-on: ubuntu-latest
         steps:
