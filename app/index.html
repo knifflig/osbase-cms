@@ -2,12 +2,23 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8" />
+		<!-- where the site lives: "/" on the plugin's local server; a host's base path at export -->
 		<base href="/" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light dark" />
 		<title>Website</title>
+		<!-- cms:site-head: the export writes the site-level tags here (title, description, Open Graph) -->
+		<!--cms:boot-->
+		<style>
+			/* the skeleton until the app has mounted: the brand's ground and ink, no layout shift for the bar */
+			:root { color-scheme: light dark; }
+			body { margin: 0; background: light-dark(#faf9f5, #202938); color: light-dark(#202938, #faf9f5); }
+			.boot-bar { height: 4.5rem; border-bottom: 1px solid light-dark(#e7dece, #485466); }
+			.boot-line { margin: 2.5rem clamp(1rem, 0.4rem + 2.7vw, 3rem) 0; height: 2.5rem; max-width: 40rem; border-radius: 0.375rem; background: light-dark(#f3f0e8, #2a3445); }
+		</style>
 	</head>
 	<body>
-		<div id="root"></div>
+		<div id="root"><div class="boot-bar"></div><div class="boot-line"></div></div>
 		<script type="module" src="./src/main.tsx"></script>
 	</body>
 </html>

@@ -5,11 +5,23 @@ import tailwindcss from '@tailwindcss/vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { bootInline } from './vite/boot-inline.ts';
+import { fontPreload } from './vite/font-preload.ts';
+import { formatOnly, precompileMessages } from './vite/precompile-messages.ts';
+import { spaFiles } from './vite/spa-files.ts';
+import { tailwindSources } from './vite/tailwind-sources.ts';
 
 export default defineConfig({
 	base: './',
-	plugins: [react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
-	resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-	build: { target: 'es2023', manifest: true, sourcemap: true },
-	test: { environment: 'happy-dom', include: ['src/**/*.test.{ts,tsx}'] },
+	plugins: [tailwindSources(), bootInline(), precompileMessages(), react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss(), fontPreload(), spaFiles()],
+	resolve: { alias: [formatOnly, { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) }] },
+	// every browser of the es2023 target supports modulepreload: no polyfill in the first page
+	build: { target: 'es2023', manifest: true, sourcemap: true, modulePreload: { polyfill: false } },
+	test: {
+		environment: 'happy-dom',
+		setupFiles: ['src/test/setup.ts'],
+		// use-intl runs through Vite in tests too, so its formatter is the precompiled-message one
+		server: { deps: { inline: ['use-intl'] } },
+		include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts', 'vite/**/*.test.ts'],
+	},
 });

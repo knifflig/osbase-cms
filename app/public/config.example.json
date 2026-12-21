@@ -1,0 +1,5 @@
+{
+	"supabaseUrl": "https://your-project.supabase.co",
+	"key": "sb_publishable_your-publishable-key",
+	"site": "your-site"
+}

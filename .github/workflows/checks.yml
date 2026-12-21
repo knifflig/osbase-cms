@@ -73,6 +73,9 @@ jobs:
             - run: npm run lint
             - run: npm test
             - run: npm run build
+            # the performance budget (.size-limit.js) and only used components in the build
+            - run: npm run size
+            - run: npm run check:bundle
 
     database:
         runs-on: ubuntu-latest

@@ -1,0 +1,5 @@
+# A template: the export fills in the sitemap (cms_sitemap on the Supabase host; a sitemap on another
+# host is allowed when robots.txt names it).
+User-agent: *
+Allow: /
+# Sitemap: <filled in at export>
