@@ -4,7 +4,7 @@
  */
 import { DEFAULT_FEATURES, OPTIONAL_FEATURES } from '../features';
 import { cleanFolder } from '../location/paths';
-import { DEFAULT_BASE_PROPERTIES, DEFAULT_COLLECTION_PROPERTIES, DEFAULT_LOGGING, ATTACHMENTS, DEFAULT_SETTINGS, defaultHome, HEADER_MENU } from './defaults';
+import { DEFAULT_BASE_PROPERTIES, DEFAULT_COLLECTION_PROPERTIES, DEFAULT_LOGGING, ATTACHMENTS, DEFAULT_SETTINGS, DEFAULT_WEBSITE, defaultHome, HEADER_MENU } from './defaults';
 import {
 	type CmsSettings,
 	type Collection,
@@ -28,6 +28,7 @@ import {
 	type TypedProperty,
 	VALUE_TYPES,
 	type ValueType,
+	type WebsiteSettings,
 } from './types';
 
 function str(v: unknown, fallback: string): string {
@@ -268,6 +269,23 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 		},
 		logging: normalizeLogging(r['logging']),
 		features: normalizeFeatures(r['features']),
+		website: normalizeWebsite(r['website']),
+	};
+}
+
+/** A GitHub repository as owner/name (GitHub's own characters for both). */
+const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/;
+
+/** The website preview: the key trimmed, a repository as owner/name, a port of 1024–65535 or none. */
+export function normalizeWebsite(raw: unknown): WebsiteSettings {
+	const r = obj(raw);
+	const d = DEFAULT_WEBSITE;
+	const repo = name(r['releaseRepo']);
+	const port = r['port'];
+	return {
+		publishableKey: name(r['publishableKey']),
+		releaseRepo: REPO.test(repo) ? repo : d.releaseRepo,
+		port: typeof port === 'number' && Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : d.port,
 	};
 }
 

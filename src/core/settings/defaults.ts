@@ -4,7 +4,7 @@
  */
 import { DEFAULT_FEATURES } from '../features';
 import { DEFAULT_LANGUAGE, languageName, mainLanguage } from './names';
-import type { CmsSettings, Collection, ContentBase, LinkProperty, LoggingSettings, Menu, MenuItem, SiteLanguage, TypedProperty } from './types';
+import type { CmsSettings, Collection, ContentBase, LinkProperty, LoggingSettings, Menu, MenuItem, SiteLanguage, TypedProperty, WebsiteSettings } from './types';
 
 /** Link properties every content base has. */
 export const DEFAULT_BASE_PROPERTIES: readonly LinkProperty[] = [
@@ -39,6 +39,13 @@ export const DEFAULT_LOGGING: LoggingSettings = {
 	tableDays: 90,
 };
 export const DEBUG_OFF_LEVELS: LoggingSettings['levels'] = { file: 'warning', view: 'warning', console: 'off' };
+
+/** Where the website build is released: this plugin's own repository. */
+export const DEFAULT_RELEASE_REPO = 'knifflig/osbase-cms';
+/** The website preview: no key yet, the plugin's own releases, a port chosen on first use. */
+export const DEFAULT_WEBSITE: WebsiteSettings = { publishableKey: '', releaseRepo: DEFAULT_RELEASE_REPO, port: null };
+/** Settings only the plugin reads; the database's copy of the defaults (cms.default_config) leaves them out. */
+export const PLUGIN_ONLY_SETTINGS = ['website'] as const;
 
 /** A new content base: the same fields as the default one. */
 export function newBase(name: string): ContentBase {
@@ -99,6 +106,7 @@ export const DEFAULT_SETTINGS: CmsSettings = {
 	},
 	logging: DEFAULT_LOGGING,
 	features: { ...DEFAULT_FEATURES },
+	website: DEFAULT_WEBSITE,
 };
 
 export type DefaultKind = 'language' | 'menu' | 'base' | 'baseProperty' | 'collection' | 'collectionProperty';

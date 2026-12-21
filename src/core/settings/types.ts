@@ -126,7 +126,7 @@ export const LOG_TARGETS = ['file', 'view', 'console'] as const;
 export type LogTarget = (typeof LOG_TARGETS)[number];
 
 /** The parts of the plugin that log, each its own category below `osbase-cms`. */
-export const LOG_AREAS = ['settings', 'notes', 'structure', 'check', 'dashboard', 'setup', 'vault', 'jump', 'log'] as const;
+export const LOG_AREAS = ['settings', 'notes', 'structure', 'check', 'dashboard', 'setup', 'vault', 'jump', 'log', 'website'] as const;
 export type LogArea = (typeof LOG_AREAS)[number];
 
 /**
@@ -143,6 +143,19 @@ export interface LoggingSettings {
 	fileDays: number;
 	/** Rows of cms.logs older than this many days are deleted by the database; 0 = keep them. */
 	tableDays: number;
+}
+
+/**
+ * The website preview in Obsidian ("Open website"). Plugin only: the database does not read it, so it
+ * is not in supabase/fixtures/settings.json nor in cms.default_config.
+ */
+export interface WebsiteSettings {
+	/** The Supabase project's publishable key: public by design (it is in every visitor's browser). */
+	publishableKey: string;
+	/** The GitHub repository (owner/name) whose release of this plugin's version has the website build. */
+	releaseRepo: string;
+	/** The local server's port, chosen on first use and kept, as the website's sign-in lives in its origin. */
+	port: number | null;
 }
 
 export interface CmsSettings {
@@ -176,4 +189,5 @@ export interface CmsSettings {
 	logging: LoggingSettings;
 	/** The optional features (src/core/features.ts) that are on. */
 	features: Record<OptionalFeatureId, boolean>;
+	website: WebsiteSettings;
 }

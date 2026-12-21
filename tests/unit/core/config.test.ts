@@ -6,9 +6,9 @@ import { cleanFolder, isFolderNote } from '../../../src/core/location/paths';
 import { noteTargets } from '../../../src/core/location/targets';
 import { codeProblem, nameProblem } from '../../../src/core/rules/names';
 import { valueFits } from '../../../src/core/rules/values';
-import { DEFAULT_SETTINGS, isDefault, newBase, newCollection, newLanguage, newMenu } from '../../../src/core/settings/defaults';
+import { DEFAULT_SETTINGS, DEFAULT_WEBSITE, isDefault, PLUGIN_ONLY_SETTINGS, newBase, newCollection, newLanguage, newMenu } from '../../../src/core/settings/defaults';
 import { languageName, listTitle, mainLanguage } from '../../../src/core/settings/names';
-import { normalizeFeatures, normalizeLogging, normalizeSettings } from '../../../src/core/settings/normalize';
+import { normalizeFeatures, normalizeLogging, normalizeSettings, normalizeWebsite } from '../../../src/core/settings/normalize';
 import { FEATURES, featureById, isOptionalFeature, OPTIONAL_FEATURES } from '../../../src/core/features';
 import { validateNote } from '../../../src/core/schema/validate';
 
@@ -22,6 +22,23 @@ describe('normalizeLogging', () => {
 	});
 });
 
+describe('normalizeWebsite', () => {
+	it('gives the defaults for nothing or nonsense', () => {
+		expect(normalizeWebsite(undefined)).toEqual(DEFAULT_WEBSITE);
+		expect(normalizeWebsite({ publishableKey: 3, releaseRepo: 'not a repo', port: 'x' })).toEqual(DEFAULT_WEBSITE);
+		expect(normalizeSettings({}).website).toEqual({ publishableKey: '', releaseRepo: 'knifflig/osbase-cms', port: null });
+	});
+	it('keeps a trimmed key, an owner/name repository and a port of 1024–65535', () => {
+		expect(normalizeWebsite({ publishableKey: ' sb_publishable_x ', releaseRepo: ' me/my-fork.cms ', port: 47123 })).toEqual({ publishableKey: 'sb_publishable_x', releaseRepo: 'me/my-fork.cms', port: 47123 });
+	});
+	it.each([[80], [65536], [47000.5], [-1]])('drops the port %s', (port) => {
+		expect(normalizeWebsite({ port }).port).toBeNull();
+	});
+	it.each([['owner'], ['a/b/c'], ['https://github.com/a/b'], ['/b']])('drops the repository %s', (releaseRepo) => {
+		expect(normalizeWebsite({ releaseRepo }).releaseRepo).toBe('knifflig/osbase-cms');
+	});
+});
+
 describe('normalizeSettings', () => {
 	it('gives the defaults for no settings and for version 1 ({ contentRoot })', () => {
 		expect(normalizeSettings(null)).toEqual(DEFAULT_SETTINGS);
@@ -29,7 +46,10 @@ describe('normalizeSettings', () => {
 	});
 	it('matches supabase/fixtures/settings.json, the defaults the database tests use', () => {
 		const fixture: unknown = JSON.parse(readFileSync(new URL('../../../supabase/fixtures/settings.json', import.meta.url), 'utf8'));
-		expect(fixture).toEqual(DEFAULT_SETTINGS);
+		// the database's copy leaves out what only the plugin reads (the website preview)
+		const shared: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+		for (const k of PLUGIN_ONLY_SETTINGS) delete shared[k];
+		expect(fixture).toEqual(shared);
 	});
 	it('installs exactly the defaults', () => {
 		const s = DEFAULT_SETTINGS;
