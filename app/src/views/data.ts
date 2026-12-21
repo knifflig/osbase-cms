@@ -9,6 +9,7 @@
 import { use, useSyncExternalStore } from 'react';
 import { cms } from '@/cms/client';
 import { bodyOf, select } from '@/cms/rest';
+import { onListingChange } from '@/live/bus';
 import { entryRow, mediaRow, parseRows, type MediaRow } from '@/cms/schemas';
 import { newestFirst } from './queries';
 import { LIST_COLUMNS, pathRow, relationRow, withoutBody, type ListEntry, type PathRow, type RelationRow } from './rows';
@@ -21,6 +22,15 @@ const MAX = 200;
 const cache = new Map<string, Slot>();
 const listeners = new Set<() => void>();
 let version = 0;
+
+const notify = () => {
+	version++;
+	for (const listener of listeners) listener();
+};
+
+// live updates (src/live/realtime.ts) name the content bases that changed: listings, cards and every
+// other list read here may show them, so all answers revalidate
+onListingChange(() => clearQueries());
 
 /** Marks a promise's outcome the way React's use() reads it, so a settled answer never suspends. */
 function track<T>(promise: Promise<T>): Promise<T> {
@@ -46,9 +56,13 @@ export { NO_ENTRIES };
 /** This history entry (the router keeps a key in history.state): answers revalidate across navigations. */
 const navigation = (): unknown => (window.history.state as { key?: unknown } | null)?.key;
 
-/** Asks every answer again on its next use (live updates: the content changed); answers stay until then. */
+/**
+ * Asks every answer again (the content or the reader changed): the components that read one render
+ * again and revalidate it in the background; each answer stays until its new one is in.
+ */
 export function clearQueries(): void {
 	for (const slot of cache.values()) slot.forced = true;
+	notify();
 }
 
 /** Forgets every answer at once (tests). */
@@ -56,10 +70,6 @@ export function resetQueries(): void {
 	cache.clear();
 }
 
-const notify = () => {
-	version++;
-	for (const listener of listeners) listener();
-};
 
 function cached<T>(key: string, run: () => Promise<T>): Promise<T> {
 	const now = Date.now();
@@ -95,10 +105,15 @@ function cached<T>(key: string, run: () => Promise<T>): Promise<T> {
 	return slot.promise as Promise<T>;
 }
 
-/** use() for an answer of this module: renders again when a revalidated answer replaces it. */
-export function useQuery<T>(promise: Promise<T>): T {
+/**
+ * use() for an answer of this module: renders again when a revalidated answer replaces it. Takes the
+ * read, not its promise, and is not compiled ('use no memo'): the React Compiler keeps a call with
+ * unchanged arguments, which would keep the old answer; here the read is asked on every render.
+ */
+export function useQuery<T>(read: () => Promise<T>): T {
+	'use no memo';
 	useSyncExternalStore(subscribe, getVersion, getVersion);
-	return use(promise);
+	return use(read());
 }
 const subscribe = (listener: () => void) => {
 	listeners.add(listener);

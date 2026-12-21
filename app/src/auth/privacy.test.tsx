@@ -9,13 +9,14 @@ import { createPages } from '@/cms/pages';
 import { loadMessages } from '@/i18n/messages';
 import { startPrefetch } from '@/router/prefetch';
 import { createRouter } from '@/router/router';
-import { config, crumb, crumbShell, ok } from '@/test/cms';
+import { cmsFetch, config, crumb, crumbShell, ok } from '@/test/cms';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | undefined;
 const stops: (() => void)[] = [];
 afterEach(() => {
+	vi.unstubAllGlobals();
 	act(() => root?.unmount());
 	for (const stop of stops.splice(0)) stop();
 	document.body.innerHTML = '';
@@ -24,6 +25,8 @@ afterEach(() => {
 describe('privacy', () => {
 	it('stores nothing for an anonymous visitor', async () => {
 		localStorage.clear();
+		// the views' reads and media signing, answered from the snapshot
+		vi.stubGlobal('fetch', cmsFetch().fetch);
 		window.history.replaceState(null, '', '/en/journal/sourdough-course/mix-the-dough');
 		const answers = crumb.resolve as Record<string, unknown>;
 		const pages = createPages(config, { request: async (p: string) => ok(answers[p] ?? { kind: 'not-found' }) });

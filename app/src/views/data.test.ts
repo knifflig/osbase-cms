@@ -1,7 +1,10 @@
+import { createElement, Suspense } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { emitListingChange } from '@/live/bus';
 import { initCms } from '@/cms/client';
 import { cmsFetch, config, crumbShell, json } from '@/test/cms';
-import { clearQueries, entries, inList, mediaFor, NO_ENTRIES, resetQueries } from './data';
+import { clearQueries, entries, inList, mediaFor, NO_ENTRIES, resetQueries, useQuery } from './data';
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -97,6 +100,25 @@ describe('stale while revalidating', () => {
 		expect(mediaFor(['x/a.jpg'])).toBe(first);
 		expect(calls).toHaveLength(2);
 		await vi.waitFor(() => expect(mediaFor(['x/a.jpg'])).not.toBe(first));
+	});
+
+	it('shows the new answer in mounted readers after a live change, without suspending again', async () => {
+		// the refreshed answer arrives on its own, outside act()
+		(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+		media();
+		const fallbacks = vi.fn(() => null);
+		function Keys() {
+			return [...useQuery(() => mediaFor(['x/a.jpg'])).keys()].join();
+		}
+		const element = document.createElement('div');
+		const root = createRoot(element);
+		root.render(createElement(Suspense, { fallback: createElement(fallbacks) }, createElement(Keys)));
+		await vi.waitFor(() => expect(element.textContent).toBe('k1'));
+		const suspended = fallbacks.mock.calls.length;
+		emitListingChange(['posts']);
+		await vi.waitFor(() => expect(element.textContent).toBe('k2'));
+		expect(fallbacks.mock.calls.length).toBe(suspended);
+		root.unmount();
 	});
 });
 

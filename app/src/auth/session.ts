@@ -1,10 +1,12 @@
 // Sign-in with supabase-js (loaded after the first paint, src/cms/client.ts getSupabase): e-mail and
 // password, magic link, password reset, OAuth with the providers the stack turned on, sign-out. A change
-// of reader reloads every cached page and the shell, so members-only pages, drafts and menus follow; the
-// CMS requests carry the stored token from then on (src/cms/rest.ts readerToken).
+// of reader reloads every cached page, every other CMS read (src/views/data.ts) and the shell, and forgets
+// the signed media URLs, so members-only pages, drafts, menus and files follow; the CMS requests carry the stored token from then on (src/cms/rest.ts readerToken).
 // Uses supabase-js's own auth (auth-js) for every step; own code only wires its events to the app.
 import type { AuthChangeEvent, Session, SupabaseClient } from '@supabase/supabase-js';
 import { cms, getSupabase } from '@/cms/client';
+import { clearSignedMedia } from '@/media/signer';
+import { clearQueries } from '@/views/data';
 import { auth, type Reader } from './state';
 import { arm, pendingAuthReturn } from './storage';
 
@@ -21,6 +23,8 @@ export function onAuthChange(event: AuthChangeEvent, session: Session | null): v
 	if ((before?.email ?? null) !== (reader?.email ?? null) || !before !== !reader) {
 		const app = cms();
 		app.pages.invalidate('all');
+		clearQueries();
+		clearSignedMedia();
 		app.reloadShell().catch(() => undefined);
 	}
 }
@@ -102,8 +106,8 @@ export async function signInWithProvider(provider: string): Promise<void> {
 
 export async function signOut(): Promise<void> {
 	// this device only: the reader's other devices stay signed in
+	// auth-js emits SIGNED_OUT: onAuthChange reloads the reads and forgets the signed media URLs
 	check(await (await connectAuth()).auth.signOut({ scope: 'local' }));
-	// TODO: clear the media signer's cache (package C's src/cms media signing) once it exports a clear function
 }
 
 /**

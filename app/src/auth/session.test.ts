@@ -7,6 +7,10 @@ import { config, crumbShell, json, ok } from '@/test/cms';
 import { completeSignIn, isUnknownUser, oauthProviders, onAuthChange, sendMagicLink, signOut } from './session';
 import { auth, storedReader } from './state';
 
+const cleared = vi.hoisted(() => ({ media: 0, queries: 0 }));
+vi.mock('@/media/signer', () => ({ clearSignedMedia: () => cleared.media++ }));
+vi.mock('@/views/data', () => ({ clearQueries: () => cleared.queries++ }));
+
 const session = (email: string) => ({ user: { email } }) as unknown as Session;
 
 function setup() {
@@ -35,6 +39,15 @@ describe('the session', () => {
 		onAuthChange('SIGNED_OUT', null);
 		expect(auth.get(() => null).reader).toBeNull();
 		expect(invalidate).toHaveBeenCalledTimes(2);
+	});
+	it('asks every other read again and forgets the signed media URLs when the reader changes', () => {
+		setup();
+		const before = { ...cleared };
+		onAuthChange('SIGNED_IN', session('mia@crumb.example'));
+		onAuthChange('TOKEN_REFRESHED', session('mia@crumb.example'));
+		onAuthChange('SIGNED_OUT', null);
+		expect(cleared.media - before.media).toBe(2);
+		expect(cleared.queries - before.queries).toBe(2);
 	});
 	it('opens the new-password form after a reset link', () => {
 		setup();

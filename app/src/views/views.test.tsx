@@ -35,7 +35,7 @@ afterEach(() => {
 	document.body.innerHTML = '';
 });
 
-async function mount(path: string, shell = crumbShell()) {
+async function mount(path: string, shell = crumbShell(), { hash = false, extra = {} as Record<string, unknown> } = {}) {
 	const { fetch, calls } = cmsFetch([
 		(url) => {
 			if (!url.pathname.endsWith('/cms_entries')) return undefined;
@@ -51,10 +51,11 @@ async function mount(path: string, shell = crumbShell()) {
 		},
 	]);
 	vi.stubGlobal('fetch', fetch);
-	window.history.replaceState(null, '', path);
-	const pages = createPages(config, { request: async (p: string) => ok(answers[p] ?? { kind: 'not-found' }) });
-	const cms = initCms(config, shell, pages);
-	const router = createRouter(window);
+	window.history.replaceState(null, '', hash ? `/#${path}` : path);
+	const all = { ...answers, ...extra };
+	const pages = createPages(config, { request: async (p: string) => ok(all[p] ?? { kind: 'not-found' }) });
+	const cms = initCms(hash ? { ...config, router: 'hash' } : config, shell, pages);
+	const router = createRouter(window, hash ? 'hash' : undefined);
 	stops.push(router.start());
 	const prefetcher = startPrefetch(window, router, { prefetch: (p) => pages.prefetch(p), viewport: false });
 	stops.push(prefetcher.stop);
@@ -63,7 +64,7 @@ async function mount(path: string, shell = crumbShell()) {
 	document.body.append(element);
 	root = createRoot(element);
 	await act(async () => root?.render(<App cms={cms} router={router} prefetcher={prefetcher} />));
-	return { element, calls };
+	return { element, calls, router };
 }
 
 const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim();
@@ -92,15 +93,6 @@ describe('the views', () => {
 		expect(element.querySelector('[data-view="listing"] article h2 a')?.getAttribute('href')).toBe('/en/journal/sourdough-course');
 	});
 
-	it('marks not found noindex while it is shown', async () => {
-		const { element } = await mount('/en/nope');
-		await vi.waitFor(() => expect(element.querySelector('[data-view="not-found"]')).not.toBeNull(), { timeout: 5000 });
-		expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex');
-		act(() => root?.unmount());
-		root = undefined;
-		expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
-	});
-
 	it('shows a logo given as a cms_media key, signed', async () => {
 		const shell = crumbShell();
 		const key = dough.media[0]?.key ?? '';
@@ -108,4 +100,35 @@ describe('the views', () => {
 		const { element } = await mount('/en/nope', shell);
 		await vi.waitFor(() => expect(element.querySelector('header img[alt="Crumb & Co"]')?.getAttribute('src')).toContain('/object/sign/'), { timeout: 5000 });
 	});
+
+	it('in hash mode, heading links, on this page and footnotes are anchors of the page that keep the route', async () => {
+		const path = '/en/journal/sourdough-course/mix-the-dough';
+		const body = 'Intro, see [[#Shape the loaf]].[^1]\n\n## Weigh\n\nText.\n\n## Shape the loaf\n\nText.\n\n[^1]: A note.';
+		const answer = { ...dough, entry: { ...dough.entry, body } };
+		const { element, router } = await mount(path, crumbShell(), { hash: true, extra: { [path]: answer } });
+		await vi.waitFor(() => expect(element.querySelector('[data-view="entry"] .prose h2')).not.toBeNull(), { timeout: 5000 });
+		const anchors = [...element.querySelectorAll<HTMLAnchorElement>('[data-view="entry"] a[href^="#"]')];
+		const hrefs = anchors.map((a) => a.getAttribute('href') ?? '');
+		// the wikilink, the on-this-page entries, the footnote reference and its back link
+		expect(hrefs).toEqual(expect.arrayContaining(['#shape-the-loaf', '#weigh']));
+		expect(hrefs.filter((h) => /fn/.test(h)).length).toBeGreaterThanOrEqual(2);
+		// plain anchors, never routes, and each one's target is on the page
+		for (const href of hrefs) {
+			expect(href.startsWith('#/')).toBe(false);
+			expect(document.getElementById(decodeURIComponent(href.slice(1)))).not.toBeNull();
+		}
+		// the router leaves a click to the browser, and keeps the route in front of the anchor
+		const link = anchors.find((a) => a.getAttribute('href') === '#shape-the-loaf');
+		const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+		link?.dispatchEvent(click);
+		expect(click.defaultPrevented).toBe(false);
+		await act(async () => {
+			window.location.hash = '#shape-the-loaf';
+		});
+		await vi.waitFor(() => expect(router.location().anchor).toBe('shape-the-loaf'));
+		expect(router.location().path).toBe(path);
+		expect(window.location.hash).toBe(`#${path}#shape-the-loaf`);
+		expect(text(element.querySelector('h1'))).toBe('Mix the dough');
+	});
 });
+

@@ -40,7 +40,7 @@ function latest(lang: string) {
 // with `browse`, links to every list of the language below. In the content column.
 export function LatestPosts({ lang, browse = false }: { lang: string; browse?: boolean }) {
 	const t = useTranslations('Listing');
-	const { listings, blog, posts } = useQuery(latest(lang));
+	const { listings, blog, posts } = useQuery(() => latest(lang));
 	const cards = useCards(posts);
 	return (
 		<ContentColumn className="mt-(--space-section) space-y-12">

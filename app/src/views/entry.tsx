@@ -185,14 +185,14 @@ function Pager({ entry }: { entry: EntryRow }) {
 }
 
 function PagerTitles({ entry }: { entry: EntryRow }) {
-	const rows = useQuery(entriesAt([entry.prev, entry.next].filter((p): p is string => !!p)));
+	const rows = useQuery(() => entriesAt([entry.prev, entry.next].filter((p): p is string => !!p)));
 	return <PrevNext prev={entry.prev} next={entry.next} titles={new Map(rows.map((r) => [r.path, r.title]))} />;
 }
 
 /** A content entry that may be a page of a multipage post: the book layout when its post has pages. */
 function BookOrPost(props: Props) {
 	const post = props.entry.post ?? props.entry.path;
-	const tree = useQuery(derived(`tree?${post}`, async () => postTree(post, await entries({ post }))));
+	const tree = useQuery(() => derived(`tree?${post}`, async () => postTree(post, await entries({ post }))));
 	return tree ? <BookPage {...props} tree={tree} /> : <Post {...props} />;
 }
 
@@ -239,7 +239,7 @@ function Post({ entry, links, media }: Props) {
 /** "Keep reading": three related posts below a post. */
 function KeepReading({ entry }: { entry: EntryRow }) {
 	const t = useTranslations('Entry');
-	const related = useQuery(derived(`related?${entry.path}`, async () => relatedPosts(entry, await entries({ area: 'content', base: entry.base, lang: entry.lang }), 3)));
+	const related = useQuery(() => derived(`related?${entry.path}`, async () => relatedPosts(entry, await entries({ area: 'content', base: entry.base, lang: entry.lang }), 3)));
 	const cards = useCards(related);
 	if (!cards.length) return null;
 	return (
@@ -377,7 +377,7 @@ function Page({ entry, links, media, shell }: Props) {
 
 function SubPages({ entry }: { entry: EntryRow }) {
 	const t = useTranslations('Entry');
-	const items = useQuery(entries({ area: 'page', parent: entry.path, lang: entry.lang }));
+	const items = useQuery(() => entries({ area: 'page', parent: entry.path, lang: entry.lang }));
 	if (!items.length) return null;
 	return (
 		<nav aria-labelledby="subpages" className="space-y-4">
@@ -438,19 +438,19 @@ function linking(entry: EntryRow) {
 
 /** A category of a blog lays out like the blog's overview: tabs, then the cards. */
 function CollectionTabs({ entry }: { entry: EntryRow }) {
-	const { base, overview, isCategory } = useQuery(linking(entry));
+	const { base, overview, isCategory } = useQuery(() => linking(entry));
 	if (!isCategory || !base || !overview) return null;
 	return <Tabs base={base} lang={entry.lang} overview={overview} current={entry.path} />;
 }
 
 function Tabs({ base, lang, overview, current }: { base: string; lang: string; overview: string; current: string }) {
-	const tabs = useQuery(categoryTabs(base, lang));
+	const tabs = useQuery(() => categoryTabs(base, lang));
 	return <CategoryTabs categories={tabs} overview={overview} current={current} />;
 }
 
 function LinkingPosts({ entry }: { entry: EntryRow }) {
 	const t = useTranslations('Entry');
-	const { posts, isCategory } = useQuery(linking(entry));
+	const { posts, isCategory } = useQuery(() => linking(entry));
 	const cards = useCards(posts);
 	if (!cards.length) return null;
 	return (

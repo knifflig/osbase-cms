@@ -22,7 +22,7 @@ export function SiteLogo({ site }: { site: Site }) {
 }
 
 function MediaLogo({ logo, alt, className }: { logo: string; alt: string; className: string }) {
-	const row = useQuery(mediaFor([logo])).get(logo);
+	const row = useQuery(() => mediaFor([logo])).get(logo);
 	const url = useMediaUrl(row);
 	if (!url) return null;
 	return <img src={url} alt={alt} {...(row?.width && row.height ? { width: row.width, height: row.height } : {})} className={className} />;

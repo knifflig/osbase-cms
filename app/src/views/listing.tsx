@@ -26,8 +26,8 @@ export default function ListingView({ page, location }: ViewProps<'listing'>) {
 
 function Posts({ base, lang, path }: { base: string; lang: string; path: string }) {
 	const t = useTranslations('Listing');
-	const posts = useQuery(derived(`posts?${lang}\n${base}`, async () => (await entries({ area: 'content', base, lang, depth: 0 })).sort(newestFirst)));
-	const tabs = useQuery(categoryTabs(base, lang));
+	const posts = useQuery(() => derived(`posts?${lang}\n${base}`, async () => (await entries({ area: 'content', base, lang, depth: 0 })).sort(newestFirst)));
+	const tabs = useQuery(() => categoryTabs(base, lang));
 	const cards = useCards(posts);
 	return (
 		<ContentColumn className="space-y-10">
@@ -39,7 +39,7 @@ function Posts({ base, lang, path }: { base: string; lang: string; path: string 
 
 function Collection({ name, lang }: { name: string; lang: string }) {
 	const t = useTranslations('Listing');
-	const items = useQuery(derived(`collection?${lang}\n${name}`, async () => (await entries({ area: 'collection', base: name, lang })).sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.title.localeCompare(b.title))));
+	const items = useQuery(() => derived(`collection?${lang}\n${name}`, async () => (await entries({ area: 'collection', base: name, lang })).sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.title.localeCompare(b.title))));
 	const cards = useCards(items);
 	return <ContentColumn>{cards.length ? <PostGrid cards={cards} step={24} /> : <p className="text-muted-foreground">{t('empty')}</p>}</ContentColumn>;
 }
