@@ -11,10 +11,10 @@ import { Platform, type WorkspaceLeaf } from 'obsidian';
 import { getJumpStatus } from '../../adapters/jump';
 import { openInWebviewer, webviewerState } from '../../adapters/webviewer';
 import { websiteCacheDir } from '../../adapters/website-files';
-import { startWebsiteServer, type WebsiteServer } from '../../adapters/website-server';
+import { type ConfigSource, startWebsiteServer, type WebsiteServer } from '../../adapters/website-server';
 import { WebsiteSetupError } from '../../core/errors';
 import { portCandidates } from '../../core/website/port';
-import { homePath, localOrigin, previewUrl, siteKey } from '../../core/website/url';
+import { type AppConfig, homePath, localOrigin, previewUrl, siteKey } from '../../core/website/url';
 import { logger } from '../../log/logger';
 import type OsbaseCmsPlugin from '../../main';
 import type { BuildInfo } from './build-info';
@@ -22,7 +22,7 @@ import { prepareBuild } from './build';
 
 const log = logger('website');
 
-export type StartServer = (root: string, ports: readonly number[]) => Promise<WebsiteServer>;
+export type StartServer = (root: string, ports: readonly number[], config: ConfigSource) => Promise<WebsiteServer>;
 
 export class WebsitePreview {
 	private server: WebsiteServer | null = null;
@@ -34,6 +34,8 @@ export class WebsitePreview {
 	private stopped = false;
 	/** The Web viewer tab opened last (a new tab knows its URL only once its page has loaded). */
 	private leaf: WorkspaceLeaf | null = null;
+	/** The app's configuration of the last open, served at /config.json (holds the publishable key: never logged). */
+	private config: AppConfig | null = null;
 
 	constructor(
 		private readonly plugin: OsbaseCmsPlugin,
@@ -80,6 +82,7 @@ export class WebsitePreview {
 		if (origin === null) return;
 		const port = Number(new URL(origin).port);
 		const config = { supabaseUrl: jump.supabaseUrl.replace(/\/+$/, ''), key, site: siteKey(jump.vaultId), preview: true };
+		this.config = config;
 		this.leaf = await openInWebviewer(app, previewUrl(port, homePath(settings), config), origin, this.leaf);
 		log.debug('Opened the website of {site} at {origin}.', { site: config.site, origin });
 	}
@@ -105,7 +108,7 @@ export class WebsitePreview {
 		if (this.stopped) return null;
 		if (this.server !== null && this.root !== root) await this.closeServer();
 		if (this.server === null) {
-			const server = await this.start(root, portCandidates(settings.website.port, vaultId));
+			const server = await this.start(root, portCandidates(settings.website.port, vaultId), () => this.config);
 			if (this.stopped) {
 				await server.close();
 				return null;

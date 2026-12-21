@@ -44,7 +44,7 @@ describe('Open website', function () {
 			plugins.osbaseCms.settings.website.publishableKey = 'sb_publishable_e2e';
 		});
 		await browser.executeObsidianCommand('osbase-cms:open-website');
-		type Page = { url: string; title: string; port: number | null };
+		type Page = { url: string; title: string; port: number | null; config: unknown };
 		const page = (await browser.waitUntil(
 			() =>
 				browser.executeObsidian(async ({ app, plugins }) => {
@@ -54,8 +54,10 @@ describe('Open website', function () {
 					try {
 						const title = String(await webview.executeJavaScript('document.title'));
 						const ready = String(await webview.executeJavaScript('document.readyState'));
+						// what the app finds after a return without the fragment (a sign-in link's ?code=)
+						const config: unknown = await webview.executeJavaScript('fetch("/config.json").then((r) => r.json())');
 						// the first document of a new webview is about:blank
-						return ready === 'complete' && webview.getURL().startsWith('http://127.0.0.1:') && title !== '' ? { url: webview.getURL(), title, port: plugins.osbaseCms.settings.website.port } : false;
+						return ready === 'complete' && webview.getURL().startsWith('http://127.0.0.1:') && title !== '' ? { url: webview.getURL(), title, port: plugins.osbaseCms.settings.website.port, config } : false;
 					} catch {
 						// the page is still loading
 						return false;
@@ -64,7 +66,10 @@ describe('Open website', function () {
 			{ timeout: 20_000 },
 		)) as Page;
 		expect(page.port).toBeGreaterThanOrEqual(47000);
-		expect(page.url.startsWith(`http://127.0.0.1:${page.port}/en/#cms=`)).toBe(true);
+		// the app read the configuration from the fragment and took it out of the address
+		expect(page.url.startsWith(`http://127.0.0.1:${page.port}/en/`)).toBe(true);
+		expect(page.url).not.toContain('#cms=');
+		expect(page.config).toEqual({ supabaseUrl: 'https://example.supabase.co', key: 'sb_publishable_e2e', site: 'e2e-vault', preview: true });
 		expect(page.title).toBe(builtTitle());
 	});
 });

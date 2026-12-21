@@ -93,6 +93,25 @@ describe('the local server', () => {
 		}
 	});
 
+	test('answers /config.json with the app configuration, not a config.json of the build, for its own host only', async () => {
+		const dir = dist();
+		fs.writeFileSync(path.join(dir, 'config.json'), '{"supabaseUrl":"https://wrong.example","key":"x","site":"y"}');
+		const config = { supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true };
+		let current: typeof config | null = config;
+		const server = await startWebsiteServer(dir, [await freePort()], () => current);
+		try {
+			const res = await get(server.port, '/config.json');
+			expect(res).toMatchObject({ status: 200, type: 'application/json; charset=utf-8', cache: 'no-store' });
+			expect(JSON.parse(res.body)).toEqual(config);
+			expect((await get(server.port, '/config.json', { host: 'evil.example' })).status).toBe(403);
+			expect((await get(server.port, '/config.json', { method: 'POST' })).status).toBe(405);
+			current = null;
+			expect((await get(server.port, '/config.json')).status).toBe(404);
+		} finally {
+			await server.close();
+		}
+	});
+
 	test('answers only GET and HEAD, only for its own host, and a broken URL with 400', async () => {
 		const server = await startWebsiteServer(dist(), [await freePort()]);
 		try {
@@ -312,6 +331,8 @@ describe('Open website', () => {
 		expect(JSON.parse(fromBase64url(url.split('#cms=')[1]!))).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true });
 		expect((leaves[0]!.view as StateView).getState()).toMatchObject({ navigate: true });
 		expect((await get(port, '/en/')).body).toContain('<title>Website</title>');
+		// a return without the fragment (a sign-in link's ?code=) finds the same configuration at /config.json
+		expect(JSON.parse((await get(port, '/config.json')).body)).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true });
 		// the port is kept, in the saved settings too
 		expect(plugin.settings.website.port).toBe(port);
 		expect((plugin as unknown as { data: { website: { port: number } } }).data.website.port).toBe(port);

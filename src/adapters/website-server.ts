@@ -10,7 +10,7 @@
  */
 import { WebsiteServerError } from '../core/errors';
 import { answerFor, INDEX, mimeOf, safeRelative } from '../core/website/files';
-import { LOCAL_HOST } from '../core/website/url';
+import { type AppConfig, LOCAL_HOST } from '../core/website/url';
 import { logger } from '../log/logger';
 import { errorData } from '../log/record';
 import { nodeModule } from './node';
@@ -61,7 +61,13 @@ export function isBuildFolder(dir: string): boolean {
 }
 
 /** Answers one request from the folder `root` (absolute, resolved). */
-async function handle(fs: NodeFs, path: NodePath, root: string, port: number, req: IncomingMessage, res: ServerResponse): Promise<void> {
+/** What GET /config.json answers: the app's configuration (null: not known yet, 404). */
+export type ConfigSource = () => AppConfig | null;
+
+/** The path the app reads its configuration from when the URL has no `#cms=` fragment (app/src/boot/launch.ts). */
+export const CONFIG_PATH = '/config.json';
+
+async function handle(fs: NodeFs, path: NodePath, root: string, port: number, config: ConfigSource, req: IncomingMessage, res: ServerResponse): Promise<void> {
 	const send = (status: number, type: string, body: Uint8Array | string, extra: Record<string, string> = {}) => {
 		const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : body;
 		res.writeHead(status, { 'Content-Type': type, 'Content-Length': bytes.byteLength, 'X-Content-Type-Options': 'nosniff', ...extra });
@@ -76,6 +82,12 @@ async function handle(fs: NodeFs, path: NodePath, root: string, port: number, re
 	} catch {
 		// a request line no URL parser takes: nothing to serve
 		return send(400, 'text/plain; charset=utf-8', 'Bad request');
+	}
+	// the configuration the first URL's fragment carries, also for a return without it (a sign-in link's
+	// ?code= lands on the site without the fragment); never a config.json of the build in its place
+	if (pathname === CONFIG_PATH) {
+		const c = config();
+		return c === null ? send(404, 'text/plain; charset=utf-8', 'Not found') : send(200, 'application/json; charset=utf-8', JSON.stringify(c), { 'Cache-Control': 'no-store' });
 	}
 	const rel = safeRelative(pathname);
 	const file = rel === null || rel === '' ? null : path.resolve(root, rel);
@@ -109,17 +121,17 @@ function listen(server: HttpServer, port: number): Promise<boolean> {
 }
 
 /**
- * Serves the folder `root` on the first free port of `ports`. Throws WebsiteSetupError('mobile') off
+ * Serves the folder `root` on the first free port of `ports`, and `config` at /config.json. Throws WebsiteSetupError('mobile') off
  * the desktop app, WebsiteServerError when no port can be used.
  */
-export async function startWebsiteServer(root: string, ports: readonly number[]): Promise<WebsiteServer> {
+export async function startWebsiteServer(root: string, ports: readonly number[], config: ConfigSource = () => null): Promise<WebsiteServer> {
 	const http = nodeModule<NodeHttp>('http');
 	const fs = nodeModule<NodeFs>('fs');
 	const path = nodeModule<NodePath>('path');
 	const dir = path.resolve(root);
 	let port = 0;
 	const server = http.createServer((req, res) => {
-		handle(fs, path, dir, port, req, res).catch(() => {
+		handle(fs, path, dir, port, config, req, res).catch(() => {
 			// a file that vanished or can't be read mid-request: the page asks again
 			res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
 			res.end('Internal error');
