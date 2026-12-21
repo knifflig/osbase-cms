@@ -22,8 +22,13 @@ jobs:
             - name: Shell scripts
               run: |
                   docker run --rm -v "$PWD:/mnt:ro" koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d \
-                    scripts/setup.sh scripts/obsidian scripts/db-test.sh scripts/tests/test-setup.sh scripts/tests/test-linux.sh scripts/tests/test-dev-vault.sh scripts/release-notes.sh scripts/tests/test-release-notes.sh
+                    -x scripts/setup.sh scripts/session.sh scripts/cleanup.sh scripts/release-check.sh scripts/lib/env.sh scripts/lib/deps.sh \
+                    scripts/obsidian scripts/db-test.sh scripts/release-notes.sh \
+                    scripts/tests/test-setup.sh scripts/tests/test-session.sh scripts/tests/test-env.sh scripts/tests/test-linux.sh \
+                    scripts/tests/test-dev-vault.sh scripts/tests/test-release-notes.sh
+                  bash scripts/tests/test-env.sh
                   bash scripts/tests/test-setup.sh
+                  bash scripts/tests/test-session.sh
                   bash scripts/tests/test-dev-vault.sh
                   bash scripts/tests/test-release-notes.sh
 

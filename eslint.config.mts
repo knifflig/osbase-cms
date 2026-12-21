@@ -28,7 +28,7 @@ export default defineConfig(
 		'.worktrees',
 		'.obsidian-cache',
 		'.obsidian-userdata',
-		'.obsidian-userdata-mockups',
+		'.setup-state',
 	]),
 	{
 		languageOptions: {

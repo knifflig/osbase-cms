@@ -1,6 +1,7 @@
 -- SupaBase Jump database setup, verbatim: SETUP_SQL from src/schema.ts of
 -- https://github.com/brianstm/obsidian-supabase-jump at release 1.2.5 (commit 129ca16).
--- MIT License, Copyright (c) Brians Tjipto. Test fixture only: the tests run our SQL against the real upstream schema.
+-- MIT License, Copyright (c) Brians Tjipto. Used by the tests (our SQL against the real upstream schema) and by
+-- scripts/setup.sh to set up an empty development stack.
 -- Do not edit; refresh it from upstream when Jump changes its schema.
 
 -- Files table

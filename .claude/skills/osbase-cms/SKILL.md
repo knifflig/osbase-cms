@@ -151,12 +151,14 @@ ordering: `references/cms-syntax.md`.
 
 ## Working in this repository's development vault
 
-`./vault` is the development vault (gitignored: a local copy that SupaBase Jump fills and syncs from the development Supabase, the `obsidian`
-Coder workspace; data there is disposable). `DEV_VAULT=mockups` selects `./mockups`, the Crumb & Co example, synced the same way. Control it with `node scripts/dev-vault.mjs
+`./mockups` is the session's development vault (gitignored: Crumb & Co, seeded by `scripts/session.sh` from a pinned commit of the
+`mockups` branch and synced under the session's own vault id to the session's stack, by default the `osbase-cms-dev` Coder workspace;
+data there is disposable). Control it with `node scripts/dev-vault.mjs
 status|sync|eval '<js>'`. Run a command: `node scripts/dev-vault.mjs eval
 "app.commands.executeCommandById('osbase-cms:check-all')"`, then read the modal with `node
 scripts/dev-vault.mjs eval "document.querySelector('.modal')?.innerText"`. Before you query the
-database, check `supabase_get_project_url`: it must be the `obsidian` workspace.
+database, check `supabase_get_project_url`: it must be the session's stack (`stack` in `.setup-state/session.json`).
+The session's CMS site is `site` in that file.
 
 The vault is the CMS of osBase CMS's own website, English only, with Multipage content off: the
 docs as pages (`pages/home.md`, `pages/Start/` and `pages/Docs/` with the parts `How-to/`,

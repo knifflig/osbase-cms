@@ -22,7 +22,7 @@ state=.setup-state
 mkdir -p "$state"
 
 CODER_VERSION=2.40.1 # the zehe-gbr Coder's version: the CLI must match the server
-WORKSPACE=${DEVSTACK_WORKSPACE:-obsidian}
+WORKSPACE=${DEVSTACK_WORKSPACE:-osbase-cms-dev}
 
 if [ -f .env ]; then
   set -a

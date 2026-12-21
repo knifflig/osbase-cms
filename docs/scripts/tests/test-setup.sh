@@ -67,7 +67,7 @@ check "signed in, it reads the workspace's URL" 'grep -qx "NEXT_PUBLIC_SUPABASE_
 check "and the CMS site the key sees" 'grep -qx "CMS_SITE=stub" .env.local'
 check "and its key under the publishable name" 'grep -qx "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=secret-key-123" .env.local'
 check "the key is never printed" '! grep -q "secret-key-123" <<< "$out"'
-check "the workspace is obsidian by default" 'grep -q "^coder ssh obsidian" "$log"'
+check "the workspace is osbase-cms-dev by default" 'grep -q "^coder ssh osbase-cms-dev" "$log"'
 
 : > "$log"
 bash scripts/setup.sh > /dev/null 2>&1

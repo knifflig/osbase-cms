@@ -1975,6 +1975,17 @@ begin
   return cms.reprocess(p_vault_id);
 end $$;
 
+-- The reverse of register_site: forgets the site and everything derived from it (its rows in every cms
+-- table go with it, on delete cascade). The synced files in public.vault_files stay. Used by
+-- scripts/cleanup.sh for a development session's site. Never raises: an unknown vault id returns false.
+create function cms.unregister_site(p_vault_id text)
+returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from cms.sites where vault_id = p_vault_id;
+  return found;
+end $$;
+
 -- per row: process the file and note its site; per statement: process the sites whose settings
 -- changed again, and rebuild the other noted sites once
 create function cms.on_vault_file() returns trigger

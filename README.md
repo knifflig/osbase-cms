@@ -151,11 +151,11 @@ npm install
 npm run lint && npm run build && npm test
 ```
 
-`scripts/setup.sh` starts a real Obsidian with SupaBase Jump and this plugin on a local vault `vault`, filled and synced from a development Supabase. With `DEV_VAULT=mockups` it does the same for the example `mockups`. Neither vault is in git: the docs live in the development Supabase and are published on the [project website](https://knifflig.github.io/osbase-cms/), and the example is seeded once from the `mockups` branch. The [Deployment view](https://knifflig.github.io/osbase-cms/en/docs/architecture/deployment-view) and [Quality requirements](https://knifflig.github.io/osbase-cms/en/docs/architecture/quality-requirements) describe the environment and the tests.
+`scripts/setup.sh` sets up the machine and a development session for the checked-out branch (`scripts/session.sh`): a real Obsidian with SupaBase Jump, BRAT and this plugin built from source, on the example vault `mockups` (Crumb & Co, seeded from a pinned commit of the `mockups` branch), synced under the session's own vault id to a development stack, registered as its own CMS site and served as its own web app. Several branches run side by side, one per worktree; `scripts/cleanup.sh` removes a session again. The vault is not in git. The [Deployment view](https://knifflig.github.io/osbase-cms/en/docs/architecture/deployment-view) and [Quality requirements](https://knifflig.github.io/osbase-cms/en/docs/architecture/quality-requirements) describe the environment and the tests.
 
 ### Releases
 
-To release, raise the version with `npm version <x.y.z> --no-git-tag-version` (it updates `manifest.json` and `versions.json` too) and add a section for it to [`CHANGELOG.md`](CHANGELOG.md). When that change reaches `main`, the workflow [Release](.github/workflows/release.yml) builds the plugin, tags the commit with the version and publishes the release with that section as its description. Pushing a tag by hand still works.
+To release, raise the version with `npm version <x.y.z> --no-git-tag-version` (it updates `manifest.json` and `versions.json` too) and add a section for it to [`CHANGELOG.md`](CHANGELOG.md). Check the release locally with `scripts/release-check.sh`: it builds the release files and installs them through BRAT in a throwaway vault. Then push a tag with exactly the version: the workflow [Release](.github/workflows/release.yml) runs only on a pushed tag, builds the plugin and publishes the release with that section as its description.
 
 ### The project website
 

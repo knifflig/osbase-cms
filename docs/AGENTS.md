@@ -68,5 +68,5 @@ Skills are in `.claude/skills/`, agents in `.claude/agents/`, hooks in `.claude/
 
 ## Dev stack
 
-- `scripts/setup.sh` prepares everything; `scripts/devstack.sh deploy [--server]` runs the site in the Coder workspace `obsidian` on port 3000, after installing the edge functions there (to install only the functions: `scripts/devstack.sh functions`).
-- The ZeheGBR MCP connector's `supabase_*` tools point at the workspace `claude`, **not** `obsidian`. Use `coder_workspace_execute` on `obsidian` or the Supabase API. The dev stack is for development only.
+- `scripts/setup.sh` prepares everything; `scripts/devstack.sh deploy [--server]` runs the site in the Coder workspace `osbase-cms-dev` (`DEVSTACK_WORKSPACE`) on port 3000, after installing the edge functions there (to install only the functions: `scripts/devstack.sh functions`). With `DEVSTACK_SESSION=<id>` (set by the parent repository's `scripts/session.sh`) each development session gets its own site on its own port.
+- The ZeheGBR MCP connector's `supabase_*` tools point at `osbase-cms-dev`; check `supabase_get_project_url` first. The dev stack is for development only.
