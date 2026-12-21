@@ -3,6 +3,8 @@ name: Release Obsidian plugin
 # Publishes the version in manifest.json as a release, with its section of CHANGELOG.md as its description,
 # only when a tag is pushed on purpose (BRAT and Obsidian install from the release). Before tagging, check
 # the release locally with scripts/release-check.sh. A version that already has a release is skipped.
+# Next to main.js the release carries the website app (app/) as website-<version>.zip with its checksum
+# file; the zip's SHA-256 is written into main.js, which downloads and checks it on "Open website".
 on:
     push:
         tags:
@@ -45,12 +47,28 @@ jobs:
               with:
                   node-version: 24
                   cache: 'npm'
+                  cache-dependency-path: |
+                      package-lock.json
+                      app/package-lock.json
 
-            - name: Build plugin
+            - name: Build website
               if: steps.version.outputs.new == 'true'
+              working-directory: app
               run: |
                   npm ci
                   npm run build
+
+            # the zip first (scripts/website-zip.mjs, deterministic), then main.js with its hash
+            - name: Build plugin
+              if: steps.version.outputs.new == 'true'
+              env:
+                  TAG: ${{ steps.version.outputs.tag }}
+              run: |
+                  npm ci
+                  hash="$(node scripts/website-zip.mjs --version "$TAG")"
+                  WEBSITE_SHA256="$hash" npm run build
+                  grep -q "$hash" main.js || { echo "main.js does not carry the website's hash"; exit 1; }
+                  sha256sum -c "website-$TAG.zip.sha256"
 
             - name: Check for optional styles
               if: steps.version.outputs.new == 'true'
@@ -64,6 +82,7 @@ jobs:
               with:
                   subject-path: |
                       main.js
+                      website-${{ steps.version.outputs.tag }}.zip
                       ${{ steps.styles.outputs.exists == 'true' && 'styles.css' || '' }}
 
             - name: Create release
@@ -77,4 +96,5 @@ jobs:
                     --title="$TAG" \
                     --target="$GITHUB_SHA" \
                     --notes-file="$RUNNER_TEMP/notes.md" \
-                    main.js manifest.json ${{ steps.styles.outputs.exists == 'true' && 'styles.css' || '' }}
+                    main.js manifest.json ${{ steps.styles.outputs.exists == 'true' && 'styles.css' || '' }} \
+                    "website-$TAG.zip" "website-$TAG.zip.sha256"

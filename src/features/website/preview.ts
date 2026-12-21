@@ -57,15 +57,21 @@ export class WebsitePreview {
 		log.debug('Opened the website of {site} at {origin}.', { site: config.site, origin });
 	}
 
-	/** Serves the build on this computer (started once, kept until unload); returns its origin. */
-	private async serve(vaultId: string): Promise<string> {
+	/** The folder of the website build, downloaded first if needed (also scripts/release-check.sh uses it). */
+	async prepare(): Promise<string> {
 		const { app, manifest, settings } = this.plugin;
-		const root = await prepareBuild(app, {
+		return prepareBuild(app, {
 			pluginDir: manifest.dir ?? `${app.vault.configDir}/plugins/${manifest.id}`,
 			version: manifest.version,
 			repo: settings.website.releaseRepo,
 			info: this.info,
 		});
+	}
+
+	/** Serves the build on this computer (started once, kept until unload); returns its origin. */
+	private async serve(vaultId: string): Promise<string> {
+		const { settings } = this.plugin;
+		const root = await this.prepare();
 		if (this.server !== null && this.root !== root) await this.stop();
 		if (this.server === null) {
 			this.server = await this.start(root, portCandidates(settings.website.port, vaultId));

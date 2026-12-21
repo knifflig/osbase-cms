@@ -2,14 +2,16 @@
 # Simulates a release of this checkout locally, the way users and testers get it through BRAT, without
 # a tag, a push or CI (.github/workflows/release.yml runs only on a pushed tag):
 #   1. `npm run build`, and the release files release.yml would upload: main.js, manifest.json and
-#      styles.css when there is one; the same checks: the CHANGELOG.md section of the version (the
-#      release's description) and its entry in versions.json
+#      styles.css when there is one, and the website app (app/) as website-<version>.zip with its
+#      .sha256 file, its hash written into main.js; the same checks: the CHANGELOG.md section of the
+#      version (the release's description) and its entry in versions.json
 #   2. a throwaway vault from the pinned seed (MOCKUPS_REF) with BRAT and without this plugin, in its
 #      own Obsidian on its own DevTools port, not synced
 #   3. BRAT installs the version in manifest.json as a frozen version; its GitHub requests are answered
 #      from the local release files (scripts/lib/brat-install.js)
-#   4. checks: BRAT added it, the plugin loads with that version, its files are the release files, no
-#      other GitHub request was made
+#   4. checks: BRAT added it, the plugin loads with that version, its files are the release files, it
+#      downloads its website zip from the release, the checksum matches and the unpacked index.html is
+#      the built one, no other GitHub request was made
 # Run: scripts/release-check.sh [--keep]   (--keep leaves the throwaway vault and Obsidian running)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -27,6 +29,7 @@ load_conf
 
 # 1. the release files
 ensure_deps || die "the build failed"
+ensure_app || die "the website app's build failed"
 version=$(node -p 'require("./manifest.json").version')
 id=$(node -p 'require("./manifest.json").id')
 bash scripts/release-notes.sh "$version" > /dev/null || die "CHANGELOG.md has no section for $version (release.yml needs it)"
@@ -36,10 +39,16 @@ repo=$(git remote get-url origin 2> /dev/null | sed -E 's#^(https://github.com/|
 [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || repo=knifflig/osbase-cms
 work=$here/.setup-state/release
 rm -rf "$work" && mkdir -p "$work/files"
+# as release.yml: the website zip, then main.js with its hash; afterwards this checkout's development build again
+hash=$(node scripts/website-zip.mjs --version "$version" --out "$work/files") || die "the website zip could not be made"
+assets=("website-$version.zip" "website-$version.zip.sha256")
+WEBSITE_SHA256=$hash npm run build > .setup-state/build.log 2>&1 || die "the release build failed"
+grep -q "$hash" main.js || die "main.js does not carry the website's hash"
 files=(main.js manifest.json)
 [ ! -f styles.css ] || files+=(styles.css)
 cp "${files[@]}" "$work/files/"
-say "release $version of $repo: ${files[*]}"
+npm run build > .setup-state/build.log 2>&1 || die "the development build failed"
+say "release $version of $repo: ${files[*]} ${assets[*]}"
 
 # 2. the throwaway vault
 port=""
@@ -66,8 +75,8 @@ trap finish EXIT
 vault start || die "Obsidian did not start (see $DEV_STATE_DIR/obsidian.log)"
 
 # 3. BRAT installs the release
-config=$(node -e 'console.log(JSON.stringify({ repo: process.argv[1], version: process.argv[2], id: process.argv[3], dir: process.argv[4], files: process.argv.slice(5) }))' \
-  "$repo" "$version" "$id" "$work/files" "${files[@]}")
+config=$(node -e 'const a=process.argv.slice(1);console.log(JSON.stringify({ repo: a[0], version: a[1], id: a[2], dir: a[3], dist: a[4], sha256: a[5], assets: a[6].split(" "), files: a.slice(7) }))' \
+  "$repo" "$version" "$id" "$work/files" "$here/app/dist" "$hash" "${assets[*]}" "${files[@]}")
 script=$(node -e 'const fs=require("fs");process.stdout.write(fs.readFileSync(process.argv[1],"utf8").replace("__CONFIG__",process.argv[2]))' scripts/lib/brat-install.js "$config")
 result=$(vault eval "$script") || die "BRAT's install raised an error: $result"
 
@@ -87,6 +96,9 @@ check "BRAT keeps it as a frozen version" 'r.frozen'
 check "the plugin loads" 'r.loaded'
 check "with version $version" "r.version === '$version'"
 check "its files are the release files" 'r.sameFiles'
+check "it downloads its website from the release" "r.requests.some((u) => u.endsWith('/website-$version.zip'))"
+check "the website's checksum matches and it is unpacked" 'r.website.stamp === true'
+check "the unpacked index.html is the built one" 'r.website.index === true'
 check "no other GitHub request" 'r.unexpected.length === 0'
-[ "$failed" = 0 ] || die "$(node -e 'const r=JSON.parse(process.argv[1]);console.log(JSON.stringify({requests:r.requests,unexpected:r.unexpected}))' "$result")"
+[ "$failed" = 0 ] || die "$(node -e 'const r=JSON.parse(process.argv[1]);console.log(JSON.stringify({requests:r.requests,unexpected:r.unexpected,website:r.website}))' "$result")"
 say "release $version installs through BRAT"

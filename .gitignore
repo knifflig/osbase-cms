@@ -45,3 +45,7 @@ coverage/
 /vault/
 /mockups/
 /.worktrees/
+
+# the website build of a release (scripts/website-zip.mjs), attached to the GitHub release
+/website-*.zip
+/website-*.zip.sha256
