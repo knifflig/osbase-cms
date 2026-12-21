@@ -109,6 +109,8 @@ You write in Obsidian, and SupaBase Jump copies your vault to your Supabase proj
 
 osBase CMS doesn't build or host the website. You bring one, or build one, that reads the views. [Read your content from a website](https://knifflig.github.io/osbase-cms/en/docs/how-to/read-your-content-from-a-website) shows the queries, and [supabase/types.ts](supabase/types.ts) has typed results.
 
+I'm working on a ready-made website template, [obase-cms-starter](https://github.com/knifflig/obase-cms-starter), to make that part easier. It isn't realtime yet: it builds the whole site from your content, so a change shows up only after the next build. The plugin is ready for realtime already. A website that reads the views when a visitor opens a page shows each change as soon as Obsidian has synced.
+
 ## Documentation
 
 The documentation is this project's website, written with osBase CMS itself.
@@ -153,11 +155,13 @@ npm run lint && npm run build && npm test
 
 ### Releases
 
-To release, raise the version with `npm version <x.y.z> --no-git-tag-version` (it updates `manifest.json` and `versions.json` too) and write the release notes in [`RELEASE_NOTES.md`](RELEASE_NOTES.md). When that change reaches `main`, the workflow [Release](.github/workflows/release.yml) builds the plugin, tags the commit with the version and publishes the release with those notes. Pushing a tag by hand still works.
+To release, raise the version with `npm version <x.y.z> --no-git-tag-version` (it updates `manifest.json` and `versions.json` too) and add a section for it to [`CHANGELOG.md`](CHANGELOG.md). When that change reaches `main`, the workflow [Release](.github/workflows/release.yml) builds the plugin, tags the commit with the version and publishes the release with that section as its description. Pushing a tag by hand still works.
 
 ### The project website
 
 [`docs/`](docs) is the project website: a copy of the [obase-cms-starter](https://github.com/knifflig/obase-cms-starter) template, kept as a git subtree. It is built from the published content in Supabase, not from files in this repository. The workflow [Website](.github/workflows/docs.yml) builds it and publishes it on GitHub Pages. It runs only by hand: **Actions → Website → Run workflow**, with the field **branch** naming the branch to build (`main` by default). Run it after the content or `docs/` changes.
+
+The template doesn't edit in realtime yet. The site shows the content as it was at the last build, so a changed note reaches the website only after the next run.
 
 It needs, once:
 

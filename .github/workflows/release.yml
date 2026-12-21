@@ -1,6 +1,6 @@
 name: Release Obsidian plugin
 
-# Publishes the version in manifest.json as a release, with RELEASE_NOTES.md as its description:
+# Publishes the version in manifest.json as a release, with its section of CHANGELOG.md as its description:
 # on a push to main that changes the version (the workflow then creates the tag), or on a pushed tag.
 # A version that already has a release is skipped.
 on:
@@ -33,7 +33,8 @@ jobs:
                       [ "$GITHUB_REF_NAME" = "$version" ] || { echo "Tag $GITHUB_REF_NAME does not match manifest.json version $version"; exit 1; }
                   fi
                   jq -e --arg v "$version" 'has($v)' versions.json >/dev/null || { echo "versions.json has no entry for $version"; exit 1; }
-                  [ -s RELEASE_NOTES.md ] || { echo "RELEASE_NOTES.md is missing or empty"; exit 1; }
+                  # the release's description: the version's section of CHANGELOG.md
+                  bash scripts/release-notes.sh "$version" > "$RUNNER_TEMP/notes.md"
                   if gh release view "$version" >/dev/null 2>&1; then
                       echo "::notice::Release $version exists already; nothing to do."
                       echo "new=false" >> "$GITHUB_OUTPUT"
@@ -79,5 +80,5 @@ jobs:
                   gh release create "$TAG" \
                     --title="$TAG" \
                     --target="$GITHUB_SHA" \
-                    --notes-file=RELEASE_NOTES.md \
+                    --notes-file="$RUNNER_TEMP/notes.md" \
                     main.js manifest.json ${{ steps.styles.outputs.exists == 'true' && 'styles.css' || '' }}
