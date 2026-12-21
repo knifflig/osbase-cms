@@ -155,9 +155,9 @@ They can run in parallel when their pages do not link forward into unfinished pa
 ### 4. Screenshots
 
 Writers do not invent images. They list each screenshot they need: file name, what it shows, alt text,
-and the page that embeds it. The orchestrator captures them in the example vault Crumb & Co (`DEV_VAULT=mockups node
-scripts/dev-vault.mjs status` to check it runs; screenshots through the DevTools port 9334), never in
-`./vault`, and saves them into `vault/pages/_attachments/`. A beginner step that means a click gets a screenshot. If a screenshot needs
+and the page that embeds it. The orchestrator captures them in the session's example vault Crumb & Co (`node
+scripts/dev-vault.mjs status` to check it runs; screenshots through the session's DevTools port, `devtoolsPort` in
+`.setup-state/session.json`), never in `./vault`, and saves them into `vault/pages/_attachments/`. A beginner step that means a click gets a screenshot. If a screenshot needs
 example notes the example lacks, create them for the capture only and trash them afterwards.
 
 ### 5. Final pass

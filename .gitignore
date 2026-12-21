@@ -13,12 +13,10 @@ main.js
 *.key
 .claude/settings.local.json
 
-# dev environment (scripts/setup.sh)
+# dev environment (scripts/setup.sh, session.sh): downloads, a session's state and Obsidian config dir
 .obsidian-cache/
-.obsidian-userdata-mockups/
-.setup-state-mockups/
-.obsidian-userdata/
 .setup-state/
+.obsidian-userdata/
 
 # local Supabase (scripts/db-test.sh)
 supabase/.temp/
@@ -41,9 +39,9 @@ data.json
 *.log
 coverage/
 
-# The development vaults are local copies that SupaBase Jump syncs from the development Supabase
-# (scripts/dev-vault.mjs), never committed: ./vault holds the project's website and docs, ./mockups the
-# Crumb & Co example (seeded once from the orphan branch mockups, checked out in .worktrees/).
+# A session's development vault (scripts/session.sh): Crumb & Co, seeded from the pinned commit of the
+# orphan branch mockups and synced under the session's own SupaBase Jump vault id; never committed.
+# ./vault is the project website's content, kept apart from the development environment.
 /vault/
 /mockups/
 /.worktrees/

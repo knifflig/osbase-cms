@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The Obsidian CLI (https://obsidian.md/help/cli) that comes with the Obsidian that setup.sh
-# downloaded, pointed at the development vault. Example:
+# downloaded, pointed at this checkout's session vault (./mockups, scripts/session.sh). Example:
 #   scripts/obsidian plugins:enabled filter=community
 #   scripts/obsidian create path=content/posts/hello.md content="..."
 #   scripts/obsidian command id=supabase-jump:force-sync
@@ -11,5 +11,5 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cli=$(node "$root/scripts/dev-vault.mjs" cli-path)
 [ "$(uname -s)" != Linux ] || export DISPLAY="${DISPLAY:-:99}"
-cd "$root/vault"
+cd "${DEV_VAULT_DIR:-$root/mockups}"
 exec "$cli" "$@"

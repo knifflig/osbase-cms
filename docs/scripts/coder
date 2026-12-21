@@ -3,7 +3,7 @@
 # in .setup-state/coder: a login here never touches your global Coder login, keyring or other deployments.
 #   scripts/coder login                  sign in once in the browser (local machine), or
 #   CODER_SESSION_TOKEN=... (env/.env)   a token (Claude Code cloud sessions, CI)
-#   scripts/coder ssh obsidian -- ...    any coder command
+#   scripts/coder ssh osbase-cms-dev -- ...  any coder command
 # scripts/setup.sh picks the binary (the one on PATH if it matches the server, else a pinned download).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)

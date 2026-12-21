@@ -1,14 +1,10 @@
 name: Release Obsidian plugin
 
-# Publishes the version in manifest.json as a release, with its section of CHANGELOG.md as its description:
-# on a push to main that changes the version (the workflow then creates the tag), or on a pushed tag.
-# A version that already has a release is skipped.
+# Publishes the version in manifest.json as a release, with its section of CHANGELOG.md as its description,
+# only when a tag is pushed on purpose (BRAT and Obsidian install from the release). Before tagging, check
+# the release locally with scripts/release-check.sh. A version that already has a release is skipped.
 on:
     push:
-        branches:
-            - main
-        paths:
-            - manifest.json
         tags:
             - '*'
 

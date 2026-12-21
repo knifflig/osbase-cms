@@ -1,39 +1,41 @@
 #!/usr/bin/env bash
-# Sets up the development environment. The same script on a developer's machine and in a Claude
-# Code cloud session (.claude/settings.json runs it at every session start), so it is repeatable,
-# quiet and never asks anything:
-#   1. loads .env if there is one (cloud sessions get the same names as environment variables)
-#   2. npm ci when package-lock.json changed, then a build of the plugin
-#   3. on Linux: the libraries Obsidian needs and a virtual display (apt)
-#   4. the development vault ./vault (gitignored, DEV_VAULT=mockups for ./mockups): Obsidian with
-#      SupaBase Jump and this plugin, filled and synced from the development Supabase
-#      (scripts/dev-vault.mjs says which components do that)
-# Run: scripts/setup.sh        Skip Obsidian and the vault: SETUP_SKIP_VAULT=1 scripts/setup.sh
+# Sets up a machine for development: a Claude Code cloud sandbox (.claude/settings.json runs it at
+# every session start), a developer's machine or a Coder workspace. Repeatable, quiet, never asks:
+#   1. dependencies and the plugin build of this checkout (scripts/lib/deps.sh)
+#   2. on Linux: the libraries Obsidian needs and a virtual display (apt)
+#   3. the stack (scripts/devstack.conf, --stack NAME or DEVSTACK) and its credentials
+#      (scripts/lib/env.sh: environment, then Coder account secrets, then .env.local)
+#   4. the website's dependencies and the pinned Coder CLI (docs/scripts/setup.sh)
+#   5. the stack's database, once: SupaBase Jump's setup SQL and supabase/cms.sql when they are
+#      missing, and the Supabase user SUPABASE_EMAIL
+#   6. this checkout's session: scripts/session.sh (its own vault, CMS site and web app)
+# Run: scripts/setup.sh [--stack NAME] [session.sh options]
+#      SETUP_SKIP_VAULT=1 scripts/setup.sh   dependencies and build only
 #
-# Dependencies and the build must work (exit 1 otherwise). The vault part only warns: a session
-# without a display or without credentials is still usable for everything but the vault.
-# No secret is ever printed; .env is gitignored.
+# Dependencies and the build must work (exit 1 otherwise). Everything about the stack only warns: a
+# session without a display or without credentials is still usable for everything but the vault.
+# No secret is ever printed; .env.local is gitignored.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 say() { echo "setup: $*"; }
 state=.setup-state
 mkdir -p "$state"
+# shellcheck source=scripts/lib/deps.sh
+. scripts/lib/deps.sh
+# shellcheck source=scripts/lib/env.sh
+. scripts/lib/env.sh
 
-if [ -f .env ]; then
-  set -a
-  # shellcheck source=/dev/null
-  . ./.env
-  set +a
-fi
+stack=""
+args=("$@")
+while [ $# -gt 0 ]; do
+  case $1 in
+    --stack) stack=${2:?--stack needs a name}; shift 2 ;;
+    *) shift ;;
+  esac
+done
 
-lock=$(cksum < package-lock.json)
-if [ ! -d node_modules ] || [ "$(cat "$state/npm.lock" 2> /dev/null)" != "$lock" ]; then
-  say "installing dependencies"
-  npm ci --no-audit --no-fund > "$state/npm.log" 2>&1 || { tail -20 "$state/npm.log"; exit 1; }
-  echo "$lock" > "$state/npm.lock"
-fi
-npm run build > "$state/build.log" 2>&1 || { tail -20 "$state/build.log"; exit 1; }
+ensure_deps || exit 1
 
 if [ "${SETUP_SKIP_VAULT:-}" = 1 ]; then
   say "ready (vault skipped)"
@@ -58,20 +60,44 @@ if [ "$(uname -s)" = Linux ] && ! command -v Xvfb > /dev/null; then
   fi
 fi
 
-vault() { node scripts/dev-vault.mjs "$@"; }
-
-vault prepare || { say "the vault could not be prepared"; exit 0; }
-if vault running; then
-  vault reload-plugin > /dev/null || say "the plugin could not be reloaded in the running Obsidian"
-else
-  vault start || { say "Obsidian did not start (see $state/obsidian.log)"; exit 0; }
-fi
-if vault configured; then
-  if vault wait-online > /dev/null; then
-    say "ready: ./vault is synced"
-  else
-    say "Obsidian runs, but SupaBase Jump is not online (node scripts/dev-vault.mjs status)"
+# the stack's database: SupaBase Jump's tables and the CMS, each only when missing (both scripts are
+# safe to run again; a branch with another cms.sql uses its own stack or `session.sh --apply-sql`),
+# and the Supabase user SupaBase Jump signs in with (422: it exists already)
+bootstrap_stack() {
+  local user
+  has() { admin_sql <<< "select to_regclass('$1') is not null as ok" | grep -q '"ok":true'; }
+  if ! has public.vault_files; then
+    say "stack $DEVSTACK: setting up SupaBase Jump's tables"
+    admin_sql < supabase/fixtures/jump-setup.sql > /dev/null || { say "SupaBase Jump's setup SQL failed"; return 0; }
   fi
+  if ! has cms.sites; then
+    say "stack $DEVSTACK: setting up the CMS (supabase/cms.sql)"
+    admin_sql < supabase/cms.sql > /dev/null || { say "supabase/cms.sql failed"; return 0; }
+  fi
+  user=$(node -e 'process.stdout.write(JSON.stringify({ email: process.env.SUPABASE_EMAIL, password: process.env.SUPABASE_PASSWORD, email_confirm: true }))' |
+    auth_admin POST users | tail -1 || true)
+  case $user in
+    200 | 201) say "stack $DEVSTACK: created the Supabase user SUPABASE_EMAIL" ;;
+    422) ;;
+    *) say "stack $DEVSTACK: could not check the Supabase user (HTTP ${user:-none})" ;;
+  esac
+}
+
+# the Coder CLI comes with the website's setup; it reads the stack's URL and key from the environment
+load_stack "$stack" || exit 1
+export NEXT_PUBLIC_SUPABASE_URL=${SUPABASE_URL:-} NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${SUPABASE_ANON_KEY:-}
+CMS_SITE=$(scripts/session.sh site-key "${args[@]}" 2> /dev/null || true)
+export CMS_SITE
+ensure_docs || say "the website's setup failed (see $state/docs-setup.log)"
+load_stack "$stack" || exit 1 # again, now that the Coder CLI is there
+
+missing=$(missing_creds)
+if [ -n "$missing" ]; then
+  say "stack $DEVSTACK: $missing not set (see .env.example): the vault will not sync"
+elif ! _coder_ok; then
+  say "stack $DEVSTACK: Coder does not accept CODER_SESSION_TOKEN (or the Coder CLI is missing): the vault will not sync"
 else
-  say "ready: ./vault is not synced (no credentials, see .env.example)"
+  bootstrap_stack
 fi
+
+exec scripts/session.sh up "${args[@]}"

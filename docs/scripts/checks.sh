@@ -45,6 +45,7 @@ else
   echo "shellcheck not installed: skipped (CI runs it)"
 fi
 bash scripts/tests/test-setup.sh
+bash scripts/tests/test-devstack.sh
 step "agent guard" && bash scripts/tests/test-guard.sh | grep -v '^ok'
 step "agent skills" && scripts/skills.sh check
 echo "all checks passed"

@@ -1,6 +1,6 @@
 # osbase-cms: instructions for coding agents
 
-An Obsidian plugin (id `osbase-cms`) plus one SQL script that turn a vault synced by SupaBase Jump into a CMS. Read the Architecture docs first (an arc42 spec written with the write-docs skill; the docs are not in this repository: they will be published at https://knifflig.github.io/osbase-cms/, until then read them in the local synced vault, `vault/pages/Docs/Architecture/Architecture.md`): `Deployment view.md` has the environment, `Quality requirements.md` the tests, `Crosscutting concepts.md` the logging levels.
+An Obsidian plugin (id `osbase-cms`) plus one SQL script that turn a vault synced by SupaBase Jump into a CMS. Read the Architecture docs first (an arc42 spec written with the write-docs skill; the docs are not in this repository: they will be published at https://knifflig.github.io/osbase-cms/, until then read them in the website's content vault, `vault/pages/Docs/Architecture/Architecture.md`, when you have a copy): `Deployment view.md` has the environment, `Quality requirements.md` the tests, `Crosscutting concepts.md` the logging levels.
 
 ## Rules
 
@@ -36,16 +36,22 @@ npm run test:db
 ```
 
 ```bash
-bash scripts/tests/test-setup.sh
+bash scripts/tests/test-env.sh && bash scripts/tests/test-setup.sh && bash scripts/tests/test-session.sh && bash scripts/tests/test-dev-vault.sh
+```
+
+```bash
+bash scripts/release-check.sh
 ```
 
 ## Project website
 
 - `docs/` is the project website: this site's own copy of the obase-cms-starter template, kept as a git subtree, with its own `AGENTS.md`, `PRODUCT.md` and `DESIGN.md` (the oBase CMS brand). Change it here freely; take template updates with `git subtree pull --prefix=docs https://github.com/knifflig/obase-cms-starter.git main --squash` (a three-way merge that keeps this site's changes). Keep the brand in the tokens of `docs/app/globals.css` first, so pulls conflict little. Never change the template's own repository for this site. `.github/workflows/docs.yml` builds it from Supabase and publishes it on GitHub Pages; the job `docs` in `checks.yml` runs its checks.
 
-## Development vault and database
+## Development environment
 
-- `./vault` is the CMS of osBase CMS's own website: the docs are its pages (`pages/home.md`, `pages/Start/`, `pages/Docs/<Section>/`), the updates its posts (`content/posts`, at `/updates`). It is gitignored: a local copy that SupaBase Jump syncs from the development Supabase, where the docs live. Never commit it.
-- `./mockups` is a second vault, also gitignored and synced: Crumb & Co, a complete example bakery site that shows every feature, for the user tour, the README and every docs screenshot (take screenshots there, never in `./vault`). No CSS snippets in it: it shows what users get. Its photos are free-licensed, with photographer and licence in each media note. It syncs as Jump vault `crumb-and-co`, registered as site `crumb`. Its seed is the orphan branch `mockups` (used only to create that Jump vault from scratch); scripts and helpers on this branch never read it, they work on the synced copy.
-- `scripts/setup.sh` sets up `./vault` (real Obsidian with SupaBase Jump and this plugin, filled and synced from the development Supabase). Control it with `node scripts/dev-vault.mjs status|sync|eval` and `scripts/obsidian`; prefix `DEV_VAULT=mockups` for `./mockups` (its own Obsidian instance, DevTools port 9334).
-- The development Supabase is the `obsidian` Coder workspace of the owner's cluster, reached through the ZeheGBR MCP connector (`supabase_*` tools; check `supabase_get_project_url` first: it must be the `obsidian` workspace). It is for development only: data there may be created and deleted freely.
+- **Three scripts, one session per checkout.** `scripts/setup.sh` sets up the machine (a Claude Code cloud sandbox, a developer's machine or a Coder workspace: dependencies, build, Obsidian's libraries, the Coder CLI, the stack's database once) and ends with `scripts/session.sh`. `session.sh` sets up one branch's session in one checkout (several per machine, one per worktree: `scripts/session.sh --dir ../wt --branch feature/x`). `scripts/cleanup.sh` removes exactly that session again (the SessionEnd hook runs it). All three are idempotent; options and state are in the head of each script and in `.setup-state/session.json`.
+- **A session** has its own Crumb & Co vault in `./mockups`, seeded from the pinned commit `MOCKUPS_REF` of the orphan branch `mockups` (change the pin in `scripts/devstack.conf` on purpose to take a new seed), with SupaBase Jump, BRAT and this plugin built from source; its own Jump vault id and CMS site `crumb-<session id>`; its own Obsidian on its own DevTools port; and its own web app (`docs/`) in the stack's Coder workspace on its own port (`https://<port>--main--<workspace>--<owner>.coder.zehe-gbr.de`). A rerun keeps a running web app whose `docs/` is unchanged; `scripts/session.sh --redeploy` rebuilds it (with a new `FLAGS_SECRET`). Control the vault with `node scripts/dev-vault.mjs status|sync|eval` and `scripts/obsidian` (both default to this checkout's session). Crumb & Co shows every feature for the user tour, the README and every docs screenshot; no CSS snippets in it; its photos are free-licensed, with photographer and licence in each media note. Bring changes back to the `mockups` branch only when they should become the new seed.
+- **Stacks.** A stack is a Coder workspace plus the names of the variables that hold its credentials (`scripts/devstack.conf`). The default is `osbase-cms-dev`; a session picks another with `--stack NAME` (e.g. to run another version of `cms.sql`) and keeps it for its life. Credentials are read from the environment first, then from Coder account secrets, then from `.env.local` (`.env.example` lists the names). `session.sh --apply-sql --yes` applies this checkout's `cms.sql` to its stack, for every session on it.
+- **Releases.** Development loads the plugin from source. `scripts/release-check.sh` simulates the release locally and installs it through BRAT in a throwaway vault; `.github/workflows/release.yml` runs only on a pushed tag.
+- The stack's Supabase is reached through the ZeheGBR MCP connector (`supabase_*` tools; check `supabase_get_project_url` first: it must be the stack's workspace). It is for development only: data there may be created and deleted freely.
+- `./vault` (the project website's own content) is not part of the development environment; no script touches it. Never commit it.
