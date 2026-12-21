@@ -25,6 +25,8 @@ keep=0
 . scripts/lib/env.sh
 # shellcheck source=scripts/lib/deps.sh
 . scripts/lib/deps.sh
+# shellcheck source=scripts/lib/release.sh
+. scripts/lib/release.sh
 load_conf
 
 # 1. the release files
@@ -39,15 +41,13 @@ repo=$(git remote get-url origin 2> /dev/null | sed -E 's#^(https://github.com/|
 [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || repo=knifflig/osbase-cms
 work=$here/.setup-state/release
 rm -rf "$work" && mkdir -p "$work/files"
-# as release.yml: the website zip, then main.js with its hash; afterwards this checkout's development build again
-hash=$(node scripts/website-zip.mjs --version "$version" --out "$work/files") || die "the website zip could not be made"
+# as release.yml: the website zip, then main.js with its hash; afterwards this checkout's development
+# build again, also on a failure (scripts/lib/release.sh)
+release_files "$version" "$work/files" || die "the release files could not be made"
+hash=$RELEASE_HASH
 assets=("website-$version.zip" "website-$version.zip.sha256")
-WEBSITE_SHA256=$hash npm run build > .setup-state/build.log 2>&1 || die "the release build failed"
-grep -q "$hash" main.js || die "main.js does not carry the website's hash"
 files=(main.js manifest.json)
 [ ! -f styles.css ] || files+=(styles.css)
-cp "${files[@]}" "$work/files/"
-npm run build > .setup-state/build.log 2>&1 || die "the development build failed"
 say "release $version of $repo: ${files[*]} ${assets[*]}"
 
 # 2. the throwaway vault
@@ -58,6 +58,10 @@ for p in $(seq "${range#*-}" -1 "${range%-*}"); do
 done
 [ -n "$port" ] || die "no free DevTools port in $range"
 export DEV_VAULT_DIR=$work/vault DEV_STATE_DIR=$work/state DEV_PORT=$port DEV_NO_SYNC=1 DEV_PLUGIN=none
+# the plugin unpacks its website into the computer's cache folder (src/adapters/website-files.ts): a
+# throwaway one, so the check downloads it every time (on macOS the folder is ~/Library/Caches: remove it)
+export XDG_CACHE_HOME=$work/cache
+[ "$(uname)" != Darwin ] || rm -rf "$HOME/Library/Caches/osbase-cms/website/${repo/\//__}/$version"
 DEV_CACHE_DIR="$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd)")/.obsidian-cache"
 export DEV_CACHE_DIR
 vault() { node scripts/dev-vault.mjs "$@"; }
