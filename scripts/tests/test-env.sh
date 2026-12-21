@@ -93,6 +93,7 @@ EOF
 chmod +x "$tmp/bin/curl"
 head -c 200000 /dev/zero | tr '\0' x > "$tmp/big.sql"
 echo SUPABASE_SERVICE_ROLE_KEY=svc >> "$tmp/ws-ws-one.env"
+# shellcheck disable=SC2016 # the single-quoted script expands in the child shell
 (cd "$tmp/repo" && env -i PATH="$tmp/bin:$PATH" HOME="$tmp" ONE_URL=u ONE_KEY=k ONE_CODER=tok bash -c '
   . scripts/lib/env.sh && load_stack one && admin_sql < "$1" > /dev/null' _ "$tmp/big.sql") || fail "admin_sql with a large file"
 [ "$(cat "$tmp/sql-bytes")" -gt 200000 ] || fail "the whole SQL went through stdin"
