@@ -1,0 +1,76 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Answer } from '@/boot/start';
+import { config, crumb, ok } from '@/test/cms';
+import { createPages } from './pages';
+
+const entryPath = '/en/journal/sourdough-course/mix-the-dough';
+const answers = crumb.resolve as Record<string, unknown>;
+
+function setup() {
+	let clock = 0;
+	const request = vi.fn(async (path: string): Promise<Answer> => ok(answers[path] ?? { kind: 'not-found' }));
+	const pages = createPages(config, { max: 3, fresh: 1000, now: () => clock, request });
+	return { pages, request, tick: (ms: number) => (clock += ms) };
+}
+
+describe('the page cache', () => {
+	it('takes the boot script answer instead of asking again', async () => {
+		const { pages, request } = setup();
+		pages.seed(entryPath, Promise.resolve(ok(answers[entryPath])));
+		const page = await pages.load(entryPath);
+		expect(page.kind).toBe('entry');
+		expect(request).not.toHaveBeenCalled();
+	});
+	it('renders a cached page at once and revalidates it in the background', async () => {
+		const { pages, request } = setup();
+		await pages.load('/en/journal');
+		expect(pages.state('/en/journal').status).toBe('ready');
+		const again = pages.load('/en/journal');
+		expect(pages.peek('/en/journal')?.kind).toBe('listing');
+		await again;
+		expect(request).toHaveBeenCalledTimes(2);
+	});
+	it('prefetches only what is not cached and fresh, and shares requests in flight', async () => {
+		const { pages, request, tick } = setup();
+		pages.prefetch('/en/journal');
+		pages.prefetch('/en/journal');
+		await pages.load('/en/journal');
+		expect(request).toHaveBeenCalledTimes(1);
+		pages.prefetch('/en/journal');
+		expect(request).toHaveBeenCalledTimes(1);
+		tick(2000);
+		pages.prefetch('/en/journal');
+		expect(request).toHaveBeenCalledTimes(2);
+	});
+	it('notifies a changed page after invalidate, and not an unchanged one', async () => {
+		const { pages, request } = setup();
+		await pages.load('/en/journal');
+		const listener = vi.fn();
+		pages.subscribe(listener);
+		pages.invalidate('all');
+		await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+		expect(listener).not.toHaveBeenCalled();
+		request.mockResolvedValueOnce(ok({ ...(answers['/en/journal'] as object), title: 'News' }));
+		pages.invalidate(['/en/journal', '/en/not-cached']);
+		await vi.waitFor(() => expect(listener).toHaveBeenCalledWith('/en/journal'));
+		expect(pages.state('/en/journal')).toMatchObject({ status: 'ready', page: { title: 'News' } });
+		expect(request).toHaveBeenCalledTimes(3);
+	});
+	it('shows the error of a first load, keeps a page when a revalidation fails, and retries', async () => {
+		const { pages, request } = setup();
+		request.mockResolvedValueOnce(ok({ message: 'boom' }, 500));
+		await expect(pages.load('/en')).rejects.toThrow('HTTP 500');
+		expect(pages.state('/en').status).toBe('error');
+		await expect(pages.retry('/en')).resolves.toMatchObject({ kind: 'entry' });
+		request.mockResolvedValueOnce(ok({ message: 'boom' }, 500));
+		await pages.load('/en');
+		await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+		expect(pages.state('/en').status).toBe('ready');
+	});
+	it('keeps at most `max` pages', async () => {
+		const { pages } = setup();
+		for (const path of ['/a', '/b', '/c', '/d']) await pages.load(path);
+		expect(pages.peek('/a')).toBeUndefined();
+		expect(pages.peek('/d')?.kind).toBe('not-found');
+	});
+});
