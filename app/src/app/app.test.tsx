@@ -1,0 +1,79 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { initCms } from '@/cms/client';
+import { createPages } from '@/cms/pages';
+import { loadMessages } from '@/i18n/messages';
+import { startPrefetch } from '@/router/prefetch';
+import { createRouter } from '@/router/router';
+import { config, crumb, crumbShell, ok } from '@/test/cms';
+import { App } from './app';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | undefined;
+let stops: (() => void)[] = [];
+afterEach(() => {
+	act(() => root?.unmount());
+	for (const stop of stops) stop();
+	stops = [];
+	document.body.innerHTML = '';
+});
+
+async function mount(path: string) {
+	window.history.replaceState(null, '', path);
+	const answers = crumb.resolve as Record<string, unknown>;
+	const request = vi.fn(async (p: string) => ok(answers[p] ?? { kind: 'not-found' }));
+	const pages = createPages(config, { request });
+	const cms = initCms(config, crumbShell(), pages);
+	const router = createRouter(window);
+	stops.push(router.start());
+	const prefetcher = startPrefetch(window, router, { prefetch: (p) => pages.prefetch(p), viewport: false });
+	stops.push(prefetcher.stop);
+	await Promise.all([loadMessages('en'), loadMessages('de')]);
+	const element = document.createElement('div');
+	document.body.append(element);
+	root = createRoot(element);
+	await act(async () => root?.render(<App cms={cms} router={router} prefetcher={prefetcher} />));
+	return { request, router, element };
+}
+
+const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim();
+
+describe('the app shell', () => {
+	it('renders the header, the menus and the resolved page from the CMS', async () => {
+		const { element } = await mount('/en/journal/sourdough-course/mix-the-dough');
+		await vi.waitFor(() => expect(text(element.querySelector('h1'))).toBe('Mix the dough'));
+		expect(text(element.querySelector('header a'))).toContain('Crumb & Co');
+		const nav = [...element.querySelectorAll('header nav a')].map((a) => text(a));
+		expect(nav).toEqual(expect.arrayContaining(['About us', 'Journal', 'Recipes']));
+		expect(element.querySelector('[data-here]')?.textContent).toContain('Journal');
+		expect([...element.querySelectorAll('footer a')].map((a) => text(a))).toEqual(expect.arrayContaining(['Contact', 'Imprint', 'Privacy policy']));
+		expect(element.querySelector('[data-view]')?.getAttribute('data-view')).toBe('entry');
+		expect(text(element.querySelector('[data-view] p'))).toBe('View: entry');
+		expect(document.documentElement.lang).toBe('en');
+		expect(document.title).toContain('Mix the dough');
+	});
+	it('navigates on a click without a reload and renders the next page', async () => {
+		const { element } = await mount('/en/journal/sourdough-course/mix-the-dough');
+		await vi.waitFor(() => expect(text(element.querySelector('h1'))).toBe('Mix the dough'));
+		const journal = [...element.querySelectorAll('header nav a')].find((a) => text(a) === 'Journal');
+		await act(async () => {
+			journal?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+		});
+		expect(window.location.pathname).toBe('/en/journal');
+		await vi.waitFor(() => expect(element.querySelector('[data-view]')?.getAttribute('data-view')).toBe('listing'));
+		expect(text(element.querySelector('h1'))).toBe('Journal');
+	});
+	it('sends the site root to the main language home', async () => {
+		const { element } = await mount('/');
+		await vi.waitFor(() => expect(window.location.pathname).toBe('/en'));
+		await vi.waitFor(() => expect(element.querySelector('[data-view]')).not.toBeNull());
+	});
+	it('shows not found, and offers the other language', async () => {
+		const { element } = await mount('/en/nope');
+		await vi.waitFor(() => expect(text(element.querySelector('h1'))).toBe('Page not found'));
+		const languages = [...element.querySelectorAll('a[hreflang]')].map((a) => a.getAttribute('href'));
+		expect(languages).toEqual(expect.arrayContaining(['/de']));
+	});
+});
