@@ -8,6 +8,7 @@
 import type { Config } from '@/boot/config';
 import type { Answer } from '@/boot/start';
 import { rpc } from '@/cms/rest';
+import { inDocument } from '@/boot/start';
 import { takeAuthReturn } from './storage';
 
 const PARAM = /([?&])share=([^&#]*)&?/;
@@ -17,7 +18,7 @@ const PARAM = /([?&])share=([^&#]*)&?/;
  * route (`#share=`); hash mode: the hash route's query (`#/en/post?share=`).
  */
 export function takeShareToken(win: Pick<Window, 'location' | 'history'>, hashMode: boolean): string | null {
-	const { pathname, search, hash } = win.location;
+	const { search, hash } = win.location;
 	const inHash = hashMode || (!PARAM.test(search) && !hash.startsWith('#/'));
 	const part = inHash ? hash.replace(/^#(?!\/)/, '#&') : search;
 	const match = PARAM.exec(part);
@@ -31,7 +32,7 @@ export function takeShareToken(win: Pick<Window, 'location' | 'history'>, hashMo
 	}
 	let rest = part.replace(PARAM, (_all, lead: string) => lead).replace(/[?&]$/, '');
 	if (inHash) rest = rest.replace(/^#&/, '#').replace(/^#$/, '');
-	win.history.replaceState(win.history.state, '', inHash ? pathname + search + rest : pathname + rest + hash);
+	win.history.replaceState(win.history.state, '', inDocument(win.location, inHash ? search + rest : rest + hash));
 	return token || null;
 }
 

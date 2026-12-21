@@ -53,7 +53,7 @@ export function takeAuthReturn(win: Pick<Window, 'location' | 'history' | 'local
 	if (!found) return;
 	pending = found;
 	if (found.has('code')) arm();
-	win.history.replaceState(win.history.state, '', url.pathname + url.search + url.hash);
+	win.history.replaceState(win.history.state, '', url.href);
 }
 
 /** Whether a sign-in's answer waits for supabase-js. */

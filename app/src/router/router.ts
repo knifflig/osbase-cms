@@ -6,7 +6,7 @@
 //   a fragment without `#/` (#main, a heading's id) is an anchor inside the page, and the route stays
 // - links to files (a path whose last segment has an extension) are left to the browser
 // - back/forward, and the scroll position of each history entry restored (in memory only)
-import { cmsPath, decode } from '@/boot/start';
+import { cmsPath, decode, inDocument } from '@/boot/start';
 
 export type Mode = 'history' | 'hash';
 
@@ -61,6 +61,15 @@ export function createRouter(win: Window, mode: Mode = 'history') {
 		return `${new URL(clean.slice(1), b).pathname}${rest}`;
 	}
 
+	/**
+	 * The history entry's URL of a CMS address. Hash mode keeps this document and changes only the
+	 * fragment, so it also works in an about:srcdoc or blob: frame, whose base is another document.
+	 */
+	function entry(to: string): string {
+		const target = href(to);
+		return hashMode ? inDocument(win.location, target.slice(target.indexOf('#'))) : target;
+	}
+
 	/** The CMS address a URL leads to, or null when it is outside this site (another origin or base). */
 	function toPath(url: URL): string | null {
 		const b = base();
@@ -77,8 +86,7 @@ export function createRouter(win: Window, mode: Mode = 'history') {
 	function navigate(to: string, { replace = false } = {}): void {
 		scrolls.set(current.key, win.scrollY);
 		const key = newKey();
-		const target = href(to);
-		win.history[replace ? 'replaceState' : 'pushState']({ key }, '', target);
+		win.history[replace ? 'replaceState' : 'pushState']({ key }, '', entry(to));
 		pending = { key };
 		update();
 	}
@@ -86,7 +94,7 @@ export function createRouter(win: Window, mode: Mode = 'history') {
 	function onPop() {
 		const hash = win.location.hash;
 		// hash mode, the browser went to an anchor (#main): put the route back in front of it
-		if (hashMode && hash.length > 1 && hash[1] !== '/') win.history.replaceState({ key: newKey() }, '', href(`${current.path}${current.search}${hash}`));
+		if (hashMode && hash.length > 1 && hash[1] !== '/') win.history.replaceState({ key: newKey() }, '', entry(`${current.path}${current.search}${hash}`));
 		const state = win.history.state as { key?: unknown } | null;
 		const key = typeof state?.key === 'string' ? state.key : 'initial';
 		pending = { key, y: scrolls.get(key) };

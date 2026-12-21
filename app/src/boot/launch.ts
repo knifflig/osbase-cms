@@ -38,7 +38,8 @@ export async function readConfig(win: Window, fetchFn: Fetch = fetch): Promise<u
 	const loc = win.location;
 	const fromHash = configFromHash(loc.hash);
 	if (fromHash) {
-		win.history.replaceState(win.history.state, '', loc.pathname + loc.search + fromHash.hash);
+		// absolute (this document's own URL): <base href> may be another document (an about:srcdoc frame)
+		win.history.replaceState(win.history.state, '', loc.href.replace(/#.*$/, '') + fromHash.hash);
 		if (isLoopback(loc.hostname)) return fromHash.config;
 	}
 	const response = await fetchFn(new URL('config.json', win.document.baseURI), { cache: 'no-cache' });

@@ -71,3 +71,11 @@ describe('injectTheme', () => {
 		expect(styles[0]?.parentElement).toBe(document.head);
 	});
 });
+
+describe('inDocument', () => {
+	it('keeps this document and replaces only the query and the fragment', async () => {
+		const { inDocument } = await import('./start');
+		expect(inDocument({ href: 'about:srcdoc#/en' }, '#/de')).toBe('about:srcdoc#/de');
+		expect(inDocument({ href: 'https://a.example/site/index.html?x=1#/en' }, '?y=2#/de')).toBe('https://a.example/site/index.html?y=2#/de');
+	});
+});

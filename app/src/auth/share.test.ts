@@ -12,23 +12,23 @@ describe('share links', () => {
 	it('take the token out of the address (history mode), keeping the rest', () => {
 		const w = win('https://site.example/en/draft?share=abc%2B1&x=1#top');
 		expect(takeShareToken(w, false)).toBe('abc+1');
-		expect(w.history.replaceState).toHaveBeenCalledWith({ key: 'k' }, '', '/en/draft?x=1#top');
+		expect(w.history.replaceState).toHaveBeenCalledWith({ key: 'k' }, '', 'https://site.example/en/draft?x=1#top');
 		const alone = win('https://site.example/en/draft?share=t');
 		takeShareToken(alone, false);
-		expect(alone.history.replaceState).toHaveBeenCalledWith({ key: 'k' }, '', '/en/draft');
+		expect(alone.history.replaceState).toHaveBeenCalledWith({ key: 'k' }, '', 'https://site.example/en/draft');
 	});
 	it('take a #share= fragment out of the address (history mode), keeping another fragment', () => {
 		const w = win('https://site.example/en/draft#share=f%2B2');
 		expect(takeShareToken(w, false)).toBe('f+2');
-		expect(w.history.replaceState).toHaveBeenCalledWith({ key: 'k' }, '', '/en/draft');
+		expect(w.history.replaceState).toHaveBeenCalledWith({ key: 'k' }, '', 'https://site.example/en/draft');
 		const mixed = win('https://site.example/en/draft?x=1#top&share=t');
 		expect(takeShareToken(mixed, false)).toBe('t');
-		expect(mixed.history.replaceState).toHaveBeenCalledWith({ key: 'k' }, '', '/en/draft?x=1#top');
+		expect(mixed.history.replaceState).toHaveBeenCalledWith({ key: 'k' }, '', 'https://site.example/en/draft?x=1#top');
 	});
 	it('take the token out of the fragment (hash mode)', () => {
 		const w = win('https://site.example/#/en/draft?share=t9');
 		expect(takeShareToken(w, true)).toBe('t9');
-		expect(w.history.replaceState).toHaveBeenCalledWith({ key: 'k' }, '', '/#/en/draft');
+		expect(w.history.replaceState).toHaveBeenCalledWith({ key: 'k' }, '', 'https://site.example/#/en/draft');
 	});
 	it('leave an address without a token alone', () => {
 		const w = win('https://site.example/en/post?shared=1');

@@ -34,7 +34,7 @@ describe('the config in the fragment', () => {
 		} as unknown as Window;
 		await expect(readConfig(win, fetch)).resolves.toEqual(config);
 		expect(calls[0]?.url).toBe('https://site.example/config.json');
-		expect(replaced).toEqual(['/en#top']);
+		expect(replaced).toEqual(['https://site.example/en#top']);
 	});
 	it('is read on 127.0.0.1 (the preview), not on another address of that form', async () => {
 		const at = (host: string) =>

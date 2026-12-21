@@ -99,3 +99,12 @@ export function injectTheme(css: string, doc: Document = document): void {
 	if (style.textContent !== css) style.textContent = css;
 	if (doc.head.lastElementChild !== style) doc.head.append(style);
 }
+
+/**
+ * The URL of this document with a new query and fragment (`tail`), absolute, for history.replaceState and
+ * pushState. A relative URL would resolve against <base href>, which is another document when the page is
+ * an `about:srcdoc` or `blob:` frame (the plugin's preview on iOS); the History API refuses that.
+ */
+export function inDocument(loc: Pick<Location, 'href'>, tail: string): string {
+	return loc.href.replace(/[?#].*$/, '') + tail;
+}

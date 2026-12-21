@@ -162,3 +162,40 @@ describe('hash mode', () => {
 		expect(window.location.hash).toBe('#/en/journal?q=1#main');
 	});
 });
+
+describe('in a frame whose base is another document (about:srcdoc, the iOS preview)', () => {
+	// happy-dom cannot load about:srcdoc: a stand-in window whose History API refuses, as browsers do,
+	// any URL that is not this document's own address with another fragment
+	function srcdocWindow() {
+		const entries: string[] = [];
+		const location = { href: 'about:srcdoc', pathname: 'srcdoc', search: '', hash: '' };
+		const write = (_state: unknown, _title: string, url?: string | URL | null) => {
+			if (url == null) return;
+			const target = String(url);
+			if (target.replace(/#.*$/, '') !== 'about:srcdoc') throw new DOMException(`cannot create ${target}`, 'SecurityError');
+			location.href = target;
+			location.hash = target.slice(target.indexOf('#'));
+			entries.push(target);
+		};
+		const win = {
+			document: { baseURI: 'capacitor://localhost/_capacitor_file_/site/' },
+			location,
+			history: { state: null, replaceState: write, pushState: write },
+			scrollY: 0,
+			addEventListener: () => undefined,
+			removeEventListener: () => undefined,
+		} as unknown as Window;
+		return { win, entries };
+	}
+
+	it('changes only the fragment of this document in hash mode', () => {
+		const { win, entries } = srcdocWindow();
+		const router = createRouter(win, 'hash');
+		router.navigate('/en/journal?q=1#top');
+		router.navigate('/de', { replace: true });
+		expect(entries).toEqual(['about:srcdoc#/en/journal?q=1#top', 'about:srcdoc#/de']);
+		expect(router.location().path).toBe('/de');
+		// links still point at the site's own address (base path + fragment)
+		expect(router.href('/en')).toBe('/_capacitor_file_/site/#/en');
+	});
+});
