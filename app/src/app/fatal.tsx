@@ -7,7 +7,7 @@ import { CmsRequestError } from '@/cms/rest';
 import { ApiVersionError } from '@/cms/shell';
 import { useMessages } from '@/i18n/messages';
 import { buttonVariants } from '@/components/ui/button-variants';
-import { UnknownSiteError } from './init';
+import { RedirectLoopError, UnknownSiteError } from './init';
 
 export function Problem({ error, retry }: { error: unknown; retry?: () => void }) {
 	const t = useTranslations();
@@ -18,7 +18,9 @@ export function Problem({ error, retry }: { error: unknown; retry?: () => void }
 				? t('App.apiVersion', { version: error.version, major: CMS_API_MAJOR })
 				: error instanceof UnknownSiteError
 					? t('App.unknownSite', { site: error.site })
-					: error instanceof CmsRequestError && error.answer.status === 0
+					: error instanceof RedirectLoopError
+						? t('App.redirectLoop')
+						: error instanceof CmsRequestError && error.answer.status === 0
 						? t('App.unreachable')
 						: t('Error.text');
 	return (

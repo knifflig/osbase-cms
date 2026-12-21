@@ -3,7 +3,8 @@ import type { Boot } from '@/boot/start';
 import * as messages from '@/i18n/messages';
 import { crumb, ok } from '@/test/cms';
 import { views } from '@/views/registry';
-import { init } from './init';
+import { createRouter } from '@/router/router';
+import { init, lazyPrefetch } from './init';
 
 describe('init', () => {
 	it('starts the first view and the strings before the config and the shell have answered', async () => {
@@ -15,5 +16,17 @@ describe('init', () => {
 		void init(boot, window);
 		await vi.waitFor(() => expect(preload).toHaveBeenCalled());
 		expect(load).toHaveBeenCalledWith('de');
+	});
+	it('loads link prefetching as its own chunk and keeps what was asked meanwhile', async () => {
+		window.history.replaceState(null, '', '/en');
+		document.body.innerHTML = '<a href="/en/journal"><span>J</span></a>';
+		const prefetch = vi.fn(() => Promise.resolve());
+		const p = lazyPrefetch(window, createRouter(window), prefetch);
+		p.observe();
+		await vi.waitFor(() => {
+			document.querySelector('span')?.dispatchEvent(new Event('pointerover', { bubbles: true }));
+			expect(prefetch).toHaveBeenCalledWith('/en/journal');
+		});
+		p.stop();
 	});
 });

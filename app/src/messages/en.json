@@ -82,7 +82,8 @@
     "configError": "This website is not set up: {detail}.",
     "apiVersion": "The CMS speaks API {version}; this website reads {major}.x. Update the CMS or the website.",
     "unreachable": "The CMS could not be reached. Check the connection and try again.",
-    "unknownSite": "The CMS has no site “{site}”. Check the site in config.json."
+    "unknownSite": "The CMS has no site “{site}”. Check the site in config.json.",
+    "redirectLoop": "This address redirects in a circle. The site's redirects need fixing in the CMS."
   },
   "Placeholder": {
     "entry": "Page",

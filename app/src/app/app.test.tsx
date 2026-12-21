@@ -20,9 +20,9 @@ afterEach(() => {
 	document.body.innerHTML = '';
 });
 
-async function mount(path: string) {
+async function mount(path: string, extra: Record<string, unknown> = {}) {
 	window.history.replaceState(null, '', path);
-	const answers = crumb.resolve as Record<string, unknown>;
+	const answers = { ...(crumb.resolve as Record<string, unknown>), ...extra };
 	const request = vi.fn(async (p: string) => ok(answers[p] ?? { kind: 'not-found' }));
 	const pages = createPages(config, { request });
 	const cms = initCms(config, crumbShell(), pages);
@@ -75,5 +75,12 @@ describe('the app shell', () => {
 		await vi.waitFor(() => expect(text(element.querySelector('h1'))).toBe('Page not found'));
 		const languages = [...element.querySelectorAll('a[hreflang]')].map((a) => a.getAttribute('href'));
 		expect(languages).toEqual(expect.arrayContaining(['/de']));
+	});
+	it('follows redirects, and stops with a message when they go round in a circle', async () => {
+		const { element } = await mount('/en/a', {
+			'/en/a': { kind: 'redirect', to_path: '/en/b', status: 301 },
+			'/en/b': { kind: 'redirect', to_path: '/en/a', status: 301 },
+		});
+		await vi.waitFor(() => expect(text(element.querySelector('[role=alert] p'))).toContain('redirects in a circle'));
 	});
 });

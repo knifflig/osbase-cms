@@ -3,7 +3,7 @@
 // cached page at once (revalidated in the background, src/cms/pages.ts); an uncached one keeps the last
 // page on screen, marked busy, until it arrives. A redirect navigates; an address without a home page of
 // its own goes to the home it borrows before asking the CMS.
-import { lazy, Suspense, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
 import { IntlProvider, useTranslations } from 'use-intl';
 import { injectTheme } from '@/boot/start';
 import type { Cms } from '@/cms/client';
@@ -13,12 +13,13 @@ import { textDirection } from '@/i18n/direction';
 import { loadMessages, useMessages } from '@/i18n/messages';
 import { startLive } from '@/live/start';
 import { RouterContext, useLocation, useRouter } from '@/router/context';
-import { startPrefetch } from '@/router/prefetch';
+import type { Prefetcher } from '@/router/prefetch';
 import type { Location, Router } from '@/router/router';
 import { useHead } from '@/seo/use-head';
 import { views } from '@/views/registry';
 import type { AnyViewProps } from '@/views/types';
 import { ErrorBoundary } from './error-boundary';
+import { RedirectLoopError } from './init';
 import { LanguageSwitcher } from './shell/language-switcher';
 import { SiteFooter } from './shell/site-footer';
 import { SiteHeader } from './shell/site-header';
@@ -27,9 +28,9 @@ import { SiteHeader } from './shell/site-header';
 // what a page shows when it cannot be shown: only loaded when that happens
 const Problem = lazy(() => import('./fatal').then((m) => ({ default: m.Problem })));
 
-const Gallery = import.meta.env.DEV ? lazy(() => import('@/gallery/gallery')) : null;
+const MAX_REDIRECTS = 10;
 
-type Prefetcher = ReturnType<typeof startPrefetch>;
+const Gallery = import.meta.env.DEV ? lazy(() => import('@/gallery/gallery')) : null;
 
 /** The site, once boot is done (src/app/init.ts started the router and link prefetching). */
 export function App({ cms, router, prefetcher }: { cms: Cms; router: Router; prefetcher: Prefetcher }) {
@@ -79,8 +80,13 @@ function Site({ cms, prefetcher }: { cms: Cms; prefetcher: Prefetcher }) {
 	const page = state.status === 'ready' ? state.page : (shown?.page ?? null);
 	const busy = state.status === 'loading' || !!redirect;
 
+	// redirects follow each other at most MAX_REDIRECTS times before the page says they go round in a circle
+	const hops = useRef(0);
+	const [loopAt, setLoopAt] = useState<string | null>(null);
 	useEffect(() => {
-		if (page?.kind === 'redirect') router.navigate(page.to_path, { replace: true });
+		if (page?.kind !== 'redirect') hops.current = 0;
+		else if (++hops.current > MAX_REDIRECTS) setLoopAt(router.location().path);
+		else router.navigate(page.to_path, { replace: true });
 	}, [page, router]);
 
 	const lang = page && 'lang' in page && typeof page.lang === 'string' ? page.lang : langOf(shell, path);
@@ -103,6 +109,10 @@ function Site({ cms, prefetcher }: { cms: Cms; prefetcher: Prefetcher }) {
 				{Gallery && path === '/_ui' ? (
 					<Suspense>
 						<Gallery />
+					</Suspense>
+				) : loopAt === path ? (
+					<Suspense>
+						<Problem error={new RedirectLoopError()} />
 					</Suspense>
 				) : state.status === 'error' ? (
 					<Suspense>

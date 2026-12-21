@@ -8,7 +8,7 @@ import { createPages } from '@/cms/pages';
 import { loadShell } from '@/cms/shell';
 import { langOf } from '@/cms/site';
 import { loadMessages } from '@/i18n/messages';
-import { startPrefetch } from '@/router/prefetch';
+import type { Prefetcher } from '@/router/prefetch';
 import { createRouter, type Router } from '@/router/router';
 import { preloadView } from '@/views/registry';
 
@@ -19,7 +19,12 @@ export class UnknownSiteError extends Error {
 	}
 }
 
-export type App = { cms: Cms; router: Router; prefetcher: ReturnType<typeof startPrefetch> };
+/** cms_resolve sent the reader round in redirects (route history that points in a circle). */
+export class RedirectLoopError extends Error {
+	override name = 'RedirectLoopError';
+}
+
+export type App = { cms: Cms; router: Router; prefetcher: Prefetcher };
 
 /** The language the address seems to be in before the shell is known (its first segment). */
 export const guessLang = (path: string) => /^\/([a-z]{2,3})(?:[-/]|$)/i.exec(path)?.[1]?.toLowerCase() ?? 'en';
@@ -41,6 +46,27 @@ export async function init(boot: Boot, win: Window = window): Promise<App> {
 	const cms = initCms(config, shell, pages);
 	await Promise.all([messages, loadMessages(langOf(shell, path))]);
 	router.start();
-	const prefetcher = startPrefetch(win, router, { prefetch: (p) => pages.prefetch(p) });
-	return { cms, router, prefetcher };
+	return { cms, router, prefetcher: lazyPrefetch(win, router, (p) => pages.prefetch(p)) };
+}
+
+/**
+ * Link prefetching, as its own chunk: the first page does not need it to paint (.size-limit.js counts
+ * only what it does need). observe() calls made before the chunk is there are kept for it.
+ */
+export function lazyPrefetch(win: Window, router: Router, prefetch: (path: string) => Promise<unknown>): Prefetcher {
+	let real: Prefetcher | undefined;
+	let stopped = false;
+	const roots: (ParentNode | undefined)[] = [];
+	void import('@/router/prefetch').then(({ startPrefetch }) => {
+		if (stopped) return;
+		real = startPrefetch(win, router, { prefetch });
+		for (const root of roots.splice(0)) real.observe(root);
+	});
+	return {
+		observe: (root) => (real ? real.observe(root) : void roots.push(root)),
+		stop: () => {
+			stopped = true;
+			real?.stop();
+		},
+	};
 }

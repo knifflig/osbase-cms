@@ -15,11 +15,13 @@ type Options = {
 	limit?: number;
 };
 
+export type Prefetcher = { observe(root?: ParentNode): void; stop(): void };
+
 export function startPrefetch(
 	win: Window,
 	router: Router,
 	{ prefetch, viewport = !(win.navigator as { connection?: { saveData?: boolean } }).connection?.saveData, concurrency = 2, limit = 12 }: Options,
-) {
+): Prefetcher {
 	const doc = win.document;
 	const pathOf = (link: HTMLAnchorElement) => {
 		if (!link.hasAttribute('href') || link.hasAttribute('download') || (link.target && link.target !== '_self')) return null;
