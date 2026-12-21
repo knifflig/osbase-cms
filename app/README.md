@@ -31,20 +31,21 @@ npm run check:bundle     # only used components in the build, and the privacy ru
 
 The CI job `app` in `.github/workflows/checks.yml` runs the same five.
 
-The end-to-end tests (Playwright) run against `vite preview` of a copy of the build with its own `config.json`, so build first. They read a real CMS site, such as your session's:
+The end-to-end tests (Playwright) read a real CMS site, such as your session's. `npm run test:e2e` builds, copies the build into `dist-e2e/` with its own `config.json` (`e2e/prepare.mjs`; `dist/` stays as built) and runs every spec against `vite preview` of that copy at `/`. `e2e/site.spec.ts` runs again under the sub path `/sub/path/`.
 
 | Variable | Meaning |
 |---|---|
-| `E2E_SUPABASE_URL` | the Supabase URL, required |
-| `E2E_SUPABASE_KEY` | its publishable key, required |
-| `E2E_CMS_SITE` | the CMS site to read, required |
-| `E2E_PORT` | the preview's port, default 4173 |
+| `E2E_SUPABASE_URL` | the Supabase URL (else `DOCS_SUPABASE_URL`) |
+| `E2E_SUPABASE_KEY` | its publishable key (else `DOCS_SUPABASE_PUBLISHABLE_KEY`) |
+| `E2E_CMS_SITE` | the CMS site to read, default `crumb` |
+| `E2E_PORT` | the preview's port, default 4191; the sub path uses the next one. A server already on them is never reused |
 | `E2E_MEMBER_EMAIL`, `E2E_MEMBER_PASSWORD` | a member's account, for the members-only test; skipped without them |
 | `E2E_LIVE` | `1` runs the live update test, which waits for a broadcast you send from the database |
 
+Without a URL and a key, the tests use `public/config.json`.
+
 ```bash
-npm run build
-E2E_SUPABASE_URL=… E2E_SUPABASE_KEY=… E2E_CMS_SITE=… npx playwright test
+E2E_SUPABASE_URL=… E2E_SUPABASE_KEY=… E2E_CMS_SITE=… npm run test:e2e
 ```
 
 The scripts never print the key.
@@ -98,10 +99,11 @@ An anonymous visitor gets no cookies and nothing in web storage, and the app mak
 |---|---|---|
 | JavaScript of the first page: the entry chunk and its static imports | 90 KB gzipped | `npm run size` (`.size-limit.js`) |
 | CSS of the first page | 20 KB gzipped | `npm run size` |
+| The markdown chunk (an entry's body: the markdown pipeline and its renderer), which loads beside the first page | 60 KB gzipped | `npm run size` |
 | The inline boot script in `index.html` | 2,400 bytes, 1,536 gzipped | `npm run build` (`vite/boot-inline.ts`) |
 | supabase-js | not in the first page | `npm run check:bundle` |
 
-Supabase's client, sign-in, live updates and the component gallery load in their own chunks, after the first page.
+Supabase's client, sign-in, live updates and the component gallery load in their own chunks, after the first page. The views, the validation of the CMS's answers (zod) and the markdown chunk with its stylesheet load in parallel with the first page's data; Shiki loads only for a page with code.
 
 ## Components
 
