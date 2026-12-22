@@ -72,8 +72,23 @@ export function routeMessage(data: unknown): RouteMessage | null {
 	return typeof title === 'string' ? { path, title } : null;
 }
 
-/** How long an opaque frame may take to post its first route before the preview reloads it same-origin. */
-export const ROUTE_WAIT_MS = 8000;
+/** What an opaque frame may do: the website's own scripts, forms and links that open elsewhere. */
+export const OPAQUE_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox';
+/** The same with the frame's own origin: the local server's on desktop; on mobile only when the probe failed. */
+export const FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox';
+
+/** The probe's module script, written into the build's folder: it tells the parent it ran. */
+export const PROBE_FILE = 'osbase-cms-probe.js';
+export const PROBE_SCRIPT = "parent.postMessage({ type: 'osbase-cms:probe' }, '*');\n";
+/** The probe's page: the module script from the build's folder, as the website's own scripts load. */
+export const PROBE_PAGE = `<!doctype html><html><head><script type="module" src="${PROBE_FILE}"></script></head><body></body></html>`;
+/** How long the probe waits for its message. */
+export const PROBE_WAIT_MS = 3000;
+
+/** Whether `data` is the probe's message. */
+export function isProbeMessage(data: unknown): boolean {
+	return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === 'osbase-cms:probe';
+}
 
 /** The lookup is refreshed on a miss at most this often. */
 export const LOOKUP_REFRESH_MS = 15_000;

@@ -128,7 +128,7 @@ function listen(server: HttpServer, port: number): Promise<boolean> {
 }
 
 /**
- * Serves the folder `root` on the first free port of `ports`, and `config` at /config.json. Throws WebsiteSetupError('mobile') off
+ * Serves the folder `root` on the first free port of `ports`, and `config` at /config.json. Throws WebsiteSetupError('node-only') off
  * the desktop app, WebsiteServerError when no port can be used.
  */
 export async function startWebsiteServer(root: string, ports: readonly number[], config: ConfigSource = () => null): Promise<WebsiteServer> {

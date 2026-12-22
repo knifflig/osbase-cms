@@ -31,7 +31,7 @@ export type ErrorCode =
 	| 'feature-plugin'
 	| 'menu-discover'
 	| 'plugin-setup'
-	| 'website-mobile'
+	| 'website-node-only'
 	| 'website-supabase'
 	| 'website-dev-build'
 	| 'website-host'
@@ -228,11 +228,18 @@ export class LogWriteError extends CmsError {
 
 /** The website preview can't start: what is missing, and where to set it. */
 export class WebsiteSetupError extends CmsError {
-	readonly code: 'website-mobile' | 'website-supabase' | 'website-dev-build';
+	readonly code: 'website-node-only' | 'website-supabase' | 'website-dev-build';
 
-	constructor(reason: 'mobile' | 'supabase' | 'dev-build', detail = '') {
+	/**
+	 * `node-only`: a step that needs Node's modules (the local server and the computer's cache folder,
+	 * src/adapters/node.ts) was reached outside the desktop app; `detail` names the module.
+	 */
+	constructor(reason: 'node-only' | 'supabase' | 'dev-build', detail = '') {
 		const messages = {
-			mobile: ['The local website server runs in the desktop app only.', 'This part of the website preview needs the desktop app.'],
+			'node-only': [
+				`Node's ${detail === '' ? 'modules are' : `module ${detail} is`} only in the desktop app: the local website server and its cache folder can't be used here.`,
+				'This part of the website preview needs the desktop app.',
+			],
 			supabase: [
 				`SupaBase Jump has no ${detail === '' ? 'Supabase URL, publishable key or vault ID' : detail}.`,
 				'The website reads from the Supabase project SupaBase Jump syncs with. Install SupaBase Jump and finish its setup first.',
@@ -243,7 +250,7 @@ export class WebsiteSetupError extends CmsError {
 			],
 		} as const;
 		super(messages[reason][0], messages[reason][1], { reason, detail });
-		this.code = ({ mobile: 'website-mobile', supabase: 'website-supabase', 'dev-build': 'website-dev-build' } as const)[reason];
+		this.code = ({ 'node-only': 'website-node-only', supabase: 'website-supabase', 'dev-build': 'website-dev-build' } as const)[reason];
 	}
 }
 

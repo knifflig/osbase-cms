@@ -7,8 +7,10 @@
  *    Obsidian 1.15.1 for iOS), else, only when this app has no Filesystem plugin, the plugin's own folder
  *    through the vault adapter. The frame loads
  *    index.html from a blob: URL whose <base href> is that folder's URL (Capacitor.convertFileSrc, or
- *    the adapter's resource path), so the page is same-origin with Obsidian and its assets come from
- *    the folder.
+ *    the adapter's resource path), so its assets come from the folder. A blob: URL has Obsidian's
+ *    origin, so the frame is sandboxed without allow-same-origin (an opaque origin) and its scripts
+ *    can't reach Obsidian; probeIsolation (below) checks once per plugin load that the website's
+ *    module scripts still load that way.
  *
  * Capacitor is no public API of Obsidian (an unofficial one): every call is guarded here and its
  * failures become WebsiteHostError. Checked against Capacitor's Filesystem plugin 5–7 (writeFile with
@@ -18,7 +20,7 @@
  */
 import { type App, Platform } from 'obsidian';
 import { WebsiteHostError } from '../core/errors';
-import { folderOf, LAST_USED, parseLastUsed, staleVersions } from '../core/website/preview';
+import { folderOf, isProbeMessage, LAST_USED, OPAQUE_SANDBOX, parseLastUsed, PROBE_FILE, PROBE_PAGE, PROBE_SCRIPT, PROBE_WAIT_MS, staleVersions, withBase } from '../core/website/preview';
 import { isBuildFolder, servedRoots } from './website-server';
 import { listFolders, readText, removeFolder, websiteCacheDir, writeBuild, writeText } from './website-files';
 import { nodeModule } from './node';
@@ -37,6 +39,8 @@ export interface BuildStore {
 	write(dir: string, files: ReadonlyMap<string, Uint8Array>, stamp: { name: string; text: string }): Promise<void>;
 	/** Notes in the build's folder that a preview uses it now (LAST_USED). */
 	markUsed(dir: string): Promise<void>;
+	/** Writes a small text file into a build's folder (the isolation probe's script). */
+	writeText(file: string, text: string): Promise<void>;
 	/**
 	 * Removes the other versions next to `dir` that no vault used in the last 30 days and none serves
 	 * now (the cache is shared by every vault on the device); returns their names.
@@ -74,6 +78,7 @@ export function diskStore(): BuildStore {
 		hasIndex: async (dir) => isBuildFolder(dir),
 		write: writeBuild,
 		markUsed: (dir) => writeText(`${dir}/${LAST_USED}`, String(Date.now())),
+		writeText,
 		prune: async (dir) => {
 			const path = nodeModule<NodePath>('path');
 			const full = path.resolve(dir);
@@ -172,6 +177,9 @@ export function capacitorStore(): BuildStore | null {
 		markUsed: async (dir) => {
 			await step('note its use', () => fs.writeFile({ path: `${dir}/${LAST_USED}`, data: String(Date.now()), encoding: 'utf8', directory: CAP_DIR, recursive: true }));
 		},
+		writeText: async (file, text) => {
+			await step('write a file', () => fs.writeFile({ path: file, data: text, encoding: 'utf8', directory: CAP_DIR, recursive: true }));
+		},
 		prune: async (dir) => {
 			const { parent, name } = parentAndName(dir);
 			const { files } = await step('list the builds', () => fs.readdir({ path: parent, directory: CAP_DIR }));
@@ -259,6 +267,7 @@ export function vaultStore(app: App, pluginDir: string): BuildStore {
 				return stale;
 			}),
 		markUsed: (dir) => step('note its use', () => a.write(`${dir}/${LAST_USED}`, String(Date.now()))),
+		writeText: (file, text) => step('write a file', () => a.write(file, text)),
 		folderUrl: async (dir) => folderOf(a.getResourcePath(`${dir}/index.html`)),
 	};
 }
@@ -285,4 +294,57 @@ export function pageUrl(html: string): string {
 
 export function revokePage(url: string): void {
 	URL.revokeObjectURL(url);
+}
+
+// --- mobile: whether an opaque frame can run the website ----------------------------------------
+
+/** The parts of the DOM the probe uses (the window the plugin runs in). */
+export interface ProbeHost {
+	document: Pick<Document, 'createElement' | 'body'>;
+	addEventListener(type: 'message', cb: (e: MessageEvent) => void): void;
+	removeEventListener(type: 'message', cb: (e: MessageEvent) => void): void;
+}
+
+/**
+ * Whether a frame without an origin of its own (OPAQUE_SANDBOX) runs module scripts from a build's
+ * folder: under an opaque origin, module scripts from capacitor:// or app:// may need CORS headers the
+ * app doesn't send, which was not verified on iOS. Writes PROBE_SCRIPT into the folder, loads a hidden
+ * opaque blob: page that imports it, and waits up to `waitMs` for its message from that frame's
+ * window. Never throws: a failed step counts as false (`reason` says which).
+ */
+export async function probeIsolation(store: BuildStore, dir: string, host: ProbeHost = window, waitMs = PROBE_WAIT_MS): Promise<{ isolated: boolean; reason: string }> {
+	let url: string | null = null;
+	try {
+		await store.writeText(`${dir}/${PROBE_FILE}`, PROBE_SCRIPT);
+		url = pageUrl(withBase(PROBE_PAGE, await store.folderUrl(dir)));
+	} catch (e) {
+		return { isolated: false, reason: e instanceof Error ? e.message : String(e) };
+	}
+	const page = url;
+	return new Promise((resolve) => {
+		let timer: number | null = null;
+		let frame: HTMLIFrameElement | null = null;
+		const done = (isolated: boolean, reason: string) => {
+			if (timer !== null) window.clearTimeout(timer);
+			host.removeEventListener('message', onMessage);
+			frame?.remove();
+			revokePage(page);
+			resolve({ isolated, reason });
+		};
+		const onMessage = (e: MessageEvent) => {
+			if (frame !== null && e.source !== null && e.source === frame.contentWindow && isProbeMessage(e.data)) done(true, 'the probe ran');
+		};
+		try {
+			host.addEventListener('message', onMessage);
+			frame = host.document.createElement('iframe');
+			frame.setAttribute('sandbox', OPAQUE_SANDBOX);
+			frame.setAttribute('aria-hidden', 'true');
+			frame.className = 'osbase-cms-website-probe';
+			timer = window.setTimeout(() => done(false, `the probe sent no message within ${waitMs} ms`), waitMs);
+			host.document.body.appendChild(frame);
+			frame.src = page;
+		} catch (e) {
+			done(false, e instanceof Error ? e.message : String(e));
+		}
+	});
 }

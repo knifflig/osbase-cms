@@ -10,17 +10,16 @@
  *
  * Isolation: a mobile frame is a blob: page, which would share Obsidian's origin; so it gets no
  * allow-same-origin (an opaque origin) and its scripts can't reach the app or SupaBase Jump's client.
- * Unverified on iOS: module scripts from capacitor:// may need CORS under an opaque origin. So when an
- * opaque frame posts no route within ROUTE_WAIT_MS of loading, the view logs a warning and reloads it
- * once with allow-same-origin (the way the spike ran). Desktop frames load from the local server, an
- * origin of their own, and keep it: the website's sign-in lives in its storage.
+ * Whether the website runs that way is decided once per plugin load by a probe, before the first
+ * preview (WebsitePreview.isolated); a view never changes it, however slow its page. Desktop frames load
+ * from the local server, an origin of their own, and keep it: the website's sign-in lives in its storage.
  *
  * Built on Obsidian's ItemView with an iframe; checked and not used: the core plugin Web viewer (no way
  * to set only the fragment, a second tab per page, and not on every phone).
  */
 import { ItemView, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { updateLeafHeader } from '../../adapters/internals';
-import { pageTitle, ROUTE_WAIT_MS, routeMessage } from '../../core/website/preview';
+import { FRAME_SANDBOX, OPAQUE_SANDBOX, pageTitle, routeMessage } from '../../core/website/preview';
 import { type AppConfig, configFragment, frameFragment } from '../../core/website/url';
 import type { FrameSource } from '../../features/website/preview';
 import { logger } from '../../log/logger';
@@ -31,10 +30,6 @@ export const WEBSITE_VIEW = 'osbase-cms-website';
 
 const log = logger('website');
 
-/** What an opaque frame may do: the website's own scripts, forms and links that open elsewhere. */
-export const OPAQUE_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox';
-/** The same with the frame's own origin (the local server's; on mobile only the fallback). */
-export const FRAME_SANDBOX = `allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox`;
 
 export interface WebsiteViewState {
 	/** The note (vault path) the preview was opened for, or last followed. */
@@ -71,9 +66,6 @@ export class WebsiteView extends ItemView {
 	private shown: string | null = null;
 	/** A route message came from the current frame. */
 	private heard = false;
-	/** An opaque frame posted nothing: this view's frames keep their origin from now on (the fallback). */
-	private ownOrigin = false;
-	private waiting: number | null = null;
 	private stopMessages: (() => void) | null = null;
 
 	constructor(
@@ -182,9 +174,8 @@ export class WebsiteView extends ItemView {
 		this.release();
 		this.source = got.source;
 		this.config = got.config;
-		const opaque = got.source.opaque && !this.ownOrigin;
+		const opaque = got.source.opaque;
 		const frame = this.contentEl.createEl('iframe', { attr: { sandbox: opaque ? OPAQUE_SANDBOX : FRAME_SANDBOX, title: 'Website preview' } });
-		if (opaque) frame.addEventListener('load', () => this.awaitRoute(frame));
 		const address = this.address ?? this.plugin.website.home();
 		this.heard = false;
 		this.shown = address;
@@ -198,21 +189,6 @@ export class WebsiteView extends ItemView {
 		this.source?.release();
 		this.source = null;
 		this.frame = null;
-		if (this.waiting !== null) window.clearTimeout(this.waiting);
-		this.waiting = null;
-	}
-
-	/** An opaque frame that posts no route in time: its scripts may not load without an origin; reload with one. */
-	private awaitRoute(frame: HTMLIFrameElement): void {
-		if (this.waiting !== null || this.heard) return;
-		this.waiting = window.setTimeout(() => {
-			this.waiting = null;
-			if (frame !== this.frame || this.heard) return;
-			log.warning('The website preview posted no route within {ms} ms without an origin of its own; it reloads with one.', { ms: ROUTE_WAIT_MS });
-			log.debug('Website preview fallback: allow-same-origin for this view from now on.', { address: this.address });
-			this.ownOrigin = true;
-			void this.reload();
-		}, ROUTE_WAIT_MS);
 	}
 
 	/** A message to the view's window: the route of this view's frame, and nothing else. */

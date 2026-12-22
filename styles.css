@@ -167,3 +167,8 @@
 	padding: var(--size-4-4);
 	color: var(--text-muted);
 }
+
+/* the website preview's isolation probe (src/adapters/website-host.ts): never shown */
+.osbase-cms-website-probe {
+	display: none;
+}

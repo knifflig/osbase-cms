@@ -17,7 +17,7 @@
  * every LOOKUP_REFRESH_MS.
  */
 import { getJumpStatus, jumpAccessToken, readNotePaths } from '../../adapters/jump';
-import { type BuildStore, buildStore, pageUrl, revokePage, usesLocalServer } from '../../adapters/website-host';
+import { type BuildStore, buildStore, pageUrl, probeIsolation, revokePage, usesLocalServer } from '../../adapters/website-host';
 import { type ConfigSource, startWebsiteServer, type WebsiteServer } from '../../adapters/website-server';
 import { WebsiteHostError, WebsiteSetupError } from '../../core/errors';
 import { NotePaths } from '../../core/website/lookup';
@@ -42,6 +42,7 @@ export interface FrameSource {
 	 * The frame must get an opaque origin (sandbox without allow-same-origin): a blob: page would
 	 * otherwise share Obsidian's origin, and any script of the build could reach the app and SupaBase
 	 * Jump's client. The local server's origin (desktop) is its own, so it keeps it (the sign-in lives there).
+	 * False on mobile only when the probe found that the website can't run that way (see isolated()).
 	 */
 	opaque: boolean;
 	/** Frees what the source holds (a blob: URL); call it when the frame goes. */
@@ -76,7 +77,30 @@ export class WebsitePreview {
 		/** Where a release is unpacked (src/adapters/website-host.ts by default). */
 		private readonly store: () => BuildStore = () => buildStore(plugin.app, plugin.manifest.dir ?? `${plugin.app.vault.configDir}/plugins/${plugin.manifest.id}`),
 		private readonly now: () => number = () => Date.now(),
+		/** Whether an opaque frame runs the website on this device (src/adapters/website-host.ts). */
+		private readonly probe: (store: BuildStore, dir: string) => Promise<{ isolated: boolean; reason: string }> = (store, dir) => probeIsolation(store, dir),
 	) {}
+
+	/** The probe's answer, asked once per plugin load on mobile, before the first preview. */
+	private isolation: Promise<boolean> | null = null;
+
+	/**
+	 * Whether mobile frames get an opaque origin. Decided once, by a probe, and kept for the plugin's
+	 * lifetime: a frame that is slow or fails to start never changes it. Only when the probe's module
+	 * script does not run without an origin (CORS on capacitor:// or app://, unverified on iOS) do the
+	 * frames get Obsidian's origin, so the preview works at all; that is logged as a warning.
+	 */
+	private isolated(store: BuildStore, dir: string): Promise<boolean> {
+		this.isolation ??= this.probe(store, dir).then(({ isolated, reason }) => {
+			if (isolated) log.debug('Website previews run with an origin of their own: {reason}.', { reason });
+			else {
+				log.warning('Website previews on this device run with Obsidian\'s origin: the website did not run without one.', { where: store.where });
+				log.debug('Why the website preview is not isolated: {reason}.', { reason, where: store.where });
+			}
+			return isolated;
+		});
+		return this.isolation;
+	}
 
 	/** The running server's port, if one runs. */
 	get port(): number | null {
@@ -237,8 +261,9 @@ export class WebsitePreview {
 			const html = await store.readText(`${dir}/index.html`);
 			if (html === null) throw new WebsiteHostError('read the page', store.where === 'vault' ? 'vault' : 'cache');
 			const url = pageUrl(withBase(html, await store.folderUrl(dir)));
-			log.debug('The website preview loads from {where}.', { where: store.where });
-			return { base: url, opaque: true, release: () => revokePage(url) };
+			const opaque = await this.isolated(store, dir);
+			log.debug('The website preview loads from {where}.', { where: store.where, opaque });
+			return { base: url, opaque, release: () => revokePage(url) };
 		});
 	}
 

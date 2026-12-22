@@ -10,13 +10,14 @@ import { resolveObjectURL } from 'node:buffer';
 import { zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, vi } from 'vitest';
 import { getJumpStatus, jumpAccessToken, readNotePaths } from '../../src/adapters/jump';
-import { buildStore, capacitorStore, diskStore, toBase64, vaultStore } from '../../src/adapters/website-host';
+import { buildStore, capacitorStore, diskStore, probeIsolation, type ProbeHost, toBase64, vaultStore } from '../../src/adapters/website-host';
 import { startWebsiteServer, type WebsiteServer } from '../../src/adapters/website-server';
 import { DEFAULT_RELEASE_REPO } from '../../src/core/settings/defaults';
 import { zipUrl } from '../../src/core/website/release';
 import { fromBase64url } from '../../src/core/website/url';
 import { prepareBuild } from '../../src/features/website/build';
 import { WebsitePreview } from '../../src/features/website/preview';
+import { FRAME_SANDBOX, OPAQUE_SANDBOX } from '../../src/core/website/preview';
 import { WEBSITE_VIEW, WebsiteView } from '../../src/ui/views/website';
 import { WebsitePlaces } from '../../src/ui/website';
 import type OsbaseCmsPlugin from '../../src/main';
@@ -113,6 +114,17 @@ function frameOf(view: WebsiteView): El {
 function shown(frame: El): string {
 	const replaced = (frame.contentWindow as { location: { replaced: string[] } }).location.replaced;
 	return replaced.at(-1) ?? frame.src;
+}
+
+/** A probe that found the website runs in an opaque frame. */
+async function probeOk(): Promise<{ isolated: boolean; reason: string }> {
+	return { isolated: true, reason: 'the probe ran' };
+}
+
+/** A phone's build store with a build in place (the plugin's folder). */
+function phoneStore(app: MockApp) {
+	const stamp = JSON.stringify({ version: MANIFEST.version, sha256: '', repo: DEFAULT_RELEASE_REPO });
+	return () => ({ ...vaultStore(app as never, MANIFEST.dir), folder: () => 'b', readText: async (f: string) => (f.endsWith('.release.json') ? stamp : '<head></head>'), hasIndex: async () => true, markUsed: async () => undefined, folderUrl: async () => 'app://b/' });
 }
 
 /** A message to the window, as the frame's window posts it (only source and data matter). */
@@ -303,7 +315,7 @@ describe('the build on a phone or tablet', () => {
 		const cap = fakeCapacitor();
 		const bytes = zip();
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bytes });
-		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '' });
+		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '' }, undefined, undefined, undefined, probeOk);
 		expect(buildStore(app as never, MANIFEST.dir).where).toBe('cache');
 		// an old version in the cache is removed
 		fs.mkdirSync(path.join(cap.root, 'osbase-cms/website/knifflig__osbase-cms/0.9.0'), { recursive: true });
@@ -329,7 +341,7 @@ describe('the build on a phone or tablet', () => {
 		const cap = fakeCapacitor({ failWrite: true });
 		const bytes = zip();
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bytes });
-		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '' });
+		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '' }, undefined, undefined, undefined, probeOk);
 		const err = await plugin.website.source().catch((e: unknown) => e);
 		expect(err).toMatchObject({ code: 'website-unpack' });
 		expect((err as { cause: unknown }).cause).toMatchObject({ code: 'website-host', context: { where: 'cache' } });
@@ -346,7 +358,7 @@ describe('the build on a phone or tablet', () => {
 		expect(capacitorStore()).toBeNull();
 		const bytes = zip();
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bytes });
-		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '/never/used/on/mobile' });
+		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '/never/used/on/mobile' }, undefined, undefined, undefined, probeOk);
 		const dir = `${MANIFEST.dir}/website/knifflig__osbase-cms`;
 		await app.vault.adapter.mkdir(`${dir}/0.9.0`);
 		await app.vault.adapter.write(`${dir}/0.9.0/index.html`, 'old');
@@ -465,7 +477,7 @@ describe('Show on website', () => {
 		expect(view!.getIcon()).toBe('globe');
 		expect(app.workspace.active).toBe(note);
 		const frame = frameOf(view!);
-		expect(frame.attrs['sandbox']).toBe('allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
+		expect(frame.attrs['sandbox']).toBe(FRAME_SANDBOX);
 		const first = parse(frame.src);
 		expect(first.base).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
 		expect(first.address).toBe('/en/posts/pretzels');
@@ -541,7 +553,7 @@ describe('Show on website', () => {
 		const { files } = await ready(app, plugin);
 		mobile();
 		(globalThis as { Capacitor?: unknown }).Capacitor = undefined;
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '' }, undefined, () => ({ ...vaultStore(app as never, MANIFEST.dir), folder: () => 'b', readText: async (f: string) => (f.endsWith('.release.json') ? JSON.stringify({ version: MANIFEST.version, sha256: '', repo: DEFAULT_RELEASE_REPO }) : '<head><title>W</title></head>'), hasIndex: async () => true, folderUrl: async () => 'app://b/' }));
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '' }, undefined, () => ({ ...vaultStore(app as never, MANIFEST.dir), folder: () => 'b', readText: async (f: string) => (f.endsWith('.release.json') ? JSON.stringify({ version: MANIFEST.version, sha256: '', repo: DEFAULT_RELEASE_REPO }) : '<head><title>W</title></head>'), hasIndex: async () => true, folderUrl: async () => 'app://b/' }), undefined, probeOk);
 		const p = plugin as unknown as { commands: Map<string, { checkCallback?: (c: boolean) => boolean }> };
 		expect(p.commands.get('show-website-beside')!.checkCallback!(true)).toBe(false);
 		const note = await openNote(app, files.pretzels);
@@ -551,7 +563,7 @@ describe('Show on website', () => {
 		const frame = frameOf(view);
 		expect(frame.src.startsWith('blob:')).toBe(true);
 		// an opaque origin: the blob: page can't reach Obsidian
-		expect(frame.attrs['sandbox']).toBe('allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox');
+		expect(frame.attrs['sandbox']).toBe(OPAQUE_SANDBOX);
 		const w = frame.contentWindow as { location: { hash: string; replaced: string[] } };
 		// the app tells its route and title
 		post(frame, { type: 'osbase-cms:route', path: '/en/posts/pretzels', title: 'Pretzels – Crumb & Co' });
@@ -758,7 +770,7 @@ describe('the frame tells its route; the plugin never reads it', () => {
 		await run('show-on-website');
 		const view = previews(app)[0]!;
 		const frame = frameOf(view);
-		expect(frame.attrs['sandbox']).toBe('allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
+		expect(frame.attrs['sandbox']).toBe(FRAME_SANDBOX);
 		// another window, or the wrong shape: ignored
 		post(null, { type: 'osbase-cms:route', path: '/en/posts/bread', title: 'Bread' });
 		post(frame, { type: 'osbase-cms:route', path: 'en/posts/bread', title: 'Bread' });
@@ -782,40 +794,48 @@ describe('the frame tells its route; the plugin never reads it', () => {
 		expect(view.address).toBe('/en/posts/bread');
 	});
 
-	test('mobile: an opaque frame that posts no route within 8 s is reloaded once with its own origin', async ({ app, plugin, run, fileLog }) => {
+	test('mobile: the probe ran, so every preview is opaque; a slow or silent page never changes that', async ({ app, plugin, run }) => {
 		const { files } = await ready(app, plugin);
 		mobile();
-		(globalThis as { Capacitor?: unknown }).Capacitor = undefined;
-		const stamp = JSON.stringify({ version: MANIFEST.version, sha256: '', repo: DEFAULT_RELEASE_REPO });
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '' }, undefined, () => ({ ...vaultStore(app as never, MANIFEST.dir), folder: () => 'b', readText: async (f: string) => (f.endsWith('.release.json') ? stamp : '<head></head>'), hasIndex: async () => true, markUsed: async () => undefined, folderUrl: async () => 'app://b/' }));
+		const probe = vi.fn(probeOk);
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '' }, undefined, phoneStore(app), undefined, probe);
 		await openNote(app, files.pretzels);
 		await run('show-on-website');
 		const view = previews(app)[0]!;
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-		// a frame that speaks: no fallback
-		const speaking = frameOf(view);
-		speaking.dispatch('load');
-		post(speaking, { type: 'osbase-cms:route', path: '/en/posts/pretzels', title: 'Pretzels' });
-		await vi.advanceTimersByTimeAsync(8000);
-		expect(frameOf(view)).toBe(speaking);
-		// a silent one, after a reload
-		await view.reload();
 		const silent = frameOf(view);
-		expect(silent.attrs['sandbox']).not.toContain('allow-same-origin');
+		expect(silent.attrs['sandbox']).toBe(OPAQUE_SANDBOX);
 		silent.dispatch('load');
-		silent.dispatch('load');
-		await vi.advanceTimersByTimeAsync(7999);
-		expect(frameOf(view)).toBe(silent);
-		await vi.advanceTimersByTimeAsync(1);
+		await vi.advanceTimersByTimeAsync(60_000);
 		vi.useRealTimers();
 		await settle();
-		const fallback = frameOf(view);
-		expect(fallback).not.toBe(silent);
-		expect(fallback.attrs['sandbox']).toContain('allow-same-origin');
-		expect((await fileLog()).some((r) => r.level === 'warning' && r.message.includes('posted no route'))).toBe(true);
-		// it stays so for this view, and waits for nothing
+		expect(frameOf(view)).toBe(silent);
+		expect(silent.attrs['sandbox']).toBe(OPAQUE_SANDBOX);
+		// a second preview and a reload: the same answer, asked once
 		await view.reload();
-		expect(frameOf(view).attrs['sandbox']).toContain('allow-same-origin');
+		await run('open-website');
+		for (const v of previews(app)) expect(frameOf(v).attrs['sandbox']).toBe(OPAQUE_SANDBOX);
+		expect(probe).toHaveBeenCalledTimes(1);
+	});
+
+	test("mobile: the probe didn't run, so previews keep Obsidian's origin for this plugin load, with a warning that says why", async ({ app, plugin, run, fileLog }) => {
+		const { files } = await ready(app, plugin);
+		mobile();
+		// debug mode, as on the iPhone when the reason is wanted
+		(plugin as unknown as { data: unknown }).data = { ...structuredClone(plugin.settings), logging: { debug: true, levels: { console: 'off' } } };
+		await plugin.onExternalSettingsChange();
+		const probe = vi.fn(async () => ({ isolated: false, reason: 'the probe sent no message within 3000 ms' }));
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '' }, undefined, phoneStore(app), undefined, probe);
+		await openNote(app, files.pretzels);
+		await run('show-on-website');
+		const view = previews(app)[0]!;
+		expect(frameOf(view).attrs['sandbox']).toBe(FRAME_SANDBOX);
+		await view.reload();
+		expect(frameOf(view).attrs['sandbox']).toBe(FRAME_SANDBOX);
+		expect(probe).toHaveBeenCalledTimes(1);
+		const log = await fileLog();
+		expect(log.some((r) => r.level === 'warning' && r.message.includes("run with Obsidian's origin"))).toBe(true);
+		expect(log.some((r) => r.level === 'debug' && r.message.includes('the probe sent no message within 3000 ms'))).toBe(true);
 	});
 
 	test('a note opened while the last one\'s address is looked up wins', async ({ app, plugin, run }) => {
@@ -862,5 +882,68 @@ describe('the frame tells its route; the plugin never reads it', () => {
 		a.detach();
 		places.decorate();
 		expect(places.decorated).toBe(1);
+	});
+});
+
+describe('the isolation probe', () => {
+	/** A window with a body that keeps the probe's frame; `answer` is what the frame's script does. */
+	function host(answer: (frame: { contentWindow: object }, h: EventTarget) => void) {
+		const events = new EventTarget();
+		const frames: Array<{ attrs: Record<string, string>; src: string; removed: boolean; contentWindow: object }> = [];
+		const h = {
+			addEventListener: events.addEventListener.bind(events),
+			removeEventListener: events.removeEventListener.bind(events),
+			document: {
+				createElement: () => {
+					const frame = {
+						attrs: {} as Record<string, string>,
+						style: {} as Record<string, string>,
+						src: '',
+						removed: false,
+						contentWindow: {},
+						setAttribute(k: string, v: string) {
+							this.attrs[k] = v;
+						},
+						remove() {
+							this.removed = true;
+						},
+					};
+					frames.push(frame);
+					return frame;
+				},
+				body: { appendChild: (f: { contentWindow: object }) => queueMicrotask(() => answer(f, events)) },
+			},
+		};
+		return { h: h as unknown as ProbeHost, frames };
+	}
+	const say = (target: EventTarget, source: object, data: unknown) => target.dispatchEvent(Object.assign(new Event('message'), { source, data }));
+
+	test('its module script ran in an opaque frame from the build folder: isolated', async ({ app }) => {
+		const store = { ...vaultStore(app as never, MANIFEST.dir), folderUrl: async () => 'app://local/b/' };
+		const { h, frames } = host((f, t) => {
+			say(t, {}, { type: 'osbase-cms:probe' });
+			say(t, f.contentWindow, { type: 'other' });
+			say(t, f.contentWindow, { type: 'osbase-cms:probe' });
+		});
+		await expect(probeIsolation(store, 'b', h, 1000)).resolves.toEqual({ isolated: true, reason: 'the probe ran' });
+		expect(await app.vault.adapter.read('b/osbase-cms-probe.js')).toContain("type: 'osbase-cms:probe'");
+		expect(frames[0]!.attrs['sandbox']).toBe(OPAQUE_SANDBOX);
+		expect((frames[0] as unknown as { className: string }).className).toBe('osbase-cms-website-probe');
+		expect(frames[0]!.src.startsWith('blob:')).toBe(true);
+		expect(frames[0]!.removed).toBe(true);
+		expect(resolveObjectURL(frames[0]!.src)).toBeUndefined();
+	});
+
+	test('no message in time, a failed write or no DOM: not isolated, with the reason', async ({ app }) => {
+		const store = { ...vaultStore(app as never, MANIFEST.dir), folderUrl: async () => 'app://local/b/' };
+		const silent = host(() => undefined);
+		await expect(probeIsolation(store, 'b', silent.h, 20)).resolves.toEqual({ isolated: false, reason: 'the probe sent no message within 20 ms' });
+		expect(silent.frames[0]!.removed).toBe(true);
+		const broken = { ...store, writeText: async () => Promise.reject(new Error('read-only')) };
+		await expect(probeIsolation(broken, 'b', silent.h, 20)).resolves.toEqual({ isolated: false, reason: 'read-only' });
+		const noDom = { addEventListener: () => undefined, removeEventListener: () => undefined, document: {} } as unknown as ProbeHost;
+		const r = await probeIsolation(store, 'b', noDom, 20);
+		expect(r.isolated).toBe(false);
+		expect(r.reason).not.toBe('');
 	});
 });

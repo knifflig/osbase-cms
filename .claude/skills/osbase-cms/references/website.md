@@ -282,6 +282,10 @@ The plugin shows the same build in its own view (`osbase-cms-website`, an iframe
   and **Edit note**. The plugin never reads the frame's document; going to another note changes only
   the fragment (`location.replace`).
 - **Isolation**: a mobile frame is sandboxed without `allow-same-origin` (an opaque origin), so the
-  page's scripts can't reach Obsidian or SupaBase Jump's client. If such a frame posts no route within
-  8 s, the view logs a warning and reloads it with `allow-same-origin` from then on. Desktop frames keep
-  the local server's origin.
+  page's scripts can't reach Obsidian or SupaBase Jump's client. Whether the website runs that way is
+  decided once per plugin load, before the first preview, by a probe: a module script
+  (`osbase-cms-probe.js`, written into the build's folder) in a hidden opaque blob: frame posts
+  `{type: 'osbase-cms:probe'}` to its parent within 3 s. Message → every preview is opaque. None →
+  every preview gets `allow-same-origin` until the plugin reloads, with a warning in the log and the
+  reason at debug level. A slow or failing page never changes it. Desktop frames keep the local
+  server's origin.

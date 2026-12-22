@@ -154,7 +154,7 @@ describe('the local server', () => {
 
 	test('runs on desktop only', async () => {
 		Platform.isDesktopApp = false;
-		await expect(startWebsiteServer(dist(), [47000])).rejects.toMatchObject({ code: 'website-mobile' });
+		await expect(startWebsiteServer(dist(), [47000])).rejects.toMatchObject({ code: 'website-node-only', context: { reason: 'node-only', detail: 'http' } });
 		expect(() => isBuildFolder(tmp)).toThrow(WebsiteSetupError);
 	});
 });
