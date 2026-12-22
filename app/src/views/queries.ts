@@ -1,5 +1,5 @@
-// What the views work out from CMS rows, ported from the starter's docs/lib/cms/queries.ts,
-// docs/lib/cms/paths.ts and docs/components/site/docs-sidebar.tsx. Pure: the rows come from data.ts.
+// What the views work out from CMS rows, ported from the starter's lib/cms/queries.ts,
+// lib/cms/paths.ts and components/site/docs-sidebar.tsx. Pure: the rows come from data.ts.
 import type { ListEntry } from './rows';
 
 /** The link property that puts a post in a category (cms_relations.property, cms_entries.relations). */

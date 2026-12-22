@@ -1,5 +1,5 @@
 // A native disclosure (<details>) between two hairlines, with a chevron that turns when open (the
-// starter's docs/components/site/disclosure.tsx): the folded side column on narrow screens.
+// starter's components/site/disclosure.tsx): the folded side column on narrow screens.
 import ChevronDownIcon from 'lucide-react/icons/chevron-down';
 import type { ReactNode } from 'react';
 import { cx } from '@/lib/cx';

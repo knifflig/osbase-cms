@@ -1,4 +1,4 @@
-// Dates on the website, ported from docs/lib/i18n/dates.ts. The starter formats in the site's fixed time
+// Dates on the website, ported from lib/i18n/dates.ts. The starter formats in the site's fixed time
 // zone (SITE_TIME_ZONE, default UTC); the app has no such setting yet, so it keeps the default, UTC:
 // the same day on every reader's screen and in every test.
 export const SITE_TIME_ZONE = 'UTC';

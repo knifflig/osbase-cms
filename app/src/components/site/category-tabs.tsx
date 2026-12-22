@@ -1,4 +1,4 @@
-// The categories of a content base as tabs (the starter's docs/components/site/category-tabs.tsx): each
+// The categories of a content base as tabs (the starter's components/site/category-tabs.tsx): each
 // one is a page of its own (the category's entry, which lists its posts), "All" is the overview. The
 // current one is marked. Hidden when no post has a category.
 import { useTranslations } from 'use-intl';

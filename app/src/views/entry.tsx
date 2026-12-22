@@ -1,6 +1,6 @@
 // One CMS entry (cms_resolve kind `entry`), by what it is: a post, a page of a multipage post (book
 // layout), a page, or a collection entry (an author, a category). Ported from the starter's
-// docs/components/cms/entry-view.tsx. The page's own answer (entry, links, media) renders at once; what
+// components/cms/entry-view.tsx. The page's own answer (entry, links, media) renders at once; what
 // needs more reads (authors, related posts, a book's contents, sub-pages) follows in its own Suspense.
 // The markdown chunk starts loading with this view's chunk (in parallel with the page's data, see
 // src/views/registry.ts) and is the only place a body is parsed.
@@ -16,7 +16,6 @@ import { Cover } from '@/components/site/cover';
 import { Disclosure } from '@/components/site/disclosure';
 import { DocsSidebar } from '@/components/site/docs-sidebar';
 import { FitDescription, FitTitle } from '@/components/site/fit-text';
-import { HomeHero } from '@/components/site/home-hero';
 import { OnThisPage } from '@/components/site/on-this-page';
 import { PageHeader } from '@/components/site/page-header';
 import { AuthorBox, People } from '@/components/site/people';
@@ -24,12 +23,10 @@ import { PostGrid } from '@/components/site/post-grid';
 import { PrevNext } from '@/components/site/prev-next';
 import { TagList } from '@/components/site/tag-list';
 import type { Shell } from '@/cms/contract';
-import { HEADER_MENU, menuTree } from '@/cms/menu';
 import type { EntryRow, LinkRow, MediaRow } from '@/cms/schemas';
 import { homePath } from '@/cms/site';
 import type { Heading } from '@/markdown/headings';
 import { useSignAll } from '@/media/signer';
-import { useRouter } from '@/router/context';
 import type { Person } from './cards';
 import { useCards, usePeople } from './cards-hook';
 import { useQuery } from './data';
@@ -336,26 +333,18 @@ function BookPage({ entry, links, media, tree }: Props & { tree: TreeNode[] }) {
 /** A page (pages/, the main and footer menus' pages, the home page). */
 function Page({ entry, links, media, shell }: Props) {
 	const t = useTranslations('Entry');
-	const router = useRouter();
 	const parsed = useBody(entry, links);
 	const headings = parsed?.headings ?? [];
 	const isHome = entry.path === homePath(shell, entry.lang);
-	// the home page opens with the brand's hero: its first steps are the header menu's first item's children
-	const steps = isHome ? (menuTree(shell.menus, entry.lang, HEADER_MENU, router.href).find((i) => i.children.length)?.children ?? []).filter((i) => !i.external) : [];
 	// a long page gets its contents beside it (not the home page, which runs full width)
 	const contents = !isHome && headings.filter((h) => h.depth === 2).length >= 3 ? headings : [];
 	return (
 		<article>
-			{isHome ? (
-				<HomeHero title={entry.title} description={entry.description} steps={steps} />
-			) : (
-				<>
-					<PageHeader title={entry.title} description={entry.description} />
-					<div className="page-grid [&:has(*)]:pb-8">
-						<LeadImage entry={entry} media={media} className="aspect-[16/9] lg:col-start-3 lg:col-end-13 lg:aspect-[5/2]" />
-					</div>
-				</>
-			)}
+			<PageHeader title={entry.title} description={entry.description} size={isHome ? 'display' : 'page'} />
+			{/* the image (if any) and its gap to the body; without one the body follows the title block */}
+			<div className="page-grid [&:has(*)]:pb-8">
+				<LeadImage entry={entry} media={media} className={`aspect-[16/9] lg:col-start-3 lg:col-end-13 ${isHome ? 'lg:aspect-[3/1]' : 'lg:aspect-[5/2]'}`} />
+			</div>
 			<div className="page-grid gap-y-8">
 				{contents.length > 0 && (
 					<aside className="hidden lg:col-span-2 lg:block">

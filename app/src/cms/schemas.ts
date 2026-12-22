@@ -1,5 +1,5 @@
 // The rows of the CMS read API (API 2.1, cms_api_version()) that the website reads, ported from the
-// starter's lib/cms/types.ts (docs/lib/cms/types.ts) to zod/mini. Parsed at the boundary: when the API
+// starter's lib/cms/types.ts (lib/cms/types.ts) to zod/mini. Parsed at the boundary: when the API
 // changes, the error names the view and the field. Unknown columns pass through. What API 2.2 adds is in
 // contract.ts. The cms_paths and cms_relations rows only the views read are in src/views/rows.ts, so they
 // stay out of the first page's JavaScript.

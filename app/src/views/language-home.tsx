@@ -1,6 +1,6 @@
 // The home of a language when the reader may read no home page at all (cms_site.home_path is null),
 // and the newest posts below the home page; ported from the starter's
-// docs/components/cms/language-home.tsx.
+// components/cms/language-home.tsx.
 import ArrowRightIcon from 'lucide-react/icons/arrow-right';
 import { useTranslations } from 'use-intl';
 import { CmsLink } from '@/components/site/cms-link';

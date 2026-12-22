@@ -1,4 +1,4 @@
-// An entry's tags as badges (the starter's docs/components/site/tag-list.tsx). Tags have no pages of
+// An entry's tags as badges (the starter's components/site/tag-list.tsx). Tags have no pages of
 // their own (the CMS has none), so they are not links.
 import { Badge } from '@/components/ui/badge';
 

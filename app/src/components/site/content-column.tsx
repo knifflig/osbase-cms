@@ -1,5 +1,5 @@
 // The content column every page shares, on the page grid (the starter's
-// docs/components/site/content-column.tsx): full width on small screens, columns 3–12 from lg up.
+// components/site/content-column.tsx): full width on small screens, columns 3–12 from lg up.
 import type { ReactNode } from 'react';
 import { cx } from '@/lib/cx';
 

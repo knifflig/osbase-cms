@@ -28,26 +28,26 @@
   --tw-prose-th-borders: var(--rule);
   --tw-prose-td-borders: var(--rule);
   font-size: var(--step-0);
-  line-height: 1.6;
+  line-height: 1.7;
   max-width: var(--measure);
   & :where(h2) {
     font-size: var(--step-2);
-    font-weight: 700;
-    letter-spacing: -0.01em;
+    font-weight: 650;
+    letter-spacing: -0.015em;
     line-height: 1.25;
     margin-top: 2.2em;
     margin-bottom: 0.7em;
   }
   & :where(h3) {
     font-size: var(--step-1);
-    font-weight: 700;
+    font-weight: 650;
     line-height: 1.3;
     margin-top: 1.8em;
     margin-bottom: 0.5em;
   }
   & :where(a) {
     font-weight: inherit;
-    text-decoration-color: color-mix(in oklch, currentColor 45%, transparent);
+    text-decoration-color: color-mix(in oklch, var(--ink) 35%, transparent);
     transition: color var(--duration-fast) var(--ease-out);
   }
   & :where(a:hover) {
@@ -56,7 +56,7 @@
   }
   & :where(code):not(:where(pre code)) {
     font-size: 0.875em;
-    font-weight: 400;
+    font-weight: 450;
     background: var(--raised);
     border-radius: var(--radius-sm);
     padding: 0.1em 0.35em;
@@ -76,7 +76,7 @@
   }
   & :where(blockquote) {
     font-style: normal;
-    font-weight: 400;
+    font-weight: 450;
   }
   & :where(blockquote p:first-of-type)::before,
   & :where(blockquote p:last-of-type)::after {
@@ -100,7 +100,7 @@
   & :where(sup a) {
     text-decoration: none;
     color: var(--signal);
-    font-weight: 700;
+    font-weight: 600;
   }
 }
 
@@ -128,7 +128,7 @@
 }
 .callout-title {
   margin: 0 0 0.4em;
-  font-weight: 700;
+  font-weight: 650;
 }
 details.callout > summary {
   cursor: pointer;

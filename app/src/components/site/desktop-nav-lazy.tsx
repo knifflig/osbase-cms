@@ -16,7 +16,7 @@ type Props = { items: MenuItem[]; path: string; label: string; external: string 
 // navigationMenuTriggerStyle() of src/components/ui/navigation-menu.tsx plus desktop-nav.tsx's own item
 // classes: keep the three in step
 export const ITEM =
-	'group/navigation-menu-trigger inline-flex h-9 w-max items-center justify-center rounded-lg px-2.5 py-1.5 transition-all outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-1 relative text-base font-normal whitespace-nowrap text-foreground hover:bg-transparent hover:text-signal focus:bg-transparent data-here:after:absolute data-here:after:inset-x-2.5 data-here:after:bottom-[calc((2.25rem-var(--header-height))/2)] data-here:after:h-0.5 data-here:after:bg-signal';
+	'group/navigation-menu-trigger inline-flex h-9 w-max items-center justify-center rounded-lg px-2.5 py-1.5 text-sm transition-all outline-none hover:bg-muted focus:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-1 font-ui font-normal whitespace-nowrap text-muted-foreground hover:text-foreground data-here:text-foreground data-here:underline data-here:decoration-signal data-here:decoration-2 data-here:underline-offset-[1.15em]';
 
 function StaticNav({ items, path, label, external, onIntent }: Props & { onIntent: () => void }) {
 	const section = currentSection(items, path);

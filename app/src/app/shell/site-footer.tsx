@@ -18,7 +18,7 @@ export function SiteFooter({ shell, lang }: { shell: Shell; lang: string }) {
 	return (
 		<footer className="mt-(--space-section) border-t text-sm">
 			<div className="page-width flex flex-wrap items-center gap-x-8 gap-y-4 py-6">
-				<a href={router.href(homePath(shell, lang))} className="transition-colors duration-(--duration-fast) hover:text-signal">
+				<a href={router.href(homePath(shell, lang))} className="font-semibold tracking-tight">
 					{siteFor(shell, lang)?.title}
 				</a>
 				{items.length > 0 && (

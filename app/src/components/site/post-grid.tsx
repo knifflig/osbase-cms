@@ -1,4 +1,4 @@
-// Cards in a grid of 1, 2 or 3 columns (the starter's docs/components/site/post-grid.tsx). With `step`,
+// Cards in a grid of 1, 2 or 3 columns (the starter's components/site/post-grid.tsx). With `step`,
 // the grid shows that many and a "Show more" button; with `lead`, the first card's image loads first.
 import { useTranslations } from 'use-intl';
 import type { Card } from '@/views/cards';

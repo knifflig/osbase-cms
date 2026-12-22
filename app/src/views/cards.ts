@@ -1,5 +1,5 @@
 // What a card shows of a post, a page or a collection entry, and a post's people; ported from the
-// starter's docs/lib/cms/cards.ts. Pure: the views pass the cms_media rows data.ts fetched.
+// starter's lib/cms/cards.ts. Pure: the views pass the cms_media rows data.ts fetched.
 import { CATEGORY } from './queries';
 import type { ListEntry, MediaRow } from './rows';
 

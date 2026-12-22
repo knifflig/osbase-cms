@@ -15,7 +15,7 @@ export function SiteLogo({ site }: { site: Site }) {
 	const logo = site.logo ?? '';
 	const wordmark = !!site.logo_wordmark;
 	const alt = wordmark ? (site.logo_alt ?? site.logo_name ?? site.title ?? '') : '';
-	const className = wordmark ? 'h-[39px] w-auto' : 'h-7 w-auto';
+	const className = 'h-7 w-auto';
 	if (isUrl(logo)) return <img src={logo} alt={alt} className={className} />;
 	if (!isMediaKey(logo)) return null;
 	return <MediaLogo logo={logo} alt={alt} className={className} />;

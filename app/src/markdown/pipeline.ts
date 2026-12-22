@@ -1,5 +1,5 @@
 // Obsidian markdown from the CMS (cms_entries.body) to a hast tree, in the browser; ported from the
-// starter's docs/lib/markdown/hast.ts without Shiki and with its own Obsidian syntax (src/markdown/obsidian.ts
+// starter's lib/markdown/hast.ts without Shiki and with its own Obsidian syntax (src/markdown/obsidian.ts
 // says why), which highlights code blocks later and only when a
 // page has some (src/markdown/highlight.ts). Raw HTML in notes is dropped (remark-rehype's default, no
 // rehype-raw), so nothing a note says can run as script; the tree becomes React elements

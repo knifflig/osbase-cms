@@ -1,5 +1,5 @@
 // Obsidian's own syntax on top of CommonMark and GFM, and every link to a vault note or file resolved
-// through the entry's cms_links rows; the app's version of the starter's docs/lib/markdown/obsidian.ts.
+// through the entry's cms_links rows; the app's version of the starter's lib/markdown/obsidian.ts.
 //
 // Own code, after checking upstream: the starter parses Obsidian syntax with
 // @quartz-community/remark-obsidian 2.3.0, but that package ships as one prebuilt file with its own

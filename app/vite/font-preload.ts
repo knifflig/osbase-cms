@@ -1,9 +1,9 @@
 // Preloads the one font the first paint needs (the body face, Latin, variable weight), so text does not
-// wait for the stylesheet to discover it. The font is emitted by the CSS (@fontsource-variable/dm-sans)
+// wait for the stylesheet to discover it. The font is emitted by the CSS (@fontsource-variable/schibsted-grotesk)
 // under a hashed name; Vite preloads no fonts itself, so the link is added here from the bundle.
 import type { Plugin } from 'vite';
 
-export function fontPreload(match = /dm-sans-latin-wght-normal-[\w-]+\.woff2$/): Plugin {
+export function fontPreload(match = /schibsted-grotesk-latin-wght-normal-[\w-]+\.woff2$/): Plugin {
 	return {
 		name: 'cms:font-preload',
 		apply: 'build',

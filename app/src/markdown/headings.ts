@@ -1,5 +1,5 @@
 // The h2 and h3 of an entry's body, for an on-page table of contents; ported from the starter's
-// docs/lib/markdown/headings.ts. The ids are rehype-slug's, from the same tree the body renders
+// lib/markdown/headings.ts. The ids are rehype-slug's, from the same tree the body renders
 // (src/markdown/pipeline.ts), so links to them hit the page's headings, duplicates included.
 import type { Element, ElementContent, Root as Hast } from 'hast';
 

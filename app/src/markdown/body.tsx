@@ -1,4 +1,4 @@
-// An entry's body as the page's prose (ported from the starter's docs/components/cms/markdown-body.tsx):
+// An entry's body as the page's prose (ported from the starter's components/cms/markdown-body.tsx):
 // the hast tree (src/markdown/pipeline.ts) becomes React elements with hast-util-to-jsx-runtime, never an
 // HTML string. Links to CMS pages are this site's hrefs (the router turns their clicks into client
 // navigations); embeds are CMS files, signed in one batch with the page's other images; wide tables

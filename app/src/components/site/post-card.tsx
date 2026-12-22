@@ -1,4 +1,4 @@
-// One post (or page, or collection entry) as a card (the starter's docs/components/site/post-card.tsx):
+// One post (or page, or collection entry) as a card (the starter's components/site/post-card.tsx):
 // its cover, a meta line (category, date), the title as the card's one link (its ::after covers the card,
 // so the whole card is clickable while screen readers hear one link), the description.
 import { useLocale } from 'use-intl';

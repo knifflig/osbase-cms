@@ -1,4 +1,4 @@
-// A CMS image (ported from the starter's docs/components/media-image.tsx, without next/image): its
+// A CMS image (ported from the starter's components/media-image.tsx, without next/image): its
 // intrinsic width and height from cms_media against layout shift, a signed URL (src/media/signer.ts), and
 // <figure>/<figcaption> when it has a caption or credit. `lead` is the one image at the top of a page
 // (fetchpriority high, eager); every other loads lazily. Until its URL is signed the image keeps its box.

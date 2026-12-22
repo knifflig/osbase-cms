@@ -1,7 +1,7 @@
 // Not found (cms_resolve kind `not-found`): a message and a link to the language's home. Its robots
 // noindex comes from the head manager (src/seo/head.ts, by the answer's kind), not from this view. A language's
 // own address without any home page the reader may read shows the language home instead
-// (docs/components/cms/language-home.tsx).
+// (the starter's components/cms/language-home.tsx).
 import { useTranslations } from 'use-intl';
 import { CmsLink } from '@/components/site/cms-link';
 import { homePath } from '@/cms/site';

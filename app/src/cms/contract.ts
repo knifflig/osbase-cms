@@ -1,7 +1,7 @@
 /**
  * The contract between the website and the CMS additions of API 2.2 (supabase/versions/cms.v5.sql).
  * Written before either side, so the SQL work and the app work build against the same shapes.
- * Row shapes of API 2.1 (cms_site, cms_menus, cms_entries, ...) are ported from docs/lib/cms/types.ts
+ * Row shapes of API 2.1 (cms_site, cms_menus, cms_entries, ...) are ported from lib/cms/types.ts
  * by the app core; this file holds only what 2.2 adds. Change it only together with the SQL.
  */
 import * as z from 'zod/mini';

@@ -1,5 +1,5 @@
 // The previous and next page in reading order (a book's pages, a series' posts), below a hairline (the
-// starter's docs/components/site/prev-next.tsx). `titles` gives each address's title.
+// starter's components/site/prev-next.tsx). `titles` gives each address's title.
 import ArrowLeftIcon from 'lucide-react/icons/arrow-left';
 import ArrowRightIcon from 'lucide-react/icons/arrow-right';
 import { useTranslations } from 'use-intl';

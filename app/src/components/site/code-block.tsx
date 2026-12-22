@@ -1,5 +1,5 @@
 // A code block with a button that copies its text (ported from the starter's
-// docs/components/site/code-block.tsx). It renders plain first; when its language is one Shiki knows,
+// components/site/code-block.tsx). It renders plain first; when its language is one Shiki knows,
 // src/markdown/highlight.ts (its own chunk, loaded only now) highlights it after the page has painted,
 // as React elements (no HTML string).
 import CheckIcon from 'lucide-react/icons/check';

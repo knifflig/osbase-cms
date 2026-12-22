@@ -1,7 +1,7 @@
 // Code highlighting on demand (its own chunk, loaded only when a page has a code block, after the page
 // has painted): Shiki's core with its JavaScript regex engine (no WebAssembly), each language and the two
 // themes the styles expect (src/styles.css: --shiki-light, --shiki-dark) loaded when first needed.
-// Languages are the starter's list (docs/lib/markdown/hast.ts) with their common aliases; any other
+// Languages are the starter's list (lib/markdown/hast.ts) with their common aliases; any other
 // language stays plain text.
 import type { Root as Hast } from 'hast';
 import type { HighlighterCore, LanguageRegistration } from 'shiki/core';

@@ -1,4 +1,4 @@
-// A CMS file embedded in a body (![[file]]), ported from the starter's docs/components/cms/cms-media.tsx:
+// A CMS file embedded in a body (![[file]]), ported from the starter's components/cms/cms-media.tsx:
 // an image with its intrinsic size; anything else (or a file the page has no row for) its alt text.
 import { useTranslations } from 'use-intl';
 import type { MediaRow } from '@/cms/schemas';

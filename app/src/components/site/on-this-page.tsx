@@ -1,4 +1,4 @@
-// The page's own contents (its h2 and h3) as links (the starter's docs/components/site/on-this-page.tsx).
+// The page's own contents (its h2 and h3) as links (the starter's components/site/on-this-page.tsx).
 // While the reader scrolls, the section in view is marked (aria-current and the signal colour). The links
 // are plain #id anchors (as are the body's footnote and [[#Heading]] links): in history mode the browser
 // scrolls to them; in hash mode the router takes a fragment without `#/` as an anchor of the current

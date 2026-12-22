@@ -1,5 +1,5 @@
 // The title block of a page on the page grid, in the content column every page shares (from lg up,
-// columns 3–12); ported from the starter's docs/components/site/page-header.tsx.
+// columns 3–12); ported from the starter's components/site/page-header.tsx.
 import type { ReactNode } from 'react';
 import { FitDescription, FitTitle } from './fit-text';
 

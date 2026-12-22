@@ -1,4 +1,4 @@
-// The CMS menus (cms_menus rows, from the shell) as trees; ported from docs/lib/cms/menu.ts.
+// The CMS menus (cms_menus rows, from the shell) as trees; ported from lib/cms/menu.ts.
 import type { Shell } from './contract';
 
 /** The two menus every CMS site has (cms_menus.menu), in the header and the footer. */

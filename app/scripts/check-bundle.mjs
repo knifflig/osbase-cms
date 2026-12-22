@@ -244,10 +244,16 @@ export function checkBundle(root, outDir = 'dist') {
 	}
 
 	// CSS: no class that only unused library modules use
-	const usedText = [...tailwindInput(root, [...appFiles, ...used, 'index.html']), 'src/styles.css'].map((f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), 'utf8') : '')).join('\n');
-	const usedTokens = classTokens(usedText);
-	// index.html and src/styles.css are in usedText: their hand-written classes count as used
-	const usedWords = wordsOf(usedText);
+	// the files Tailwind scanned, less the gallery and the unused library modules (a gallery that leaked
+	// into the build puts them in its list), each read on its own: a quote left open in one file (an
+	// apostrophe in a comment) must not change how the next one is read
+	const unusedLibrary = (f) => f.startsWith(GALLERY) || (isLibrary(f) && !used.has(f));
+	const usedTexts = [...tailwindInput(root, [...appFiles, ...used, 'index.html']), 'src/styles.css']
+		.filter((f) => !unusedLibrary(f))
+		.map((f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), 'utf8') : ''));
+	const usedTokens = new Set(usedTexts.flatMap((text) => [...classTokens(text)]));
+	// index.html and src/styles.css are among them: their hand-written classes count as used
+	const usedWords = new Set(usedTexts.flatMap((text) => [...wordsOf(text)]));
 	const css = Object.values(manifest)
 		.flatMap((e) => [...(e.css ?? []), ...(e.file.endsWith('.css') ? [e.file] : [])])
 		.filter((f, i, list) => list.indexOf(f) === i)

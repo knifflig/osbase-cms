@@ -1,4 +1,4 @@
-// The CMS reads the views need besides cms_resolve (the starter's docs/lib/cms/queries.ts and
+// The CMS reads the views need besides cms_resolve (the starter's lib/cms/queries.ts and
 // supabase.ts read them on the server; here the browser reads the same views with plain fetch, through
 // src/cms/rest.ts, so a signed-in reader's token counts). Each answer is one promise, kept in memory for
 // this visit (privacy: nothing is stored), so use() gets the same promise on every render and pages that

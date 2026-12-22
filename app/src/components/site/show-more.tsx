@@ -1,5 +1,5 @@
 // A list that shows `step` items and a button for the next `step` (the starter's
-// docs/components/site/show-more.tsx): the listing's pagination. The button moves focus to the first item
+// components/site/show-more.tsx): the listing's pagination. The button moves focus to the first item
 // it reveals. Unlike the starter's static pages, the app renders only the visible items.
 import { Children, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';

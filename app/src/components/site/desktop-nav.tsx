@@ -1,6 +1,6 @@
 // ReUI's navigation menu (@reui/c-navigation-menu-1), ported from the starter's
-// components/site/desktop-nav.tsx: items in the trigger style, in ink at body size; the item of the section
-// the page is in (data-here) gets a 2px signal bar on the bar's bottom edge. An item with children opens a
+// components/site/desktop-nav.tsx: items in the trigger style, quiet until hovered; the item of the section
+// the page is in (data-here) underlined in the signal colour, at the bar's bottom edge. An item with children opens a
 // panel with the item itself (a trigger is a button, so its page is the panel's first link) and its
 // children (Base UI's navigation menu: Enter/Space opens, arrows move, Escape closes). Links are plain
 // <a>: the router intercepts them (src/router/router.ts).
@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils';
 
 const item = cn(
 	navigationMenuTriggerStyle(),
-	'relative text-base font-normal whitespace-nowrap text-foreground hover:bg-transparent hover:text-signal focus:bg-transparent data-popup-open:bg-transparent data-popup-open:text-signal data-here:after:absolute data-here:after:inset-x-2.5 data-here:after:bottom-[calc((2.25rem-var(--header-height))/2)] data-here:after:h-0.5 data-here:after:bg-signal',
+	'font-ui font-normal whitespace-nowrap text-muted-foreground hover:text-foreground data-popup-open:text-foreground data-here:text-foreground data-here:underline data-here:decoration-signal data-here:decoration-2 data-here:underline-offset-[1.15em]',
 );
 
 type Current = 'page' | 'true' | undefined;
@@ -32,7 +32,7 @@ export function DesktopNav({ items, path, label, external }: { items: MenuItem[]
 	const target = (i: MenuItem, mark: Current = here(i)) =>
 		i.external ? <a href={i.href} {...newTab} /> : <a href={i.href} hrefLang={i.hrefLang} aria-current={mark} />;
 	return (
-		<NavigationMenu aria-label={label} align="end">
+		<NavigationMenu aria-label={label} align="start">
 			<NavigationMenuList className="gap-1">
 				{items.map((i, n) =>
 					i.children.length ? (

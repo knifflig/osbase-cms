@@ -33,7 +33,7 @@ export function homePath(shell: Shell, lang: string): string {
 /**
  * Where an address without a page of its own goes before asking the CMS: the site's root to the main
  * language's home; a language's prefix without a home page to the home it borrows (the starter's
- * homeRedirects, docs/lib/cms/queries.ts). null when the CMS should resolve the address.
+ * homeRedirects, lib/cms/queries.ts). null when the CMS should resolve the address.
  */
 export function homeRedirect(shell: Shell, path: string): string | null {
 	const main = mainSite(shell);

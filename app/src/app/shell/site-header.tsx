@@ -1,6 +1,6 @@
 'use no memo';
 // The header bar (ported from the starter's components/site-header.tsx): the site's title (from the CMS,
-// per language) linking the language's home, the header menu at the end, the languages and the colour
+// per language) linking the language's home, the header menu, the languages and the colour
 // scheme. From lg up everything sits in the bar; below, and whenever the menu does not fit the bar, a menu
 // button opens the whole menu in a sheet. The logo (a URL or a cms_media key, signed like every CMS image)
 // comes with the views' chunk (src/components/site/site-logo.tsx).
@@ -33,7 +33,7 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 	return (
 		<header className="sticky top-0 z-40 border-b bg-background">
 			<HeaderBar className="group/bar page-width flex h-(--header-height) items-center gap-6">
-				<a href={router.href(homePath(shell, lang))} className="flex shrink-0 items-center gap-2.5 rounded-md text-lg font-semibold whitespace-nowrap">
+				<a href={router.href(homePath(shell, lang))} className="flex shrink-0 items-center gap-2.5 rounded-md text-base font-semibold tracking-tight whitespace-nowrap">
 					{site?.logo && (
 						// a logo that cannot load leaves its place empty, never the page
 						<ErrorBoundary fallback={() => null}>
@@ -44,8 +44,9 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 					)}
 					{!wordmark && <span>{title}</span>}
 				</a>
-				<div className="hidden min-w-0 flex-1 items-center justify-end gap-6 self-stretch lg:flex">
-					<div data-nav-slot className="-mx-1 flex min-w-0 flex-1 [scrollbar-width:none] items-center justify-end-safe self-stretch overflow-x-auto px-1 group-data-collapsed/bar:invisible">
+				<div className="hidden min-w-0 flex-1 items-center justify-between gap-6 lg:flex">
+					{/* room for the focus outline at the edges; hidden (and out of the tab order) when it overflows */}
+					<div data-nav-slot className="-mx-1 -my-1 min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto px-1 py-1 group-data-collapsed/bar:invisible">
 						<DesktopNavLazy items={items} path={path} label={t('mainNav')} external={t('externalLink')} />
 					</div>
 					<div className="flex items-center gap-3">

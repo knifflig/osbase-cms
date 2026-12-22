@@ -18,7 +18,7 @@ export type { MediaRow };
 
 const text = z.nullable(z.string());
 
-// cms_paths and cms_relations (ported from docs/lib/cms/types.ts, as src/cms/schemas.ts)
+// cms_paths and cms_relations (ported from lib/cms/types.ts, as src/cms/schemas.ts)
 export const pathRow = z.looseObject({
 	lang: z.string(),
 	path: z.string(),

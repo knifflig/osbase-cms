@@ -1,5 +1,5 @@
 // A CMS image cropped to a fixed frame (cards, author pictures, a post's cover), ported from the
-// starter's docs/components/site/cover.tsx: the frame keeps its shape while the image loads and when it is
+// starter's components/site/cover.tsx: the frame keeps its shape while the image loads and when it is
 // missing, so grids stay even. Without an image the frame stays an empty raised well.
 import type { MediaRow } from '@/cms/schemas';
 import { cx } from '@/lib/cx';

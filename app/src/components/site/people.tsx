@@ -1,4 +1,4 @@
-// A post's authors (the starter's docs/components/site/people.tsx): a small round picture (the author
+// A post's authors (the starter's components/site/people.tsx): a small round picture (the author
 // entry's cover, else an empty round well of the same size, so the names never move when the pictures
 // arrive) and the name, linking the author's page; and one author's box at the end of a post.
 import { cx } from '@/lib/cx';

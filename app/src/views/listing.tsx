@@ -1,4 +1,4 @@
-// A listing (cms_resolve kind `listing`), ported from the starter's docs/components/cms/listing-view.tsx:
+// A listing (cms_resolve kind `listing`), ported from the starter's components/cms/listing-view.tsx:
 // the overview of a content base (its posts, newest first: single posts and start pages of multipage
 // posts) or of a public collection (its entries, in the collection's order), with the title and
 // description the CMS settings give it. Posts show 12 at a time ("Show more"), with the categories as

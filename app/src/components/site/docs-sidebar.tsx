@@ -1,4 +1,4 @@
-// The contents of a multipage post (the starter's docs/components/site/docs-sidebar.tsx): every page as
+// The contents of a multipage post (the starter's components/site/docs-sidebar.tsx): every page as
 // a tree, the current one marked (aria-current, weight and the signal colour). The start page heads it.
 import { useTranslations } from 'use-intl';
 import { cx } from '@/lib/cx';
