@@ -35,6 +35,7 @@ export type ErrorCode =
 	| 'plugin-enable'
 	| 'website-node-only'
 	| 'website-supabase'
+	| 'website-unregistered'
 	| 'website-host'
 	| 'website-lookup'
 	| 'website-site-key'
@@ -254,13 +255,14 @@ export class LogWriteError extends CmsError {
 
 /** The website preview can't start: what is missing, and where to set it. */
 export class WebsiteSetupError extends CmsError {
-	readonly code: 'website-node-only' | 'website-supabase';
+	readonly code: 'website-node-only' | 'website-supabase' | 'website-unregistered';
 
 	/**
 	 * `node-only`: a step that needs Node's modules (the local server and the computer's cache folder,
 	 * src/adapters/node.ts) was reached outside the desktop app; `detail` names the module.
+	 * `unregistered`: the database says the vault is no site of the signed-in user (src/features/website/site-key.ts).
 	 */
-	constructor(reason: 'node-only' | 'supabase', detail = '') {
+	constructor(reason: 'node-only' | 'supabase' | 'unregistered', detail = '') {
 		const messages = {
 			'node-only': [
 				`Node's ${detail === '' ? 'modules are' : `module ${detail} is`} only in the desktop app: the local website server and its cache folder can't be used here.`,
@@ -270,9 +272,10 @@ export class WebsiteSetupError extends CmsError {
 				`SupaBase Jump has no ${detail === '' ? 'Supabase URL, publishable key or vault ID' : detail}.`,
 				'The website reads from the Supabase project SupaBase Jump syncs with. Install SupaBase Jump and finish its setup first.',
 			],
+			unregistered: ['The vault is not registered as a site.', 'This vault has no website yet. Open the website preview and follow the setup helper to register it.'],
 		} as const;
 		super(messages[reason][0], messages[reason][1], { reason, detail });
-		this.code = ({ 'node-only': 'website-node-only', supabase: 'website-supabase' } as const)[reason];
+		this.code = ({ 'node-only': 'website-node-only', supabase: 'website-supabase', unregistered: 'website-unregistered' } as const)[reason];
 	}
 }
 

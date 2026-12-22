@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(87);
+select plan(88);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -372,6 +372,8 @@ select pg_temp.sign_out();
 set local role anon;
 select is(public.cms_site_key('w1'), null, 'cms_site_key: anyone not signed in gets nothing');
 reset role;
+select matches(pg_get_functiondef('public.cms_site_key(text)'::regprocedure), 'cms\.site_key\(p_vault\)',
+  'cms_site_key: the mapping is cms.site_key''s (one mapping in SQL)');
 
 -- live off: nothing is sent, also not when the settings change
 delete from realtime.messages;

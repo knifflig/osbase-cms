@@ -56,8 +56,8 @@ function jump() {
 		rows: ROWS as unknown[],
 		/** cms_note_paths rejects (offline). */
 		pathsThrow: false,
-		/** What cms_site_key answers: by default the vault is no site yet (the key from the vault id is used). */
-		siteKey: { data: null as unknown, error: null as unknown },
+		/** What cms_site_key answers: by default the vault is registered under the key made from its vault id. */
+		siteKey: { data: 'crumb-co' as unknown, error: null as unknown },
 		/** The sites cms_shell and cms_note_paths were asked for. */
 		sites: [] as unknown[],
 	};
@@ -322,11 +322,35 @@ describe('the setup helper', () => {
 		expect(new Set(j.state.sites)).toEqual(new Set(['dev']));
 		const config = JSON.parse(fromBase64url(/&cms=([\w-]+)$/.exec(frame(view)!.src)![1]!)) as { site: string };
 		expect(config.site).toBe('dev');
-		// registered under the key from the vault id: the same
-		j.state.siteKey = { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.cms_site_key' } };
+		// a transient error of cms_site_key: the key found is kept, the setup helper still checks dev
+		j.state.siteKey = { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
 		j.state.sites = [];
 		expect((await plugin.website.setup.check()).steps.every((s) => s.status === 'done')).toBe(true);
+		expect(j.state.sites).toEqual(['dev']);
+		// unregistered meanwhile (the database answers null to the owner): the site step is to register
+		j.state.siteKey = { data: null, error: null };
+		j.state.sites = [];
+		const progress = await plugin.website.setup.check();
+		expect(progress.steps.find((s) => s.id === 'database')?.status).toBe('done');
+		expect(progress.steps.find((s) => s.id === 'site')).toMatchObject({ status: 'current', hint: 'unregistered' });
 		expect(j.state.sites).toEqual(['crumb-co']);
+		await plugin.website.stop();
+	});
+
+	test("an unregistered vault whose key from the vault id is a stranger's site: the setup helper asks to register it, the preview shows no frame", async ({ app, plugin }) => {
+		fakeServer(plugin);
+		const j = jump();
+		// cms_shell answers for the slug (a stranger's published site); cms_site_key answers null to this owner
+		j.state.siteKey = { data: null, error: null };
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		const progress = await plugin.website.setup.check();
+		expect(progress.ready).toBe(false);
+		expect(progress.steps.find((s) => s.id === 'site')).toMatchObject({ status: 'current', hint: 'unregistered' });
+		expect(j.state.sites).toEqual(['crumb-co']);
+		const view = await openPreview(app, await app.note('pages/home.md'));
+		expect(frame(view)).toBeNull();
+		await expect(plugin.website.config()).rejects.toMatchObject({ code: 'website-unregistered' });
+		expect(await plugin.website.addressOf('pages/home.md')).toBeNull();
 		await plugin.website.stop();
 	});
 

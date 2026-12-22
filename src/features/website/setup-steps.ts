@@ -13,6 +13,7 @@ import { customAppActive } from '../../core/settings/defaults';
 import { SETUP_SQL } from '../../core/sql/bundle';
 import { registerSiteSql } from '../../core/sql/register';
 import { apiVersionOf, type AppCheck, customAppCheck, type SetupFix, type SetupProgress, setupProgress, shellChecks, type StepCheck, UNREACHABLE } from '../../core/website/setup';
+import { siteKey } from '../../core/website/url';
 import { logger } from '../../log/logger';
 import type OsbaseCmsPlugin from '../../main';
 import { showSql } from '../setup/setup';
@@ -70,9 +71,12 @@ export class WebsiteSetup {
 		const jump = getJumpStatus(app);
 		const hint = jump.supabaseUrl === null ? 'no-url' : jump.anonKey === null ? 'no-key' : jump.vaultId === null ? 'no-vault-id' : jump.syncConfig === false ? 'sync-off' : null;
 		if (hint !== null || jump.vaultId === null) return [...checks, { id: 'connected', ok: false, hint: hint ?? 'no-vault-id' }];
-		const shell = (await jumpAccessToken(app)) === null ? null : await readShell(app, await this.siteKeys.key(jump.vaultId, true));
-		if (shell === null) return [...checks, { id: 'connected', ok: false, hint: 'signed-out' }];
-		const database = shellChecks(shell, REQUIRED_API);
+		const found = (await jumpAccessToken(app)) === null ? null : await this.siteKeys.lookup(jump.vaultId, true);
+		// not registered: cms_shell is still asked for the API version, under the key made from the vault id
+		const shell = found === null ? null : await readShell(app, found.state === 'unregistered' ? siteKey(jump.vaultId) : found.key);
+		if (found === null || shell === null) return [...checks, { id: 'connected', ok: false, hint: 'signed-out' }];
+		// ... but a site at that key is not this vault's (it may be a stranger's): the site step is to register
+		const database = shellChecks(shell, REQUIRED_API).map((c): StepCheck => (c.id === 'site' && found.state === 'unregistered' ? { id: 'site', ok: false, hint: 'unregistered' } : c));
 		const all = [...checks, { id: 'connected', ok: true } as StepCheck, ...database];
 		if (database.some((c) => !c.ok)) return all;
 		const active = customAppActive(this.plugin.settings.website);

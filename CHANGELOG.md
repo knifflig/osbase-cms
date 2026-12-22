@@ -29,7 +29,7 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - A page in the preview for a note that isn't on your website, saying why and what to do, and one for a website that can't load (for example offline), with **Try again**
 - The preview's pages (Set up your website, not on the website, can't load) have the website app's design and follow the theme settings and Obsidian's light or dark mode, also with a custom app. A custom app that can't be used adds the step **Custom app works** to the checklist, with **Check again** and **Use the app osBase CMS delivers**
 - A sitemap (`cms_sitemap`) and an RSS feed per language (`cms_feed`), served as XML by your Supabase project
-- A site registered under a key of its own (`cms.register_site('<vault id>', '<key>')`) works in the preview and the setup helper: the plugin asks the database which key the vault is registered under, and uses the key made from the vault ID only while it can't say (SupaBase Jump signed out, the vault not registered yet, an older database)
+- A site registered under a key of its own (`cms.register_site('<vault id>', '<key>')`) works in the preview and the setup helper: the plugin asks the database which key the vault is registered under, and only while it can't say (SupaBase Jump signed out, an older database, offline) uses the key it found last, else the key made from the vault ID. A vault the database says is no site gets the setup helper's register step, also when another user's site has the key made from its vault ID
 
 ### Changed
 

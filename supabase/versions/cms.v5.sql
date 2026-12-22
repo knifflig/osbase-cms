@@ -3015,10 +3015,10 @@ grant execute on function public.cms_note_paths(text) to anon, authenticated;
 -- (supabase.rpc('cms_site_key', {p_vault})). A site may have a key of its own (cms.register_site(vault,
 -- key)), so the plugin asks with SupaBase Jump's vault id instead of assuming the key made from it.
 -- Only the owner, as cms_note_paths: vault ids are not public, and nobody else needs to map one to a
--- site. Anyone else, a vault that is no site and a null: null. Never raises.
+-- site. Anyone else, a vault that is no site and a null: null. Never raises. The mapping is cms.site_key's.
 create function public.cms_site_key(p_vault text) returns text
 language sql stable security definer set search_path = '' as $$
-  select s.key from cms.sites s where s.vault_id = p_vault and cms.can_edit(s.vault_id);
+  select cms.site_key(p_vault) where cms.can_edit(p_vault);
 $$;
 revoke all on function public.cms_site_key(text) from public, anon, authenticated;
 grant execute on function public.cms_site_key(text) to anon, authenticated;

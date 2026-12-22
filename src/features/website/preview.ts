@@ -93,6 +93,8 @@ export class WebsitePreview {
 	/** When the access token given last expires (seconds since 1970). */
 	private expiresAt: number | null = null;
 	private lastToken: string | null = null;
+	/** The site key the frames were given last (config). */
+	private lastSite: string | null = null;
 	private listeners = new Set<ConfigListener>();
 	private timer: number | null = null;
 	private lookup: { site: string; paths: NotePaths; at: number } | null = null;
@@ -204,11 +206,14 @@ export class WebsitePreview {
 		if (jump.vaultId === null) throw new WebsiteSetupError('supabase', 'vault ID');
 		const token = await jumpAccessToken(this.plugin.app);
 		const site = await this.siteKeys.key(jump.vaultId);
+		// the database says the vault is no site: the key made from its vault id may be someone else's
+		if (site === null) throw new WebsiteSetupError('unregistered');
 		const config: AppConfig = { supabaseUrl: jump.supabaseUrl.replace(/\/+$/, ''), key: jump.anonKey, site, preview: true, router: 'hash' };
 		if (token !== null) config.accessToken = token.accessToken;
 		this.served = servedConfig(config);
 		this.expiresAt = token?.expiresAt ?? null;
 		this.lastToken = token?.accessToken ?? null;
+		this.lastSite = site;
 		this.schedule();
 		return config;
 	}
@@ -218,7 +223,7 @@ export class WebsitePreview {
 		return homePath(this.plugin.settings);
 	}
 
-	/** Calls `listener` with every configuration that carries a new access token; returns the stop function. */
+	/** Calls `listener` with every configuration that carries a new access token or site key; returns the stop function. */
 	onConfig(listener: ConfigListener): () => void {
 		this.listeners.add(listener);
 		if (this.timer === null) this.schedule();
@@ -237,11 +242,12 @@ export class WebsitePreview {
 		this.timer = window.setTimeout(() => void this.refreshToken(), tokenRefreshDelay(this.expiresAt, this.now()));
 	}
 
-	/** Asks Jump for its token again and gives every frame the configuration if the token changed. */
+	/** Asks Jump for its token and the site's key again and gives every frame the configuration if either changed. */
 	async refreshToken(): Promise<void> {
 		this.timer = null;
 		if (this.stopped) return;
 		const before = this.lastToken;
+		const beforeSite = this.lastSite;
 		let config: AppConfig;
 		try {
 			config = await this.config();
@@ -251,8 +257,8 @@ export class WebsitePreview {
 			this.schedule();
 			return;
 		}
-		if (this.lastToken === before) return;
-		log.debug('The website preview gets a renewed sign-in.', { signedIn: this.lastToken !== null });
+		if (this.lastToken === before && this.lastSite === beforeSite) return;
+		log.debug('The website preview gets a renewed sign-in.', { signedIn: this.lastToken !== null, site: this.lastSite });
 		for (const l of this.listeners) l(config);
 	}
 

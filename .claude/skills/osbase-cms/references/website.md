@@ -303,8 +303,9 @@ is in each note's header.
 - **Configuration**: the frame's URL is `#<address>&cms=<base64url JSON>` with `{supabaseUrl, key, site,
   preview: true, router: "hash"}` from SupaBase Jump (its Supabase URL, `supabaseAnonKey`, and the site key: the one the
   vault is registered under, from `cms_site_key` through Jump's sign-in, asked once per vault id and anew on
-  each setup check; the slugified vault ID while the database can't say: Jump signed out, not registered, an
-  older database without the function, offline), plus `accessToken` while Jump is signed in. The app keeps the token in memory, hides its own
+  each setup check; while the database can't say (Jump signed out, an older database without the function,
+  offline) the key found last, else the slugified vault ID; when it answers null, the vault is no site: no
+  preview, and the setup helper asks to register it, even when a site has the slugified vault ID), plus `accessToken` while Jump is signed in. The app keeps the token in memory, hides its own
   sign-in and reads as that editor (drafts, members-only notes). Shortly before the token expires the
   plugin sets a new fragment with the renewed one; while Jump is signed out it asks again every minute.
   When Jump signs in or out, open previews reload. `/config.json` on the local server never has the token.

@@ -50,7 +50,7 @@ describe('Show on website', function () {
 				{ file_path: 'Welcome.md', path: '/en/welcome', lang: 'en' },
 				{ file_path: 'Second.md', path: '/en/second', lang: 'en' },
 			];
-			const shell = { sites: [{ site: 'e2e-vault', lang: 'en', main: true, home_path: '/en/' }], menus: [], theme_css: '', live: false, api_version: '99.0' };
+			const shell = { sites: [{ site: 'e2e-site', lang: 'en', main: true, home_path: '/en/' }], menus: [], theme_css: '', live: false, api_version: '99.0' };
 			const registry = (app as unknown as { plugins: { plugins: Record<string, unknown>; manifests: Record<string, unknown>; enabledPlugins: Set<string> } }).plugins;
 			registry.manifests['supabase-jump'] ??= { id: 'supabase-jump', name: 'SupaBase Jump', version: '1.2.5' };
 			registry.enabledPlugins.add('supabase-jump');
@@ -59,7 +59,14 @@ describe('Show on website', function () {
 				connection: {
 					client: {
 						auth: { getSession: async () => ({ data: { session: { access_token: 'e2e-token', expires_at: 4_000_000_000 } }, error: null }) },
-						rpc: async (fn: string) => ({ data: fn === 'cms_site_key' ? 'e2e-vault' : fn === 'cms_shell' ? shell : rows, error: null }),
+						// the vault is registered under a key of its own (not 'e2e-vault', made from the vault id): only the site
+						// cms_site_key names has a shell and notes, so the preview loads only when the plugin looks the key up
+						rpc: async (fn: string, args: Record<string, unknown>) => {
+							if (fn === 'cms_site_key') return { data: args['p_vault'] === 'e2e-vault' ? 'e2e-site' : null, error: null };
+							const ours = args['p_site'] === 'e2e-site';
+							if (fn === 'cms_shell') return { data: ours ? shell : { ...shell, sites: [] }, error: null };
+							return { data: ours ? rows : [], error: null };
+						},
 					},
 				},
 			};

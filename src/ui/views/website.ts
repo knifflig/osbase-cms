@@ -416,6 +416,12 @@ export class WebsiteView extends ItemView {
 			await this.reload();
 			return;
 		}
+		if (this.config !== null && this.config.site !== config.site) {
+			// another site: the app's loaded menus and routes are the old site's
+			log.debug('The site key changed to {site}: the website preview reloads.', { site: config.site });
+			await this.reload();
+			return;
+		}
 		this.config = config;
 		this.setFragment(configFragment(config));
 	}

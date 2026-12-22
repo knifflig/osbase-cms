@@ -125,9 +125,9 @@ export async function jumpAccessToken(app: App): Promise<JumpToken | null> {
 
 /**
  * The key of the site this vault is registered under, from `public.cms_site_key(vault)` through Jump's
- * signed-in client (only the site's owner gets it): `{ key }`, with key null when the vault is no site
- * (or the database answered something else); null when Jump is not signed in. Throws SiteKeyLookupError
- * (an older database without the function: PGRST202; offline).
+ * signed-in client (only the site's owner gets it): `{ key }`, with key null when the database answered
+ * null (the vault is no site of the signed-in user); null when Jump is not signed in. Throws
+ * SiteKeyLookupError (an older database without the function: PGRST202; offline; any other answer).
  */
 export async function readSiteKey(app: App, vaultId: string): Promise<{ key: string | null } | null> {
 	const client = jumpClient(app);
@@ -139,7 +139,9 @@ export async function readSiteKey(app: App, vaultId: string): Promise<{ key: str
 		throw new SiteKeyLookupError(vaultId, e);
 	}
 	if (answer.error !== null && answer.error !== undefined) throw new SiteKeyLookupError(vaultId, answer.error);
-	return { key: typeof answer.data === 'string' && answer.data !== '' ? answer.data : null };
+	if (answer.data === null) return { key: null };
+	if (typeof answer.data === 'string' && answer.data !== '') return { key: answer.data };
+	throw new SiteKeyLookupError(vaultId, new Error(`cms_site_key answered ${typeof answer.data}.`));
 }
 
 /**
