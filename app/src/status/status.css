@@ -13,8 +13,16 @@
 
    Fonts: none are loaded. A shadow root ignores @font-face, and the website's own faces (about 47 KB
    each as woff2) would not fit the plugin's budget; the faces fall back to the rest of each --font-*
-   stack (the system's sans-serif and monospace), and a theme's fonts are system fonts anyway. */
-@import "tailwindcss" source(none);
+   stack (the system's sans-serif and monospace), and a theme's fonts are system fonts anyway.
+
+   Kept small (it is inlined into the plugin): Tailwind's theme and utilities without its preflight; in
+   its place the few resets the pages' elements need (./preflight.css, before the design's base
+   styles). vite/status-css.ts then drops the fallbacks for browsers without color-mix(), the @property
+   rules a shadow root ignores, the rules for <html> and <body>, and the tokens nothing reads. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "./preflight.css" layer(base);
 @import "../design.css";
 @import "./generated/components.css";
 

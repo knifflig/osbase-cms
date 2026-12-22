@@ -1,0 +1,48 @@
+/* Tailwind's preflight (tailwindcss/preflight.css, 4.3.5), only for the elements the pages are made of:
+   div, span, h2, p, ol, li, button and Obsidian's svg icons */
+*,
+::before,
+::after {
+  box-sizing: border-box;
+  border: 0 solid;
+  margin: 0;
+  padding: 0;
+}
+:host {
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  tab-size: 4;
+  font-family: var(--font-body);
+  -webkit-tap-highlight-color: transparent;
+}
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-size: inherit;
+  font-weight: inherit;
+}
+ol,
+ul {
+  list-style: none;
+}
+svg {
+  display: block;
+  vertical-align: middle;
+}
+button {
+  font: inherit;
+  font-feature-settings: inherit;
+  font-variation-settings: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  opacity: 1;
+  background-color: transparent;
+  border-radius: 0;
+  appearance: button;
+}
+[hidden]:where(:not([hidden="until-found"])) {
+  display: none !important;
+}

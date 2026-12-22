@@ -7,12 +7,17 @@ import { statusComponents, statusShadow } from './vite/status-css.ts';
 
 export default defineConfig({
 	base: './',
-	plugins: [statusComponents(), tailwindcss(), statusShadow()],
+	// Tailwind's optimizer and Vite's minifier are off: statusShadow minifies for Obsidian's Chromium
+	plugins: [statusComponents(), tailwindcss({ optimize: false }), statusShadow()],
 	build: {
 		outDir: 'dist-status',
 		emptyOutDir: true,
 		copyPublicDir: false,
-		target: 'chrome120',
-		rollupOptions: { input: { status: 'src/status/status.css' }, output: { assetFileNames: '[name][extname]' } },
+		target: 'chrome123',
+		cssMinify: false,
+		rollupOptions: {
+			input: { status: 'src/status/status.css' },
+			output: { assetFileNames: '[name][extname]' },
+		},
 	},
 });
