@@ -66,12 +66,16 @@ does not). Build the tree from `depth` and `parent`.
 `supabase.rpc('cms_shell', { p_site })` returns what a website needs to start, as the reader may see it:
 `sites` (the `cms_site` rows, main language first), `menus` (the `cms_menus` rows), `theme_css`,
 `live` (change broadcasts on) and `api_version`. An unknown site answers empty lists, `''` and `false`.
-`theme_css` is the settings' `theme` as CSS: `:root{…}` with the tokens of the preset, density and font
-pair and the colours and radius set over them, then the custom CSS. The tokens are the website's
+`theme_css` is the settings' `theme` as CSS: `:root{…}` with the tokens of the preset, density and fonts
+and the colours and radius set over them, then the custom CSS (`customCss` for `customCssSource` `text`,
+the copied file's text `customCssFileText` for `file`). The tokens are the website's
 (`docs/app/globals.css`): `--ground`, `--ink`, `--ink-muted`, `--signal`, `--rule`, `--raised` (the palette
 the component tokens `--background`, `--card`, `--link`, … are made of), `--primary`,
-`--primary-foreground`, `--radius`, `--font-body`, `--font-display`, `--gutter`, `--grid-gap`,
-`--space-section`, `--space-title`. Put it in one `<style>` after the website's own stylesheet. The
+`--primary-foreground`, `--radius`, `--font-display` (headings), `--font-body` (text), `--font-code`
+(code), `--font-ui` (menus and buttons), `--gutter`, `--grid-gap`, `--space-section`, `--space-title`. A
+font is a system font stack (`THEME_FONT_STACKS` in `src/core/settings/theme.ts`), so the theme loads no
+font from elsewhere; `default` writes no token. The theme is meant for the app osBase CMS delivers; a
+custom app (`website.app`, `settings.md`) may ignore it. Put it in one `<style>` after the website's own stylesheet. The
 database cleans the custom CSS so that the theme loads nothing from another host: control characters
 and line breaks become spaces; comments, backslashes and `<` go; every `@import` goes; a `url()` stays
 only with a `data:` or same-site address (no `:` and not starting with `//`), any other is removed; a
@@ -261,8 +265,10 @@ browser (`app/README.md` for building, testing and deploying). What it does with
 The plugin shows the same build in its own view (`osbase-cms-website`, an iframe; `src/ui/views/website.ts`,
 `src/features/website/preview.ts`). Commands and the setting `website.place` are in `settings.md`.
 
-- **Where the build comes from**: `website-<version>.zip` of the plugin's version from the release
-  repository, SHA-256 checked, unpacked outside the vault: desktop in the computer's cache folder
+- **Where the build comes from**: `website-<version>.zip` of the plugin's version from the release of
+  `knifflig/osbase-cms` (the app osBase CMS delivers), or of the repository set as a custom app
+  (`website.app`), SHA-256 checked (built into the plugin for the delivered app, else the release's
+  `.sha256`), unpacked outside the vault: desktop in the computer's cache folder
   (`<cache>/osbase-cms/website/<owner>__<repo>/<version>`), served on `http://127.0.0.1:<port>` (port
   fixed per vault, 47000–47999); mobile in the app's cache folder through Capacitor's Filesystem
   (`osbase-cms/website/...` in `CACHE`), loaded from a `blob:` page whose `<base href>` is that folder;

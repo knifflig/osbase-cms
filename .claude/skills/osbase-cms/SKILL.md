@@ -115,7 +115,7 @@ ordering: `references/cms-syntax.md`.
 
 - `references/settings.md`: every setting with its default, how menus and Autodiscover work, the
   settings tab (Sync plugin with the Database steps, Website with Favicon, Logo and Preview in Obsidian
-  with Theme and live updates, Pages with Menus,
+  with Use custom app, Live updates and Theme (Colours, Fonts, Custom CSS), Pages with Menus,
   Content bases, Collections, Features with their complementary plugins and Autosetup, Logging),
   registering bases, collections and properties, Autosetup, the dashboard, the commands, the database
   setup. Read when a task touches configuration or a command.
