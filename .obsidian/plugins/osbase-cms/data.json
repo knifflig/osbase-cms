@@ -279,5 +279,36 @@
   },
   "features": {
     "multipage": true
+  },
+  "theme": {
+    "preset": "default",
+    "colors": {
+      "background": "",
+      "foreground": "",
+      "muted": "",
+      "accent": "",
+      "border": "",
+      "surface": "",
+      "primary": "",
+      "primaryForeground": ""
+    },
+    "radius": "",
+    "density": "comfortable",
+    "fonts": {
+      "headings": "default",
+      "text": "default",
+      "code": "default",
+      "ui": "default"
+    },
+    "customCss": "",
+    "customCssSource": "text",
+    "customCssFile": "",
+    "customCssFileText": ""
+  },
+  "live": true,
+  "website": {
+    "app": "",
+    "port": null,
+    "place": "beside"
   }
 }
