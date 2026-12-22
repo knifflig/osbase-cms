@@ -17,7 +17,7 @@ import { homePath, siteFor } from '@/cms/site';
 import { textDirection } from '@/i18n/direction';
 import { useRouter } from '@/router/context';
 import { ErrorBoundary } from '../error-boundary';
-import { SiteFavicon, SiteLogo } from '@/views/registry';
+import { SiteFavicon, SiteLogo, ThemeFonts } from '@/views/registry';
 
 // sign-in: its own chunk, so the first page's JavaScript stays within its budget
 const AccountButton = lazy(() => import('@/auth/account-button'));
@@ -49,6 +49,14 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 					)}
 					{!wordmark && <span>{title}</span>}
 				</a>
+				{/* the theme's fonts from the vault, signed (only a theme that has some) */}
+				{shell.theme_css.includes('cms-media:') && (
+					<ErrorBoundary fallback={() => null}>
+						<Suspense>
+							<ThemeFonts css={shell.theme_css} />
+						</Suspense>
+					</ErrorBoundary>
+				)}
 				{/* always mounted: a favicon that goes away is taken out of the document again */}
 				<ErrorBoundary fallback={() => null}>
 					<Suspense>

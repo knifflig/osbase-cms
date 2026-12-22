@@ -2,7 +2,7 @@
 // script asked for, sets up the CMS client and the router, and loads the page's messages meanwhile.
 import type { Boot } from '@/boot/start';
 import { followHandoff, lendToken } from '@/auth/borrowed';
-import { cmsPath, injectTheme, trustsFragment } from '@/boot/start';
+import { cmsPath, injectTheme, trustsFragment, withoutVaultFonts } from '@/boot/start';
 import { initCms, type Cms } from '@/cms/client';
 import { createPages } from '@/cms/pages';
 import { langOf } from '@/cms/site';
@@ -64,7 +64,7 @@ export async function init(boot: Boot, win: Window = window): Promise<App> {
 	const path = router.location().path;
 	const shell = await (await validate).loadShell(config, boot.shell);
 	if (!shell.sites.length) throw new UnknownSiteError(config.site);
-	injectTheme(shell.theme_css, win.document);
+	injectTheme(withoutVaultFonts(shell.theme_css), win.document);
 	const pages = createPages(config, { ...share, max: pageCacheSize(config.preview), scoped: scopedPage });
 	if (boot.path && !share) pages.seed(boot.path, boot.resolve);
 	const cms = initCms(config, shell, pages);

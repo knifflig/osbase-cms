@@ -11,6 +11,7 @@ export { default as listing } from './listing';
 export { default as notFound } from './not-found';
 export { SiteLogo } from '@/components/site/site-logo';
 export { SiteFavicon } from '@/components/site/site-favicon';
+export { ThemeFonts } from '@/components/site/theme-fonts';
 // for the background warm-up (src/app/warm-up.ts)
 export { warmPage } from './warm';
 export { paths, quiet } from './data';

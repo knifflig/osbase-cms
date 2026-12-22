@@ -9,7 +9,7 @@
 // its own goes to the home it borrows before asking the CMS.
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
 import { IntlProvider, useTranslations } from 'use-intl';
-import { injectTheme } from '@/boot/start';
+import { injectTheme, withoutVaultFonts } from '@/boot/start';
 import type { Cms } from '@/cms/client';
 import type { Resolved } from '@/cms/schemas';
 import { scopeOf } from '@/cms/scope';
@@ -98,7 +98,7 @@ function Site({ cms, prefetcher, onShown }: { cms: Cms; prefetcher: Prefetcher; 
 		() => cms.pages.state(path),
 	);
 
-	useEffect(() => injectTheme(shell.theme_css, document), [shell.theme_css]);
+	useEffect(() => injectTheme(withoutVaultFonts(shell.theme_css), document), [shell.theme_css]);
 	useEffect(() => {
 		if (redirect) router.navigate(redirect, { replace: true });
 		else if (!(import.meta.env.DEV && path === '/_ui')) cms.pages.load(path).catch(() => undefined);

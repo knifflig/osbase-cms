@@ -93,6 +93,14 @@ export function cmsPath(loc: Pick<Location, 'pathname' | 'hash'>, baseURI: strin
 }
 
 /**
+ * The theme without its vault fonts (`url("cms-media:<key>")`, API 2.4), which need a signed URL first:
+ * their rules go into <style id="cms-fonts"> once signed (src/components/site/theme-fonts.tsx). The app
+ * injects this; the boot script injects the theme as it is, which is safe because a font loads only for
+ * text in its family and the boot skeleton has none (the app replaces the theme before it renders text).
+ */
+export const withoutVaultFonts = (css: string): string => css.replace(/@font-face\s*\{[^{}]*cms-media:[^{}]*\}/g, '');
+
+/**
  * Puts the site's theme into one <style id="cms-theme"> (replaced, never duplicated), as the last element
  * of <head>: theme_css sets the same :root tokens as the app's stylesheet and wins by coming after it
  * (the dev server adds its styles later, so the app calls this again once it has mounted).

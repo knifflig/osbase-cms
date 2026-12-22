@@ -264,6 +264,13 @@ describe('the views', () => {
 		expect(again.element.querySelector('footer [data-reference]')).toBeNull();
 	});
 
+	it('signs the theme\'s vault fonts and writes their rules with the signed URLs', async () => {
+		const shell = { ...crumbShell(), theme_css: '@font-face{font-family:"Lora";src:url("cms-media:u/site/TG9yYQ.woff2") format("woff2");font-display:swap}\n:root{--font-display:"Lora", serif}' };
+		await mount('/en/nope', shell);
+		await vi.waitFor(() => expect(document.getElementById('cms-fonts')?.textContent).toContain('/storage/v1/object/sign/vault-attachments/u/site/TG9yYQ.woff2?token=t'), { timeout: 5000 });
+		expect(document.getElementById('cms-theme')?.textContent).not.toContain('cms-media:');
+	});
+
 	it('a collection entry shows its body when the read of the posts linking to it fails', async () => {
 		const path = '/en/authors/mia';
 		const answer = { ...dough, entry: { ...dough.entry, area: 'collection', base: 'authors', path, post: null, prev: null, next: null, title: 'Mia', body: 'Mia bakes the bread.' } };

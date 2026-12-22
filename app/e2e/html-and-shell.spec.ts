@@ -328,3 +328,23 @@ test('the theme\'s link colour, type scale and line length reach a note\'s body;
 	});
 	expect(Math.abs(width - ch)).toBeLessThan(1);
 });
+
+test('a custom font from the vault is signed like a CMS file; its cms-media: address never reaches the network', async ({ page }) => {
+	const asked: string[] = [];
+	page.on('request', (r) => asked.push(r.url()));
+	let key = '';
+	await entryWith(page, `/${PAGE}`, (answer) => {
+		key = String(answer.media[0]?.key ?? '');
+	});
+	await page.goto(PAGE);
+	await expect(page.locator('[data-view="entry"]')).toBeVisible();
+	expect(key).not.toBe('');
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+	await shellWith(page, (shell) => {
+		shell.theme_css = `@font-face{font-family:"Vault Probe";src:url("cms-media:${key}") format("woff2");font-display:swap}\n:root{--font-display:"Vault Probe", serif}`;
+	});
+	await page.reload();
+	await expect.poll(() => page.evaluate(() => document.getElementById('cms-fonts')?.textContent ?? '')).toContain('/storage/v1/object/sign/vault-attachments/');
+	expect(await page.evaluate(() => document.getElementById('cms-theme')?.textContent ?? '')).not.toContain('cms-media:');
+	expect(asked.filter((u) => u.startsWith('cms-media:'))).toEqual([]);
+});

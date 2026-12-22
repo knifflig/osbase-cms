@@ -102,7 +102,7 @@ The site's theme (the plugin's theme settings, sent as `theme_css` by `cms_shell
 | `--rule`, `--raised` | hairlines, the one raised surface (code, image wells, callouts) |
 | `--primary`, `--primary-foreground` | buttons |
 | `--radius` | corners |
-| `--font-display`, `--font-body`, `--font-code`, `--font-ui` | headings, running text, code, and menus, buttons and labels (`--font-ui` is `--font-body` unless set); custom fonts arrive as `@font-face` rules before the `:root` rule |
+| `--font-display`, `--font-body`, `--font-code`, `--font-ui` | headings, running text, code, and menus, buttons and labels (`--font-ui` is `--font-body` unless set); custom fonts arrive as `@font-face` rules before the `:root` rule: a font from an https address as it is, a font file of the vault as `url("cms-media:<Storage key>")`, which the app signs like any CMS file and writes into `<style id="cms-fonts">` (`src/components/site/theme-fonts.tsx`); one it can't sign is left out |
 | `--link` | links in a note's body (`--ink` unless set) |
 | `--font-size-base`, `--type-ratio` | a modular type scale: step n is base × ratioⁿ (ratio 1.2 unless set), the three largest steps smaller on narrow screens; without a base the fluid default scale |
 | `--measure` | the line length of a note's body (`62ch` unless set) |
