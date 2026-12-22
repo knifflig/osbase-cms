@@ -75,7 +75,7 @@ the component tokens `--background`, `--card`, `--link`, … are made of), `--pr
 (code), `--font-ui` (menus and buttons), `--gutter`, `--grid-gap`, `--space-section`, `--space-title`. A
 font is a system font stack (`THEME_FONT_STACKS` in `src/core/settings/theme.ts`), so the theme loads no
 font from elsewhere; `default` writes no token. The theme is meant for the app osBase CMS delivers; a
-custom app (`website.app`, `settings.md`) may ignore it. Put it in one `<style>` after the website's own stylesheet. The
+custom app (`website.useCustomApp`, `website.app`, `settings.md`) may ignore it. Put it in one `<style>` after the website's own stylesheet. The
 database cleans the custom CSS so that the theme loads nothing from another host: control characters
 and line breaks become spaces; comments, backslashes and `<` go; every `@import` goes; a `url()` stays
 only with a `data:` or same-site address (no `:` and not starting with `//`), any other is removed; a
@@ -263,11 +263,13 @@ browser (`app/README.md` for building, testing and deploying). What it does with
 ### In Obsidian: **Show on website**
 
 The plugin shows the same build in its own view (`osbase-cms-website`, an iframe; `src/ui/views/website.ts`,
-`src/features/website/preview.ts`). Commands and the setting `website.place` are in `settings.md`.
+`src/features/website/preview.ts`). Commands and the settings (Publishing: `website.previews`,
+`website.place`, `website.useCustomApp`, `website.app`) are in `settings.md`. With Previews off there is
+no preview at all: no globes, no commands, no frame, no local server.
 
 - **Where the build comes from**: `website-<version>.zip` of the plugin's version from the release of
   `knifflig/osbase-cms` (the app osBase CMS delivers), or of the repository set as a custom app
-  (`website.app`), SHA-256 checked (built into the plugin for the delivered app, else the release's
+  (`website.app`, while **Use custom app** is on), SHA-256 checked (built into the plugin for the delivered app, else the release's
   `.sha256`), unpacked outside the vault: desktop in the computer's cache folder
   (`<cache>/osbase-cms/website/<owner>__<repo>/<version>`), served on `http://127.0.0.1:<port>` (port
   fixed per vault, 47000–47999); mobile in the app's cache folder through Capacitor's Filesystem

@@ -23,12 +23,12 @@ code disagree, the code wins, and you fix this skill (and say so). Where to look
 | Settings, defaults, which folder makes a note what | `src/core/settings/` (`DEFAULT_SETTINGS`, `normalizeSettings`), `src/core/location/locate.ts`, `src/core/rules/` (`valueFits`, `nameProblem`) |
 | Attachments folders, where new attachments go | `src/core/location/folders.ts` (`attachmentFolderFor`), `src/adapters/attachments.ts` |
 | Menus, Autodiscover | `src/ui/settings/pages.ts`, `src/core/menus.ts`, `src/features/structure/menus.ts`; `public.cms_menus` in the setup SQL |
-| Autosetup (folders, home and footer pages), complementary plugins' Autosetup | `src/features/structure/manage.ts` (`autosetup`), `src/features/setup/plugins.ts` |
+| Autosetup (folders, home page, footer pages in pages/footer, About us), complementary plugins' Autosetup | `src/features/structure/manage.ts` (`autosetup`), `src/features/setup/plugins.ts` |
 | Dashboard `CMS.base`, Repair dashboard | `src/core/dashboard/base.ts`, `src/features/dashboard/commands.ts` |
 | Built-in properties per kind of note | `src/core/schema/properties.ts` (`PROPERTIES`) |
 | Rules for one note, issue codes | `src/core/schema/validate.ts`, `src/features/check/check.ts` |
 | Command names | `src/features/*/commands.ts` |
-| The website preview in Obsidian (Show on website, its commands, `website.place`, the build download, the lent sign-in) | `src/ui/website.ts`, `src/ui/views/website.ts`, `src/features/website/`, `src/adapters/website-host.ts`, `src/adapters/jump.ts`, `src/ui/settings/preview.ts` |
+| The website preview in Obsidian (Show on website, its commands, `website.place`, the build download, the lent sign-in) | `src/ui/website.ts`, `src/ui/views/website.ts`, `src/features/website/`, `src/adapters/website-host.ts`, `src/adapters/jump.ts`, `src/ui/settings/publishing.ts` |
 | Settings tab | `src/ui/settings/` (`tab.ts` and a file per page) |
 | New notes' starting properties | `src/core/templates.ts` |
 | Addresses, visibility, views, issues across notes, created/updated and history, sharing drafts | the latest `supabase/versions/cms.vN.sql` (one full file per schema version; released ones never change) |
@@ -48,7 +48,8 @@ vault/
 │   ├── home.de.md            home page of another language (/de), if the site has one
 │   ├── About.md              a page: /en/about
 │   ├── Guide/Guide.md        a section (folder note): /en/guide; Guide/Install.md: /en/guide/install
-│   ├── Contact.md, Imprint.md, Privacy policy.md   draft footer pages made by Autosetup
+│   ├── About us.md           draft header page made by Autosetup: /en/about-us
+│   ├── footer/Contact.md, Imprint.md, Privacy policy.md   draft footer pages made by Autosetup (/en/contact …)
 │   └── _attachments/         new images of pages go here (notes here are not pages)
 ├── content/                  the content folder: one folder per registered content base
 │   └── posts/                content base "posts" (the default): address /en/posts/<slug>
@@ -71,7 +72,7 @@ vault/
   post) is not part of the site (the plugin reports `not-processed`). New attachments of a CMS note go
   to its area's attachments folder by themselves (`pages/_attachments`, `content/posts/_attachments`,
   `collections/authors/_attachments`); other notes keep Obsidian's own attachment setting. With the
-  feature Multipage content on (Settings → Features; needs Folder notes), in a content base a
+  feature Multipage content on (Settings → Other features; needs Folder notes), in a content base a
   subfolder is a **multipage post** and needs a start page named like the folder (`posts/My book/My book.md`), or its notes get no address (`missing-start-page`).
 - **Only registered properties are processed.** The built-in properties of the note's kind, plus the
   properties the settings register; anything else is ignored (`not-registered`).
@@ -114,9 +115,10 @@ ordering: `references/cms-syntax.md`.
 ## References: read the one you need
 
 - `references/settings.md`: every setting with its default, how menus and Autodiscover work, the
-  settings tab (Sync plugin with the Database steps, Website with Favicon, Logo and Preview in Obsidian
-  with Use custom app, Live updates and Theme (Colours, Fonts, Custom CSS), Pages with Menus,
-  Content bases, Collections, Features with their complementary plugins and Autosetup, Logging),
+  settings tab (Sync plugin with the Database steps, Website with Favicon and Logo, Pages with Menus,
+  Content bases, Collections, Other features with their complementary plugins and Autosetup,
+  Publishing with Previews, Show on website, Address on this computer, Live update, Theme (Colours,
+  Fonts, Custom CSS) and Use custom app, Logging),
   registering bases, collections and properties, Autosetup, the dashboard, the commands, the database
   setup. Read when a task touches configuration or a command.
 - `references/cms-syntax.md`: how to write any CMS note: properties per kind, frontmatter rules, links
