@@ -147,9 +147,11 @@ describe('the page cache', () => {
 			pages.invalidate(['/en/categories/bread']);
 			await vi.waitFor(() => expect(request).toHaveBeenCalledWith(scopedPath));
 		});
-		it('does not look for short addresses by default', async () => {
-			const pages = createPages(config, { request: async () => ok({ kind: 'not-found' }) });
-			await expect(pages.load('/en/nope')).resolves.toMatchObject({ kind: 'not-found' });
+		it('stays not found without a lookup (the app passes one in, src/app/scoped-pages.ts)', async () => {
+			const request = vi.fn(async (path: string): Promise<Answer> => ok(path === '/en/categories/bread' ? category : { kind: 'not-found' }));
+			const pages = createPages(config, { request });
+			await expect(pages.load(scopedPath)).resolves.toMatchObject({ kind: 'not-found' });
+			expect(request).toHaveBeenCalledTimes(1);
 		});
 	});
 });

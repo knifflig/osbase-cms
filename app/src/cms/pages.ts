@@ -7,8 +7,9 @@
 // - an answer older than the newest one applied to a page is dropped; the page last load()ed (the one on
 //   screen) is never evicted by prefetching
 // - an address cms_resolve does not know may be a collection entry under a content base
-//   (`/en/recipes/categories/bread`): `scoped` (src/views/scoped.ts, loaded only then) resolves it, so a
-//   real entry at the address always wins
+//   (`/en/recipes/categories/bread`): `scoped`, passed in by the app (src/app/scoped-pages.ts, which loads
+//   src/views/scoped.ts only then), resolves it, so a real entry at the address always wins; without it
+//   such an address stays not found
 // Own code: TanStack Query and SWR were checked; both bring a React layer and options this needs none of,
 // several kB gzip more on a first page that has no room for them (.size-limit.js), against about a hundred
 // lines here on top of src/cms/lru.ts.
@@ -34,9 +35,6 @@ export async function parseResolved(answer: Answer): Promise<Resolved> {
 	return (await validation()).parseResolved(answer);
 }
 
-/** Whether an address has room for a base, a collection and a slug (`/en/recipes/categories/bread`, or without a prefix). */
-const mayBeScoped = (path: string) => path.split('/').length >= 4;
-
 export function createPages(
 	config: Config,
 	{
@@ -44,8 +42,7 @@ export function createPages(
 		fresh = 30_000,
 		now = Date.now,
 		request = (path: string) => rpc(config, 'cms_resolve', { p_site: config.site, p_path: path }),
-		scoped = (path: string, resolve: (path: string) => Promise<Resolved>): Promise<Resolved | null> =>
-			mayBeScoped(path) ? import('@/views/scoped').then((m) => m.resolveScoped(path, resolve)) : Promise.resolve(null),
+		scoped = (): Promise<Resolved | null> => Promise.resolve(null),
 	}: {
 		max?: number;
 		fresh?: number;

@@ -12,6 +12,7 @@ import type { Prefetcher } from '@/router/prefetch';
 import { createRouter, type Router } from '@/router/router';
 import { preloadView } from '@/views/registry';
 import { reportRoute } from './route-report';
+import { scopedPage } from './scoped-pages';
 
 export class UnknownSiteError extends Error {
 	override name = 'UnknownSiteError';
@@ -64,7 +65,7 @@ export async function init(boot: Boot, win: Window = window): Promise<App> {
 	const shell = await (await validate).loadShell(config, boot.shell);
 	if (!shell.sites.length) throw new UnknownSiteError(config.site);
 	injectTheme(shell.theme_css, win.document);
-	const pages = createPages(config, { ...share, max: pageCacheSize(config.preview) });
+	const pages = createPages(config, { ...share, max: pageCacheSize(config.preview), scoped: scopedPage });
 	if (boot.path && !share) pages.seed(boot.path, boot.resolve);
 	const cms = initCms(config, shell, pages);
 	await Promise.all([messages, loadMessages(langOf(shell, path))]);

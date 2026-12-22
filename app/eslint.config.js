@@ -7,6 +7,11 @@ import tseslint from 'typescript-eslint';
 // so a later sync shows only real changes: checked by TypeScript, but not held to this app's own style.
 const VENDORED = ['src/components/ui/**', 'src/components/reui/**', 'src/hooks/**'];
 
+const BARRELS = ['@/components/ui', '@/components/ui/index', '@/components/reui', '@/components/reui/index'].map((name) => ({
+	name,
+	message: 'Import the component file itself.',
+}));
+
 export default tseslint.config(
 	{ ignores: ['dist', 'dist-e2e', 'test-results', 'playwright-report', 'node_modules', 'src/generated'] },
 	js.configs.recommended,
@@ -19,13 +24,16 @@ export default tseslint.config(
 			// direct imports only: a barrel file would pull unused components into the build
 			'no-restricted-imports': [
 				'error',
-				{
-					paths: ['@/components/ui', '@/components/ui/index', '@/components/reui', '@/components/reui/index'].map((name) => ({
-						name,
-						message: 'Import the component file itself.',
-					})),
-				},
+				{ paths: BARRELS },
 			],
+		},
+	},
+	{
+		// the CMS client sits below the views and the app: what it needs from them is passed in (src/app/init.ts)
+		files: ['src/cms/**'],
+		ignores: ['src/cms/**/*.test.ts'],
+		rules: {
+			'no-restricted-imports': ['error', { paths: BARRELS, patterns: [{ group: ['@/views/*', '@/app/*', '@/components/*'], message: 'src/cms must not import the views, the app or components: pass what it needs in.' }] }],
 		},
 	},
 	{ files: ['scripts/**', 'vite.config.ts', 'vite/**', '.size-limit.js', 'e2e/**', 'playwright.config.ts'], languageOptions: { globals: { ...globals.node } } },
