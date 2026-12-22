@@ -30,6 +30,21 @@ describe('parseThemeCss', () => {
 		expect(v.light).toEqual({});
 	});
 
+	it('keeps the variables of a block that has nested blocks, and reads the nested ones', () => {
+		const v = parseThemeCss('body { --a: 1; .x { --b: 2 } --c: 3; } .theme-dark { --d: 4; @media (min-width: 1px) { body.theme-light { --e: 5 } } --f: 6 }');
+		expect(v).toEqual({ base: { '--a': '1', '--c': '3' }, light: { '--e': '5' }, dark: { '--d': '4', '--f': '6' } });
+		// a stray } and an unclosed block or comment change nothing before them
+		expect(parseThemeCss('} body{--a:1} body{--b:2 /* x')).toEqual({ base: { '--a': '1' }, light: {}, dark: {} });
+	});
+
+	it('is linear: a long text without braces, or with many unclosed comments, takes no time', () => {
+		for (const text of ['a'.repeat(2_000_000), ';'.repeat(1_000_000), '/*'.repeat(500_000), `body{${'--x:1;'.repeat(200_000)}}`]) {
+			const start = performance.now();
+			parseThemeCss(text);
+			expect(performance.now() - start).toBeLessThan(500);
+		}
+	});
+
 	it('takes html, :root and body, alone or with a mode, and .theme-dark body', () => {
 		const v = parseThemeCss('html{--a:1} :root.theme-dark{--b:2} .theme-light body{--c:3} body .x{--d:4} {--e:5}');
 		expect(v).toEqual({ base: { '--a': '1' }, light: { '--c': '3' }, dark: { '--b': '2' } });
@@ -96,6 +111,22 @@ describe('themePreset', () => {
 		const long = `rgb(${'1 '.repeat(60)})`;
 		expect(themeColor(`light-dark(${long}, ${long}0)`)).toBe('');
 		expect(pair(long, `${long}0`)).toBe(long);
+	});
+
+	it('a pair too long with its spare white space fits without it; one that still does not is reported', () => {
+		const light = `color-mix(in srgb, ${'hsl(1, 2%, 3%), '.repeat(5)}white)`;
+		const dark = `color-mix(in srgb, ${'hsl(4, 5%, 6%), '.repeat(5)}black)`;
+		expect(`light-dark(${light}, ${dark})`.length).toBeGreaterThan(200);
+		const told: string[] = [];
+		expect(pair(light, dark, () => told.push('x'))).toBe(`light-dark(${light.replace(/, /g, ',')},${dark.replace(/, /g, ',')})`);
+		expect(told).toEqual([]);
+		const long = `rgb(${'1 '.repeat(60)})`;
+		expect(pair(long, `${long}0`, () => told.push('long'))).toBe(long);
+		expect(told).toEqual(['long']);
+		// themePreset names the colour
+		const colors: string[] = [];
+		themePreset({ base: {}, light: { '--background-primary': long }, dark: { '--background-primary': `${long}0` } }, [], (c) => colors.push(c));
+		expect(colors).toEqual(['background']);
 	});
 
 	it('reads only the variables it maps', () => {

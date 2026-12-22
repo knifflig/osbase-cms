@@ -50,7 +50,7 @@ function logoPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 		displayValue: () => {
 			if (logo().path.trim() === '') return 'None';
 			const name = logo().name.trim() || logo().path;
-			return tab.plugin.settings.site.logoDark.trim() === '' ? name : `${name}, dark mode too`;
+			return tab.plugin.settings.site.logoDark.trim() === '' ? name : `${name}, with a dark logo`;
 		},
 		items: [
 			{ name: 'Name', desc: 'The name the logo stands for, e.g. your brand.', control: { type: 'text', key: 'site.logo.name' } },

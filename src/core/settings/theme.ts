@@ -175,10 +175,12 @@ export const DEFAULT_LIVE = true;
 /**
  * A colour value that can go into a custom property and nothing else: hex, a colour name or a colour
  * function (rgb(), oklch(), light-dark(), color-mix(), var()), at most 200 characters, no url() or image.
+ * Every # starts a hex code of exactly 3, 4, 6 or 8 digits (HEX: removed, no # may be left).
  * Same patterns as cms.theme_color.
  */
 const COLOR = /^[#a-zA-Z0-9.,%/ ()+-]{1,200}$/;
 const NOT_A_COLOR = /(url|image|src)\s*\(/i;
+const HEX = /#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![0-9a-zA-Z])/g;
 const LENGTH = /^(0|[0-9]{1,3}(\.[0-9]{1,3})?(px|rem|em))$/;
 
 /** Trims spaces, tabs and line breaks only, like the database's btrim (other white space stays and fails the patterns). */
@@ -189,7 +191,7 @@ function trim(v: string): string {
 export function themeColor(v: unknown): string {
 	if (typeof v !== 'string') return '';
 	const t = trim(v);
-	return COLOR.test(t) && !NOT_A_COLOR.test(t) ? t : '';
+	return COLOR.test(t) && !NOT_A_COLOR.test(t) && !t.replace(HEX, '').includes('#') ? t : '';
 }
 
 export function themeLength(v: unknown): string {
@@ -249,7 +251,11 @@ export function fontUrl(v: unknown): string {
 	return t.length <= 500 && FONT_URL.test(t) && fontFormat(t) !== null ? t : '';
 }
 
-/** The custom fonts: entries with a valid name (first of a name wins); a bad source is file, a bad address ''. */
+/**
+ * The custom fonts: entries with a valid name (first of a name wins, names compared without case); a bad
+ * source is file, a file that is no .woff2, .woff, .ttf or .otf '' (fontFormat), a bad address ''.
+ * Same as cms.custom_fonts.
+ */
 export function normalizeCustomFonts(raw: unknown): CustomFonts {
 	const r = obj(raw);
 	const seen = new Set<string>();
@@ -257,12 +263,13 @@ export function normalizeCustomFonts(raw: unknown): CustomFonts {
 	for (const x of Array.isArray(r['fonts']) ? (r['fonts'] as unknown[]) : []) {
 		const f = obj(x);
 		const name = typeof f['name'] === 'string' ? trim(f['name']) : '';
-		if (!FONT_NAME.test(name) || seen.has(name)) continue;
-		seen.add(name);
+		if (!FONT_NAME.test(name) || seen.has(name.toLowerCase())) continue;
+		seen.add(name.toLowerCase());
+		const file = typeof f['file'] === 'string' ? trim(f['file']) : '';
 		fonts.push({
 			name,
 			source: oneOf(CUSTOM_FONT_SOURCES, f['source'], 'file'),
-			file: typeof f['file'] === 'string' ? trim(f['file']) : '',
+			file: fontFormat(file) === null ? '' : file,
 			url: fontUrl(f['url']),
 		});
 	}

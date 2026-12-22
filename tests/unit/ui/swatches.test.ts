@@ -64,7 +64,6 @@ describe('every hex form', () => {
 			['#ABCD', '#aabbcc', true],
 			['#a1b2c3', '#a1b2c3', false],
 			[' #a1b2c3d4 ', '#a1b2c3', true],
-			['#abcde', null, false],
 			['light-dark(#fff, #000)', null, false],
 		];
 		for (const [v, hex, alpha] of cases) {
@@ -75,5 +74,10 @@ describe('every hex form', () => {
 			expect(codeDesc(v)).toBe(alpha ? ALPHA : hex === null ? NOT_HEX : CODE_DESC);
 		}
 		expect(codeDesc('')).toBe(CODE_DESC);
+		// a # with 5, 7 or 9 digits, or a letter after them, is no colour at all
+		for (const bad of ['#abcde', '#abcdef1', '#abcdef123', '#abcg', 'light-dark(#fff, #00)']) {
+			expect(pickerHex(bad)).toBeNull();
+			expect(themeColor(bad)).toBe('');
+		}
 	});
 });

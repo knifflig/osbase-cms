@@ -166,7 +166,7 @@ notes or images as you type and write their path.
   removal SQL**; each opens a box with the SQL selected, to copy with Cmd/Ctrl+C. A missing SupaBase Jump is no warning (only a debug log record).
 - **Website** (sub-page): Address, **Home page** (the main language's: a page's vault path,
   placeholder `pages/home.md`), **Favicon** (vault path of an SVG or PNG, an emoji or a Lucide icon
-  name), **Logo** (sub-page, value *None* or the logo's name (", dark mode too" with a dark logo): **Name**, **Alternative text**, **Logo**
+  name), **Logo** (sub-page, value *None* or the logo's name (", with a dark logo" when there is one): **Name**, **Alternative text**, **Logo**
   (the logo file, light mode), **Logo for dark mode** (`site.logoDark`), toggle **Wordmark** "Hides the site title next to the logo."), **Cover** (vault path
   of an image), Cover alternative text, Links (one URL per line),
   **Language prefix** (dropdown: "Every language (/en/…)" or "All but the main language"); list
@@ -220,9 +220,10 @@ notes or images as you type and write their path.
   *System sans-serif*, *System serif*, *Rounded*, *Humanist*, *Slab serif*, *Monospace* and, while custom
   fonts are on, the custom fonts, each with a sample line in itself; group **Custom fonts**: toggle
   **Use custom fonts** (`theme.customFonts.enabled`, off); while on: **Upload a font** (a vault font file with
-  suggestions, an **Import** button (icon `upload`) that copies a file chosen on the device into the
-  pages' attachments folder, and **Add to fonts**), **Font from a web address** (an https address of a
-  font file, **Add to fonts**); **Add to fonts** asks for the name (suggested from the file name) and
+  suggestions, a text button **Import…** that copies a file chosen on the device into the
+  pages' attachments folder, and **Add to fonts**), **Font from a web address** (a link to a .woff2, .woff,
+  .ttf or .otf file, https, not a CSS file; **Add to fonts**); a font file must be one of these four (anything
+  else is dropped, in the plugin and the database), and font names are unique without regard to case; **Add to fonts** asks for the name (suggested from the file name) and
   turns custom fonts on; then one row per added font with a delete button (a kind of text that used it
   goes back to Default)), group **Text**: **Text size** (*Default*, 14–22 px), **Heading scale** (*Default*,
   1.125 Major second, 1.2 Minor third, 1.25 Major third, 1.333 Perfect fourth), **Line length** (*Default*,

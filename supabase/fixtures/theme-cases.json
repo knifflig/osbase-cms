@@ -1212,5 +1212,182 @@
       "customCssFile": "",
       "customCssFileText": ""
     }
+  },
+  {
+    "why": "a # must start exactly 3, 4, 6 or 8 hex digits; anything else makes the colour ''",
+    "in": {
+      "colors": {
+        "background": "#12",
+        "foreground": "#12345",
+        "muted": "#1234567",
+        "accent": "#abcg",
+        "link": "light-dark(#fff, #12345)",
+        "border": "#123456789",
+        "surface": "#ABCDEF12",
+        "primary": "#",
+        "primaryForeground": "#abcdefg"
+      }
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "link": "",
+        "border": "",
+        "surface": "#ABCDEF12",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": "",
+      "customCssFileText": ""
+    }
+  },
+  {
+    "why": "custom fonts: names collide without case (the first wins); a file that is no .woff2, .woff, .ttf or .otf is ''",
+    "in": {
+      "customFonts": {
+        "enabled": true,
+        "fonts": [
+          {
+            "name": "Lora",
+            "source": "file",
+            "file": "pages/_attachments/Lora.woff2"
+          },
+          {
+            "name": "LORA",
+            "source": "file",
+            "file": "pages/_attachments/Other.woff2"
+          },
+          {
+            "name": "lora",
+            "source": "url",
+            "url": "https://x.example/lora.woff2"
+          },
+          {
+            "name": "Doc",
+            "source": "file",
+            "file": "pages/_attachments/secret.pdf"
+          },
+          {
+            "name": "Css file",
+            "source": "file",
+            "file": "fonts/lora.css"
+          },
+          {
+            "name": "Upper",
+            "source": "file",
+            "file": "fonts/Upper.TTF"
+          },
+          {
+            "name": "Open",
+            "source": "file",
+            "file": "fonts/Open.otf"
+          },
+          {
+            "name": "Woff",
+            "source": "file",
+            "file": "fonts/w.woff"
+          }
+        ]
+      },
+      "fonts": {
+        "headings": "custom:Lora",
+        "text": "custom:lora"
+      }
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "link": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "custom:Lora",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": true,
+        "fonts": [
+          {
+            "name": "Lora",
+            "source": "file",
+            "file": "pages/_attachments/Lora.woff2",
+            "url": ""
+          },
+          {
+            "name": "Doc",
+            "source": "file",
+            "file": "",
+            "url": ""
+          },
+          {
+            "name": "Css file",
+            "source": "file",
+            "file": "",
+            "url": ""
+          },
+          {
+            "name": "Upper",
+            "source": "file",
+            "file": "fonts/Upper.TTF",
+            "url": ""
+          },
+          {
+            "name": "Open",
+            "source": "file",
+            "file": "fonts/Open.otf",
+            "url": ""
+          },
+          {
+            "name": "Woff",
+            "source": "file",
+            "file": "fonts/w.woff",
+            "url": ""
+          }
+        ]
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": "",
+      "customCssFileText": ""
+    }
   }
 ]

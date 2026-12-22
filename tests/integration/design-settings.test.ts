@@ -12,7 +12,7 @@ import { NameModal } from '../../src/ui/modals/name';
 import type { FontOption } from '../../src/ui/settings/font-choices';
 import type { OsbaseCmsSettingTab } from '../../src/ui/settings/tab';
 import { expect, settle, test } from '../fixtures';
-import { El, type FuzzySuggestModal, type MockApp, Modal, Notice, Setting } from '../mocks/obsidian';
+import { El, type FuzzySuggestModal, type MockApp, Modal, Notice, Platform, Setting } from '../mocks/obsidian';
 
 type Item = SettingDefinitionItem & Record<string, unknown>;
 type Tab = Pick<OsbaseCmsSettingTab, 'getSettingDefinitions' | 'getControlValue' | 'setControlValue' | 'themeNames' | 'applyThemePreset'> & { updates: number; containerEl: El };
@@ -63,7 +63,7 @@ describe('pages and menus', () => {
 		const tab = tabOf(plugin);
 		const row = find(tab.getSettingDefinitions(), 'Show page titles');
 		expect(keyOf(row)).toBe('pages.showTitles');
-		expect(String(row['desc'])).toContain('# About us');
+		expect(row['desc']).toBe('Off: each page writes its own heading, e.g. # About us. On: the website shows the title above the text.');
 		expect(tab.getControlValue('pages.showTitles')).toBe(false);
 		await tab.setControlValue('pages.showTitles', true);
 		expect(plugin.settings.pages.showTitles).toBe(true);
@@ -112,7 +112,7 @@ describe('logo', () => {
 		expect(plugin.settings.site.logoDark).toBe('pages/_attachments/logo-dark.svg');
 		expect(value(page['displayValue'])).toBe('None');
 		plugin.settings.site.logo.path = 'pages/_attachments/logo.svg';
-		expect(value(page['displayValue'])).toBe('pages/_attachments/logo.svg, dark mode too');
+		expect(value(page['displayValue'])).toBe('pages/_attachments/logo.svg, with a dark logo');
 	});
 });
 
@@ -201,10 +201,10 @@ describe('custom fonts', () => {
 		await app.note('pages/_attachments/notes.md', {});
 		const row = render(find([fontsPage(tab)], 'Upload a font'));
 		// nothing chosen yet: a hint, nothing added
-		row.buttons[0]!.click();
+		row.buttons[1]!.click();
 		expect(Notice.shown.at(-1)).toBe('Choose a .woff2, .woff, .ttf or .otf file first.');
 		row.texts[0]!.type('pages/_attachments/Lora-Regular.woff2');
-		row.buttons[0]!.click();
+		row.buttons[1]!.click();
 		const ask = lastModal(NameModal);
 		// the name the file suggests; a taken or bad name is refused
 		ask.submit('Monospace');
@@ -235,8 +235,11 @@ describe('custom fonts', () => {
 	test('Import copies a font file from this device into the pages\' attachments folder; anything else is refused', async ({ app, plugin }) => {
 		const tab = tabOf(plugin);
 		const row = render(find([fontsPage(tab)], 'Upload a font'));
+		// a text button, not an icon only
+		expect(row.buttons.map((b) => b.text)).toEqual(['Import…', 'Add to fonts']);
+		expect(row.extraButtons).toEqual([]);
 		const pick = (name: string) => {
-			row.extraButtons[0]!.click();
+			row.buttons[0]!.click();
 			const input = row.settingEl.children.at(-1)! as El & { files: unknown[] };
 			expect(input.tag).toBe('input');
 			expect(input.attrs['accept']).toBe('.woff2,.woff,.ttf,.otf');
@@ -257,13 +260,39 @@ describe('custom fonts', () => {
 		pick('notes.txt');
 		await settle();
 		expect(Notice.shown.at(-1)).toBe('notes.txt is no font file. Choose a .woff2, .woff, .ttf or .otf file.');
-		// no file chosen (the dialog was cancelled): nothing happens
-		row.extraButtons[0]!.click();
+		// no file chosen: nothing happens
+		row.buttons[0]!.click();
 		const empty = row.settingEl.children.at(-1)! as El & { files: unknown[] };
 		empty.files = [];
 		empty.dispatch('change');
 		await settle();
 		expect(empty.removed).toBe(true);
+		// the dialog cancelled: the input goes too; and a new Import removes one left open
+		row.buttons[0]!.click();
+		const cancelled = row.settingEl.children.at(-1)!;
+		cancelled.dispatch('cancel');
+		expect(cancelled.removed).toBe(true);
+		row.buttons[0]!.click();
+		const left = row.settingEl.children.at(-1)!;
+		row.buttons[0]!.click();
+		expect(left.removed).toBe(true);
+		expect(row.settingEl.children.at(-1)!.removed).toBe(false);
+	});
+
+	test('Import on mobile: the file input has no accept list (a mobile picker may grey out font files); the extension is still checked', async ({ app, plugin }) => {
+		Platform.isMobile = true;
+		const tab = tabOf(plugin);
+		const row = render(find([fontsPage(tab)], 'Upload a font'));
+		row.buttons[0]!.click();
+		const input = row.settingEl.children.at(-1)! as El & { files: unknown[] };
+		expect(input.tag).toBe('input');
+		expect(input.attrs['accept']).toBeUndefined();
+		input.files = [{ name: 'photo.jpg', arrayBuffer: async () => new Uint8Array([1]).buffer }];
+		input.dispatch('change');
+		await settle();
+		expect(input.removed).toBe(true);
+		expect(Notice.shown.at(-1)).toBe('photo.jpg is no font file. Choose a .woff2, .woff, .ttf or .otf file.');
+		expect(app.vault.getFileByPath('pages/_attachments/photo.jpg')).toBeNull();
 	});
 
 	test('Font from a web address: only an https font file; Add to fonts names and adds it; Delete removes it and its uses', async ({ plugin }) => {
@@ -355,6 +384,30 @@ body { --accent-h: 201; --accent-s: 17%; --accent-l: 50%; --font-text-theme: "Lo
 		// the probes are gone again
 		expect(body.children.every((c) => c.removed)).toBe(true);
 	});
+
+	test("Obsidian's current look: the other mode from the theme in use's theme.css; a value only inherited is no value", async ({ app, plugin }) => {
+		// the theme sets the dark background on body.theme-dark only: a .theme-dark probe in a light body never gets it
+		app.vault.adapter.folders.add('.obsidian/themes');
+		app.vault.adapter.folders.add('.obsidian/themes/Dusk');
+		app.vault.adapter.files.set('.obsidian/themes/Dusk/theme.css', 'body.theme-dark { --background-primary: #101820; --text-normal: var(--fg-dark) } .theme-dark { --fg-dark: #f0f0f0 }');
+		app.vault.adapter.files.set('.obsidian/appearance.json', JSON.stringify({ cssTheme: 'Dusk' }));
+		const tab = tabOf(plugin);
+		tab.themeNames();
+		await settle();
+		const body = new El('body') as El & { hasClass: (c: string) => boolean };
+		body.addClass('theme-light');
+		// live: the light body; the probe inherits all of it, as it would in the app
+		const light: Record<string, string> = { '--background-primary': '#ffffff', '--text-normal': '#222222', '--text-accent': '#8c3b19' };
+		const doc = { body, defaultView: { getComputedStyle: () => ({ getPropertyValue: (n: string) => light[n] ?? '' }) } };
+		tab.containerEl.ownerDocument = doc as unknown as El['ownerDocument'];
+		await tab.setControlValue('theme.preset', 'obsidian-current');
+		expect(plugin.settings.theme.colors.background).toBe('light-dark(#ffffff, #101820)');
+		expect(plugin.settings.theme.colors.foreground).toBe('light-dark(#222222, #f0f0f0)');
+		// the accent: the same in the probe only because it inherits it, so not known for dark: unset
+		expect(plugin.settings.theme.colors.accent).toBe('');
+		expect(plugin.settings.theme.colors.link).toBe('');
+		expect(body.children.every((c) => c.removed)).toBe(true);
+	});
 });
 
 describe('Enable JavaScript', () => {
@@ -400,6 +453,20 @@ describe('the themes adapter', () => {
 		const read = app.vault.adapter.read.bind(app.vault.adapter);
 		app.vault.adapter.read = async (p: string) => (p.includes('Bad') ? Promise.reject(new Error('EACCES')) : read(p));
 		expect(await installedThemes(app as never)).toEqual([]);
+		// a theme over 2 MB is not read (the settings would wait on it): a warning, no preset
+		app.vault.adapter.folders.add('.obsidian/themes/Huge');
+		app.vault.adapter.files.set('.obsidian/themes/Huge/theme.css', `body{--text-normal:#111}${' '.repeat(2 * 1024 * 1024)}`);
+		const reads: string[] = [];
+		const read2 = app.vault.adapter.read.bind(app.vault.adapter);
+		app.vault.adapter.read = async (p: string) => (reads.push(p), read2(p));
+		expect(await installedThemes(app as never)).toEqual([]);
+		expect(reads).not.toContain('.obsidian/themes/Huge/theme.css');
+		// and should the size be unknown, the text's length decides
+		const stat = app.vault.adapter.stat.bind(app.vault.adapter);
+		app.vault.adapter.stat = async (p: string) => (p.includes('Huge') ? null : stat(p));
+		expect(await installedThemes(app as never)).toEqual([]);
+		app.vault.adapter.stat = stat;
+		app.vault.adapter.files.delete('.obsidian/themes/Huge/theme.css');
 		app.vault.adapter.files.set('.obsidian/appearance.json', '{');
 		expect(await currentThemeName(app as never)).toBe('');
 		app.vault.adapter.files.set('.obsidian/appearance.json', '{"cssTheme": 3}');
@@ -437,7 +504,7 @@ describe('the themes adapter', () => {
 		const tab = tabOf(plugin);
 		app.vault.refuse.add('pages/_attachments/Lora.woff2');
 		const row = render(find([fontsPage(tab)], 'Upload a font'));
-		row.extraButtons[0]!.click();
+		row.buttons[0]!.click();
 		const input = row.settingEl.children.at(-1)! as El & { files: unknown[] };
 		input.files = [{ name: 'Lora.woff2', arrayBuffer: async () => new Uint8Array([1]).buffer }];
 		input.dispatch('change');

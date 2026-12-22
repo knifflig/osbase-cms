@@ -388,6 +388,24 @@
     "out": "@font-face{font-family:X;src:} a{src:} b{src: format(\"woff2\")}"
   },
   {
+    "why": "cms-media: anywhere else in custom CSS goes too (any case), also where a removal joins its pieces",
+    "in": {
+      "customCss": "a{b:cms-media:0b1c/a.woff2} c{d:CMS-Media:x} e{f:cms-cms-media:media:y}"
+    },
+    "out": "a{b:0b1c/a.woff2} c{d:x} e{f:y}"
+  },
+  {
+    "why": "a hex code that is not 3, 4, 6 or 8 digits is no colour",
+    "in": {
+      "colors": {
+        "background": "#12345",
+        "foreground": "light-dark(#fff, #12)",
+        "link": "#abcdef"
+      }
+    },
+    "out": ":root{--link:#abcdef}"
+  },
+  {
     "why": "every hex form and light-dark() go into the tokens as they are",
     "in": {
       "colors": {

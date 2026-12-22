@@ -218,7 +218,7 @@ export function pagesPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 			{ name: 'Attachments folder', desc: "Where new images and other files of your pages go, inside the pages folder. Notes here don't become pages. Changing it moves the folder.", control: { type: 'text', key: 'pages.attachments', placeholder: '_attachments' } },
 			{
 				name: 'Show page titles',
-				desc: 'Off: pages, the home page too, show no title above their text; each page writes its own heading, e.g. # About us, and styles it as it likes. On: the website shows the title property above the text. Search engines and browser tabs use the title either way.',
+				desc: 'Off: each page writes its own heading, e.g. # About us. On: the website shows the title above the text.',
 				aliases: ['title', 'heading'],
 				control: { type: 'toggle', key: 'pages.showTitles' },
 			},

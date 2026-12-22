@@ -37,7 +37,7 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - **Logo for dark mode** under Website → Logo, next to the **Logo** for light mode
 - The theme's **Links** colour, **Text size**, **Heading scale** and **Line length**
 - Every colour's Custom takes any hex code: `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`, besides other CSS colours and `light-dark()`
-- A searchable font picker on Theme → Fonts, each font shown in itself, and **Custom fonts**: a font file of your vault (with **Import** from your device), served from your Supabase Storage, or the https address of a font file, each added with **Add to fonts**
+- A searchable font picker on Theme → Fonts, each font shown in itself, and **Custom fonts**: a font file of your vault (with **Import** from your device), served from your Supabase Storage, or a link to a `.woff2`, `.woff`, `.ttf` or `.otf` file (not a CSS file), each added with **Add to fonts**
 - Presets from the themes installed in Obsidian (**Theme: <name>**) and **Obsidian's current look**: they fill in the colours and fonts for light and dark mode
 - **Enable JavaScript** under Other features, shown as coming in a later version; it will require the plugin JS Engine. It can't be turned on yet (to do: the integration with JS Engine)
 

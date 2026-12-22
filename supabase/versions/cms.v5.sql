@@ -882,7 +882,7 @@ $$;
 
 -- The website's theme (normalizeTheme in src/core/settings/theme.ts; the names are
 -- supabase/fixtures/theme.json): unknown names fall back, a colour or radius that is no safe CSS value
--- is '' (the preset's). A colour: hex, a name or a colour function, nothing that could end its
+-- is '' (the preset's). A colour: hex (#, then exactly 3, 4, 6 or 8 hex digits), a name or a colour function, nothing that could end its
 -- declaration or load a file; a radius: 0 or a number of px, rem or em. The fonts: a known name per
 -- kind of text (headings, text, code, ui), or an earlier version's pair name (sans, serif, classic,
 -- mono) read as the new shape (cms.theme_fonts). The custom CSS file is a vault path; the plugin
@@ -892,6 +892,9 @@ language sql immutable set search_path = '' as $$
   select case when jsonb_typeof(v) = 'string'
                and btrim(v #>> '{}', E' \t\r\n') ~ '^[#a-zA-Z0-9.,%/ ()+-]{1,200}$'
                and btrim(v #>> '{}', E' \t\r\n') !~* '(url|image|src)\s*\('
+               -- every # starts a hex code of exactly 3, 4, 6 or 8 digits
+               and strpos(regexp_replace(btrim(v #>> '{}', E' \t\r\n'),
+                                         '#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![0-9a-zA-Z])', '', 'g'), '#') = 0
               then btrim(v #>> '{}', E' \t\r\n') else '' end;
 $$;
 
@@ -942,7 +945,8 @@ $$;
 
 -- The custom fonts (normalizeCustomFonts): {enabled, fonts: [{name, source, file, url}]}. A name is
 -- letters, digits, spaces, _ and -, starting with a letter or digit, at most 60 characters (trimmed);
--- an entry without one is left out, the first of a name wins; a bad source is file, a bad address ''.
+-- an entry without one is left out, the first of a name wins (names compared without case); a bad
+-- source is file, a file that is no .woff2, .woff, .ttf or .otf (fontFormat) '', a bad address ''.
 create function cms.custom_fonts(v jsonb) returns jsonb
 language sql immutable set search_path = '' as $$
   select jsonb_build_object(
@@ -951,13 +955,14 @@ language sql immutable set search_path = '' as $$
       select jsonb_agg(jsonb_build_object(
                'name', y.n,
                'source', case when cms.j_str(y.f -> 'source', '') in ('file', 'url') then y.f ->> 'source' else 'file' end,
-               'file', btrim(cms.j_str(y.f -> 'file', ''), E' \t\r\n'),
+               'file', case when cms.font_format(btrim(cms.j_str(y.f -> 'file', ''), E' \t\r\n')) is not null
+                            then btrim(cms.j_str(y.f -> 'file', ''), E' \t\r\n') else '' end,
                'url', cms.font_url(y.f -> 'url')) order by y.o)
-      from (select distinct on (x.n) x.* from (
+      from (select distinct on (lower(x.n)) x.* from (
               select cms.j_obj(e) as f, btrim(cms.j_str(cms.j_obj(e) -> 'name', ''), E' \t\r\n') as n, o
               from jsonb_array_elements(cms.j_list(cms.j_obj(v) -> 'fonts')) with ordinality t(e, o)) x
             where x.n ~ '^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$'
-            order by x.n, x.o) y), '[]'));
+            order by lower(x.n), x.o) y), '[]'));
 $$;
 
 -- a whole number from lo to hi as JSON, else null
@@ -1043,7 +1048,7 @@ $$;
 
 -- Custom CSS as a website may load it without asking anyone else (the privacy rule). An allowlist: every
 -- quoted string and every url() whose address is not a data: URL or relative (cms.css_url_ok) is
--- emptied, and every @import removed, again until nothing changes (a removal must not join the pieces
+-- emptied, every @import and every cms-media: removed, again until nothing changes (a removal must not join the pieces
 -- around it into a new url() or @import). Before that: control characters (tabs and line breaks too)
 -- become spaces, comments become a space, backslashes (escapes could spell url or @import) and <
 -- (it could close the <style> element) are removed.
@@ -1068,6 +1073,8 @@ begin
     into v
     from regexp_matches(v, '("[^"]*"?|''[^'']*''?|url\([^)]*\)?|[^"''u]+|u)', 'gi') with ordinality x(m, o);
     v := regexp_replace(v, '@import[^;]*(;|$)', '', 'gi');
+    -- cms-media: is the form of the generated @font-face only (the website signs it): never from custom CSS
+    v := regexp_replace(v, 'cms-media:', '', 'gi');
     exit when v = prev;
     n := n + 1;
     if n > 20 then return ''; end if;
@@ -1495,8 +1502,8 @@ language sql stable set search_path = '' as $$
 $$;
 
 -- A file is readable while an entry the reader may read links to or embeds it (media notes do not
--- count), or the settings make it the site's favicon, logo, dark logo, cover or a custom font's file; an
--- editor reads every file of the site.
+-- count), or the settings make it the site's favicon, logo, dark logo, cover or a custom font's file
+-- (a .woff2, .woff, .ttf or .otf file only); an editor reads every file of the site.
 create function cms.is_readable_file(p_file_id text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
@@ -1504,7 +1511,11 @@ language sql stable security definer set search_path = '' as $$
     where r.target_file = p_file_id and r.kind <> 'file'
       and (cms.entry_is_readable(e) or cms.can_read_draft(e.site, e.note_id))
   ) or exists (
-    select 1 from cms.config_links c where c.target_file = p_file_id and c.kind in ('favicon', 'logo', 'logo_dark', 'cover', 'font')
+    select 1 from cms.config_links c where c.target_file = p_file_id and c.kind in ('favicon', 'logo', 'logo_dark', 'cover')
+  ) or exists (
+    -- a custom font's file only while it is a font file (by the resolved file's extension)
+    select 1 from cms.config_links c join cms.files f on f.file_id = c.target_file
+    where c.target_file = p_file_id and c.kind = 'font' and f.ext in ('woff2', 'woff', 'ttf', 'otf')
   ) or exists (
     select 1 from cms.files f where f.file_id = p_file_id and cms.can_edit(f.site)
   );
@@ -2200,7 +2211,8 @@ begin
     cross join lateral cms.parse_link(k.v) x
     where (x.target is not null or x.url is not null) and (k.kind <> 'favicon' or cms.icon_is_link(k.v));
 
-    -- the files of the custom fonts, while they are on (a vault path or link; an address is in the theme)
+    -- the files of the custom fonts, while they are on (a vault path of a font file, as normalised; an
+    -- address is in the theme). Only a resolved file with a font's extension is readable (is_readable_file).
     insert into cms.config_links (site, site_key, owner, kind, position, label, target, heading)
     select s.vault_id, s.key, s.user_id, 'font', f.o::int, f.font ->> 'name', pl.target, pl.heading
     from jsonb_array_elements(case when coalesce((c #>> '{theme,customFonts,enabled}')::boolean, false)
@@ -2294,6 +2306,7 @@ begin
     update cms.site_info set theme_css = cms.theme_css(c -> 'theme', coalesce((
       select jsonb_object_agg(k.label, f.storage_path) from cms.config_links k
       join cms.files f on f.file_id = k.target_file and not f.is_note and f.storage_path is not null
+                       and f.ext in ('woff2', 'woff', 'ttf', 'otf')
       where k.site = p_site and k.kind = 'font' and k.status in ('ok', 'ambiguous')), '{}'))
     where site = p_site;
   end if;

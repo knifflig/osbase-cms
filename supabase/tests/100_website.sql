@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(100);
+select plan(102);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -210,6 +210,7 @@ $$;
 select pg_temp.attach('pages/_attachments/Lora.woff2');
 select pg_temp.attach('pages/_attachments/logo-dark.svg');
 select pg_temp.attach('pages/_attachments/Unused.woff2');
+select pg_temp.attach('pages/_attachments/secret.pdf');
 select pg_temp.settings(jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(pg_temp.config(),
   '{pages,showTitles}', 'true'),
   '{site,logoDark}', '"[[logo-dark.svg]]"'),
@@ -218,7 +219,8 @@ select pg_temp.settings(jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(pg_tem
   '{theme,customFonts}', '{"enabled": true, "fonts": [{"name": "Lora", "source": "file", "file": "pages/_attachments/Lora.woff2"},
                                                       {"name": "DM Sans", "source": "url", "url": "https://fonts.example.com/dm-sans.woff2"},
                                                       {"name": "Gone", "source": "file", "file": "pages/_attachments/Gone.woff2"},
-                                                      {"name": "Note", "source": "file", "file": "pages/About.md"}]}'),
+                                                      {"name": "Note", "source": "file", "file": "pages/About.md"},
+                                                      {"name": "Secret", "source": "file", "file": "pages/_attachments/secret.pdf"}]}'),
   '{theme,fonts}', '{"headings": "custom:Lora", "text": "custom:DM Sans", "code": "custom:Gone"}'));
 set local role anon;
 select is(public.cms_shell('web') -> 'menu_orientation', '{"header": "right", "footer": "middle", "side": "left"}', 'each menu''s orientation, by key');
@@ -238,10 +240,21 @@ select is((select array_agg(o.name order by o.name) from storage.objects o where
                           pg_temp.attach_key('pages/_attachments/Unused.woff2'))),
   (select array_agg(k order by k) from unnest(array[pg_temp.attach_key('pages/_attachments/Lora.woff2'), pg_temp.attach_key('pages/_attachments/logo-dark.svg')]) k),
   'anyone may download the font file and the dark logo the settings name, not another font file');
+select is(cms.is_readable_object(pg_temp.attach_key('pages/_attachments/secret.pdf')), false,
+  'a .pdf named as a font file, with custom fonts on, is not readable');
 reset role;
+-- and should a font link ever reach a file that is no font file, it stays unreadable (the resolved file's extension)
+insert into cms.config_links (site, site_key, owner, kind, position, label, target, target_file, status)
+select s.vault_id, s.key, s.user_id, 'font', 99, 'Secret', 'pages/_attachments/secret.pdf', 'w1::pages/_attachments/secret.pdf', 'ok'
+from cms.sites s where s.vault_id = 'w1';
+set local role anon;
+select is(cms.is_readable_object(pg_temp.attach_key('pages/_attachments/secret.pdf')), false,
+  'a font link to a file that is no .woff2, .woff, .ttf or .otf does not make it readable');
+reset role;
+delete from cms.config_links where site = 'w1' and position = 99 and kind = 'font';
 select is((select array_agg(message order by message) from public.cms_issues where site = 'web' and (message like 'Font%' or message like '%dark logo%')),
-  array['Font Gone: "pages/_attachments/Gone.woff2" does not exist.', 'Font Note: "pages/About.md" is a note, not an attachment.'],
-  'a font file that is missing or a note is an issue');
+  array['Font Gone: "pages/_attachments/Gone.woff2" does not exist.'],
+  'a font file that is missing is an issue; a note or a .pdf named as a font file is no font file at all (its file is '''')');
 -- custom fonts off: no @font-face, no family, and the font file is no longer readable for that
 select pg_temp.settings(jsonb_set(jsonb_set(pg_temp.config(),
   '{theme,customFonts}', '{"enabled": false, "fonts": [{"name": "Lora", "source": "file", "file": "pages/_attachments/Lora.woff2"}]}'),

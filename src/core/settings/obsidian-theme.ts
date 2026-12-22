@@ -5,8 +5,9 @@
  *
  * Own code, checked first: Obsidian has no API that lists a theme's variables, and a CSS parser
  * (postcss, csstree) would be a dependency of the bundle for the few rules read here. The parser below
- * reads only flat rules whose selector is the page itself (body, :root, html) or a mode
- * (.theme-light, .theme-dark, body.theme-dark, …), in any @media block; every other rule is skipped.
+ * reads only the rules whose selector is the page itself (body, :root, html) or a mode
+ * (.theme-light, .theme-dark, body.theme-dark, …), in any @media or other block; every other rule is
+ * skipped. src/adapters/themes.ts does not read a theme.css over 2 MB.
  */
 import {
 	type CustomFont,
@@ -66,16 +67,49 @@ function declarations(block: string): Array<[string, string]> {
 	return out;
 }
 
-/** Reads the variables of the page and of each mode from a theme's CSS. Later rules win, as in the browser. */
+/** The text without its comments (an unclosed comment runs to the end), in one pass. */
+function withoutComments(css: string): string {
+	let out = '';
+	let from = 0;
+	for (let at = css.indexOf('/*'); at !== -1; at = css.indexOf('/*', from)) {
+		out += `${css.slice(from, at)} `;
+		const end = css.indexOf('*/', at + 2);
+		if (end === -1) return out;
+		from = end + 2;
+	}
+	return out + css.slice(from);
+}
+
+/**
+ * Reads the variables of the page and of each mode from a theme's CSS. Later rules win, as in the
+ * browser. One pass over the characters (a regex over innermost blocks took quadratic time on a long
+ * text without braces): a stack of the open blocks, each with its selector (the text since the last
+ * `{`, `}` or `;`) and its own declarations (its text outside the blocks nested in it), so a rule
+ * that has nested rules keeps its own variables. A block counts when it closes.
+ */
 export function parseThemeCss(css: string): ThemeVariables {
 	const vars: ThemeVariables = { base: {}, light: {}, dark: {} };
-	const text = css.replace(/\/\*[^]*?\*\//g, ' ');
-	// innermost blocks: a selector, then declarations without braces
-	const block = /([^{};]*)\{([^{}]*)\}/g;
-	for (let m = block.exec(text); m !== null; m = block.exec(text)) {
-		const scope = scopeOf(m[1]!);
-		if (scope === null) continue;
-		for (const [k, v] of declarations(m[2]!)) vars[scope][k] = v;
+	const text = withoutComments(css);
+	const open: Array<{ selector: string; own: string[] }> = [];
+	let selectorFrom = 0; // where the text that may be a selector starts
+	let ownFrom = 0; // where the innermost open block's own text continues
+	for (let i = 0; i < text.length; i++) {
+		const ch = text.charCodeAt(i);
+		if (ch === 0x7b /* { */) {
+			open[open.length - 1]?.own.push(text.slice(ownFrom, selectorFrom));
+			open.push({ selector: text.slice(selectorFrom, i), own: [] });
+			selectorFrom = ownFrom = i + 1;
+		} else if (ch === 0x7d /* } */) {
+			const block = open.pop();
+			if (block !== undefined) {
+				block.own.push(text.slice(ownFrom, i));
+				const scope = scopeOf(block.selector);
+				if (scope !== null) for (const [k, v] of declarations(block.own.join(';'))) vars[scope][k] = v;
+			}
+			selectorFrom = ownFrom = i + 1;
+		} else if (ch === 0x3b /* ; */) {
+			selectorFrom = i + 1;
+		}
 	}
 	return vars;
 }
@@ -158,18 +192,36 @@ function colorIn(vars: Record<string, string>, names: readonly string[]): string
 	return '';
 }
 
-/** The colour as a light-dark() pair; one value when both modes agree or one of them has none. */
-export function pair(light: string, dark: string): string {
-	if (light === '' || dark === '' || light === dark) return light || dark;
-	const both = `light-dark(${light}, ${dark})`;
-	return themeColor(both) === '' ? light : both;
+/** A colour without the white space it does not need: none next to a comma or parenthesis, one space elsewhere. */
+function compact(v: string): string {
+	return v.replace(/\s+/g, ' ').replace(/\s*([(),])\s*/g, '$1').trim();
 }
 
-/** A theme's variables as the website's colours and fonts. `custom`: the site's custom fonts, a theme's font may be one. */
-export function themePreset(vars: ThemeVariables, custom: readonly CustomFont[] = []): ThemePresetValues {
+/**
+ * The colour as a light-dark() pair; one value when both modes agree or one of them has none. A pair
+ * over the 200 characters a colour may have is tried without its spare white space; when it still
+ * does not fit, the light value stays and `tooLong` hears of it (the caller logs it).
+ */
+export function pair(light: string, dark: string, tooLong?: () => void): string {
+	if (light === '' || dark === '' || light === dark) return light || dark;
+	const both = `light-dark(${light}, ${dark})`;
+	if (themeColor(both) !== '') return both;
+	const small = `light-dark(${compact(light)},${compact(dark)})`;
+	if (themeColor(small) !== '') return small;
+	tooLong?.();
+	return light;
+}
+
+/**
+ * A theme's variables as the website's colours and fonts. `custom`: the site's custom fonts, a theme's
+ * font may be one. `tooLong`: told of each colour whose light-dark() pair is too long (only its light value is kept).
+ */
+export function themePreset(vars: ThemeVariables, custom: readonly CustomFont[] = [], tooLong?: (color: ThemeColor) => void): ThemePresetValues {
 	const light = { ...vars.base, ...vars.light };
 	const dark = { ...vars.base, ...vars.dark };
-	const colors = Object.fromEntries(THEME_COLORS.map((c) => [c, pair(colorIn(light, COLOR_SOURCES[c]), colorIn(dark, COLOR_SOURCES[c]))])) as Record<ThemeColor, string>;
+	const colors = Object.fromEntries(
+		THEME_COLORS.map((c) => [c, pair(colorIn(light, COLOR_SOURCES[c]), colorIn(dark, COLOR_SOURCES[c]), tooLong && (() => tooLong(c)))]),
+	) as Record<ThemeColor, string>;
 	const fonts = Object.fromEntries(
 		THEME_FONT_TYPES.map((t) => {
 			const raw = FONT_SOURCES[t].map((n) => light[n] ?? dark[n]).find((v) => v !== undefined);

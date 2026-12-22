@@ -147,10 +147,12 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 	applyThemePreset(value: string): boolean {
 		const theme = this.plugin.settings.theme;
 		let vars = null;
-		if (value === CURRENT_LOOK) vars = currentLook(this.containerEl.ownerDocument);
+		if (value === CURRENT_LOOK) vars = currentLook(this.containerEl.ownerDocument, this.themes?.find((t) => t.name === this.themeInUse)?.vars ?? null);
 		else if (value.startsWith(THEME_PRESET_PREFIX)) vars = this.themes?.find((t) => `${THEME_PRESET_PREFIX}${t.name}` === value)?.vars ?? null;
 		if (vars === null) return false;
-		const p = themePreset(vars, theme.customFonts.fonts);
+		const p = themePreset(vars, theme.customFonts.fonts, (color) =>
+			log.debug('The light and dark values of {color} are too long together; only the light one is kept.', { color, preset: value }),
+		);
 		theme.preset = 'default';
 		theme.colors = p.colors;
 		theme.fonts = p.fonts;

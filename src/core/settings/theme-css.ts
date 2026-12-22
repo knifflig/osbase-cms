@@ -141,7 +141,10 @@ export function cleanCss(t: string): string {
 	v = v.replace(/\/\*[^]*?\*\//g, ' ').replace(/\/\*[^]*$/, '');
 	for (let n = 0; ; n++) {
 		const prev = v;
-		v = cleanTokens(v).replace(/@import[^;]*(;|$)/gi, '');
+		// cms-media: is the form of the generated @font-face only (the website signs it): never from custom CSS
+		v = cleanTokens(v)
+			.replace(/@import[^;]*(;|$)/gi, '')
+			.replace(/cms-media:/gi, '');
 		if (v === prev) return v;
 		if (n + 1 > 20) return '';
 	}

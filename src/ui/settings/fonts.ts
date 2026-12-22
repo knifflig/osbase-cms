@@ -10,7 +10,7 @@
  * style. The rows are rendered, not declarative controls, so the sample and the picker follow each
  * other without a redraw.
  */
-import { Notice, type SettingDefinition, type SettingDefinitionPage, type TextComponent } from 'obsidian';
+import { Notice, Platform, type SettingDefinition, type SettingDefinitionPage, type TextComponent } from 'obsidian';
 import { importFont, isFontFile, loadCustomFont } from '../../adapters/themes';
 import { attachmentsFolder, cmsRoots } from '../../core/location/folders';
 import { type CustomFont, customFontOf, fontFormat, fontNameOk, fontUrl, THEME_FONT_TYPES, THEME_FONTS, type ThemeFontChoice, type ThemeFontType } from '../../core/settings/theme';
@@ -128,7 +128,7 @@ function fileRow(tab: OsbaseCmsSettingTab, on: () => boolean): SettingDefinition
 	let path = '';
 	return {
 		name: 'Upload a font',
-		desc: 'A .woff2, .woff, .ttf or .otf file in your vault; Import copies one from this device into the attachments folder of your pages. The website loads it from your Supabase Storage, like your images.',
+		desc: 'A .woff2, .woff, .ttf or .otf file in your vault; Import… copies one from this device into the attachments folder of your pages. The website loads it from your Supabase Storage, like your images.',
 		visible: on,
 		render: (setting) => {
 			let text: TextComponent | null = null;
@@ -137,16 +137,26 @@ function fileRow(tab: OsbaseCmsSettingTab, on: () => boolean): SettingDefinition
 				t.setPlaceholder('pages/_attachments/Lora.woff2');
 				withPathSuggest(tab.app, t, () => cmsRoots(tab.plugin.settings), (v) => (path = v.trim()), () => undefined, isFontFile);
 			});
-			setting.addExtraButton((b) =>
+			let input: HTMLInputElement | null = null;
+			setting.addButton((b) =>
 				b
-					.setIcon('upload')
+					.setButtonText('Import…')
 					.setTooltip('Import a font file from this device')
 					.onClick(() => {
-						// Obsidian has no file chooser of its own: a hidden file input, which desktop and mobile both open
-						const input = setting.settingEl.createEl('input', { type: 'file', attr: { accept: FONT_ACCEPT }, cls: 'osbase-cms-hidden-input' });
-						input.addEventListener('change', () => {
-							const file = input.files?.[0];
-							input.remove();
+						// Obsidian has no file chooser of its own: a hidden file input, which desktop and mobile both open.
+						// On mobile no accept list: its pickers may not know the font types and then grey every file
+						// out; the extension is checked anyway (importFont). One input at a time, removed after use.
+						input?.remove();
+						const el = setting.settingEl.createEl('input', { type: 'file', attr: Platform.isMobile ? {} : { accept: FONT_ACCEPT }, cls: 'osbase-cms-hidden-input' });
+						input = el;
+						const done = () => {
+							el.remove();
+							if (input === el) input = null;
+						};
+						el.addEventListener('cancel', done);
+						el.addEventListener('change', () => {
+							const file = el.files?.[0];
+							done();
 							if (file === undefined) return;
 							void runAction('settings', 'Import font', async () => {
 								const s = tab.plugin.settings;
@@ -156,7 +166,7 @@ function fileRow(tab: OsbaseCmsSettingTab, on: () => boolean): SettingDefinition
 								new Notice(`Copied ${file.name} to ${vaultPath}.`);
 							});
 						});
-						input.click();
+						el.click();
 					}),
 			);
 			setting.addButton((b) =>
@@ -177,7 +187,7 @@ function urlRow(tab: OsbaseCmsSettingTab, on: () => boolean): SettingDefinition 
 	let url = '';
 	return {
 		name: 'Font from a web address',
-		desc: 'The https address of a .woff2, .woff, .ttf or .otf file. Visitors then load the font from that website.',
+		desc: 'A link to a .woff2, .woff, .ttf or .otf file (https; not a CSS file). Visitors then load the font from that website.',
 		visible: on,
 		render: (setting) => {
 			setting.addText((t) => t.setPlaceholder('https://example.com/fonts/lora.woff2').onChange((v) => (url = v.trim())));

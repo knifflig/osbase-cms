@@ -4,8 +4,8 @@
  * - Themes: `<config folder>/themes/<name>/theme.css` and the current one in `appearance.json`
  *   (`cssTheme`), read through the vault adapter (the config folder is not in the vault's index).
  *   The parsing and mapping are pure (src/core/settings/obsidian-theme.ts).
- * - Obsidian's current look: the values the running app computes for the theme variables, read from
- *   an element with the class of each mode (the variables of `.theme-light` / `.theme-dark` apply to it).
+ * - Obsidian's current look: the values the running app computes for the mode in use, and for the
+ *   other mode the theme in use's theme.css (an element with that mode's class only as a fallback).
  * - Fonts: a font file chosen from disk is copied into the vault; a custom font is loaded into this
  *   window (the FontFace API) so the font picker can show it.
  *
@@ -14,12 +14,15 @@
  */
 import { type App, normalizePath, TFile } from 'obsidian';
 import { FontImportError } from '../core/errors';
-import { parseThemeCss, THEME_VARIABLES, type ThemeVariables } from '../core/settings/obsidian-theme';
+import { parseThemeCss, resolveVar, THEME_VARIABLES, type ThemeVariables } from '../core/settings/obsidian-theme';
 import { type CustomFont, FONT_FORMATS } from '../core/settings/theme';
 import { logger } from '../log/logger';
 import { availablePath, ensureFolder } from './vault';
 
 const log = logger('settings');
+
+/** A theme.css larger than this is not read (the settings would wait on it). */
+export const MAX_THEME_BYTES = 2 * 1024 * 1024;
 
 /** An installed theme: its folder's name and its variables. */
 export interface InstalledTheme {
@@ -39,7 +42,17 @@ export async function installedThemes(app: App): Promise<InstalledTheme[]> {
 		const name = folder.split('/').pop() ?? folder;
 		try {
 			if (!(await adapter.exists(css))) continue;
-			themes.push({ name, vars: parseThemeCss(await adapter.read(css)) });
+			const size = (await adapter.stat(css))?.size ?? 0;
+			if (size > MAX_THEME_BYTES) {
+				log.warning('The theme {name} is too large to read ({size} bytes, at most 2 MB); it is not offered as a preset.', { name, size });
+				continue;
+			}
+			const text = await adapter.read(css);
+			if (text.length > MAX_THEME_BYTES) {
+				log.warning('The theme {name} is too large to read ({size} bytes, at most 2 MB); it is not offered as a preset.', { name, size: text.length });
+				continue;
+			}
+			themes.push({ name, vars: parseThemeCss(text) });
 		} catch (e) {
 			log.warning('Could not read the theme {name}; it is not offered as a preset.', { name, error: String(e) });
 		}
@@ -62,21 +75,43 @@ export async function currentThemeName(app: App): Promise<string> {
 }
 
 /**
- * The live values of the theme variables in both modes: an invisible element with the class
- * theme-light, then theme-dark, takes each mode's variables, as far as the theme sets them on that
- * class (a value set only on `body.theme-dark` is read from the body while that mode is on).
+ * The values of the theme variables in both modes, as Obsidian shows them now. The mode in use: the
+ * live values of the body. The other mode: the values the theme in use (`inUse`, its parsed theme.css)
+ * sets for it, resolved within that theme; only where it sets none that resolves, an invisible element
+ * with the class theme-light or theme-dark. That element inherits from the body what its class does not
+ * set (a variable of `body.theme-dark` only), so a value it shares with the mode in use counts as not
+ * known: the variable is left out of both modes, and a colour that needs it stays unset.
  */
-export function currentLook(doc: Document): ThemeVariables {
+export function currentLook(doc: Document, inUse: ThemeVariables | null = null): ThemeVariables {
 	const vars: ThemeVariables = { base: {}, light: {}, dark: {} };
 	const body = doc.body;
 	const mode = body.hasClass('theme-dark') ? 'dark' : 'light';
-	for (const m of ['light', 'dark'] as const) {
-		const probe = body.createDiv({ cls: `theme-${m} osbase-cms-theme-probe` });
-		const style = doc.defaultView?.getComputedStyle(m === mode ? body : probe);
+	const other = mode === 'dark' ? 'light' : 'dark';
+	const live = doc.defaultView?.getComputedStyle(body);
+	for (const name of THEME_VARIABLES) {
+		const v = live?.getPropertyValue(name).trim() ?? '';
+		if (v !== '') vars[mode][name] = v;
+	}
+	const theme = inUse === null ? {} : { ...inUse.base, ...inUse[other] };
+	const probe = body.createDiv({ cls: `theme-${other} osbase-cms-theme-probe` });
+	try {
+		const style = doc.defaultView?.getComputedStyle(probe);
 		for (const name of THEME_VARIABLES) {
+			const own = theme[name] === undefined ? null : resolveVar(theme[name], theme);
+			if (own !== null && own.trim() !== '') {
+				vars[other][name] = own.trim();
+				continue;
+			}
 			const v = style?.getPropertyValue(name).trim() ?? '';
-			if (v !== '') vars[m][name] = v;
+			if (v === '') continue;
+			if (v === vars[mode][name]) {
+				// the same only because the probe inherits it: not known for the other mode
+				delete vars[mode][name];
+				continue;
+			}
+			vars[other][name] = v;
 		}
+	} finally {
 		probe.remove();
 	}
 	return vars;

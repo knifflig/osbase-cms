@@ -53,5 +53,12 @@
                      "fonts": {"headings": "custom:Lora"}}},
     "path": ["theme", "customFonts"],
     "out": {"enabled": true, "fonts": [{"name": "Lora", "source": "file", "file": "pages/_attachments/Lora.woff2", "url": ""}]}
+  },
+  {
+    "why": "a custom font's file must be a font file, and font names collide without case",
+    "in": {"theme": {"customFonts": {"enabled": true, "fonts": [{"name": "Report", "file": "pages/_attachments/report.pdf"},
+                                                                {"name": "REPORT", "file": "pages/_attachments/Report.woff2"}]}}},
+    "path": ["theme", "customFonts"],
+    "out": {"enabled": true, "fonts": [{"name": "Report", "source": "file", "file": "", "url": ""}]}
   }
 ]
