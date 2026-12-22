@@ -9,8 +9,6 @@ tags:
 authors:
   - "[[Mia Baker]]"
 category: "[[Sourdough]]"
-cover: "[[starter.jpg]]"
-coverAlt: "A jar of bubbly sourdough starter seen from above"
 same:
   - "[[Sourdough course]]"
   - "[[Bake a rye bread]]"
