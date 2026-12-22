@@ -36,12 +36,15 @@ import { GridSkeleton } from './listing';
 import { CATEGORY, sentenceCase, type TreeNode } from './queries';
 import { bookTree, categoryTabs, linking, mayBeBook, pagerTitles, relatedOf, subPages } from './reads';
 import { Extra } from './extra';
+import { scopedAddress } from './scope-path';
+import { scopedPosts } from './scoped';
+import { scopeOf, type Scope } from '@/cms/scope';
 import type { ViewProps } from './types';
 
 // starts with this chunk: by the time the page's answer is in, the parser usually is too
 const markdownChunk = import('@/markdown/markdown');
 
-type Props = { entry: EntryRow; links: LinkRow[]; media: ReadonlyMap<string, MediaRow>; shell: Shell };
+type Props = { entry: EntryRow; links: LinkRow[]; media: ReadonlyMap<string, MediaRow>; shell: Shell; scope?: Scope };
 
 const nothing = () => null;
 
@@ -52,7 +55,7 @@ export default function EntryView({ page, shell }: ViewProps<'entry'>) {
 	// every file of the page signed in one request, before its images mount
 	useSignAll(page.media);
 	const media = new Map(page.media.map((m) => [m.key, m]));
-	const props = { entry, links, media, shell };
+	const props = { entry, links, media, shell, scope: scopeOf(page) };
 	let view: ReactNode;
 	if (entry.area === 'content') view = mayBeBook(entry) ? <BookOrPost {...props} /> : <Post {...props} />;
 	else if (entry.area === 'collection') view = <CollectionEntry {...props} />;
@@ -394,7 +397,7 @@ function SubPages({ entry }: { entry: EntryRow }) {
 }
 
 /** A collection entry: an author, a category, or an entry of a collection of the site's own. */
-function CollectionEntry({ entry, links, media }: Props) {
+function CollectionEntry({ entry, links, media, shell, scope }: Props) {
 	const parsed = useBody(entry, links);
 	const picture = entry.cover ? media.get(entry.cover) : undefined;
 	return (
@@ -411,12 +414,12 @@ function CollectionEntry({ entry, links, media }: Props) {
 				<ContentColumn className="space-y-10">
 					{/* no Suspense of its own (the body waits for it); a failed read leaves only the tabs out */}
 					<ErrorBoundary fallback={nothing}>
-						<CollectionTabs entry={entry} />
+						{scope ? <ScopedTabs scope={scope} lang={entry.lang} shell={shell} /> : <CollectionTabs entry={entry} />}
 					</ErrorBoundary>
 					<Properties data={entry.data} />
 					<Body parsed={parsed} media={media} />
 					<Extra fallback={<GridSkeleton />}>
-						<LinkingPosts entry={entry} />
+						{scope ? <ScopedPosts scope={scope} lang={entry.lang} /> : <LinkingPosts entry={entry} />}
 					</Extra>
 				</ContentColumn>
 			</Suspense>
@@ -434,6 +437,28 @@ function CollectionTabs({ entry }: { entry: EntryRow }) {
 function Tabs({ base, lang, overview, current }: { base: string; lang: string; overview: string; current: string }) {
 	const tabs = useQuery(() => categoryTabs(base, lang));
 	return <CategoryTabs categories={tabs} overview={overview} current={current} />;
+}
+
+/** The tabs of a category under a content base: the base's categories, each under the base too. */
+function ScopedTabs({ scope, lang, shell }: { scope: Scope; lang: string; shell: Shell }) {
+	const prefix = shell.sites.find((s) => s.lang === lang)?.prefix ?? '';
+	const tabs = useQuery(() => categoryTabs(scope.base, lang)).map((c) => ({ ...c, path: scopedAddress(scope.overview, c.path, prefix) }));
+	return <CategoryTabs categories={tabs} overview={scope.overview} current={scope.path} />;
+}
+
+/** A category under a content base lists only that base's posts. */
+function ScopedPosts({ scope, lang }: { scope: Scope; lang: string }) {
+	const t = useTranslations('Entry');
+	const cards = useCards(useQuery(() => scopedPosts(scope, lang)));
+	if (!cards.length) return null;
+	return (
+		<section aria-labelledby="posts">
+			<h2 id="posts" className="sr-only">
+				{t('posts')}
+			</h2>
+			<PostGrid cards={cards} step={12} headingLevel={3} />
+		</section>
+	);
 }
 
 function LinkingPosts({ entry }: { entry: EntryRow }) {

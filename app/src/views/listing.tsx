@@ -2,7 +2,7 @@
 // the overview of a content base (its posts, newest first: single posts and start pages of multipage
 // posts) or of a public collection (its entries, in the collection's order), with the title and
 // description the CMS settings give it. Posts show 12 at a time ("Show more"), with the categories as
-// tabs above; a collection 24 at a time. The header shows at once; the cards follow.
+// tabs above (each a page under the base: src/views/scoped.ts); a collection 24 at a time. The header shows at once; the cards follow.
 import { Suspense } from 'react';
 import { useTranslations } from 'use-intl';
 import { CategoryTabs } from '@/components/site/category-tabs';
@@ -13,21 +13,24 @@ import { useCards } from './cards-hook';
 import { useQuery } from './data';
 import { listingTitle } from './queries';
 import { categoryTabs, collectionItems, listingPosts } from './reads';
+import { scopedAddress } from './scope-path';
 import type { ViewProps } from './types';
 
-export default function ListingView({ page, location }: ViewProps<'listing'>) {
+export default function ListingView({ page, shell, location }: ViewProps<'listing'>) {
+	const prefix = shell.sites.find((s) => s.lang === page.lang)?.prefix ?? '';
 	return (
 		<div data-view="listing">
 			<PageHeader title={listingTitle(page)} description={page.description} />
-			<Suspense fallback={<GridSkeleton />}>{page.area === 'content' ? <Posts base={page.base} lang={page.lang} path={location.path} /> : <Collection name={page.base} lang={page.lang} />}</Suspense>
+			<Suspense fallback={<GridSkeleton />}>{page.area === 'content' ? <Posts base={page.base} lang={page.lang} path={location.path} prefix={prefix} /> : <Collection name={page.base} lang={page.lang} />}</Suspense>
 		</div>
 	);
 }
 
-function Posts({ base, lang, path }: { base: string; lang: string; path: string }) {
+function Posts({ base, lang, path, prefix }: { base: string; lang: string; path: string; prefix: string }) {
 	const t = useTranslations('Listing');
 	const posts = useQuery(() => listingPosts(base, lang));
-	const tabs = useQuery(() => categoryTabs(base, lang));
+	// each category under this base (/en/recipes/categories/bread: only its recipes)
+	const tabs = useQuery(() => categoryTabs(base, lang)).map((c) => ({ ...c, path: scopedAddress(path, c.path, prefix) }));
 	const cards = useCards(posts);
 	return (
 		<ContentColumn className="space-y-10">

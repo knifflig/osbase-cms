@@ -37,6 +37,13 @@ describe('the head of a page', () => {
 		]);
 		expect(spec.jsonLd).toMatchObject({ '@type': 'WebSite', name: 'Crumb & Co', inLanguage: 'en', url: 'https://crumb.example/en' });
 	});
+	it('gives a collection entry under a content base its own address as canonical, without alternates', () => {
+		const path = '/en/journal/categories/bread';
+		const page = entry('/en', { area: 'collection', path: '/en/categories/bread', canonical: '/en/categories/bread' }, { scope: { base: 'posts', overview: '/en/journal', path, target: '/en/categories/bread' } });
+		const spec = head(path, page);
+		expect(spec.canonical).toBe(`https://crumb.example${path}`);
+		expect(spec.alternates).toEqual([]);
+	});
 	it('links the feed of the page language (the contract feedUrl)', () => {
 		expect(head('/en').feed?.href).toBe(feedUrl(config.supabaseUrl, config.key, config.site, 'en'));
 		expect(feedHref('https://x.example', 'k&y', 's t', 'de')).toBe(feedUrl('https://x.example', 'k&y', 's t', 'de'));

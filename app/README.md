@@ -112,6 +112,7 @@ The app renders in the browser, and that has costs:
 - **Crawlers without JavaScript** (AI crawlers, link previews in chat apps) see only the site-level tags in `index.html`, which a later export step will fill in. Until then they see a generic page.
 - **The sitemap lives on the Supabase host.** `cms_sitemap` answers on your Supabase URL, not on your site. Crawlers accept that when `robots.txt` names it.
 - With hash routing and no site address in the CMS settings, pages get no canonical address, `og:url` or hreflang.
+- **Categories under each blog.** A blog's category tabs lead to the category under that blog: `/en/recipes/categories/bread` lists only the recipes in Bread, `/en/journal/categories/bread` only the Journal's posts, and `/en/categories/bread` still lists every blog's. The app composes these addresses from `cms_paths` (a blog's overview, then a collection entry's address without the language prefix) when `cms_resolve` finds nothing there, so a real page at the address always wins. Each is canonical at its own address, but `cms_sitemap` and `cms_paths` don't list them.
 
 ## Privacy
 

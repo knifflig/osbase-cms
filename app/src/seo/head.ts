@@ -2,7 +2,8 @@
 // writes it into the document). Ported from the starter's generateMetadata (app/[locale]/[[...slug]]/page.tsx)
 // and alternates (lib/i18n/alternates.ts):
 // - title, meta description (the entry's, else the listing's, else the site's)
-// - canonical: the entry's `canonical`, else cms_site.url + the address (the document's URL without one)
+// - canonical: the entry's `canonical`, else cms_site.url + the address (the document's URL without one);
+//   a base-scoped collection entry (src/cms/scope.ts) always its own address
 // - hreflang alternates from `translations` (+ x-default: the main language's version)
 // - Open Graph and JSON-LD
 // - robots noindex: entry.noindex, not published (an editor's draft), a shared draft, a members-only
@@ -11,6 +12,7 @@
 import type { Config } from '@/boot/config';
 import type { Shell } from '@/cms/contract';
 import type { Resolved } from '@/cms/schemas';
+import { scopeOf } from '@/cms/scope';
 import { mainSite, siteFor } from '@/cms/site';
 import { entryLd, websiteLd, type JsonLd } from './json-ld';
 
@@ -82,8 +84,11 @@ export function buildHead({ shell, lang, path, page, config, href, baseURI }: He
 		const e = page.entry;
 		const shared = (page as { shared?: unknown }).shared === true;
 		const membersOnly = (e as { access?: unknown }).access === 'members';
-		const canonical = isUrl(e.canonical) ? e.canonical : toUrl(e.canonical || path);
-		const versions: Record<string, string> = { ...(e.translations ?? {}), [page.lang]: path };
+		// a collection entry under a content base (src/cms/scope.ts) is a page of its own: its own address,
+		// and no translations (theirs are the entry's own pages)
+		const scoped = !!scopeOf(page);
+		const canonical = scoped ? toUrl(path) : isUrl(e.canonical) ? e.canonical : toUrl(e.canonical || path);
+		const versions: Record<string, string> = { ...(scoped ? {} : (e.translations ?? {})), [page.lang]: path };
 		const description = e.description ?? e.excerpt ?? site?.description ?? null;
 		const imageKey = e.og_image ?? e.cover;
 		const image = isUrl(imageKey) ? imageKey : null;

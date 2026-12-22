@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Answer } from '@/boot/start';
 import { config, crumb, ok } from '@/test/cms';
 import { createPages } from './pages';
+import type { Resolved } from './schemas';
+import { scopeOf } from './scope';
 
 const entryPath = '/en/journal/sourdough-course/mix-the-dough';
 const answers = crumb.resolve as Record<string, unknown>;
@@ -105,5 +107,49 @@ describe('the page cache', () => {
 		await new Promise((r) => setTimeout(r, 0));
 		expect(pages.peek('/en')?.kind).toBe('not-found');
 		expect(pages.state('/en')).toMatchObject({ status: 'ready', page: { kind: 'not-found' } });
+	});
+
+	describe('a collection entry under a content base', () => {
+		const scopedPath = '/en/journal/categories/bread';
+		const category = { ...(answers[entryPath] as { entry: object }), entry: { ...(answers[entryPath] as { entry: object }).entry, area: 'collection', path: '/en/categories/bread' } };
+		function scopedSetup(real?: unknown) {
+			const request = vi.fn(async (path: string): Promise<Answer> => ok(path === scopedPath ? (real ?? { kind: 'not-found' }) : path === '/en/categories/bread' ? category : { kind: 'not-found' }));
+			const scoped = vi.fn(async (path: string, resolve: (p: string) => Promise<Resolved>): Promise<Resolved | null> => {
+				if (path !== scopedPath) return null;
+				const page = await resolve('/en/categories/bread');
+				return { ...page, scope: { base: 'posts', overview: '/en/journal', path, target: '/en/categories/bread' } } as Resolved;
+			});
+			return { pages: createPages(config, { request, scoped }), request, scoped };
+		}
+		it('is asked for only after cms_resolve found nothing', async () => {
+			const { pages, scoped } = scopedSetup();
+			const page = await pages.load(scopedPath);
+			expect(scoped).toHaveBeenCalledWith(scopedPath, expect.any(Function));
+			expect(page.kind).toBe('entry');
+			expect(scopeOf(page)).toMatchObject({ base: 'posts', target: '/en/categories/bread' });
+		});
+		it('never hides a real entry at the address', async () => {
+			const { pages, scoped } = scopedSetup(answers[entryPath]);
+			const page = await pages.load(scopedPath);
+			expect(scoped).not.toHaveBeenCalled();
+			expect(scopeOf(page)).toBeUndefined();
+		});
+		it('keeps the not-found when the address is no such page or the lookup fails', async () => {
+			const { pages, scoped } = scopedSetup();
+			await expect(pages.load('/en/journal/nope/x')).resolves.toMatchObject({ kind: 'not-found' });
+			scoped.mockRejectedValueOnce(new Error('offline'));
+			await expect(pages.load('/en/journal/other/x')).resolves.toMatchObject({ kind: 'not-found' });
+		});
+		it('reloads with the collection entry it shows', async () => {
+			const { pages, request } = scopedSetup();
+			await pages.load(scopedPath);
+			request.mockClear();
+			pages.invalidate(['/en/categories/bread']);
+			await vi.waitFor(() => expect(request).toHaveBeenCalledWith(scopedPath));
+		});
+		it('does not look for short addresses by default', async () => {
+			const pages = createPages(config, { request: async () => ok({ kind: 'not-found' }) });
+			await expect(pages.load('/en/nope')).resolves.toMatchObject({ kind: 'not-found' });
+		});
 	});
 });

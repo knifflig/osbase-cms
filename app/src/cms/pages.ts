@@ -6,6 +6,9 @@
 //   every page whose content changed
 // - an answer older than the newest one applied to a page is dropped; the page last load()ed (the one on
 //   screen) is never evicted by prefetching
+// - an address cms_resolve does not know may be a collection entry under a content base
+//   (`/en/recipes/categories/bread`): `scoped` (src/views/scoped.ts, loaded only then) resolves it, so a
+//   real entry at the address always wins
 // Own code: TanStack Query and SWR were checked; both bring a React layer and options this needs none of,
 // several kB gzip more on a first page that has no room for them (.size-limit.js), against about a hundred
 // lines here on top of src/cms/lru.ts.
@@ -13,6 +16,7 @@ import type { Config } from '@/boot/config';
 import type { Answer } from '@/boot/start';
 import { Lru } from './lru';
 import { rpc } from './rest';
+import { scopeOf } from './scope';
 import type { Resolved } from './schemas';
 import { validation } from './validation';
 
@@ -30,9 +34,25 @@ export async function parseResolved(answer: Answer): Promise<Resolved> {
 	return (await validation()).parseResolved(answer);
 }
 
+/** Whether an address has room for a base, a collection and a slug (`/en/recipes/categories/bread`, or without a prefix). */
+const mayBeScoped = (path: string) => path.split('/').length >= 4;
+
 export function createPages(
 	config: Config,
-	{ max = 64, fresh = 30_000, now = Date.now, request = (path: string) => rpc(config, 'cms_resolve', { p_site: config.site, p_path: path }) } = {},
+	{
+		max = 64,
+		fresh = 30_000,
+		now = Date.now,
+		request = (path: string) => rpc(config, 'cms_resolve', { p_site: config.site, p_path: path }),
+		scoped = (path: string, resolve: (path: string) => Promise<Resolved>): Promise<Resolved | null> =>
+			mayBeScoped(path) ? import('@/views/scoped').then((m) => m.resolveScoped(path, resolve)) : Promise.resolve(null),
+	}: {
+		max?: number;
+		fresh?: number;
+		now?: () => number;
+		request?: (path: string) => Promise<Answer>;
+		scoped?: (path: string, resolve: (path: string) => Promise<Resolved>) => Promise<Resolved | null>;
+	} = {},
 ) {
 	const cache = new Lru<string, Slot>(max);
 	const states = new Map<string, PageState>();
@@ -55,7 +75,18 @@ export function createPages(
 			slot.done = seq;
 			return true;
 		};
-		const pending = answer.then(parseResolved).then(
+		const pending = answer
+			.then(parseResolved)
+			// not found: maybe a collection entry under a content base; any failure there keeps the not-found
+			.then((value) =>
+				value.kind === 'not-found'
+					? scoped(path, (target) => request(target).then(parseResolved)).then(
+							(page) => page ?? value,
+							() => value,
+						)
+					: value,
+			)
+			.then(
 			(value) => {
 				if (!settle()) return slot.value ?? value;
 				const changed = JSON.stringify(value) !== JSON.stringify(slot.value);
@@ -124,7 +155,10 @@ export function createPages(
 		},
 		/** Fetches these cached pages again (all of them for 'all'); the changed ones notify. */
 		invalidate(paths: readonly string[] | 'all'): void {
-			for (const path of paths === 'all' ? [...cache.keys()] : paths) {
+			const changed = paths === 'all' ? [...cache.keys()] : [...paths];
+			// a base-scoped page changes with the collection entry it shows
+			if (paths !== 'all') for (const key of cache.keys()) if (paths.includes(scopeOf(cache.peek(key)?.value)?.target ?? '')) changed.push(key);
+			for (const path of new Set(changed)) {
 				if (cache.has(path)) quiet(fetchInto(path, request(path)));
 			}
 		},
