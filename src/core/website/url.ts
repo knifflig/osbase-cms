@@ -75,20 +75,3 @@ export function servedConfig(config: AppConfig): AppConfig {
 	delete rest.accessToken;
 	return rest;
 }
-
-/**
- * The address a frame's fragment shows (hash router: `#/en/post?x#anchor`), decoded and without a
- * trailing slash, as the app's cmsPath has it; null when the fragment holds no address.
- */
-export function addressOfHash(hash: string): string | null {
-	const route = /^#(\/[^?#&]*)/.exec(hash)?.[1];
-	if (route === undefined) return null;
-	let path = route;
-	try {
-		path = decodeURIComponent(route);
-	} catch {
-		// a malformed escape: the address as written
-		path = route;
-	}
-	return `/${path.replace(/^\/+|\/+$/g, '')}`;
-}

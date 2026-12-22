@@ -18,6 +18,7 @@ import { fromBase64url } from '../../src/core/website/url';
 import { prepareBuild } from '../../src/features/website/build';
 import { WebsitePreview } from '../../src/features/website/preview';
 import { WEBSITE_VIEW, WebsiteView } from '../../src/ui/views/website';
+import { WebsitePlaces } from '../../src/ui/website';
 import type OsbaseCmsPlugin from '../../src/main';
 import { expect, MANIFEST, settle, test } from '../fixtures';
 import { type El, MarkdownView, type MockApp, Notice, Platform, responses, type TFile, type WorkspaceLeaf } from '../mocks/obsidian';
@@ -112,6 +113,11 @@ function frameOf(view: WebsiteView): El {
 function shown(frame: El): string {
 	const replaced = (frame.contentWindow as { location: { replaced: string[] } }).location.replaced;
 	return replaced.at(-1) ?? frame.src;
+}
+
+/** A message to the window, as the frame's window posts it (only source and data matter). */
+function post(frame: El | null, data: unknown): void {
+	window.dispatchEvent(Object.assign(new Event('message'), { source: frame?.contentWindow ?? {}, data }));
 }
 
 /** A header button of a preview. */
@@ -302,7 +308,7 @@ describe('the build on a phone or tablet', () => {
 		// an old version in the cache is removed
 		fs.mkdirSync(path.join(cap.root, 'osbase-cms/website/knifflig__osbase-cms/0.9.0'), { recursive: true });
 		const source = (await plugin.website.source())!;
-		expect(source.sameOrigin).toBe(true);
+		expect(source.opaque).toBe(true);
 		expect(source.base.startsWith('blob:')).toBe(true);
 		const folder = `capacitor://localhost/_capacitor_file_${cap.root}/osbase-cms/website/knifflig__osbase-cms/${VERSION}/`;
 		expect(await blobText(source.base)).toBe(`<html><head><base href="${folder}" /><title>Zipped</title></head></html>`);
@@ -312,10 +318,10 @@ describe('the build on a phone or tablet', () => {
 		expect([...app.vault.adapter.files.keys()].some((p) => p.includes('/website/'))).toBe(false);
 		source.release();
 		expect(resolveObjectURL(source.base)).toBeUndefined();
-		// the second time: no download, no writes
+		// the second time: no download; only its use is noted
 		const writes = cap.calls.length;
 		(await plugin.website.source())!.release();
-		expect(cap.calls.length).toBe(writes);
+		expect(cap.calls.slice(writes)).toEqual([`write osbase-cms/website/knifflig__osbase-cms/${VERSION}/.last-used`]);
 	});
 
 	test('a cache that fails to write: a typed error, nothing half written', async ({ plugin }) => {
@@ -364,9 +370,55 @@ describe('the build on a phone or tablet', () => {
 		expect(buildStore(app as never, MANIFEST.dir).where).toBe('vault');
 	});
 
-	test('a development build on desktop is never pruned; its missing index.html is reported', async () => {
+	test('a development build on desktop is never pruned nor marked', async () => {
 		const dir = dist();
-		expect(await prepareBuild({ store: diskStore(), version: '1', repo: DEFAULT_RELEASE_REPO, info: { sha256: '', devDist: dir } })).toBe(dir);
+		const store = { ...diskStore(), prune: vi.fn(async () => []), markUsed: vi.fn(async () => undefined) };
+		expect(await prepareBuild({ store, version: '1', repo: DEFAULT_RELEASE_REPO, info: { sha256: '', devDist: dir } })).toBe(dir);
+		expect(store.prune).not.toHaveBeenCalled();
+		expect(store.markUsed).not.toHaveBeenCalled();
+	});
+
+	test("the computer's cache keeps what another vault used in 30 days and what a server serves; notes each use", async ({ plugin }) => {
+		const cache = path.join(tmp, 'cache', 'knifflig__osbase-cms');
+		const day = 24 * 60 * 60 * 1000;
+		const folder = (name: string, lastUsed: number | null) => {
+			fs.mkdirSync(path.join(cache, name), { recursive: true });
+			fs.writeFileSync(path.join(cache, name, 'index.html'), name);
+			if (lastUsed !== null) fs.writeFileSync(path.join(cache, name, '.last-used'), String(lastUsed));
+		};
+		folder('0.8.0', null);
+		folder('0.9.0', Date.now() - 31 * day);
+		folder('0.9.5', Date.now() - 2 * day);
+		folder('0.9.9', null);
+		const served = await startWebsiteServer(path.join(cache, '0.9.9'), [47999, 47998, 47997]);
+		try {
+			const bytes = zip();
+			responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bytes });
+			const store = { ...diskStore(), folder: (_repo: string, version: string) => path.join(cache, version) };
+			plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '' }, undefined, () => store);
+			const dir = await plugin.website.prepare();
+			expect(fs.readdirSync(cache).sort()).toEqual(['0.9.5', '0.9.9', VERSION].sort());
+			const first = Number(fs.readFileSync(path.join(dir, '.last-used'), 'utf8'));
+			expect(first).toBeGreaterThan(Date.now() - 60_000);
+			// every use notes it again
+			fs.writeFileSync(path.join(dir, '.last-used'), '1');
+			await plugin.website.prepare();
+			expect(Number(fs.readFileSync(path.join(dir, '.last-used'), 'utf8'))).toBeGreaterThan(1);
+			// a use that can't be noted is no failure
+			await expect(prepareBuild({ store: { ...store, markUsed: async () => Promise.reject(new Error('read-only')) }, version: VERSION, repo: DEFAULT_RELEASE_REPO, info: { sha256: await sha(bytes), devDist: '' } })).resolves.toBe(dir);
+		} finally {
+			await served.close();
+		}
+	});
+
+	test("a phone's page that can't be read: a typed error that says what to do", async ({ app, plugin }) => {
+		app.enablePlugin('supabase-jump', '1.2.5', jump().instance);
+		mobile();
+		const stamp = JSON.stringify({ version: MANIFEST.version, sha256: '', repo: DEFAULT_RELEASE_REPO });
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '' }, undefined, () => ({ ...vaultStore(app as never, MANIFEST.dir), folder: () => 'b', readText: async (f: string) => (f.endsWith('.release.json') ? stamp : null), hasIndex: async () => true, markUsed: async () => undefined }));
+		const err = await plugin.website.source().catch((e: unknown) => e);
+		expect(err).toMatchObject({ code: 'website-host', context: { op: 'read the page', where: 'vault' } });
+		expect((err as { userMessage: string }).userMessage).toContain('Could not prepare the website on this device');
 	});
 });
 
@@ -498,44 +550,22 @@ describe('Show on website', () => {
 		const view = note.view as unknown as WebsiteView;
 		const frame = frameOf(view);
 		expect(frame.src.startsWith('blob:')).toBe(true);
-		// the frame's page: same-origin, it tells its title and address
-		const listeners: Record<string, () => void> = {};
-		let observed: (() => void) | null = null;
-		const doc = { title: 'Pretzels – Crumb & Co', head: {} };
-		const replaced: string[] = [];
-		const w = {
-			location: {
-				hash: '#/en/posts/pretzels',
-				replace(url: string) {
-					replaced.push(url);
-					this.hash = url.slice(url.indexOf('#'));
-				},
-			},
-			document: doc,
-			addEventListener: (t: string, cb: () => void) => (listeners[t] = cb),
-			MutationObserver: class {
-				constructor(cb: () => void) {
-					observed = cb;
-				}
-				observe() {}
-			},
-		};
-		frame.contentWindow = w;
-		frame.dispatch('load');
+		// an opaque origin: the blob: page can't reach Obsidian
+		expect(frame.attrs['sandbox']).toBe('allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox');
+		const w = frame.contentWindow as { location: { hash: string; replaced: string[] } };
+		// the app tells its route and title
+		post(frame, { type: 'osbase-cms:route', path: '/en/posts/pretzels', title: 'Pretzels – Crumb & Co' });
 		expect(view.getDisplayText()).toBe('Pretzels');
 		expect(note.headerUpdates).toBeGreaterThan(0);
-		w.location.hash = '#/en/posts/bread';
-		doc.title = 'Bread – Crumb & Co';
-		listeners['hashchange']!();
-		observed!();
+		post(frame, { type: 'osbase-cms:route', path: '/en/posts/bread', title: 'Bread – Crumb & Co' });
 		expect(view.address).toBe('/en/posts/bread');
 		expect(view.getDisplayText()).toBe('Bread');
 		await view.show('/en/');
 		expect(w.location.hash).toBe('#/en/');
-		expect(replaced).toEqual([`${frame.src.slice(0, frame.src.indexOf('#'))}#/en/`]);
+		expect(w.location.replaced).toEqual([`${frame.src.slice(0, frame.src.indexOf('#'))}#/en/`]);
 		// the same address again: left as it is
 		await view.show('/en/');
-		expect(replaced).toHaveLength(1);
+		expect(w.location.replaced).toHaveLength(1);
 		// a renewed sign-in: a fragment with the configuration alone, which keeps the page's route
 		app.enablePlugin('supabase-jump', '1.2.5', jump({ token: 'tok-9' }).instance);
 		await plugin.website.refreshToken();
@@ -718,5 +748,119 @@ describe('the edges of the places and the server', () => {
 		updateLeafHeader(leaf as never);
 		expect(leaf.headerUpdates).toBe(1);
 		expect(() => updateLeafHeader({} as never)).not.toThrow();
+	});
+});
+
+describe('the frame tells its route; the plugin never reads it', () => {
+	test('desktop: route messages of this frame only, in exactly that shape, title the tab and drive Edit note', async ({ app, plugin, run }) => {
+		const { files } = await ready(app, plugin);
+		const note = await openNote(app, files.pretzels);
+		await run('show-on-website');
+		const view = previews(app)[0]!;
+		const frame = frameOf(view);
+		expect(frame.attrs['sandbox']).toBe('allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
+		// another window, or the wrong shape: ignored
+		post(null, { type: 'osbase-cms:route', path: '/en/posts/bread', title: 'Bread' });
+		post(frame, { type: 'osbase-cms:route', path: 'en/posts/bread', title: 'Bread' });
+		post(frame, 'osbase-cms:route');
+		expect(view.address).toBe('/en/posts/pretzels');
+		expect(view.getDisplayText()).toBe('pretzels');
+		// the reader followed a link inside the page
+		post(frame, { type: 'osbase-cms:route', path: '/en/posts/bread', title: 'Bread – Crumb & Co' });
+		expect(view.address).toBe('/en/posts/bread');
+		expect(view.getDisplayText()).toBe('Bread');
+		// no move back to where the page already is
+		const replaced = (frame.contentWindow as { location: { replaced: string[] } }).location.replaced;
+		await view.show('/en/posts/bread');
+		expect(replaced).toEqual([]);
+		actionOf(view, 'Edit note').click();
+		await settle();
+		expect((note.view as MarkdownView).file?.path).toBe('content/posts/bread.md');
+		// closed: messages go nowhere
+		await (view as unknown as { onClose: () => Promise<void> }).onClose();
+		post(frame, { type: 'osbase-cms:route', path: '/en/', title: 'Home' });
+		expect(view.address).toBe('/en/posts/bread');
+	});
+
+	test('mobile: an opaque frame that posts no route within 8 s is reloaded once with its own origin', async ({ app, plugin, run, fileLog }) => {
+		const { files } = await ready(app, plugin);
+		mobile();
+		(globalThis as { Capacitor?: unknown }).Capacitor = undefined;
+		const stamp = JSON.stringify({ version: MANIFEST.version, sha256: '', repo: DEFAULT_RELEASE_REPO });
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '' }, undefined, () => ({ ...vaultStore(app as never, MANIFEST.dir), folder: () => 'b', readText: async (f: string) => (f.endsWith('.release.json') ? stamp : '<head></head>'), hasIndex: async () => true, markUsed: async () => undefined, folderUrl: async () => 'app://b/' }));
+		await openNote(app, files.pretzels);
+		await run('show-on-website');
+		const view = previews(app)[0]!;
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		// a frame that speaks: no fallback
+		const speaking = frameOf(view);
+		speaking.dispatch('load');
+		post(speaking, { type: 'osbase-cms:route', path: '/en/posts/pretzels', title: 'Pretzels' });
+		await vi.advanceTimersByTimeAsync(8000);
+		expect(frameOf(view)).toBe(speaking);
+		// a silent one, after a reload
+		await view.reload();
+		const silent = frameOf(view);
+		expect(silent.attrs['sandbox']).not.toContain('allow-same-origin');
+		silent.dispatch('load');
+		silent.dispatch('load');
+		await vi.advanceTimersByTimeAsync(7999);
+		expect(frameOf(view)).toBe(silent);
+		await vi.advanceTimersByTimeAsync(1);
+		vi.useRealTimers();
+		await settle();
+		const fallback = frameOf(view);
+		expect(fallback).not.toBe(silent);
+		expect(fallback.attrs['sandbox']).toContain('allow-same-origin');
+		expect((await fileLog()).some((r) => r.level === 'warning' && r.message.includes('posted no route'))).toBe(true);
+		// it stays so for this view, and waits for nothing
+		await view.reload();
+		expect(frameOf(view).attrs['sandbox']).toContain('allow-same-origin');
+	});
+
+	test('a note opened while the last one\'s address is looked up wins', async ({ app, plugin, run }) => {
+		const { files } = await ready(app, plugin);
+		const note = await openNote(app, files.pretzels);
+		await run('show-on-website');
+		const view = previews(app)[0]!;
+		const pending = new Map<string, (a: string) => void>();
+		vi.spyOn(plugin.website, 'addressOf').mockImplementation((file: string) => new Promise((r) => pending.set(file, r)));
+		const slow = view.follow(files.bread.path);
+		const fast = view.follow(files.home.path);
+		pending.get(files.home.path)!('/en/');
+		await fast;
+		pending.get(files.bread.path)!('/en/posts/bread');
+		await slow;
+		expect(view.address).toBe('/en/');
+		expect(view.file).toBe('pages/home.md');
+		expect(note).toBeDefined();
+	});
+
+	test('a failed token check looks again later', async ({ app, plugin }) => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+		const j = jump({ expires: Math.floor(Date.now() / 1000) + 600 });
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		const stop = plugin.website.onConfig(() => undefined);
+		await plugin.website.config();
+		app.plugins.plugins['supabase-jump'] = undefined;
+		await vi.advanceTimersByTimeAsync(540_000);
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		const asked = j.state.sessionCalls;
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(j.state.sessionCalls).toBe(asked + 1);
+		stop();
+		await plugin.website.stop();
+	});
+
+	test('closed note views lose their globe entry', async ({ app, plugin }) => {
+		const { files } = await ready(app, plugin);
+		const a = await openNote(app, files.pretzels);
+		await openNote(app, files.bread);
+		const places = new WebsitePlaces(plugin);
+		places.decorate();
+		expect(places.decorated).toBe(2);
+		a.detach();
+		places.decorate();
+		expect(places.decorated).toBe(1);
 	});
 });

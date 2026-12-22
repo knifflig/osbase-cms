@@ -32,10 +32,48 @@ export function pageTitle(documentTitle: string): string {
 	return documentTitle.replace(/ [–—-] [^–—-]+$/, '').trim();
 }
 
-/** The folders of a build cache to remove: every one but the current version's (and its unfinished `.new`). */
-export function staleVersions(names: readonly string[], current: string): string[] {
-	return names.filter((n) => n !== current && n !== `${current}.new`);
+/** The file in a build's folder that says when a preview last used it (ms since 1970, as text). */
+export const LAST_USED = '.last-used';
+
+/** A build left unused this long is removed: the cache is shared by every vault on the device. */
+export const BUILD_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** When a build was last used, from its LAST_USED file; null when unknown. */
+export function parseLastUsed(text: string | null): number | null {
+	const n = text === null ? Number.NaN : Number(text.trim());
+	return Number.isFinite(n) && n > 0 ? n : null;
 }
+
+/**
+ * The folders of a build cache to remove: not the current version (nor its unfinished `.new`), not one
+ * in use (`busy`, e.g. served right now), and not one another vault used in the last 30 days. A folder
+ * that never said when it was used counts as old.
+ */
+export function staleVersions(folders: ReadonlyArray<{ name: string; lastUsed: number | null }>, current: string, now: number, busy: ReadonlySet<string> = new Set()): string[] {
+	return folders
+		.filter((f) => f.name !== current && f.name !== `${current}.new` && !busy.has(f.name))
+		.filter((f) => f.lastUsed === null || now - f.lastUsed >= BUILD_KEEP_MS)
+		.map((f) => f.name);
+}
+
+/** What the website app posts to the preview after each navigation and title change (preview mode only). */
+export interface RouteMessage {
+	path: string;
+	/** The page's title; an app that sends none leaves the tab titled by the note. */
+	title?: string;
+}
+
+/** A route message of the app, if `data` is exactly one: `{type: 'osbase-cms:route', path: '/…', title?}`. */
+export function routeMessage(data: unknown): RouteMessage | null {
+	if (typeof data !== 'object' || data === null) return null;
+	const { type, path, title } = data as Record<string, unknown>;
+	if (type !== 'osbase-cms:route' || typeof path !== 'string' || !path.startsWith('/')) return null;
+	if (title === undefined) return { path };
+	return typeof title === 'string' ? { path, title } : null;
+}
+
+/** How long an opaque frame may take to post its first route before the preview reloads it same-origin. */
+export const ROUTE_WAIT_MS = 8000;
 
 /** The lookup is refreshed on a miss at most this often. */
 export const LOOKUP_REFRESH_MS = 15_000;

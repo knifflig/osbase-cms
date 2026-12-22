@@ -47,6 +47,13 @@ interface NodePath {
 	sep: string;
 }
 
+/** The folders the local servers of this Obsidian serve right now (pruning leaves them). */
+const serving = new Set<string>();
+
+export function servedRoots(): ReadonlySet<string> {
+	return serving;
+}
+
 export interface WebsiteServer {
 	readonly port: number;
 	readonly root: string;
@@ -147,11 +154,13 @@ export async function startWebsiteServer(root: string, ports: readonly number[],
 		}
 		if (ok) {
 			port = p;
+			serving.add(dir);
 			return {
 				port,
 				root: dir,
 				close: () =>
 					new Promise<void>((resolve) => {
+						serving.delete(dir);
 						server.close(() => resolve());
 						server.closeAllConnections?.();
 					}),

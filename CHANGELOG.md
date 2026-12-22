@@ -14,7 +14,7 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - Each note's history: the database keeps a version every time what your website shows of a note changes (the newest 100 per note), readable as `cms_revisions`
 - Share a draft without publishing it: with a signed-in person by e-mail address, or with a link, for one note or the whole site, with an optional end date
 - `created` on every entry, set by the database
-- **Show on website** (the globe in the ribbon and in every note's header): the note's page of your website, beside the note (it follows the note you open) or in the note's own tab, on desktop and mobile, with drafts while SupaBase Jump is signed in. **Edit note** goes back to the note of the page shown; **Open website** shows the home page. The Supabase URL and key come from SupaBase Jump; Web viewer is not needed
+- **Show on website** (the globe in the ribbon and in every note's header): the note's page of your website, beside the note (it follows the note you open) or in the note's own tab, on desktop and mobile, with drafts while SupaBase Jump is signed in. **Edit note** goes back to the note of the page shown; **Open website** shows the home page. The Supabase URL and key come from SupaBase Jump; Web viewer is not needed. On mobile the page runs isolated from Obsidian and SupaBase Jump
 - The website app in `app/`: a static website with no content of its own that reads everything from the CMS in the browser, runs on any static host, and updates open pages after a sync. Each release carries it as `website-<version>.zip`
 - Your website's theme: a preset, colours, radius, density, fonts and your own CSS, set in Settings → Website → Preview in Obsidian → Theme and live updates. The database cleans the CSS so it loads nothing from another host
 - Live updates: after a sync the database tells open pages what changed, on private Realtime channels. Settings → Website → Preview in Obsidian → Theme and live updates turns this off
@@ -24,7 +24,7 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 
 - `updated` is set by the database from each note's history. The property `updated` is no longer read (Check this note reports it as `not-registered`); remove it from your notes. Only `date` and `expires` decide when a note is public
 - The website API is version 2.2. It adds `cms_shell` (site, menus and theme in one request), `cms_sitemap`, `cms_feed` and the change broadcasts
-- The plugin now uses the network for **Open website**: it downloads the website from the GitHub release once per version and serves it on `127.0.0.1` (ports 47000–47999). The README lists it under Network use
+- The plugin now uses the network for **Open website**: it downloads the website from the GitHub release once per version and serves it on `127.0.0.1` (ports 47000–47999). Builds no vault on the device used for 30 days are removed. The README lists it under Network use
 - The setup SQL is one file per database version, and each new version updates the earlier ones in place
 
 ## [1.0.3] - 2026-12-21

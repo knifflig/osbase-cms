@@ -24,8 +24,14 @@ class FakeImage {
 /** URLs the plugin opened with window.open (Obsidian's plugin pages). */
 export const opened: string[] = [];
 
+/** The window's events (the website preview listens for the frame's messages on it). */
+const windowEvents = new EventTarget();
+
 Object.assign(globalThis, {
 	window: globalThis,
+	addEventListener: windowEvents.addEventListener.bind(windowEvents),
+	removeEventListener: windowEvents.removeEventListener.bind(windowEvents),
+	dispatchEvent: windowEvents.dispatchEvent.bind(windowEvents),
 	// Obsidian's desktop renderer has Node's require (src/adapters/website-server.ts loads http with it)
 	require: createRequire(import.meta.url),
 	Image: FakeImage,

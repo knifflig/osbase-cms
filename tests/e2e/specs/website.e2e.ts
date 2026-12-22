@@ -118,6 +118,25 @@ describe('Show on website', function () {
 		expect(await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('markdown').length)).toBe(1);
 	});
 
+	it('a link followed inside the page: the frame posts its route across origins; Edit note opens that page\'s note', async function () {
+		await browser.executeObsidianCommand('osbase-cms:show-on-website');
+		await waitForPreview((x) => x.src.includes('#/en/welcome'));
+		// as the website app does after a navigation in preview mode (the plugin can't read the frame)
+		await browser.switchToFrame(await $('.workspace-leaf iframe'));
+		try {
+			await browser.execute(() => window.parent.postMessage({ type: 'osbase-cms:route', path: '/en/second', title: 'Second – E2E' }, '*'));
+		} finally {
+			await browser.switchToParentFrame();
+		}
+		const p = await waitForPreview((x) => x.address === '/en/second');
+		expect(p.file).toBe('Welcome.md');
+		expect(await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('osbase-cms-website')[0]?.view.getDisplayText())).toBe('Second');
+		await browser.executeObsidian(({ app }) => {
+			app.workspace.getLeavesOfType('osbase-cms-website')[0]?.view.containerEl.querySelector<HTMLElement>('.view-action[aria-label="Edit note"]')?.click();
+		});
+		await browser.waitUntil(async () => (await activeNote()) === 'Second.md', { timeout: 10_000 });
+	});
+
 	it('the same tab: the note becomes its page and back', async function () {
 		await browser.executeObsidianCommand('osbase-cms:switch-website-tab');
 		const p = await waitForPreview((x) => x.src.includes('#/en/welcome'));

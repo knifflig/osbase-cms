@@ -2,16 +2,26 @@
  * The website preview: one frame, kept loaded, that shows the page of a note (src/features/website/preview.ts
  * says where the website comes from). Its state ({file, address, beside}) is a view state like any other,
  * so back/forward and the saved layout keep working. Going to another page changes only the frame's
- * fragment, through `location.replace` (no history entry): the app's hash router moves without a reload. On desktop the frame is
- * another origin, so the view knows only the addresses it set, not links followed inside the page.
+ * fragment, through `location.replace` (no history entry): the app's hash router moves without a reload.
+ *
+ * The plugin never reads the frame's document. The app tells it its route and title after each
+ * navigation with a message (`{type: 'osbase-cms:route', path, title}`, preview mode only), taken only
+ * from this frame's window and only in exactly that shape; the tab title and Edit note use it.
+ *
+ * Isolation: a mobile frame is a blob: page, which would share Obsidian's origin; so it gets no
+ * allow-same-origin (an opaque origin) and its scripts can't reach the app or SupaBase Jump's client.
+ * Unverified on iOS: module scripts from capacitor:// may need CORS under an opaque origin. So when an
+ * opaque frame posts no route within ROUTE_WAIT_MS of loading, the view logs a warning and reloads it
+ * once with allow-same-origin (the way the spike ran). Desktop frames load from the local server, an
+ * origin of their own, and keep it: the website's sign-in lives in its storage.
  *
  * Built on Obsidian's ItemView with an iframe; checked and not used: the core plugin Web viewer (no way
  * to set only the fragment, a second tab per page, and not on every phone).
  */
 import { ItemView, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { updateLeafHeader } from '../../adapters/internals';
-import { pageTitle } from '../../core/website/preview';
-import { addressOfHash, type AppConfig, configFragment, frameFragment } from '../../core/website/url';
+import { pageTitle, ROUTE_WAIT_MS, routeMessage } from '../../core/website/preview';
+import { type AppConfig, configFragment, frameFragment } from '../../core/website/url';
 import type { FrameSource } from '../../features/website/preview';
 import { logger } from '../../log/logger';
 import type OsbaseCmsPlugin from '../../main';
@@ -21,8 +31,10 @@ export const WEBSITE_VIEW = 'osbase-cms-website';
 
 const log = logger('website');
 
-/** What the frame may do: the website's own scripts, forms and links that open elsewhere. */
-export const FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox';
+/** What an opaque frame may do: the website's own scripts, forms and links that open elsewhere. */
+export const OPAQUE_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox';
+/** The same with the frame's own origin (the local server's; on mobile only the fallback). */
+export const FRAME_SANDBOX = `allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox`;
 
 export interface WebsiteViewState {
 	/** The note (vault path) the preview was opened for, or last followed. */
@@ -33,12 +45,14 @@ export interface WebsiteViewState {
 	beside: boolean;
 }
 
-/** The parts of a same-origin frame's window the view uses. */
+/** The one call on the frame's window, allowed across origins. */
 interface FrameWindow {
-	location: { hash: string; replace(url: string): void };
-	document?: { title: string; head: Node };
-	addEventListener?: (type: string, cb: () => void) => void;
-	MutationObserver?: typeof MutationObserver;
+	location: { replace(url: string): void };
+}
+
+/** The window the view's element lives in (a pop-out window has its own). */
+function hostWindow(el: HTMLElement): Window {
+	return el.ownerDocument.defaultView ?? window;
 }
 
 export class WebsiteView extends ItemView {
@@ -53,6 +67,14 @@ export class WebsiteView extends ItemView {
 	private run = 0;
 	private loading: Promise<void> | null = null;
 	private stopConfig: (() => void) | null = null;
+	/** The address sent to the frame or posted by it last. */
+	private shown: string | null = null;
+	/** A route message came from the current frame. */
+	private heard = false;
+	/** An opaque frame posted nothing: this view's frames keep their origin from now on (the fallback). */
+	private ownOrigin = false;
+	private waiting: number | null = null;
+	private stopMessages: (() => void) | null = null;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -76,16 +98,15 @@ export class WebsiteView extends ItemView {
 		return this.title;
 	}
 
-	/** Whether the frame's page can be read (a blob: page on mobile). */
-	get sameOrigin(): boolean {
-		return this.source?.sameOrigin === true;
-	}
-
 	protected onOpen(): Promise<void> {
 		this.contentEl.addClass('osbase-cms-website');
 		this.addAction('refresh-ccw', 'Reload', action('website', 'Reload website', () => this.reload()));
 		this.addAction('pencil-line', 'Edit note', action('website', 'Edit note', () => this.edit(this)));
 		this.stopConfig = this.plugin.website.onConfig((config) => void this.renew(config));
+		const win = hostWindow(this.contentEl);
+		const onMessage = (e: MessageEvent) => this.onMessage(e);
+		win.addEventListener('message', onMessage);
+		this.stopMessages = () => win.removeEventListener('message', onMessage);
 		return Promise.resolve();
 	}
 
@@ -93,6 +114,8 @@ export class WebsiteView extends ItemView {
 		this.run++;
 		this.stopConfig?.();
 		this.stopConfig = null;
+		this.stopMessages?.();
+		this.stopMessages = null;
 		this.release();
 		return Promise.resolve();
 	}
@@ -113,7 +136,10 @@ export class WebsiteView extends ItemView {
 	/** Follows a note: its page, or the home page when it has none. */
 	async follow(file: string): Promise<void> {
 		this.file = file;
-		await this.show(await this.plugin.website.addressOf(file));
+		const address = await this.plugin.website.addressOf(file);
+		// another note was opened while this one's address was looked up: that one wins
+		if (this.file !== file) return;
+		await this.show(address);
 	}
 
 	/** Shows an address: moves the loaded frame, or loads one (a load in progress shows the latest address). */
@@ -156,19 +182,49 @@ export class WebsiteView extends ItemView {
 		this.release();
 		this.source = got.source;
 		this.config = got.config;
-		const frame = this.contentEl.createEl('iframe', { attr: { sandbox: FRAME_SANDBOX, title: 'Website preview' } });
-		frame.addEventListener('load', () => this.watch(frame));
+		const opaque = got.source.opaque && !this.ownOrigin;
+		const frame = this.contentEl.createEl('iframe', { attr: { sandbox: opaque ? OPAQUE_SANDBOX : FRAME_SANDBOX, title: 'Website preview' } });
+		if (opaque) frame.addEventListener('load', () => this.awaitRoute(frame));
 		const address = this.address ?? this.plugin.website.home();
+		this.heard = false;
+		this.shown = address;
 		frame.src = `${got.source.base}${frameFragment(address, got.config)}`;
 		this.frame = frame;
 		this.setTitle();
-		log.debug('The website preview shows {address}.', { address, sameOrigin: got.source.sameOrigin });
+		log.debug('The website preview shows {address}.', { address, opaque });
 	}
 
 	private release(): void {
 		this.source?.release();
 		this.source = null;
 		this.frame = null;
+		if (this.waiting !== null) window.clearTimeout(this.waiting);
+		this.waiting = null;
+	}
+
+	/** An opaque frame that posts no route in time: its scripts may not load without an origin; reload with one. */
+	private awaitRoute(frame: HTMLIFrameElement): void {
+		if (this.waiting !== null || this.heard) return;
+		this.waiting = window.setTimeout(() => {
+			this.waiting = null;
+			if (frame !== this.frame || this.heard) return;
+			log.warning('The website preview posted no route within {ms} ms without an origin of its own; it reloads with one.', { ms: ROUTE_WAIT_MS });
+			log.debug('Website preview fallback: allow-same-origin for this view from now on.', { address: this.address });
+			this.ownOrigin = true;
+			void this.reload();
+		}, ROUTE_WAIT_MS);
+	}
+
+	/** A message to the view's window: the route of this view's frame, and nothing else. */
+	private onMessage(e: MessageEvent): void {
+		const w = this.frame?.contentWindow;
+		if (w === null || w === undefined || e.source !== w) return;
+		const route = routeMessage(e.data);
+		if (route === null) return;
+		this.heard = true;
+		this.address = route.path;
+		this.shown = route.path;
+		this.setTitle(route.title);
 	}
 
 	private window(): FrameWindow | null {
@@ -193,12 +249,12 @@ export class WebsiteView extends ItemView {
 		this.setFragment(configFragment(config));
 	}
 
-	/** Moves the frame to an address (the app's hash router follows the fragment). */
+	/** Moves the frame to an address (the app's hash router follows the fragment); its title follows with the route message. */
 	private go(address: string): void {
-		const w = this.window();
-		if (this.source?.sameOrigin === true && w?.location.hash === `#${address}`) return;
+		if (address === this.shown) return;
+		this.shown = address;
 		this.setFragment(`#${address}`);
-		if (this.source?.sameOrigin !== true) this.setTitle();
+		if (!this.heard) this.setTitle();
 	}
 
 	/**
@@ -214,23 +270,7 @@ export class WebsiteView extends ItemView {
 		else this.frame.src = url;
 	}
 
-	/** A loaded frame: a same-origin one tells its address and title as they change. */
-	private watch(frame: HTMLIFrameElement): void {
-		if (frame !== this.frame || !this.sameOrigin) return;
-		const w = this.window();
-		const doc = w?.document;
-		if (w === null || doc === undefined) return;
-		const sync = () => {
-			const address = addressOfHash(w.location.hash);
-			if (address !== null) this.address = address;
-			this.setTitle(doc.title);
-		};
-		w.addEventListener?.('hashchange', sync);
-		if (w.MutationObserver !== undefined) new w.MutationObserver(sync).observe(doc.head, { childList: true, subtree: true, characterData: true });
-		sync();
-	}
-
-	/** The tab's title: the page's title when it can be read, else the note's name. */
+	/** The tab's title: the page's title when the app told it, else the note's name. */
 	private setTitle(documentTitle?: string): void {
 		const fromPage = documentTitle === undefined ? '' : pageTitle(documentTitle);
 		const note = this.file === null ? null : this.app.vault.getFileByPath(this.file);

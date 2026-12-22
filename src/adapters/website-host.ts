@@ -18,9 +18,9 @@
  */
 import { type App, Platform } from 'obsidian';
 import { WebsiteHostError } from '../core/errors';
-import { folderOf, staleVersions } from '../core/website/preview';
-import { isBuildFolder } from './website-server';
-import { listFolders, readText, removeFolder, websiteCacheDir, writeBuild } from './website-files';
+import { folderOf, LAST_USED, parseLastUsed, staleVersions } from '../core/website/preview';
+import { isBuildFolder, servedRoots } from './website-server';
+import { listFolders, readText, removeFolder, websiteCacheDir, writeBuild, writeText } from './website-files';
 import { nodeModule } from './node';
 
 /** One place a build can be unpacked to, as getting the build needs it (src/features/website/build.ts). */
@@ -35,7 +35,12 @@ export interface BuildStore {
 	hasIndex(dir: string): Promise<boolean>;
 	/** Writes the files and then the stamp as the folder `dir`, replacing what was there. */
 	write(dir: string, files: ReadonlyMap<string, Uint8Array>, stamp: { name: string; text: string }): Promise<void>;
-	/** Removes the other versions next to `dir`; returns their names. */
+	/** Notes in the build's folder that a preview uses it now (LAST_USED). */
+	markUsed(dir: string): Promise<void>;
+	/**
+	 * Removes the other versions next to `dir` that no vault used in the last 30 days and none serves
+	 * now (the cache is shared by every vault on the device); returns their names.
+	 */
 	prune(dir: string): Promise<string[]>;
 	/** The folder's URL for a page's <base href> (mobile stores; the desktop serves it instead). */
 	folderUrl(dir: string): Promise<string>;
@@ -46,11 +51,19 @@ function parentAndName(dir: string): { parent: string; name: string } {
 	return { parent: dir.slice(0, cut), name: dir.slice(cut + 1) };
 }
 
+/** Which of the folders `names` in `parent` to remove, by their LAST_USED files. */
+async function staleIn(parent: string, names: readonly string[], current: string, read: (file: string) => Promise<string | null>, busy: ReadonlySet<string> = new Set()): Promise<string[]> {
+	const folders = await Promise.all(names.map(async (name) => ({ name, lastUsed: parseLastUsed(await read(`${parent}/${name}/${LAST_USED}`)) })));
+	return staleVersions(folders, current, Date.now(), busy);
+}
+
 // --- desktop: the computer's cache folder -----------------------------------------------------
 
 interface NodePath {
 	join(...parts: string[]): string;
 	resolve(...parts: string[]): string;
+	dirname(path: string): string;
+	basename(path: string): string;
 }
 
 export function diskStore(): BuildStore {
@@ -60,10 +73,14 @@ export function diskStore(): BuildStore {
 		readText,
 		hasIndex: async (dir) => isBuildFolder(dir),
 		write: writeBuild,
+		markUsed: (dir) => writeText(`${dir}/${LAST_USED}`, String(Date.now())),
 		prune: async (dir) => {
 			const path = nodeModule<NodePath>('path');
-			const { parent, name } = parentAndName(path.resolve(dir));
-			const stale = staleVersions(await listFolders(parent), name);
+			const full = path.resolve(dir);
+			const parent = path.dirname(full);
+			// a folder a local server of this Obsidian serves (another vault's, maybe) stays
+			const busy = new Set([...servedRoots()].filter((r) => path.dirname(r) === parent).map((r) => path.basename(r)));
+			const stale = await staleIn(parent, await listFolders(parent), path.basename(full), readText, busy);
 			for (const n of stale) await removeFolder(path.join(parent, n));
 			return stale;
 		},
@@ -128,18 +145,19 @@ export function capacitorStore(): BuildStore | null {
 		}
 	};
 	const exists = (path: string) => fs.stat({ path, directory: CAP_DIR }).then(() => true, () => false);
+	const capRead = async (file: string): Promise<string | null> => {
+		try {
+			const { data } = await fs.readFile({ path: file, directory: CAP_DIR, encoding: 'utf8' });
+			return typeof data === 'string' ? data : null;
+		} catch {
+			// missing or unreadable counts as missing: the build is written again
+			return null;
+		}
+	};
 	return {
 		where: 'cache',
 		folder: (repo, version) => `${CAP_ROOT}/${repo.replace('/', '__')}/${version}`,
-		readText: async (file) => {
-			try {
-				const { data } = await fs.readFile({ path: file, directory: CAP_DIR, encoding: 'utf8' });
-				return typeof data === 'string' ? data : null;
-			} catch {
-				// missing or unreadable counts as missing: the build is written again
-				return null;
-			}
-		},
+		readText: capRead,
 		hasIndex: (dir) => exists(`${dir}/index.html`),
 		write: async (dir, files, stamp) => {
 			const next = `${dir}.new`;
@@ -151,10 +169,13 @@ export function capacitorStore(): BuildStore | null {
 			if (await exists(dir)) await step('replace the old build', () => fs.rmdir({ path: dir, directory: CAP_DIR, recursive: true }));
 			await step('replace the old build', () => fs.rename({ from: next, to: dir, directory: CAP_DIR }));
 		},
+		markUsed: async (dir) => {
+			await step('note its use', () => fs.writeFile({ path: `${dir}/${LAST_USED}`, data: String(Date.now()), encoding: 'utf8', directory: CAP_DIR, recursive: true }));
+		},
 		prune: async (dir) => {
 			const { parent, name } = parentAndName(dir);
 			const { files } = await step('list the builds', () => fs.readdir({ path: parent, directory: CAP_DIR }));
-			const stale = staleVersions(dirNames(files), name);
+			const stale = await staleIn(parent, dirNames(files), name, capRead);
 			for (const n of stale) await step('remove an old build', () => fs.rmdir({ path: `${parent}/${n}`, directory: CAP_DIR, recursive: true }));
 			return stale;
 		},
@@ -202,17 +223,18 @@ export function vaultStore(app: App, pluginDir: string): BuildStore {
 			if (!(await a.exists(p))) await a.mkdir(p);
 		}
 	};
+	const vaultRead = async (file: string): Promise<string | null> => {
+		try {
+			return (await a.exists(file)) ? await a.read(file) : null;
+		} catch {
+			// unreadable counts as missing: the build is written again
+			return null;
+		}
+	};
 	return {
 		where: 'vault',
 		folder: (repo, version) => `${pluginDir}/website/${repo.replace('/', '__')}/${version}`,
-		readText: async (file) => {
-			try {
-				return (await a.exists(file)) ? await a.read(file) : null;
-			} catch {
-				// unreadable counts as missing: the build is written again
-				return null;
-			}
-		},
+		readText: vaultRead,
 		hasIndex: async (dir) => a.exists(`${dir}/index.html`),
 		write: (dir, files, stamp) =>
 			step('write the files', async () => {
@@ -232,10 +254,11 @@ export function vaultStore(app: App, pluginDir: string): BuildStore {
 			step('remove an old build', async () => {
 				const { parent, name } = parentAndName(dir);
 				const names = (await a.list(parent)).folders.map((f) => f.slice(f.lastIndexOf('/') + 1));
-				const stale = staleVersions(names, name);
+				const stale = await staleIn(parent, names, name, vaultRead);
 				for (const n of stale) await a.rmdir(`${parent}/${n}`, true);
 				return stale;
 			}),
+		markUsed: (dir) => step('note its use', () => a.write(`${dir}/${LAST_USED}`, String(Date.now()))),
 		folderUrl: async (dir) => folderOf(a.getResourcePath(`${dir}/index.html`)),
 	};
 }

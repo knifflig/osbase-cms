@@ -120,11 +120,20 @@ export class WebsitePlaces {
 
 	/** A globe in the header of every note view that has none yet. */
 	decorate(): void {
+		const open = new Set<MarkdownView>();
 		this.workspace.iterateAllLeaves((leaf) => {
 			const view = leaf.view;
-			if (!(view instanceof MarkdownView) || this.buttons.has(view)) return;
-			this.buttons.set(view, view.addAction('globe', 'Show on website', action('website', 'Show on website', () => this.show(leaf))));
+			if (!(view instanceof MarkdownView)) return;
+			open.add(view);
+			if (!this.buttons.has(view)) this.buttons.set(view, view.addAction('globe', 'Show on website', action('website', 'Show on website', () => this.show(leaf))));
 		});
+		// views closed since: forget them, so they can be freed
+		for (const view of [...this.buttons.keys()]) if (!open.has(view)) this.buttons.delete(view);
+	}
+
+	/** How many note views have a globe (for tests). */
+	get decorated(): number {
+		return this.buttons.size;
 	}
 
 	/** Takes the header buttons off again (plugin unload). */

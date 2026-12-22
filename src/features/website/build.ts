@@ -5,7 +5,7 @@
  * `.sha256` file), and unpacks it (fflate) into a build store (src/adapters/website-host.ts: the
  * computer's cache folder, the app's cache folder on mobile, or the plugin's folder). A stamp there
  * says which release it holds, so the next open needs no network; a new plugin version downloads again
- * and removes the older builds.
+ * and removes the builds no vault on this device used for 30 days.
  */
 import { requestUrl } from 'obsidian';
 import type { BuildStore } from '../../adapters/website-host';
@@ -68,7 +68,10 @@ export async function prepareBuild(req: BuildRequest): Promise<string> {
 		return req.info.devDist;
 	}
 	const dir = store.folder(req.repo, req.version);
-	if (current(parseStamp(await store.readText(`${dir}/${STAMP}`)), req) && (await store.hasIndex(dir))) return dir;
+	if (current(parseStamp(await store.readText(`${dir}/${STAMP}`)), req) && (await store.hasIndex(dir))) {
+		await markUsed(store, dir);
+		return dir;
+	}
 
 	const url = zipUrl(req.repo, req.version);
 	const ctx = { url, version: req.version, repo: req.repo };
@@ -88,8 +91,18 @@ export async function prepareBuild(req: BuildRequest): Promise<string> {
 		throw new WebsiteBuildError('unpack', ctx, e);
 	}
 	log.info('Unpacked the website {version} ({count} files) into {dir}.', { version: req.version, count: files.size, dir, where: store.where });
+	await markUsed(store, dir);
 	await prune(store, dir);
 	return dir;
+}
+
+/** Notes the build's use, so another vault's pruning keeps it; a failure only risks a download later (logged). */
+async function markUsed(store: BuildStore, dir: string): Promise<void> {
+	try {
+		await store.markUsed(dir);
+	} catch (e) {
+		log.debug('Could not note the use of the website build in {dir}: {reason}', { dir, reason: e instanceof Error ? e.message : String(e), where: store.where });
+	}
 }
 
 /** Removes the older builds next to the new one; a failure only leaves them (logged). */

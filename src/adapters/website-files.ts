@@ -98,3 +98,8 @@ export async function listFolders(dir: string): Promise<string[]> {
 export async function removeFolder(dir: string): Promise<void> {
 	await nodeModule<{ promises: NodeFsPromises }>('fs').promises.rm(dir, { recursive: true, force: true });
 }
+
+/** Writes a small text file (a folder's LAST_USED). Throws fs's error. */
+export async function writeText(file: string, text: string): Promise<void> {
+	await nodeModule<{ promises: NodeFsPromises }>('fs').promises.writeFile(file, text);
+}

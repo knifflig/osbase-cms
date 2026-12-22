@@ -4,9 +4,9 @@ import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
 import { answerFor, extensionOf, mimeOf, safeRelative } from '../../../src/core/website/files';
 import { defaultPort, PORT_RANGE, portCandidates } from '../../../src/core/website/port';
 import { checksumUrl, parseChecksum, parseStamp, safeEntry, toHex, unpackZip, ZipContentError, zipName, zipUrl } from '../../../src/core/website/release';
-import { base64url, addressOfHash, configFragment, frameFragment, fromBase64url, homePath, localOrigin, servedConfig, siteKey } from '../../../src/core/website/url';
+import { base64url, configFragment, frameFragment, fromBase64url, homePath, localOrigin, servedConfig, siteKey } from '../../../src/core/website/url';
 import { addressKey, NotePaths, noteRows } from '../../../src/core/website/lookup';
-import { effectivePlace, folderOf, LOOKUP_REFRESH_MS, mayRefresh, pageTitle, staleVersions, tokenRefreshDelay, withBase } from '../../../src/core/website/preview';
+import { BUILD_KEEP_MS, effectivePlace, folderOf, LOOKUP_REFRESH_MS, mayRefresh, pageTitle, parseLastUsed, routeMessage, staleVersions, tokenRefreshDelay, withBase } from '../../../src/core/website/preview';
 
 describe('the preview URL', () => {
 	it('base64url has no padding or +/ and survives any text', () => {
@@ -23,7 +23,6 @@ describe('the preview URL', () => {
 		const match = /[#&]cms=([\w-]+)/.exec(fragment)!;
 		expect(JSON.parse(fromBase64url(match[1]!))).toEqual(config);
 		expect(fragment.replace(match[0], '')).toBe('#/en/recipes/pretzels');
-		expect(addressOfHash(fragment)).toBe('/en/recipes/pretzels');
 		// a renewed configuration alone: the app keeps its route
 		expect(JSON.parse(fromBase64url(configFragment(config).slice('#cms='.length)))).toEqual(config);
 		expect(localOrigin(5)).toBe('http://127.0.0.1:5');
@@ -33,15 +32,6 @@ describe('the preview URL', () => {
 		expect(servedConfig(config)).toEqual({ supabaseUrl: 'https://x.supabase.co', key: 'k', site: 'crumb', preview: true, router: 'hash' });
 		expect(JSON.stringify(servedConfig(config))).not.toContain('secret-token');
 		expect(config.accessToken).toBe('secret-token');
-	});
-	it('reads the address of a hash-router fragment as the app does', () => {
-		expect(addressOfHash('#/en/post?x=1#part')).toBe('/en/post');
-		expect(addressOfHash('#/en/')).toBe('/en');
-		expect(addressOfHash('#/')).toBe('/');
-		expect(addressOfHash('#/de/k%C3%A4se')).toBe('/de/käse');
-		expect(addressOfHash('#/bad%zz')).toBe('/bad%zz');
-		expect(addressOfHash('#main')).toBeNull();
-		expect(addressOfHash('')).toBeNull();
 	});
 	it('opens the main language home: /<code>/ when every address has its language, else /', () => {
 		expect(homePath(DEFAULT_SETTINGS)).toBe('/en/');
@@ -172,8 +162,32 @@ describe('the preview', () => {
 		expect(pageTitle('')).toBe('');
 	});
 	it('removes every build but the current version', () => {
-		expect(staleVersions(['1.0.1', '1.0.2', '1.0.2.new', '1.0.1.new', 'x'], '1.0.2')).toEqual(['1.0.1', '1.0.1.new', 'x']);
-		expect(staleVersions([], '1.0.2')).toEqual([]);
+		const now = 10 * BUILD_KEEP_MS;
+		const old = now - BUILD_KEEP_MS;
+		const folders = ['1.0.1', '1.0.2', '1.0.2.new', '1.0.1.new', 'x'].map((name) => ({ name, lastUsed: old }));
+		expect(staleVersions(folders, '1.0.2', now)).toEqual(['1.0.1', '1.0.1.new', 'x']);
+		expect(staleVersions([], '1.0.2', now)).toEqual([]);
+	});
+	it('keeps what another vault used in the last 30 days and what is served right now', () => {
+		const now = 10 * BUILD_KEEP_MS;
+		const folders = [
+			{ name: 'recent', lastUsed: now - BUILD_KEEP_MS + 1 },
+			{ name: 'old', lastUsed: now - BUILD_KEEP_MS },
+			{ name: 'unknown', lastUsed: null },
+			{ name: 'served', lastUsed: null },
+		];
+		expect(staleVersions(folders, 'current', now, new Set(['served']))).toEqual(['old', 'unknown']);
+		expect(parseLastUsed('1700000000000\n')).toBe(1700000000000);
+		expect(parseLastUsed('soon')).toBeNull();
+		expect(parseLastUsed(null)).toBeNull();
+		expect(parseLastUsed('0')).toBeNull();
+	});
+	it('accepts only the exact route message of the app', () => {
+		expect(routeMessage({ type: 'osbase-cms:route', path: '/en/x', title: 'X – Site' })).toEqual({ path: '/en/x', title: 'X – Site' });
+		expect(routeMessage({ type: 'osbase-cms:route', path: '/en/x' })).toEqual({ path: '/en/x' });
+		for (const bad of [null, 'x', { type: 'other', path: '/a', title: '' }, { type: 'osbase-cms:route', path: 'a', title: '' }, { type: 'osbase-cms:route', path: '/a', title: 3 }, { type: 'osbase-cms:route', path: 3, title: '' }]) {
+			expect(routeMessage(bad)).toBeNull();
+		}
 	});
 	it('refreshes the lookup on a miss at most every 15 s', () => {
 		expect(mayRefresh(null, 0)).toBe(true);

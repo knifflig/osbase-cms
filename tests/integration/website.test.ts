@@ -190,8 +190,8 @@ describe('getting the build', () => {
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, '1.2.4'), { status: 200, body: zip2 });
 		fs.mkdirSync(`${cacheOf(DEFAULT_RELEASE_REPO, '0.9.0')}.new`, { recursive: true });
 		const root2 = await prepareBuild(req(DEFAULT_RELEASE_REPO, sha(zip2), '1.2.4'));
-		// only the current version's build stays
-		expect(fs.readdirSync(path.dirname(root2))).toEqual(['1.2.4']);
+		// the builds no vault used for 30 days go; the one just used stays (another vault may run it)
+		expect(fs.readdirSync(path.dirname(root2)).sort()).toEqual(['1.2.3', '1.2.4']);
 		expect(fs.readFileSync(path.join(root2, 'index.html'), 'utf8')).toBe('v2');
 		expect(fs.existsSync(path.join(root2, 'assets'))).toBe(false);
 	});

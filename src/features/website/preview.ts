@@ -19,7 +19,7 @@
 import { getJumpStatus, jumpAccessToken, readNotePaths } from '../../adapters/jump';
 import { type BuildStore, buildStore, pageUrl, revokePage, usesLocalServer } from '../../adapters/website-host';
 import { type ConfigSource, startWebsiteServer, type WebsiteServer } from '../../adapters/website-server';
-import { WebsiteSetupError } from '../../core/errors';
+import { WebsiteHostError, WebsiteSetupError } from '../../core/errors';
 import { NotePaths } from '../../core/website/lookup';
 import { portCandidates } from '../../core/website/port';
 import { mayRefresh, tokenRefreshDelay, withBase } from '../../core/website/preview';
@@ -38,8 +38,12 @@ export type StartServer = (root: string, ports: readonly number[], config: Confi
 export interface FrameSource {
 	/** The URL the fragment is put after: the local server's origin with `/`, or a blob: page. */
 	base: string;
-	/** The frame's document is Obsidian's origin (blob:), so its title and address can be read. */
-	sameOrigin: boolean;
+	/**
+	 * The frame must get an opaque origin (sandbox without allow-same-origin): a blob: page would
+	 * otherwise share Obsidian's origin, and any script of the build could reach the app and SupaBase
+	 * Jump's client. The local server's origin (desktop) is its own, so it keeps it (the sign-in lives there).
+	 */
+	opaque: boolean;
 	/** Frees what the source holds (a blob: URL); call it when the frame goes. */
 	release(): void;
 }
@@ -143,8 +147,9 @@ export class WebsitePreview {
 		try {
 			config = await this.config();
 		} catch (e) {
-			// SupaBase Jump was set up differently meanwhile: the frames keep their token until a reload
+			// SupaBase Jump was set up differently meanwhile: the frames keep their token; look again later
 			log.warning('Could not renew the website preview sign-in: {reason}', { reason: e instanceof Error ? e.message : String(e), error: errorData(e) });
+			this.schedule();
 			return;
 		}
 		if (this.lastToken === before) return;
@@ -226,14 +231,14 @@ export class WebsitePreview {
 			if (this.stopped) return null;
 			if (usesLocalServer()) {
 				const origin = await this.serve();
-				return origin === null ? null : { base: `${origin}/`, sameOrigin: false, release: () => undefined };
+				return origin === null ? null : { base: `${origin}/`, opaque: false, release: () => undefined };
 			}
 			const { dir, store } = await this.prepareNow();
 			const html = await store.readText(`${dir}/index.html`);
-			if (html === null) throw new WebsiteSetupError('dev-build', dir);
+			if (html === null) throw new WebsiteHostError('read the page', store.where === 'vault' ? 'vault' : 'cache');
 			const url = pageUrl(withBase(html, await store.folderUrl(dir)));
 			log.debug('The website preview loads from {where}.', { where: store.where });
-			return { base: url, sameOrigin: true, release: () => revokePage(url) };
+			return { base: url, opaque: true, release: () => revokePage(url) };
 		});
 	}
 

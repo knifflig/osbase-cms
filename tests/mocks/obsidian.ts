@@ -363,7 +363,7 @@ export class Workspace {
 		this.active = leaf;
 	}
 	iterateAllLeaves(cb: (leaf: WorkspaceLeaf) => unknown): void {
-		for (const l of [...this.leaves]) cb(l);
+		for (const l of [...this.leaves]) if (!l.detached) cb(l);
 	}
 	async revealLeaf(leaf: WorkspaceLeaf): Promise<void> {
 		this.revealed.push(leaf);
