@@ -20,8 +20,9 @@ export function CategoryTabs({ categories, overview, current }: { categories: re
 								to={tab.path}
 								aria-current={here ? 'page' : undefined}
 								className={cx(
-									'-mb-px block border-b-2 border-transparent py-3 text-muted-foreground transition-colors duration-(--duration-fast) hover:text-foreground',
-									here && 'border-signal font-medium text-foreground',
+									'-mb-px block border-b-2 py-3 transition-colors duration-(--duration-fast) hover:text-foreground',
+									// either side whole: cx does not merge, so a later class would not win over an earlier one
+									here ? 'border-signal font-medium text-foreground' : 'border-transparent text-muted-foreground',
 								)}
 							>
 								{tab.title}

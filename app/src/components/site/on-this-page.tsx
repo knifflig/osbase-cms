@@ -34,9 +34,10 @@ export function OnThisPage({ headings, label, titled = true }: { headings: reado
 							href={`#${h.id}`}
 							aria-current={current === h.id ? 'true' : undefined}
 							className={cx(
-								'-ms-px block border-s border-transparent text-muted-foreground transition-colors duration-(--duration-fast) hover:text-foreground',
+								'-ms-px block border-s transition-colors duration-(--duration-fast) hover:text-foreground',
 								h.depth === 3 ? 'ps-6' : 'ps-3',
-								current === h.id && 'border-signal text-foreground',
+								// either side whole: cx does not merge, so a later class would not win over an earlier one
+								current === h.id ? 'border-signal text-foreground' : 'border-transparent text-muted-foreground',
 							)}
 						>
 							{h.text}

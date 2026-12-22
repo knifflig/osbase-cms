@@ -80,6 +80,17 @@ test('a theme colours the cards of a listing', async ({ page }) => {
 	expect(await card.locator('div.bg-raised').first().evaluate((d) => getComputedStyle(d).borderTopLeftRadius)).toBe('0px');
 });
 
+test('a theme marks the current category tab in the signal colour', async ({ page }) => {
+	await themed(page);
+	await page.goto('en/recipes');
+	const current = page.locator('[data-view="listing"] nav a[aria-current="page"]');
+	await expect(current).toBeVisible();
+	expect(await current.evaluate((a) => getComputedStyle(a).borderBottomColor)).toBe(COLOURS.signal);
+	expect(await current.evaluate((a) => getComputedStyle(a).color)).toBe(COLOURS.ink);
+	const other = page.locator('[data-view="listing"] nav a:not([aria-current])').first();
+	expect(await other.evaluate((a) => getComputedStyle(a).color)).toBe(COLOURS['ink-muted']);
+});
+
 test('a theme colours the buttons', async ({ page }) => {
 	await themed(page);
 	await page.goto(MEMBERS);
