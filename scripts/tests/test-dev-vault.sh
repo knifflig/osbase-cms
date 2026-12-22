@@ -27,4 +27,32 @@ set -e
 [ "$code" = 1 ] || fail "wipe without a vault id exit code $code"
 case "$out" in *"JUMP_VAULT_ID is not set"*) ;; *) fail "wipe without a vault id: $out" ;; esac
 
+# website-dev: app/dist for phones, without maps and config.example*, replacing the old copy
+dist=$tmp/dist
+mkdir -p "$dist/assets"
+echo '<title>W</title>' > "$dist/index.html"
+echo 'a' > "$dist/assets/a.js"
+echo 'm' > "$dist/assets/a.js.map"
+echo '{}' > "$dist/config.example.json"
+devdir=$tmp/v/.obsidian/plugins/osbase-cms/website-dev
+wd() { env -u JUMP_VAULT_ID DEV_SESSION_FILE="$tmp/none.json" DEV_VAULT_DIR="$tmp/v" DEV_STATE_DIR="$tmp/state" DEV_WEBSITE_DIST="$1" node "$root/scripts/dev-vault.mjs" website-dev; }
+out=$(wd "$dist")
+case "$out" in *"2 files"*) ;; *) fail "website-dev: $out" ;; esac
+[ -f "$devdir/index.html" ] && [ -f "$devdir/assets/a.js" ] || fail "website-dev did not copy the build"
+[ ! -e "$devdir/assets/a.js.map" ] && [ ! -e "$devdir/config.example.json" ] || fail "website-dev copied maps or config.example"
+rm "$dist/assets/a.js" && echo 'b' > "$dist/assets/b.js"
+wd "$dist" > /dev/null
+[ -f "$devdir/assets/b.js" ] && [ ! -e "$devdir/assets/a.js" ] || fail "website-dev kept the old copy's files"
+[ ! -e "$devdir.new" ] || fail "website-dev left website-dev.new"
+set +e
+out=$(wd "$tmp/no-dist" 2>&1); code=$?
+set -e
+case "$out" in *"no website build"*) ;; *) fail "website-dev without a build: $out" ;; esac
+[ "$code" = 0 ] || fail "website-dev without a build but with an old copy: exit $code"
+rm -rf "$devdir"
+set +e
+wd "$tmp/no-dist" > /dev/null 2>&1; code=$?
+set -e
+[ "$code" = 1 ] || fail "website-dev with nothing at all: exit $code"
+
 echo "dev-vault tests passed"

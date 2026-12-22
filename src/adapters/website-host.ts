@@ -272,6 +272,27 @@ export function vaultStore(app: App, pluginDir: string): BuildStore {
 	};
 }
 
+/**
+ * The files below a vault folder (the plugin's website-dev/, a development build's website for
+ * phones), by path relative to it; null when the folder has no index.html. Throws WebsiteHostError.
+ */
+export async function readVaultFolder(app: App, dir: string): Promise<Map<string, Uint8Array> | null> {
+	const a = app.vault.adapter;
+	try {
+		if (!(await a.exists(`${dir}/index.html`))) return null;
+		const files = new Map<string, Uint8Array>();
+		const walk = async (folder: string): Promise<void> => {
+			const listed = await a.list(folder);
+			for (const file of listed.files) files.set(file.slice(dir.length + 1), new Uint8Array(await a.readBinary(file)));
+			for (const sub of listed.folders) await walk(sub);
+		};
+		await walk(dir);
+		return files;
+	} catch (e) {
+		throw new WebsiteHostError('read the development website', 'vault', e);
+	}
+}
+
 // --- by platform ------------------------------------------------------------------------------
 
 /** Whether the frame loads from the local server (the desktop app) or from a blob: page (mobile). */

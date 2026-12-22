@@ -12,6 +12,7 @@
 //                   SUPABASE_EMAIL and SUPABASE_PASSWORD it makes the vault sync
 //   DEV_NO_SYNC=1   leaves SupaBase Jump unconfigured (scripts/session.sh without access to its stack)
 //   DEV_PLUGIN=none leaves this plugin out (scripts/release-check.sh installs it through BRAT)
+//   DEV_WEBSITE_DIST the website app's build to copy for phones (default ./app/dist; `website-dev`)
 // Run `node scripts/dev-vault.mjs help`.
 //
 // Components (pinned below and in package.json):
@@ -104,6 +105,7 @@ async function prepare() {
 	else if (fs.existsSync(path.join(root, 'main.js'))) plugins.push({ path: root });
 	else console.log('main.js is not built yet: the vault gets no osBase CMS plugin (run `npm run build`, then setup again)');
 	await l.setupVault({ vault, plugins });
+	if (plugins.some((p) => p.path === root)) websiteDevReport();
 
 	// a new config dir has no stored password, so Jump's settings must carry it once more
 	const freshConfig = !fs.existsSync(path.join(userData, 'obsidian.json'));
@@ -145,6 +147,41 @@ async function prepare() {
 		// a running Obsidian keeps Jump's old settings: the caller restarts it (scripts/session.sh)
 		fs.writeFileSync(path.join(state, 'jump-restart'), vaultId);
 	}
+}
+
+// --- website-dev: the website app's build for a phone. A development build of the plugin on mobile
+// reads it from its folder's website-dev/ (SupaBase Jump syncs it with the config folder) and copies
+// it into the app's cache (src/features/website/build.ts); a release build never reads it. Copied
+// whole each time (to website-dev.new, then renamed over the old copy), without source maps and
+// config.example*: they are big and the preview doesn't need them.
+const websiteDist = path.resolve(process.env.DEV_WEBSITE_DIST ?? path.join(root, 'app', 'dist'));
+const websiteDevDir = path.join(vault, '.obsidian', 'plugins', OUR_ID, 'website-dev');
+
+/** Copies the build; returns how many files, or null when there is no build to copy. */
+function websiteDev() {
+	if (!fs.existsSync(path.join(websiteDist, 'index.html'))) return null;
+	const next = `${websiteDevDir}.new`;
+	fs.rmSync(next, { recursive: true, force: true });
+	let count = 0;
+	fs.cpSync(websiteDist, next, {
+		recursive: true,
+		filter: (src) => {
+			const name = path.basename(src);
+			if (fs.statSync(src).isDirectory()) return true;
+			if (name.endsWith('.map') || name.startsWith('config.example')) return false;
+			count++;
+			return true;
+		},
+	});
+	fs.rmSync(websiteDevDir, { recursive: true, force: true });
+	fs.renameSync(next, websiteDevDir);
+	return count;
+}
+
+function websiteDevReport() {
+	const count = websiteDev();
+	if (count === null) console.log(`no website build in ${websiteDist}: phones get no development website (cd app && npm run build, then prepare again)`);
+	else console.log(`the website for phones: ${count} files in ${path.relative(vault, websiteDevDir)}`);
 }
 
 // --- start / stop
@@ -305,6 +342,10 @@ const commands = {
 	'wait-online': async () => console.log(JSON.stringify(await waitOnline(), null, 2)),
 	sync: async () => console.log(JSON.stringify(await sync(), null, 2)),
 	'reload-plugin': async () => console.log(`${OUR_ID} loaded: ${await reloadPlugin()}`),
+	'website-dev': async () => {
+		websiteDevReport();
+		if (!fs.existsSync(websiteDevDir)) process.exitCode = 1;
+	},
 	running: async () => {
 		process.exitCode = runningPid() ? 0 : 1;
 	},
@@ -327,6 +368,7 @@ const commands = {
   wait-online   wait until SupaBase Jump is online and has synced
   sync          run "Sync now" and wait for it
   reload-plugin load this plugin's new build (after prepare)
+  website-dev   copy the website app's build (app/dist) into the plugin's website-dev/ for phones (prepare does it too)
   eval <js>     evaluate JavaScript in the vault window, print the result as JSON
   cli-path      path of the Obsidian CLI bundled with the downloaded app
   wipe          purge this vault id on the server (SupaBase Jump's own wipe; Obsidian must run)

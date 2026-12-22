@@ -137,7 +137,8 @@ if [ -z "$missing" ] && ! _coder_ok; then missing="CODER_SESSION_TOKEN (not acce
 [ -z "$missing" ] || export DEV_NO_SYNC=1
 
 ensure_deps || exit 1
-# the website app's build (app/dist): a development build of the plugin serves it on "Open website"
+# the website app's build (app/dist): a development build of the plugin serves it on "Show on website";
+# `vault prepare` below also copies it into the plugin's website-dev/ for phones (dev-vault.mjs website-dev)
 ensure_app || say "the website app's build failed (see $state/app-build.log); Open website needs app/dist"
 
 # --- the vault: seeded from the pinned commit of the orphan branch mockups

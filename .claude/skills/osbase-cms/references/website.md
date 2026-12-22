@@ -268,6 +268,7 @@ The plugin shows the same build in its own view (`osbase-cms-website`, an iframe
   (`osbase-cms/website/...` in `CACHE`), loaded from a `blob:` page whose `<base href>` is that folder;
   without Capacitor's Filesystem the plugin's own folder (synced by SupaBase Jump). After a new download,
   builds that no vault on the device used for 30 days are removed.
+- **Development build**: desktop serves the checkout's `app/dist`; a phone takes `<plugin folder>/website-dev/` (copied there by `scripts/session.sh` / `node scripts/dev-vault.mjs website-dev`, synced by SupaBase Jump) into the app's cache under a content-hash stamp, never downloading; a release build never reads `website-dev/`.
 - **Configuration**: the frame's URL is `#<address>&cms=<base64url JSON>` with `{supabaseUrl, key, site,
   preview: true, router: "hash"}` from SupaBase Jump (its Supabase URL, `supabaseAnonKey`, and the site key: its vault
   ID slugified), plus `accessToken` while Jump is signed in. The app keeps the token in memory, hides its own

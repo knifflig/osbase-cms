@@ -68,6 +68,11 @@ export class MemoryAdapter {
 		if (t === undefined) throw new Error(`ENOENT: ${path}`);
 		return t;
 	}
+	async readBinary(path: string): Promise<ArrayBuffer> {
+		const bytes = this.binaries.get(path) ?? (this.files.has(path) ? new TextEncoder().encode(this.files.get(path)) : undefined);
+		if (bytes === undefined) throw new Error(`ENOENT: ${path}`);
+		return bytes.slice().buffer;
+	}
 	async stat(path: string): Promise<{ size: number } | null> {
 		const t = this.files.get(path);
 		return t === undefined ? null : { size: t.length };

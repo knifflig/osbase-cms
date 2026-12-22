@@ -10,7 +10,7 @@ import { resolveObjectURL } from 'node:buffer';
 import { zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, vi } from 'vitest';
 import { getJumpStatus, jumpAccessToken, readNotePaths } from '../../src/adapters/jump';
-import { buildStore, capacitorStore, diskStore, probeIsolation, type ProbeHost, toBase64, vaultStore } from '../../src/adapters/website-host';
+import { buildStore, capacitorStore, diskStore, probeIsolation, type ProbeHost, readVaultFolder, toBase64, vaultStore } from '../../src/adapters/website-host';
 import { startWebsiteServer, type WebsiteServer } from '../../src/adapters/website-server';
 import { DEFAULT_RELEASE_REPO } from '../../src/core/settings/defaults';
 import { zipUrl } from '../../src/core/website/release';
@@ -22,7 +22,7 @@ import { WEBSITE_VIEW, WebsiteView } from '../../src/ui/views/website';
 import { WebsitePlaces } from '../../src/ui/website';
 import type OsbaseCmsPlugin from '../../src/main';
 import { expect, MANIFEST, settle, test } from '../fixtures';
-import { type El, MarkdownView, type MockApp, Notice, Platform, responses, type TFile, type WorkspaceLeaf } from '../mocks/obsidian';
+import { type El, MarkdownView, type MockApp, Notice, Platform, requested, responses, type TFile, type WorkspaceLeaf } from '../mocks/obsidian';
 
 let tmp: string;
 beforeEach(() => {
@@ -336,6 +336,68 @@ describe('the build on a phone or tablet', () => {
 		expect(cap.calls.slice(writes)).toEqual([`write osbase-cms/website/knifflig__osbase-cms/${VERSION}/.last-used`]);
 	});
 
+	test('a development build takes the website from website-dev/ into the cache, again only when it changed', async ({ app, plugin }) => {
+		mobile();
+		const cap = fakeCapacitor();
+		const a = app.vault.adapter;
+		const dev = `${MANIFEST.dir}/website-dev`;
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '/home/dev/app/dist' }, undefined, undefined, undefined, probeOk);
+		// not synced yet: says what to run
+		const missing = await plugin.website.source().catch((e: unknown) => e);
+		expect(missing).toMatchObject({ code: 'website-dev-mobile', context: { detail: dev } });
+		expect((missing as { userMessage: string }).userMessage).toContain('scripts/session.sh');
+		expect(requested).toEqual([]);
+		for (const f of [dev, `${dev}/assets`]) await a.mkdir(f);
+		await a.write(`${dev}/index.html`, '<html><head><title>Dev</title></head></html>');
+		await a.writeBinary(`${dev}/assets/a.js`, new TextEncoder().encode('a1').buffer);
+		const source = (await plugin.website.source())!;
+		expect(source.opaque).toBe(true);
+		const folder = `capacitor://localhost/_capacitor_file_${cap.root}/osbase-cms/website/knifflig__osbase-cms/dev/`;
+		expect(await blobText(source.base)).toBe(`<html><head><base href="${folder}" /><title>Dev</title></head></html>`);
+		const cached = path.join(cap.root, 'osbase-cms/website/knifflig__osbase-cms/dev');
+		expect(fs.readFileSync(path.join(cached, 'assets/a.js'), 'utf8')).toBe('a1');
+		expect(JSON.parse(fs.readFileSync(path.join(cached, '.release.json'), 'utf8'))).toMatchObject({ version: 'dev', repo: DEFAULT_RELEASE_REPO });
+		// the same build: no copy
+		const writes = cap.calls.length;
+		(await plugin.website.source())!.release();
+		expect(cap.calls.slice(writes)).toEqual(['write osbase-cms/website/knifflig__osbase-cms/dev/.last-used']);
+		// a new build (same size, other content): copied again, the old file gone
+		await a.writeBinary(`${dev}/assets/a.js`, new TextEncoder().encode('a2').buffer);
+		(await plugin.website.source())!.release();
+		expect(fs.readFileSync(path.join(cached, 'assets/a.js'), 'utf8')).toBe('a2');
+		// no network for a development build
+		expect(requested).toEqual([]);
+		// without Capacitor: website-dev/ itself
+		(globalThis as { Capacitor?: unknown }).Capacitor = undefined;
+		const plain = (await plugin.website.source())!;
+		expect(await blobText(plain.base)).toContain(`<base href="app://local/vault/${dev}/" />`);
+		await a.rmdir(dev, true);
+		await expect(plugin.website.source()).rejects.toMatchObject({ code: 'website-dev-mobile' });
+		// a folder that can't be read: a typed error
+		(globalThis as { Capacitor?: unknown }).Capacitor = undefined;
+		await a.mkdir(dev);
+		await a.write(`${dev}/index.html`, 'x');
+		vi.spyOn(a, 'readBinary').mockRejectedValue(new Error('EIO'));
+		await expect(readVaultFolder(app as never, dev)).rejects.toMatchObject({ code: 'website-host' });
+	});
+
+	test('a release build never reads website-dev/', async ({ app, plugin }) => {
+		mobile();
+		fakeCapacitor();
+		const a = app.vault.adapter;
+		const dev = `${MANIFEST.dir}/website-dev`;
+		await a.mkdir(dev);
+		await a.write(`${dev}/index.html`, 'dev');
+		const read = vi.spyOn(a, 'readBinary');
+		const exists = vi.spyOn(a, 'exists');
+		const bytes = zip();
+		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bytes });
+		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '' }, undefined, undefined, undefined, probeOk);
+		expect(await blobText((await plugin.website.source())!.base)).toContain('<title>Zipped</title>');
+		expect(read).not.toHaveBeenCalled();
+		expect(exists.mock.calls.some(([p]) => p.includes('website-dev'))).toBe(false);
+	});
+
 	test('a cache that fails to write: a typed error, nothing half written', async ({ plugin }) => {
 		mobile();
 		const cap = fakeCapacitor({ failWrite: true });
@@ -358,7 +420,7 @@ describe('the build on a phone or tablet', () => {
 		expect(capacitorStore()).toBeNull();
 		const bytes = zip();
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bytes });
-		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '/never/used/on/mobile' }, undefined, undefined, undefined, probeOk);
+		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '' }, undefined, undefined, undefined, probeOk);
 		const dir = `${MANIFEST.dir}/website/knifflig__osbase-cms`;
 		await app.vault.adapter.mkdir(`${dir}/0.9.0`);
 		await app.vault.adapter.write(`${dir}/0.9.0/index.html`, 'old');

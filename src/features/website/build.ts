@@ -1,5 +1,7 @@
 /**
- * Getting the website build: a development build on desktop uses its checkout's `app/dist`; a release
+ * Getting the website build: a development build on desktop uses its checkout's `app/dist`, on a phone
+ * the copy in the plugin's `website-dev/` folder (scripts/dev-vault.mjs puts it there, SupaBase Jump
+ * syncs it), copied into the app's cache under a stamp with its content hash; a release
  * downloads `website-<version>.zip` of its own version from the release repository (requestUrl), checks
  * its SHA-256 (the hash written into main.js for the plugin's own repository, else the release's
  * `.sha256` file), and unpacks it (fflate) into a build store (src/adapters/website-host.ts: the
@@ -26,6 +28,56 @@ export interface BuildRequest {
 	version: string;
 	repo: string;
 	info: BuildInfo;
+	/** A development build's website for phones (the plugin's website-dev/ folder); a release build never reads it. */
+	dev?: DevWebsite;
+}
+
+/** The vault folder a development build's website for phones is synced to, and how to read it. */
+export interface DevWebsite {
+	folder: string;
+	/** Its files by relative path; null when it has no index.html. */
+	read(): Promise<ReadonlyMap<string, Uint8Array> | null>;
+}
+
+/** The version a development build's website is kept under in a store. */
+export const DEV_VERSION = 'dev';
+
+/** A hash of a build's files (paths and contents), so a new development build replaces the old copy. */
+async function filesHash(files: ReadonlyMap<string, Uint8Array>): Promise<string> {
+	const enc = new TextEncoder();
+	const parts: Uint8Array[] = [];
+	for (const name of [...files.keys()].sort()) parts.push(enc.encode(`${name}\0${files.get(name)!.byteLength}\0`), files.get(name)!);
+	const all = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
+	let at = 0;
+	for (const p of parts) {
+		all.set(p, at);
+		at += p.byteLength;
+	}
+	return toHex(await crypto.subtle.digest('SHA-256', all));
+}
+
+/**
+ * A development build on a phone or tablet: the website from the plugin's website-dev/ folder, copied
+ * into the store unless the copy there has the same content hash; a store in the plugin's folder
+ * (no Capacitor) uses website-dev/ itself. Then it is served like a release build.
+ */
+async function prepareDev(req: BuildRequest, dev: DevWebsite): Promise<string> {
+	const { store } = req;
+	if (store.where === 'vault') {
+		if (!(await store.hasIndex(dev.folder))) throw new WebsiteSetupError('dev-mobile', dev.folder);
+		return dev.folder;
+	}
+	const files = await dev.read();
+	if (files === null) throw new WebsiteSetupError('dev-mobile', dev.folder);
+	const sha256 = await filesHash(files);
+	const dir = store.folder(req.repo, DEV_VERSION);
+	const stamp = parseStamp(await store.readText(`${dir}/${STAMP}`));
+	if (stamp?.version !== DEV_VERSION || stamp.sha256 !== sha256 || !(await store.hasIndex(dir))) {
+		await store.write(dir, files, { name: STAMP, text: JSON.stringify({ version: DEV_VERSION, sha256, repo: req.repo } satisfies WebsiteStamp) });
+		log.info('Copied the development website ({count} files) from {from} into {dir}.', { count: files.size, from: dev.folder, dir, where: store.where });
+	}
+	await markUsed(store, dir);
+	return dir;
 }
 
 async function download(url: string, ctx: { url: string; version: string; repo: string }): Promise<ArrayBuffer> {
@@ -67,6 +119,7 @@ export async function prepareBuild(req: BuildRequest): Promise<string> {
 		log.debug('Development build: the website comes from {dir}.', { dir: req.info.devDist });
 		return req.info.devDist;
 	}
+	if (req.info.devDist !== '') return prepareDev(req, req.dev ?? { folder: '(no folder)', read: async () => null });
 	const dir = store.folder(req.repo, req.version);
 	if (current(parseStamp(await store.readText(`${dir}/${STAMP}`)), req) && (await store.hasIndex(dir))) {
 		await markUsed(store, dir);

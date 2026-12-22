@@ -17,7 +17,7 @@
  * every LOOKUP_REFRESH_MS.
  */
 import { getJumpStatus, jumpAccessToken, readNotePaths } from '../../adapters/jump';
-import { type BuildStore, buildStore, pageUrl, probeIsolation, revokePage, usesLocalServer } from '../../adapters/website-host';
+import { type BuildStore, buildStore, pageUrl, probeIsolation, readVaultFolder, revokePage, usesLocalServer } from '../../adapters/website-host';
 import { type ConfigSource, startWebsiteServer, type WebsiteServer } from '../../adapters/website-server';
 import { WebsiteHostError, WebsiteSetupError } from '../../core/errors';
 import { NotePaths } from '../../core/website/lookup';
@@ -52,6 +52,11 @@ export interface FrameSource {
 /** A listener for new configurations (a new access token). */
 type ConfigListener = (config: AppConfig) => void;
 
+/** The plugin's folder in the vault's config folder. */
+function pluginDir(plugin: OsbaseCmsPlugin): string {
+	return plugin.manifest.dir ?? `${plugin.app.vault.configDir}/plugins/${plugin.manifest.id}`;
+}
+
 export class WebsitePreview {
 	private server: WebsiteServer | null = null;
 	/** The folder the running server was started for. */
@@ -75,7 +80,7 @@ export class WebsitePreview {
 		private readonly info: BuildInfo,
 		private readonly start: StartServer = startWebsiteServer,
 		/** Where a release is unpacked (src/adapters/website-host.ts by default). */
-		private readonly store: () => BuildStore = () => buildStore(plugin.app, plugin.manifest.dir ?? `${plugin.app.vault.configDir}/plugins/${plugin.manifest.id}`),
+		private readonly store: () => BuildStore = () => buildStore(plugin.app, pluginDir(plugin)),
 		private readonly now: () => number = () => Date.now(),
 		/** Whether an opaque frame runs the website on this device (src/adapters/website-host.ts). */
 		private readonly probe: (store: BuildStore, dir: string) => Promise<{ isolated: boolean; reason: string }> = (store, dir) => probeIsolation(store, dir),
@@ -241,7 +246,10 @@ export class WebsitePreview {
 	private async prepareNow(): Promise<{ dir: string; store: BuildStore }> {
 		const { manifest, settings } = this.plugin;
 		const store = this.store();
-		const dir = await prepareBuild({ store, version: manifest.version, repo: settings.website.releaseRepo, info: this.info });
+		// only a development build reads website-dev/ (its website for phones)
+		const devFolder = `${pluginDir(this.plugin)}/website-dev`;
+		const dev = this.info.devDist === '' ? undefined : { folder: devFolder, read: () => readVaultFolder(this.plugin.app, devFolder) };
+		const dir = await prepareBuild({ store, version: manifest.version, repo: settings.website.releaseRepo, info: this.info, dev });
 		return { dir, store };
 	}
 
