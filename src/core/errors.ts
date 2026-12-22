@@ -313,11 +313,11 @@ export class WebsiteBuildError extends CmsError {
 		const messages = {
 			download: [
 				`Could not download ${context.url}.`,
-				`Could not download the website for version ${version} from ${repo}. Check your internet connection and the release repository in Settings → osBase CMS → Website, then try again.`,
+				`Could not download the website for version ${version} from ${repo}. Check your internet connection and Settings → osBase CMS → Website → Preview in Obsidian → Use custom app (empty uses the app osBase CMS delivers), then try again.`,
 			],
 			checksum: [
 				`${context.url} does not match its checksum.`,
-				`The website downloaded from ${repo} does not match its checksum, so it was not used. Try again; if it happens again, check the release repository in the settings.`,
+				`The website downloaded from ${repo} does not match its checksum, so it was not used. Try again; if it happens again, check Settings → osBase CMS → Website → Preview in Obsidian → Use custom app (empty uses the app osBase CMS delivers).`,
 			],
 			unpack: [`Could not unpack ${context.url}.`, `Could not unpack the website for version ${version}. Check that the plugin folder is writable, then try again.`],
 		} as const;

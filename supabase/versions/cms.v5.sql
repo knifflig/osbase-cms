@@ -927,7 +927,7 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- The CSS custom properties of the theme's choices, by name (without --): the website's tokens
--- (docs/app/globals.css). The palette tokens (ground, ink, ...) feed the component tokens
+-- (app/src/styles.css). The palette tokens (ground, ink, ...) feed the component tokens
 -- (--background, --card, --link, ...), so a preset sets only those. default, comfortable: nothing.
 -- font: the CSS font-family stack of a font name, a JSON string (THEME_FONT_STACKS in
 -- src/core/settings/theme.ts, fontStacks in supabase/fixtures/theme.json): fonts of the reader's own

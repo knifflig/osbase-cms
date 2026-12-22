@@ -22,7 +22,7 @@ export type ThemeDensity = (typeof THEME_DENSITIES)[number];
 export const THEME_FONT_TYPES = ['headings', 'text', 'code', 'ui'] as const;
 export type ThemeFontType = (typeof THEME_FONT_TYPES)[number];
 
-/** The website's token each kind of text sets (docs/app/globals.css). */
+/** The website's token each kind of text sets (app/src/styles.css, the delivered app). */
 export const THEME_FONT_TOKENS: Record<ThemeFontType, string> = { headings: 'font-display', text: 'font-body', code: 'font-code', ui: 'font-ui' };
 
 /** The fonts one can pick for each kind of text; `default` is the website's own (no token is written). */
@@ -64,7 +64,7 @@ export const THEME_CSS_SOURCES = ['text', 'file'] as const;
 export type ThemeCssSource = (typeof THEME_CSS_SOURCES)[number];
 
 /**
- * The colours one can set over the preset, each a CSS token of the website (docs/app/globals.css):
+ * The colours one can set over the preset, each a CSS token of the website (app/src/styles.css, the delivered app):
  * background --ground, foreground --ink, muted --ink-muted, accent --signal (links, current item,
  * focus), border --rule, surface --raised, primary --primary, primaryForeground --primary-foreground.
  */

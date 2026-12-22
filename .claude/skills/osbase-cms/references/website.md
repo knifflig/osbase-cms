@@ -69,7 +69,7 @@ does not). Build the tree from `depth` and `parent`.
 `theme_css` is the settings' `theme` as CSS: `:root{…}` with the tokens of the preset, density and fonts
 and the colours and radius set over them, then the custom CSS (`customCss` for `customCssSource` `text`,
 the copied file's text `customCssFileText` for `file`). The tokens are the website's
-(`docs/app/globals.css`): `--ground`, `--ink`, `--ink-muted`, `--signal`, `--rule`, `--raised` (the palette
+(`app/src/styles.css`): `--ground`, `--ink`, `--ink-muted`, `--signal`, `--rule`, `--raised` (the palette
 the component tokens `--background`, `--card`, `--link`, … are made of), `--primary`,
 `--primary-foreground`, `--radius`, `--font-display` (headings), `--font-body` (text), `--font-code`
 (code), `--font-ui` (menus and buttons), `--gutter`, `--grid-gap`, `--space-section`, `--space-title`. A

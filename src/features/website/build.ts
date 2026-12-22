@@ -2,12 +2,13 @@
  * Getting the website build: a development build on desktop uses its checkout's `app/dist`, on a phone
  * the copy in the plugin's `website-dev/` folder (scripts/dev-vault.mjs puts it there, SupaBase Jump
  * syncs it), copied into the app's cache under a stamp with its content hash; a release
- * downloads `website-<version>.zip` of its own version from the release repository (requestUrl), checks
- * its SHA-256 (the hash written into main.js for the plugin's own repository, else the release's
- * `.sha256` file), and unpacks it (fflate) into a build store (src/adapters/website-host.ts: the
- * computer's cache folder, the app's cache folder on mobile, or the plugin's folder). A stamp there
- * says which release it holds, so the next open needs no network; a new plugin version downloads again
- * and removes the builds no vault on this device used for 30 days.
+ * downloads `website-<version>.zip` of its own version from the release of the app osBase CMS delivers
+ * (DEFAULT_RELEASE_REPO) or of the custom app's repository (website.app, appRepo) (requestUrl), checks
+ * its SHA-256 (the hash written into main.js for the delivered app, else the release's `.sha256` file),
+ * and unpacks it (fflate) into a build store (src/adapters/website-host.ts: the computer's cache
+ * folder, the app's cache folder on mobile, or the plugin's folder). A stamp there says which release
+ * it holds, so the next open needs no network; a new plugin version downloads again and removes the
+ * builds no vault on this device used for 30 days.
  */
 import { requestUrl } from 'obsidian';
 import type { BuildStore } from '../../adapters/website-host';
