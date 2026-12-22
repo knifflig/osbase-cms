@@ -82,7 +82,9 @@ Sitemap: https://your-project.supabase.co/rest/v1/rpc/cms_sitemap?site=your-site
 
 The preview's configuration may carry `accessToken`, a short-lived access token of the editor's SupaBase Jump sign-in, so the preview reads as that editor (members-only pages, drafts, the editors' live updates). The app sends it with every request, signs media and joins Realtime with it, hides **Sign in** and **Account**, and never stores or refreshes it. If it expires anyway, the app reads anonymously until a new one arrives. Before it expires, the plugin sets a new fragment (with `location.replace`, so it adds no history entry), `#<current route>&cms=<base64url JSON>` with the same `supabaseUrl` and `site` and the new `accessToken`; the app swaps the token without a reload. A fragment for another server or site is ignored. The plugin never sends the refresh token: two clients refreshing one token would trip Supabase's reuse detection and sign Jump out.
 
-In preview mode (`"preview": true`) inside a frame, the app tells the parent frame the CMS address on screen, once after start and after every navigation: `window.parent.postMessage({ type: 'osbase-cms:route', path: '/en/about' }, '*')`. The parent may be on another origin and cannot read the frame's address itself; the message carries the path and nothing else. Outside preview mode or outside a frame the app sends nothing.
+In preview mode (`"preview": true`) inside a frame, the app tells the parent frame the CMS address on screen and the page's title, once after start, after every navigation and whenever the title changes: `window.parent.postMessage({ type: 'osbase-cms:route', path: '/en/about', title: 'About – Crumb & Co' }, '*')`. The parent may be on another origin and cannot read the frame's address itself; the message carries nothing else. Outside preview mode or outside a frame the app sends nothing.
+
+The app also runs in a sandboxed frame without `allow-same-origin` (an opaque origin), where every access to `localStorage` and `sessionStorage` throws: it then reads anonymously, or with the lent `accessToken`, and stores nothing.
 
 ## Search engines and link previews
 

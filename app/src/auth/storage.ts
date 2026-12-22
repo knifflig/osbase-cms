@@ -9,6 +9,32 @@ import { sessionKey } from '@/boot/start';
 import { auth, OTHER_BROWSER } from './state';
 
 let armed = false;
+
+/**
+ * The browser's localStorage, or null where it is blocked: a sandboxed frame without allow-same-origin
+ * (an opaque origin, such as the plugin's preview on mobile) and some privacy modes throw a SecurityError
+ * on any access. There the app reads anonymously (or with the preview's lent token) and stores nothing.
+ */
+export function localStore(win: Pick<Window, 'localStorage'> = window): Storage | null {
+	try {
+		return win.localStorage;
+	} catch {
+		// blocked storage: nothing stored, nothing read
+		return null;
+	}
+}
+
+/** Runs a storage call; a blocked or failing storage gives `fallback`. */
+function guarded<T>(win: Pick<Window, 'localStorage'>, call: (store: Storage) => T, fallback: T): T {
+	const store = localStore(win);
+	if (!store) return fallback;
+	try {
+		return call(store);
+	} catch {
+		// a storage that refuses (blocked, full): as if empty
+		return fallback;
+	}
+}
 let pending: URLSearchParams | null = null;
 
 /**
@@ -45,7 +71,7 @@ export function takeAuthReturn(win: Pick<Window, 'location' | 'history' | 'local
 	const url = new URL(win.location.href);
 	const query = url.searchParams;
 	let found: URLSearchParams | null = null;
-	const started = () => [verifierKey(supabaseUrl, query.get('sb_flow_id')), verifierKey(supabaseUrl)].some((key) => win.localStorage.getItem(key) !== null);
+	const started = () => [verifierKey(supabaseUrl, query.get('sb_flow_id')), verifierKey(supabaseUrl)].some((key) => guarded(win, (store) => store.getItem(key) !== null, false));
 	const code = query.get('code');
 	if (code !== null && !started() && (AUTH_CODE.test(code) || query.has('sb_flow_id'))) {
 		query.delete('code');
@@ -85,14 +111,13 @@ export function pendingAuthReturn(): URLSearchParams | null {
 
 export function authStorage(supabaseUrl: string, win: Pick<Window, 'localStorage'> = window): SupportedStorage {
 	const prefix = sessionKey(supabaseUrl);
-	const store = () => win.localStorage;
-	const allowed = () => armed || store().getItem(prefix) !== null;
+	const allowed = () => armed || guarded(win, (store) => store.getItem(prefix) !== null, false);
 	return {
-		getItem: (key) => store().getItem(key),
+		getItem: (key) => guarded(win, (store) => store.getItem(key), null),
 		setItem: (key, value) => {
-			if (allowed()) store().setItem(key, value);
+			if (allowed()) guarded(win, (store) => store.setItem(key, value), undefined);
 		},
-		removeItem: (key) => store().removeItem(key),
+		removeItem: (key) => guarded(win, (store) => store.removeItem(key), undefined),
 	};
 }
 

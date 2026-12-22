@@ -14,23 +14,32 @@ function fakeRouter(start: string) {
 	};
 }
 
+/** This window, with a parent of its own. */
 const framed = () => {
 	const parent = { postMessage: vi.fn() };
-	return { win: { parent } as unknown as Window, parent };
+	const win = Object.create(window, { parent: { value: parent } }) as Window;
+	return { win, parent };
 };
+const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe('reportRoute', () => {
-	it('posts the path to the parent at start and after each navigation, once per address', () => {
+	it('posts the path and title at start, after each navigation and when the title changes, once each', async () => {
+		document.title = 'Home';
 		const { win, parent } = framed();
 		const router = fakeRouter('/en');
 		const stop = reportRoute(win, router, true);
 		router.go('/en/about');
 		router.go('/en/about');
+		document.title = 'About';
+		await flush();
 		stop();
 		router.go('/de');
+		document.title = 'Start';
+		await flush();
 		expect(parent.postMessage.mock.calls).toEqual([
-			[{ type: ROUTE_MESSAGE, path: '/en' }, '*'],
-			[{ type: ROUTE_MESSAGE, path: '/en/about' }, '*'],
+			[{ type: ROUTE_MESSAGE, path: '/en', title: 'Home' }, '*'],
+			[{ type: ROUTE_MESSAGE, path: '/en/about', title: 'Home' }, '*'],
+			[{ type: ROUTE_MESSAGE, path: '/en/about', title: 'About' }, '*'],
 		]);
 	});
 
@@ -44,9 +53,9 @@ describe('reportRoute', () => {
 	});
 
 	it('posts nothing when the app is not in a frame', () => {
-		const win = { postMessage: vi.fn() } as unknown as Window & { parent: Window };
-		(win as { parent: Window }).parent = win;
-		reportRoute(win, fakeRouter('/en'), true);
-		expect((win.postMessage as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
+		const spy = vi.spyOn(window, 'postMessage');
+		reportRoute(window, fakeRouter('/en'), true);
+		expect(spy).not.toHaveBeenCalled();
+		spy.mockRestore();
 	});
 });
