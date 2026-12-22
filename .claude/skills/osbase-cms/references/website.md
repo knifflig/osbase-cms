@@ -229,9 +229,10 @@ browser (`app/README.md` for building, testing and deploying). What it does with
 
 - **Config**: `config.json` next to `index.html`: `{supabaseUrl, key, site}` (`key` the publishable key),
   optional `router: "hash"` (addresses in the fragment, `#/en/about`, for hosts without a fallback to
-  `index.html`; default `history`) and `preview`. On a loopback host (`127.0.0.1`, `localhost`) the first
-  URL's fragment `#cms=<base64url JSON>` may carry it instead (how **Show on website** opens it in Obsidian); anywhere
-  else that fragment is removed and ignored. `<base href="/">` in `index.html` says where the site lives.
+  `index.html`; default `history`) and `preview`. On a loopback host (`127.0.0.1`, `localhost`) and in a
+  `blob:` or `about:` document the first URL's fragment `#cms=<base64url JSON>` may carry it instead (how
+  **Show on website** opens it in Obsidian, see below); anywhere else that fragment is removed and
+  ignored. `<base href="/">` in `index.html` says where the site lives.
 - **Start**: an inline boot script calls `cms_shell` and `cms_resolve` with plain `fetch` before the bundle
   loads (with a stored, unexpired token when a reader is signed in) and puts `theme_css` in a `<style>`.
   supabase-js loads later, in its own chunk.
@@ -255,3 +256,32 @@ browser (`app/README.md` for building, testing and deploying). What it does with
   mode without a site URL: no canonical, `og:url` or hreflang. `public/robots.txt` is a template for the
   `cms_sitemap` line. `index.html` sends no Referer.
 
+### In Obsidian: **Show on website**
+
+The plugin shows the same build in its own view (`osbase-cms-website`, an iframe; `src/ui/views/website.ts`,
+`src/features/website/preview.ts`). Commands and the setting `website.place` are in `settings.md`.
+
+- **Where the build comes from**: `website-<version>.zip` of the plugin's version from the release
+  repository, SHA-256 checked, unpacked outside the vault: desktop in the computer's cache folder
+  (`<cache>/osbase-cms/website/<owner>__<repo>/<version>`), served on `http://127.0.0.1:<port>` (port
+  fixed per vault, 47000–47999); mobile in the app's cache folder through Capacitor's Filesystem
+  (`osbase-cms/website/...` in `CACHE`), loaded from a `blob:` page whose `<base href>` is that folder;
+  without Capacitor's Filesystem the plugin's own folder (synced by SupaBase Jump). After a new download,
+  builds that no vault on the device used for 30 days are removed.
+- **Configuration**: the frame's URL is `#<address>&cms=<base64url JSON>` with `{supabaseUrl, key, site,
+  preview: true, router: "hash"}` from SupaBase Jump (its Supabase URL, `supabaseAnonKey`, and the site key: its vault
+  ID slugified), plus `accessToken` while Jump is signed in. The app keeps the token in memory, hides its own
+  sign-in and reads as that editor (drafts, members-only notes). Shortly before the token expires the
+  plugin sets a new fragment with the renewed one; while Jump is signed out it asks again every minute.
+  When Jump signs in or out, open previews reload. `/config.json` on the local server never has the token.
+- **Following notes**: the plugin reads `cms_note_paths` through Jump's signed-in client to map a note
+  to its address and back (loaded once, refreshed on a miss at most every 15 s). A note without an
+  address, or any note while Jump is signed out, shows the home page.
+- **Route message**: in preview mode the app posts `{type: 'osbase-cms:route', path, title}` to its
+  parent after each navigation; the view takes it only from its own frame and uses it for the tab title
+  and **Edit note**. The plugin never reads the frame's document; going to another note changes only
+  the fragment (`location.replace`).
+- **Isolation**: a mobile frame is sandboxed without `allow-same-origin` (an opaque origin), so the
+  page's scripts can't reach Obsidian or SupaBase Jump's client. If such a frame posts no route within
+  8 s, the view logs a warning and reloads it with `allow-same-origin` from then on. Desktop frames keep
+  the local server's origin.

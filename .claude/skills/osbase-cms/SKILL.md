@@ -28,6 +28,7 @@ code disagree, the code wins, and you fix this skill (and say so). Where to look
 | Built-in properties per kind of note | `src/core/schema/properties.ts` (`PROPERTIES`) |
 | Rules for one note, issue codes | `src/core/schema/validate.ts`, `src/features/check/check.ts` |
 | Command names | `src/features/*/commands.ts` |
+| The website preview in Obsidian (Show on website, its commands, `website.place`, the build download, the lent sign-in) | `src/ui/website.ts`, `src/ui/views/website.ts`, `src/features/website/`, `src/adapters/website-host.ts`, `src/adapters/jump.ts`, `src/ui/settings/preview.ts` |
 | Settings tab | `src/ui/settings/` (`tab.ts` and a file per page) |
 | New notes' starting properties | `src/core/templates.ts` |
 | Addresses, visibility, views, issues across notes, created/updated and history, sharing drafts | the latest `supabase/versions/cms.vN.sql` (one full file per schema version; released ones never change) |
@@ -113,7 +114,8 @@ ordering: `references/cms-syntax.md`.
 ## References: read the one you need
 
 - `references/settings.md`: every setting with its default, how menus and Autodiscover work, the
-  settings tab (Sync plugin with the Database steps, Website with Favicon and Logo, Pages with Menus,
+  settings tab (Sync plugin with the Database steps, Website with Favicon, Logo and Preview in Obsidian
+  with Theme and live updates, Pages with Menus,
   Content bases, Collections, Features with their complementary plugins and Autosetup, Logging),
   registering bases, collections and properties, Autosetup, the dashboard, the commands, the database
   setup. Read when a task touches configuration or a command.
@@ -124,7 +126,8 @@ ordering: `references/cms-syntax.md`.
 - `references/checks.md`: **Check this note**, **Check all content**, and every issue code with its
   cause and fix. Read when something does not publish or a check reports a problem.
 - `references/website.md`: the `cms_*` views, their columns, the API version, visibility, images
-  through Storage, and queries a website runs. Read for anything about reading the content from a website.
+  through Storage, queries a website runs, the website app in `app/` and how **Show on website** shows it
+  in Obsidian. Read for anything about reading the content from a website.
 - `references/user-guide.md`: where the docs live (`vault/pages`: the landing page, `pages/Start/`
   for the tutorials and `pages/Docs/<Part>/` for How-to, Reference, Explanation and Architecture), how
   their pages are saved as CMS pages, structure, addresses and the header menu, a complete example,
