@@ -2,8 +2,9 @@
 // (`/en/recipes`) followed by a collection entry's address below its language prefix (`/categories/bread`,
 // nested ones with the whole rest: `/categories/bread/sourdough`) is that entry with only the base's posts:
 // `/en/recipes/categories/bread`. The app knows the bases' and the collections' addresses from cms_paths
-// (cms_shell has no list of them; checked against cms.v5.sql), and which collections a base links to from
-// its posts' link properties (cms_entries.relations).
+// (cms_shell has no list of them; checked against cms.v5.sql). Only a category is shown under a base: a
+// collection entry that at least one of the base's posts links through `category` (cms_entries.relations);
+// any other collection entry (an author) or an unused category has no such page.
 import type { PathRow } from './rows';
 
 type Row = Pick<PathRow, 'path' | 'kind' | 'area' | 'base' | 'lang'>;
@@ -42,20 +43,9 @@ export function matchScoped(path: string, rows: readonly Row[], prefixOf: (lang:
 
 type Linking = { relations: Partial<Record<string, readonly { path: string | null }[]>> | null };
 
-/** The link properties through which `posts` point at any of the addresses `targets` (a collection's entries). */
-export function linkProperties(posts: readonly Linking[], targets: ReadonlySet<string>): string[] {
-	const found = new Set<string>();
-	for (const post of posts) {
-		for (const [property, items] of Object.entries(post.relations ?? {})) {
-			if (items?.some((i) => i.path !== null && targets.has(i.path))) found.add(property);
-		}
-	}
-	return [...found].sort();
-}
-
-/** The posts that point at `target` through any link property. */
-export const postsLinking = <T extends Linking>(posts: readonly T[], target: string): T[] =>
-	posts.filter((p) => Object.values(p.relations ?? {}).some((items) => !!items?.some((i) => i.path === target)));
+/** The posts that point at `target` through the link property `property` (a category: `category`). */
+export const postsLinking = <T extends Linking>(posts: readonly T[], target: string, property: string): T[] =>
+	posts.filter((p) => !!p.relations?.[property]?.some((i) => i.path === target));
 
 /**
  * The address of a collection entry under a content base: the overview followed by the entry's address
@@ -65,4 +55,26 @@ export const postsLinking = <T extends Linking>(posts: readonly T[], target: str
 export function scopedAddress(overview: string, entryPath: string, prefix: string): string {
 	if (prefix && !entryPath.startsWith(`${prefix}/`)) return entryPath;
 	return `${overview}${entryPath.slice(prefix.length)}`;
+}
+
+/**
+ * The language versions of a base-scoped page: each translation of the collection entry (`translations`,
+ * language → its own address) under the same base's overview in that language, or the translation's own
+ * address when the base has no overview there; `self` for the page's own language.
+ */
+export function scopedTranslations(
+	translations: Readonly<Record<string, string>> | null | undefined,
+	base: string,
+	self: { lang: string; path: string },
+	rows: readonly Row[],
+	prefixOf: (lang: string) => string | undefined,
+): Record<string, string> {
+	const out: Record<string, string> = {};
+	for (const [lang, path] of Object.entries(translations ?? {})) {
+		const overview = rows.find((r) => r.kind === 'listing' && r.area === 'content' && r.base === base && r.lang === lang);
+		const prefix = prefixOf(lang);
+		out[lang] = overview && prefix !== undefined ? scopedAddress(overview.path, path, prefix) : path;
+	}
+	out[self.lang] = self.path;
+	return out;
 }

@@ -12,6 +12,7 @@ import { IntlProvider, useTranslations } from 'use-intl';
 import { injectTheme } from '@/boot/start';
 import type { Cms } from '@/cms/client';
 import type { Resolved } from '@/cms/schemas';
+import { scopeOf } from '@/cms/scope';
 import { shapeOf } from '@/cms/shapes';
 import { homeRedirect, langOf } from '@/cms/site';
 import { textDirection } from '@/i18n/direction';
@@ -139,7 +140,8 @@ function Site({ cms, prefetcher, onShown }: { cms: Cms; prefetcher: Prefetcher; 
 		document.documentElement.dir = textDirection(lang);
 	}, [lang]);
 
-	const translations = page?.kind === 'entry' ? page.entry.translations : null;
+	// a category under a content base switches to its translation under the same base (src/views/scoped.ts)
+	const translations = page?.kind === 'entry' ? (scopeOf(page)?.translations ?? page.entry.translations) : null;
 	const languages = <LanguageSwitcher shell={shell} lang={lang} path={page && page.kind !== 'not-found' ? path : undefined} translations={translations} />;
 
 	return (

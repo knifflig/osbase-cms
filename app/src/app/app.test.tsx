@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { initCms } from '@/cms/client';
 import { createPages } from '@/cms/pages';
+import type { Resolved } from '@/cms/schemas';
 import { loadMessages } from '@/i18n/messages';
 import { startPrefetch } from '@/router/prefetch';
 import { createRouter } from '@/router/router';
@@ -21,12 +22,14 @@ afterEach(() => {
 	document.body.innerHTML = '';
 });
 
-async function mount(path: string, { shell = crumbShell(), routes = [] as Parameters<typeof cmsFetch>[0], extra = {} as Record<string, unknown> } = {}) {
+type Scoped = (path: string, resolve: (path: string) => Promise<Resolved>) => Promise<Resolved | null>;
+
+async function mount(path: string, { shell = crumbShell(), routes = [] as Parameters<typeof cmsFetch>[0], extra = {} as Record<string, unknown>, scoped = undefined as Scoped | undefined } = {}) {
 	vi.stubGlobal('fetch', cmsFetch(routes).fetch);
 	window.history.replaceState(null, '', path);
 	const answers = { ...(crumb.resolve as Record<string, unknown>), ...extra };
 	const request = vi.fn(async (p: string) => ok(answers[p] ?? { kind: 'not-found' }));
-	const pages = createPages(config, { request });
+	const pages = createPages(config, { request, scoped });
 	const cms = initCms(config, shell, pages);
 	const router = createRouter(window);
 	stops.push(router.start());
@@ -87,6 +90,18 @@ describe('the app shell', () => {
 		await vi.waitFor(() => expect(text(element.querySelector('h1'))).toBe('Page not found'));
 		const languages = [...element.querySelectorAll('a[hreflang]')].map((a) => a.getAttribute('href'));
 		expect(languages).toEqual(expect.arrayContaining(['/de']));
+	});
+	it('switches a category under a content base to its translation under the same base', async () => {
+		const path = '/en/journal/categories/bread';
+		const { element } = await mount(path, {
+			scoped: async (p, resolve) => {
+				if (p !== path) return null;
+				const page = await resolve('/en/journal/sourdough-course/mix-the-dough');
+				const scope = { base: 'posts', overview: '/en/journal', path, target: '/en/categories/bread', translations: { en: path, de: '/de/journal/kategorien/brot' } };
+				return page.kind === 'entry' ? ({ ...page, entry: { ...page.entry, translations: { de: '/de/kategorien/brot' } }, scope } as Resolved) : null;
+			},
+		});
+		await vi.waitFor(() => expect(element.querySelector('a[hreflang="de"]')?.getAttribute('href')).toBe('/de/journal/kategorien/brot'));
 	});
 	it('follows redirects, and stops with a message when they go round in a circle', async () => {
 		const { element } = await mount('/en/a', {

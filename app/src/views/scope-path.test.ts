@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linkProperties, matchScoped, postsLinking, scopedAddress } from './scope-path';
+import { matchScoped, postsLinking, scopedAddress, scopedTranslations } from './scope-path';
 
 const row = (path: string, kind: 'entry' | 'listing', area: string, base: string, lang = 'en') => ({ path, kind, area, base, lang });
 const rows = [
@@ -55,14 +55,25 @@ describe('base-scoped collection addresses', () => {
 		expect(scopedAddress('/en/recipes', '/de/kategorien/brot', '/en')).toBe('/de/kategorien/brot');
 	});
 
-	it('finds the link properties to a collection and the posts that link to an entry', () => {
+	it('finds the posts that link to an entry through one link property', () => {
 		const posts = [
 			{ path: '/a', relations: { category: [{ path: '/en/categories/bread' }], authors: [{ path: '/en/authors/mia' }] } },
 			{ path: '/b', relations: { category: [{ path: '/en/categories/bread/sourdough' }, { path: null }] } },
 			{ path: '/c', relations: null },
 		];
-		expect(linkProperties(posts, new Set(['/en/categories/bread', '/en/categories/bread/sourdough']))).toEqual(['category']);
-		expect(linkProperties(posts, new Set(['/en/categories/pastry']))).toEqual([]);
-		expect(postsLinking(posts, '/en/categories/bread').map((p) => p.path)).toEqual(['/a']);
+		expect(postsLinking(posts, '/en/categories/bread', 'category').map((p) => p.path)).toEqual(['/a']);
+		expect(postsLinking(posts, '/en/authors/mia', 'category')).toEqual([]);
+		expect(postsLinking(posts, '/en/categories/pastry', 'category')).toEqual([]);
+	});
+
+	it('puts the translations under the same base, or leaves them where the base has no overview', () => {
+		const self = { lang: 'en', path: '/en/recipes/categories/bread' };
+		expect(scopedTranslations({ de: '/de/kategorien/brot', fr: '/fr/categories/pain' }, 'recipes', self, rows, (lang) => ({ ...prefixes, fr: '/fr' })[lang])).toEqual({
+			en: '/en/recipes/categories/bread',
+			de: '/de/rezepte/kategorien/brot',
+			fr: '/fr/categories/pain',
+		});
+		expect(scopedTranslations({ de: '/de/kategorien/brot' }, 'posts', self, rows, (lang) => prefixes[lang])).toEqual({ en: self.path, de: '/de/kategorien/brot' });
+		expect(scopedTranslations(null, 'recipes', self, rows, (lang) => prefixes[lang])).toEqual({ en: self.path });
 	});
 });

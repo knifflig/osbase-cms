@@ -12,6 +12,11 @@ export type Scope = {
 	path: string;
 	/** the collection entry's own address (`/en/categories/bread`) */
 	target: string;
+	/**
+	 * the page in each language: the entry's translation under the same base there
+	 * (`{ de: '/de/rezepte/kategorien/brot' }`), its own address where the base has no overview
+	 */
+	translations?: Record<string, string>;
 };
 
 /** The scope of a resolved page, when it is a collection entry under a content base. */

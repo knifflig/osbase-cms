@@ -44,6 +44,17 @@ describe('the head of a page', () => {
 		expect(spec.canonical).toBe(`https://crumb.example${path}`);
 		expect(spec.alternates).toEqual([]);
 	});
+	it('gives a collection entry under a content base the translations under the same base as alternates', () => {
+		const path = '/en/journal/categories/bread';
+		const scope = { base: 'posts', overview: '/en/journal', path, target: '/en/categories/bread', translations: { en: path, de: '/de/journal/kategorien/brot' } };
+		const page = entry('/en', { area: 'collection', path: '/en/categories/bread', translations: { de: '/de/kategorien/brot' } }, { scope });
+		expect(head(path, page).alternates).toEqual(
+			expect.arrayContaining([
+				{ lang: 'de', href: 'https://crumb.example/de/journal/kategorien/brot' },
+				{ lang: 'en', href: `https://crumb.example${path}` },
+			]),
+		);
+	});
 	it('links the feed of the page language (the contract feedUrl)', () => {
 		expect(head('/en').feed?.href).toBe(feedUrl(config.supabaseUrl, config.key, config.site, 'en'));
 		expect(feedHref('https://x.example', 'k&y', 's t', 'de')).toBe(feedUrl('https://x.example', 'k&y', 's t', 'de'));

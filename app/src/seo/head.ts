@@ -85,10 +85,10 @@ export function buildHead({ shell, lang, path, page, config, href, baseURI }: He
 		const shared = (page as { shared?: unknown }).shared === true;
 		const membersOnly = (e as { access?: unknown }).access === 'members';
 		// a collection entry under a content base (src/cms/scope.ts) is a page of its own: its own address,
-		// and no translations (theirs are the entry's own pages)
-		const scoped = !!scopeOf(page);
-		const canonical = scoped ? toUrl(path) : isUrl(e.canonical) ? e.canonical : toUrl(e.canonical || path);
-		const versions: Record<string, string> = { ...(scoped ? {} : (e.translations ?? {})), [page.lang]: path };
+		// and its translations under the same base (src/views/scoped.ts)
+		const scope = scopeOf(page);
+		const canonical = scope ? toUrl(path) : isUrl(e.canonical) ? e.canonical : toUrl(e.canonical || path);
+		const versions: Record<string, string> = { ...(scope ? (scope.translations ?? {}) : (e.translations ?? {})), [page.lang]: path };
 		const description = e.description ?? e.excerpt ?? site?.description ?? null;
 		const imageKey = e.og_image ?? e.cover;
 		const image = isUrl(imageKey) ? imageKey : null;
