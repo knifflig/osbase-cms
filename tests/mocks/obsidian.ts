@@ -587,6 +587,11 @@ export class El {
 	isShown(): boolean {
 		return this.shown;
 	}
+	/** Custom properties set with setCssProps. */
+	css: Record<string, string> = {};
+	setCssProps(props: Record<string, string>): void {
+		Object.assign(this.css, props);
+	}
 	setText(t: string): void {
 		this.text = t;
 	}
@@ -761,8 +766,14 @@ export class Setting {
 		this.name = n;
 		return this;
 	}
-	setDesc(d: string): this {
-		this.desc = d;
+	/** The description; a fragment's element tree in descFragment. */
+	descFragment: El | null = null;
+	setDesc(d: string | El): this {
+		if (typeof d === 'string') this.desc = d;
+		else {
+			this.descFragment = d;
+			this.desc = d.allText().join(' ');
+		}
 		return this;
 	}
 	setHeading(): this {
@@ -780,12 +791,49 @@ export class Setting {
 		this.buttons.push(b);
 		return this;
 	}
+	dropdowns: DropdownComponent[] = [];
+	addDropdown(cb: (d: DropdownComponent) => void): this {
+		const d = new DropdownComponent(new El('div'));
+		cb(d);
+		this.dropdowns.push(d);
+		return this;
+	}
+	pickers: ColorComponent[] = [];
+	addColorPicker(cb: (c: ColorComponent) => void): this {
+		const c = new ColorComponent();
+		cb(c);
+		this.pickers.push(c);
+		return this;
+	}
 	toggles: ToggleComponent[] = [];
 	addToggle(cb: (t: ToggleComponent) => void): this {
 		const t = new ToggleComponent();
 		cb(t);
 		this.toggles.push(t);
 		return this;
+	}
+}
+
+export class ColorComponent {
+	value = '#000000';
+	private cb: ((v: string) => unknown) | null = null;
+	/** As Obsidian's (seen in 1.13.4): setting the value also reports it to onChange. */
+	setValue(v: string): this {
+		this.value = v;
+		this.cb?.(v);
+		return this;
+	}
+	getValue(): string {
+		return this.value;
+	}
+	onChange(cb: (v: string) => unknown): this {
+		this.cb = cb;
+		return this;
+	}
+	/** The user picks a colour. */
+	pick(v: string): void {
+		this.value = v;
+		this.cb?.(v);
 	}
 }
 

@@ -22,6 +22,7 @@ export type ErrorCode =
 	| 'folder-move'
 	| 'frontmatter-write'
 	| 'file-open'
+	| 'file-read'
 	| 'no-media-collection'
 	| 'default-locked'
 	| 'image-decode'
@@ -77,6 +78,15 @@ export class SettingsError extends CmsError {
 			cause,
 		);
 		this.code = op === 'load' ? 'settings-load' : 'settings-save';
+	}
+}
+
+/** A vault file could not be read (the custom CSS file). */
+export class FileReadError extends CmsError {
+	readonly code = 'file-read';
+
+	constructor(path: string, cause?: unknown) {
+		super(`Could not read ${path}.`, `Could not read ${path}. Check that the file is readable, then change the setting again.`, { path }, cause);
 	}
 }
 

@@ -17,6 +17,7 @@ import { folderNotesMismatch, pluginState } from '../../adapters/internals';
 import { getJumpStatus, JUMP_ID } from '../../adapters/jump';
 import { dashboardNeedsRepair } from '../../features/dashboard/commands';
 import { cleanFolder } from '../../core/location/paths';
+import { THEME_COLORS, type ThemeColor } from '../../core/settings/theme';
 import type { ListName } from '../../core/settings/types';
 import { logger } from '../../log/logger';
 import type OsbaseCmsPlugin from '../../main';
@@ -29,10 +30,18 @@ import { folderOf, getAt, isFolderKey, parentOf, renameCollection, renameLanguag
 import { loggingPage } from './logging';
 import { pagesPage } from './pages';
 import { capital } from './shared';
+import { colorChoice, colorValue } from './swatches';
+import { CSS_FROM_FILE_KEY } from './theme';
 import { sitePage } from './site';
 import { syncPage } from './vault';
 
 const log = logger('settings');
+
+/** The colour token of a colour dropdown's key (theme.colorChoice.<token>); null for any other key. */
+function colorToken(key: string): ThemeColor | null {
+	const m = /^theme\.colorChoice\.(\w+)$/.exec(key);
+	return m !== null && (THEME_COLORS as readonly string[]).includes(m[1]!) ? (m[1] as ThemeColor) : null;
+}
 
 /** How often the tab looks whether a complementary plugin was installed, turned on or off. */
 export const PLUGIN_POLL_MS = 1000;
@@ -42,6 +51,8 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 	/** Folder moves waiting for typing to stop: control key → the folder's path and the setting's value before the edit. */
 	private moves = new Map<string, { from: string; value: unknown }>();
 	private flushMoves = debounce(() => void this.applyMoves(), 1200, true);
+	/** Colour tokens set to Custom in this session: they show the colour code even when it is a named colour's. */
+	private customColors = new Set<ThemeColor>();
 
 	constructor(app: App, plugin: OsbaseCmsPlugin) {
 		super(app, plugin);
@@ -74,6 +85,9 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 
 	getControlValue(key: string): unknown {
 		if (key === 'site.links') return this.plugin.settings.site.links.join('\n');
+		if (key === CSS_FROM_FILE_KEY) return this.plugin.settings.theme.customCssSource === 'file';
+		const token = colorToken(key);
+		if (token !== null) return colorChoice(this.plugin.settings.theme.colors[token], this.customColors.has(token));
 		const node = getAt(this.plugin.settings, key);
 		// dropdowns and text fields hold strings
 		if (/^logging\.(fileDays|tableDays)$/.test(key)) return String(typeof node === 'number' ? node : 0);
@@ -101,9 +115,11 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 			const names = getAt(s, named[1]!) as Record<string, ListName> | undefined;
 			if (names !== undefined && names[named[2]!] === undefined) names[named[2]!] = { title: '', description: '' };
 		}
+		// a colour's choice has no place of its own in the settings: it writes theme.colors.<token>
+		const token = colorToken(key);
 		const p = parentOf(s, key);
-		if (p === null) return;
-		const { target, last } = p;
+		if (p === null && token === null) return;
+		const { target, last } = p ?? { target: {}, last: '' };
 
 		if (/^features\./.test(key) && value === true) {
 			// an optional feature goes on only while every plugin it requires is enabled
@@ -111,7 +127,14 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 			const missing = feature === undefined ? [] : missingRequired(this, feature);
 			if (feature !== undefined && missing[0] !== undefined) throw new FeaturePluginError(feature.name, missing[0].plugin.name, missing[0].installed);
 		}
-		if (key === 'site.links') {
+		if (key === CSS_FROM_FILE_KEY) {
+			s.theme.customCssSource = value === true ? 'file' : 'text';
+		} else if (token !== null) {
+			// the choice is not stored: Default and the named colours set the value, Custom keeps it
+			if (value === 'custom') this.customColors.add(token);
+			else this.customColors.delete(token);
+			s.theme.colors[token] = colorValue(String(value), s.theme.colors[token]);
+		} else if (key === 'site.links') {
 			s.site.links = String(value).split('\n').map((l) => l.trim()).filter((l) => l !== '');
 		} else if (isFolderKey(key)) {
 			// remember where the folder was before this edit; move it once typing stops
@@ -139,7 +162,15 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 		await this.plugin.saveSettings();
 		log.debug('Changed the setting {key}.', { key });
 		// list labels and visible rows follow these
-		if (/^site\.languages\.\d+\.name$|^logging\.debug$|^features\./.test(key)) this.update();
+		if (/^site\.languages\.\d+\.name$|^logging\.debug$|^features\.|^website\.app$|^theme\.(preset|fonts\.|colorChoice\.|customCssFromFile$)/.test(key)) this.update();
+		// the file picker writes once per choice, so the file is read at once: a debounce timer of the main
+		// window can wait long while the settings window has the focus
+		if (key === CSS_FROM_FILE_KEY || key === 'theme.customCssFile') await this.plugin.customCss.sync();
+	}
+
+	/** Whether a colour token shows its colour code: Custom chosen, or a value that is no named colour. */
+	isCustomColor(c: ThemeColor): boolean {
+		return colorChoice(this.plugin.settings.theme.colors[c], this.customColors.has(c)) === 'custom';
 	}
 
 	private async applyMoves(): Promise<void> {

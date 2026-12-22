@@ -23,6 +23,7 @@ import { registerSetupCommands } from './features/setup/commands';
 import { registerStructureCommands } from './features/structure/commands';
 import { autosetup } from './features/structure/manage';
 import { BUILD_INFO } from './features/website/build-info';
+import { CustomCssWatcher } from './features/website/custom-css';
 import { WebsitePreview } from './features/website/preview';
 import { logger } from './log/logger';
 import { errorData } from './log/record';
@@ -42,6 +43,8 @@ export default class OsbaseCmsPlugin extends Plugin {
 	dashboardText: string | null = null;
 	/** The website preview's source, configuration and lookup; its local server stops on unload. */
 	website = new WebsitePreview(this, BUILD_INFO);
+	/** Copies the custom CSS file into the settings (theme.customCssSource `file`); stops on unload. */
+	customCss = new CustomCssWatcher(this, () => this.tab?.update());
 	private tab: OsbaseCmsSettingTab | null = null;
 
 	async onload(): Promise<void> {
@@ -63,6 +66,7 @@ export default class OsbaseCmsPlugin extends Plugin {
 				this.registerEvent(this.app.vault.on('rename', (f, old) => (f.path === DASHBOARD || old === DASHBOARD) && void this.readDashboard()));
 				// vault paths in the settings (menu targets, home pages, favicon, logo, cover) follow a rename
 				this.registerEvent(this.app.vault.on('rename', (f, old) => void this.followRename(old, f.path)));
+				this.customCss.start();
 				void this.prune();
 				this.checkJump();
 				this.checkFeatures();
@@ -78,6 +82,7 @@ export default class OsbaseCmsPlugin extends Plugin {
 			registerDashboardCommands(this);
 			registerWebsite(this);
 			this.register(() => void this.website.stop());
+			this.register(() => this.customCss.stop());
 			this.tab = new OsbaseCmsSettingTab(this.app, this);
 			this.addSettingTab(this.tab);
 			// the Features page shows other plugins' state; Obsidian has no event when a plugin is turned on or off
@@ -124,6 +129,7 @@ export default class OsbaseCmsPlugin extends Plugin {
 			this.settings = normalizeSettings(await this.loadData());
 			this.logs.apply(this.settings.logging);
 			log.debug('Settings changed on disk; reloaded.');
+			this.customCss.schedule();
 			this.tab?.update();
 		});
 	}

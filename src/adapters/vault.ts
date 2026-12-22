@@ -4,7 +4,7 @@
  * workspace.
  */
 import { type App, normalizePath, TFile, TFolder } from 'obsidian';
-import { FileOpenError, FolderError, FrontmatterError, NoteCreateError, NoteExistsError } from '../core/errors';
+import { FileOpenError, FileReadError, FolderError, FrontmatterError, NoteCreateError, NoteExistsError } from '../core/errors';
 import { logger } from '../log/logger';
 
 const log = logger('vault');
@@ -37,6 +37,17 @@ export async function createFile(app: App, path: string, body: string): Promise<
 	} catch (e) {
 		if (app.vault.getAbstractFileByPath(p) !== null) throw new NoteExistsError(p);
 		throw new NoteCreateError(p, e);
+	}
+}
+
+/** The text of the vault file at `path`; null when there is no file there. */
+export async function readTextFile(app: App, path: string): Promise<string | null> {
+	const file = app.vault.getFileByPath(normalizePath(path));
+	if (file === null) return null;
+	try {
+		return await app.vault.cachedRead(file);
+	} catch (e) {
+		throw new FileReadError(file.path, e);
 	}
 }
 

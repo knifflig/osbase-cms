@@ -288,4 +288,101 @@ describe('osBase CMS', function () {
 		expect(selected).toBe(true);
 		await browser.keys('Escape');
 	});
+	it('Website → Theme: colours with a picker for Custom, fonts with samples, CSS from a vault file; a custom app replaces the entry', async function () {
+		// screenshots for the docs and reviews when OSBASE_E2E_SCREENSHOTS names a folder
+		const dir = process.env['OSBASE_E2E_SCREENSHOTS'];
+		const shot = async (name: string) => {
+			if (dir === undefined || dir === '') return;
+			// after the page's slide-in
+			await browser.pause(400);
+			await browser.saveScreenshot(`${dir}/${name}.png`);
+		};
+		const css = 'h1 { letter-spacing: -0.02em; }';
+		await browser.executeObsidian(async ({ app }, text) => {
+			if (app.vault.getFileByPath('theme.css') === null) await app.vault.create('theme.css', text);
+		}, css);
+		// the page title's back arrow (WebDriver finds it not interactable, so it is clicked in the page)
+		const back = async () => {
+			const clicked = await browser.execute(() => {
+				const shown = Array.from(document.querySelectorAll<HTMLElement>('.setting-page-back-button, .modal-setting-back-button')).filter((b) => b.getClientRects().length > 0);
+				shown[shown.length - 1]?.click();
+				return shown.length;
+			});
+			if (clicked === 0) throw new Error('no back button on screen');
+		};
+		// a redraw replaces the rows; a click on a replaced row is tried again
+		const clickIn = (name: string, selector: string) =>
+			browser.waitUntil(async () => {
+				try {
+					await row(name).$(selector).click();
+					return true;
+				} catch (e) {
+					if (String(e).includes('stale')) return false;
+					throw e;
+				}
+			});
+		const row = (name: string) => browser.$(`//div[contains(@class,"setting-item-name") and text()="${name}"]/ancestor::div[contains(concat(" ",@class," ")," setting-item ")][1]`);
+		await inSettings(async () => {
+			// looked up afresh each time: a redraw replaces the page's elements
+			const content = () => browser.$('.vertical-tab-content');
+			await browser.$('.setting-item-name=Website').click();
+			await expect(content()).toHaveText(expect.stringContaining('Live updates'));
+			await browser.$('.setting-item-name=Live updates').scrollIntoView();
+			await shot('website-preview');
+			await browser.$('.setting-item-name=Theme').click();
+			await expect(content()).toHaveText(expect.stringContaining('Corner radius'));
+			await shot('theme');
+			await browser.$('.setting-item-name=Colours').click();
+			await shot('colours');
+			await browser.$('.setting-item-name=Accent').click();
+			await browser.$('.vertical-tab-content select').selectByAttribute('value', 'custom');
+			await browser.$('.vertical-tab-content input[type=color]').waitForExist();
+			await browser.$('.vertical-tab-content input[type=text]').setValue('#0b5f8a');
+			await shot('colour-custom');
+			await back();
+			await back();
+			await browser.$('.setting-item-name=Fonts').click();
+			await browser.$('.vertical-tab-content select').selectByAttribute('value', 'slab');
+			await browser.$('.osbase-cms-font-sample').waitForExist();
+			// the first sample (Headings) is set in the slab stack
+			const family = await browser.execute(() => getComputedStyle(document.querySelector('.osbase-cms-font-sample')!).fontFamily);
+			expect(family).toContain('Rockwell');
+			await shot('fonts');
+			await back();
+			await browser.$('.setting-item-name=From a file in the vault').waitForDisplayed();
+			await clickIn('From a file in the vault', '.checkbox-container');
+			await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.theme.customCssSource === 'file'));
+			// the file control is Obsidian's file picker: a button that opens a search of the vault's files
+			await browser.$('.setting-item-name=CSS file').waitForDisplayed();
+			await browser.$('.setting-item-name=CSS file').scrollIntoView();
+			await clickIn('CSS file', '.combobox-button');
+			await browser.keys([...'theme.css']);
+			await browser.pause(300);
+			await shot('custom-css-file-picker');
+			await browser.keys('Enter');
+			await expect(row('CSS file')).toHaveText(expect.stringContaining('theme'));
+			await browser.$('.setting-item-name=CSS file').scrollIntoView();
+			await shot('custom-css-file');
+		});
+		// the copy waits for the debounce, whose timer the hidden main window may hold back for seconds
+		await browser.waitUntil(() => browser.executeObsidian(({ plugins }, text) => plugins.osbaseCms.settings.theme.customCss === text, css), { timeout: 15000 }).catch(() => undefined);
+		const theme = await browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.theme);
+		expect(theme).toMatchObject({ customCss: css, customCssSource: 'file', customCssFile: 'theme.css', fonts: { headings: 'slab' }, colors: { accent: '#0b5f8a' } });
+
+		await inSettings(async () => {
+			await browser.$('.setting-item-name=Website').click();
+			// typed as a user does: the redraw that swaps the Theme entry must not take the field's focus
+			await row('Use custom app').$('input').setValue('me/my-website');
+			await expect(browser.$('.vertical-tab-content')).toHaveText(expect.stringContaining('A custom app has its own design; the theme applies only to the app osBase CMS delivers.'));
+			await browser.$('.setting-item-name=Use custom app').scrollIntoView();
+			await shot('custom-app');
+		});
+		expect(await browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.website.app)).toBe('me/my-website');
+		await browser.executeObsidian(async ({ plugins }) => {
+			const s = plugins.osbaseCms.settings;
+			s.website.app = '';
+			s.theme = { ...s.theme, customCssSource: 'text', customCssFile: '', customCss: '', fonts: { ...s.theme.fonts, headings: 'default' }, colors: { ...s.theme.colors, accent: '' } };
+			await plugins.osbaseCms.saveSettings();
+		});
+	});
 });

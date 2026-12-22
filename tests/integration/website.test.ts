@@ -293,7 +293,8 @@ test('the settings show the website group', ({ plugin }) => {
 	const text = JSON.stringify(tab.getSettingDefinitions(), (_k, v: unknown) => (typeof v === 'function' ? undefined : v));
 	expect(text).toContain('Preview in Obsidian');
 	expect(text).toContain('Chosen when you first show the website.');
-	expect(text).toContain('Theme and live updates');
+	expect(text).toContain('Live updates');
+	expect(text).toContain('"name":"Theme"');
 	expect(text).not.toContain('publishable key');
 	// a fork's website runs as it is: its checksum shows the download is whole, not who made it
 	expect(text).toContain('Use only an app you trust');
