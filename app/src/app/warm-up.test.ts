@@ -92,6 +92,19 @@ describe('warmUp', () => {
 		expect(later.started).toEqual(['/a']);
 	});
 
+	it('reads nothing, not even the list of addresses, before it is ready (the first page has settled)', async () => {
+		let open: () => void = () => undefined;
+		const ready = new Promise<void>((r) => (open = r));
+		const targets = vi.fn(() => Promise.resolve(['/a']));
+		const warm = vi.fn(() => Promise.resolve());
+		const run = warmUp({ ready: () => ready, targets, warm, busy: () => false, slow: () => false, idle: (fn) => void now().then(fn) });
+		await new Promise((r) => setTimeout(r, 20));
+		expect(targets).not.toHaveBeenCalled();
+		open();
+		await run.done;
+		expect(warm).toHaveBeenCalledWith('/a');
+	});
+
 	it('stops when told to', async () => {
 		const { started, finish, run } = harness(['/a', '/b', '/c'], { concurrency: 1 });
 		await vi.waitFor(() => expect(started).toEqual(['/a']));

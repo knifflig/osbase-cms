@@ -66,6 +66,15 @@ export function clearQueries(): void {
 	notify();
 }
 
+/** Settles once no read is on its way (the warm-up waits for the first page's reads). */
+export async function quiet(): Promise<void> {
+	for (;;) {
+		const open = [...cache.values()].map((slot) => slot.promise as Tracked<unknown>).filter((p) => p.status === 'pending');
+		if (!open.length) return;
+		await Promise.allSettled(open);
+	}
+}
+
 /** Forgets every answer at once (tests). */
 export function resetQueries(): void {
 	cache.clear();
@@ -86,6 +95,10 @@ function cached<T>(key: string, run: () => Promise<T>): Promise<T> {
 		if (cache.size > MAX) cache.delete(cache.keys().next().value as string);
 		return promise;
 	}
+	// least recently used goes first: a read asked again becomes the newest, so the warm-up's reads never
+	// push out those of the page on screen
+	cache.delete(key);
+	cache.set(key, slot);
 	const stale = slot.forced || (now - slot.at >= FRESH && slot.nav !== nav);
 	slot.nav = nav;
 	if (stale && !slot.refreshing) {

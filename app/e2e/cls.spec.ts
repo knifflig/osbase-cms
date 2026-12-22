@@ -109,9 +109,13 @@ test.describe('layout shift on a cold first visit (Fast 3G)', () => {
 
 		test(`a client navigation to a page not fetched yet shows a skeleton, then the page, ${size}`, async ({ page }) => {
 			const target = '/en/recipes/pretzels';
-			// the page's answer (a prefetch's too) takes two seconds: the navigation waits for it
+			// no prefetch of the page gets through before the click; after it, its answer takes two seconds
+			let clicked = false;
 			await page.route('**/rest/v1/rpc/cms_resolve', async (route) => {
-				if ((route.request().postDataJSON() as { p_path?: string } | null)?.p_path === target) await new Promise((r) => setTimeout(r, 2000));
+				if ((route.request().postDataJSON() as { p_path?: string } | null)?.p_path === target) {
+					if (!clicked) return route.abort();
+					await new Promise((r) => setTimeout(r, 2000));
+				}
 				await route.fallback();
 			});
 			await page.setViewportSize(viewport);
@@ -120,6 +124,7 @@ test.describe('layout shift on a cold first visit (Fast 3G)', () => {
 			await settle(page);
 			await throttle(page);
 			await page.evaluate(() => (window.__shifts = []));
+			clicked = true;
 			await page.locator(`[data-view="listing"] article h2 a[href$="${target}"]`).evaluate((a: HTMLAnchorElement) => a.click());
 			await page.locator('main [data-skeleton]').waitFor({ timeout: 10_000 });
 			await page.locator('[data-view="entry"]').waitFor({ timeout: 60_000 });

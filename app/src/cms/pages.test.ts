@@ -67,6 +67,15 @@ describe('the page cache', () => {
 		await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(3));
 		expect(pages.state('/en').status).toBe('ready');
 	});
+	it('a failed prefetch is no error of the page: opening it then loads it as new', async () => {
+		const { pages, request } = setup();
+		request.mockResolvedValueOnce(ok({ message: 'boom' }, 500));
+		await pages.prefetch('/en');
+		expect(pages.state('/en').status).toBe('loading');
+		await expect(pages.load('/en')).resolves.toMatchObject({ kind: 'entry' });
+		expect(request).toHaveBeenCalledTimes(2);
+		expect(pages.state('/en').status).toBe('ready');
+	});
 	it('keeps at most `max` pages', async () => {
 		const { pages } = setup();
 		for (const path of ['/a', '/b', '/c', '/d']) await pages.load(path);

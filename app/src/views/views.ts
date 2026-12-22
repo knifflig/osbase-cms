@@ -12,4 +12,4 @@ export { default as notFound } from './not-found';
 export { SiteLogo } from '@/components/site/site-logo';
 // for the background warm-up (src/app/warm-up.ts)
 export { warmPage } from './warm';
-export { paths } from './data';
+export { paths, quiet } from './data';

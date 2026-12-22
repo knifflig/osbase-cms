@@ -44,6 +44,12 @@ const Gallery = import.meta.env.DEV ? lazy(() => import('@/gallery/gallery')) : 
 
 /** The site, once boot is done (src/app/init.ts started the router and link prefetching). */
 export function App({ cms, router, prefetcher }: { cms: Cms; router: Router; prefetcher: Prefetcher }) {
+	// settles once the first page's view has committed (src/app/app.tsx Rendered): the warm-up waits for it
+	const [firstView] = useState(() => {
+		let done: () => void = () => undefined;
+		const shown = new Promise<void>((resolve) => (done = resolve));
+		return { shown, done };
+	});
 	useEffect(() => {
 		let stopLive: () => void = () => undefined;
 		let stopWarmUp = false;
@@ -53,12 +59,14 @@ export function App({ cms, router, prefetcher }: { cms: Cms; router: Router; pre
 		const idle = window.setTimeout(() => {
 			stopLive = startLive(cms);
 			for (const site of cms.shell().sites) void loadMessages(site.lang);
-			import('./warm-up').then(
-				(m) => {
-					if (!stopWarmUp) warmUp = m.warmUpSite(cms, router);
-				},
-				() => undefined,
-			);
+			void firstView.shown
+				.then(() => import('./warm-up'))
+				.then(
+					(m) => {
+						if (!stopWarmUp) warmUp = m.warmUpSite(cms, router);
+					},
+					() => undefined,
+				);
 		}, 0);
 		return () => {
 			window.clearTimeout(idle);
@@ -66,18 +74,18 @@ export function App({ cms, router, prefetcher }: { cms: Cms; router: Router; pre
 			stopWarmUp = true;
 			warmUp?.stop();
 		};
-	}, [cms, router]);
+	}, [cms, router, firstView]);
 	return (
 		<RouterContext value={router}>
 			{/* a language whose strings are not loaded yet suspends the site for that moment */}
 			<Suspense>
-				<Site cms={cms} prefetcher={prefetcher} />
+				<Site cms={cms} prefetcher={prefetcher} onShown={firstView.done} />
 			</Suspense>
 		</RouterContext>
 	);
 }
 
-function Site({ cms, prefetcher }: { cms: Cms; prefetcher: Prefetcher }) {
+function Site({ cms, prefetcher, onShown }: { cms: Cms; prefetcher: Prefetcher; onShown: () => void }) {
 	const router = useRouter();
 	const location = useLocation();
 	const shell = useSyncExternalStore(cms.subscribeShell, cms.shell, cms.shell);
@@ -106,6 +114,8 @@ function Site({ cms, prefetcher }: { cms: Cms; prefetcher: Prefetcher }) {
 		const timer = window.setTimeout(() => setSlowAt(path), SLOW_MS);
 		return () => window.clearTimeout(timer);
 	}, [state.status, shown, path]);
+	// the navigation is done: the next slow one starts its own wait
+	if (slowAt !== null && !busy) setSlowAt(null);
 	const waiting = busy && slowAt === path;
 	const page = state.status === 'ready' ? state.page : waiting ? null : (shown?.page ?? null);
 	useLayoutEffect(() => {
@@ -163,7 +173,7 @@ function Site({ cms, prefetcher }: { cms: Cms; prefetcher: Prefetcher }) {
 						)}>
 						<Suspense fallback={<PageSkeleton shape={shapeOf(path, page)} />}>
 							<View page={page} shell={shell} lang={lang} location={location} />
-							<Rendered location={location} ready={state.status === 'ready'} prefetcher={prefetcher} />
+							<Rendered location={location} ready={state.status === 'ready'} prefetcher={prefetcher} onShown={onShown} />
 						</Suspense>
 					</ErrorBoundary>
 				) : (
@@ -182,13 +192,14 @@ function View({ page, shell, lang, location }: AnyViewProps) {
 }
 
 /** Runs after the view has committed: the scroll position for this history entry, then link prefetching. */
-function Rendered({ location, ready, prefetcher }: { location: Location; ready: boolean; prefetcher: Prefetcher }) {
+function Rendered({ location, ready, prefetcher, onShown }: { location: Location; ready: boolean; prefetcher: Prefetcher; onShown: () => void }) {
 	const router = useRouter();
 	useLayoutEffect(() => {
 		if (!ready) return;
 		router.restoreScroll(location);
 		prefetcher.observe();
-	}, [router, location, ready, prefetcher]);
+		onShown();
+	}, [router, location, ready, prefetcher, onShown]);
 	return null;
 }
 

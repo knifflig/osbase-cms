@@ -1,4 +1,4 @@
-// The background warm-up: after the first page has painted, while the browser is idle, the app reads the
+// The background warm-up: once the first page's view has rendered and its own reads are in, while the browser is idle, the app reads the
 // pages a reader is likely to open into the in-memory caches (the page's cms_resolve answer in
 // src/cms/pages.ts, its view's chunk, and the view's other reads in src/views/data.ts), one or two at a
 // time, so opening one later renders at once and complete instead of part after part. Images are neither
@@ -37,6 +37,8 @@ export function warmTargets({ shell, lang, current, rows, max }: { shell: Shell;
 export type WarmUp = { stop(): void; done: Promise<void> };
 
 type Options = {
+	/** settles when the warm-up may begin (the first page has settled); default: at once */
+	ready?: () => Promise<void>;
 	/** the addresses in order */
 	targets: () => Promise<string[]>;
 	/** reads one page into the caches; may reject (ignored) */
@@ -52,11 +54,13 @@ type Options = {
 	concurrency?: number;
 };
 
-export function warmUp({ targets, warm, busy, slow, idle, wait = (ms) => new Promise((r) => setTimeout(r, ms)), concurrency = 2 }: Options): WarmUp {
+export function warmUp({ ready = () => Promise.resolve(), targets, warm, busy, slow, idle, wait = (ms) => new Promise((r) => setTimeout(r, ms)), concurrency = 2 }: Options): WarmUp {
 	let stopped = false;
 	const whenIdle = () => new Promise<void>((resolve) => idle(resolve));
 	const run = async () => {
-		if (slow()) return;
+		await ready().catch(() => undefined);
+		await whenIdle();
+		if (stopped || slow()) return;
 		const queue = await targets().catch(() => [] as string[]);
 		const worker = async () => {
 			while (!stopped && queue.length) {
@@ -90,10 +94,19 @@ export const idleCallback = (win: Window) => (fn: () => void) => {
 export const PREVIEW_PAGES = 300;
 export const PUBLIC_PAGES = 48;
 
-/** Starts the warm-up of this site (the app calls it once the first page has painted). */
+const loadViews = () => import('@/views/views');
+
+/** Starts the warm-up of this site (the app calls it once the first page's view has committed). */
 export function warmUpSite(cms: Cms, router: Router, win: Window = window): WarmUp {
-	const views = import('@/views/views');
+	// the views' chunk is in by the time the first page has rendered; asked only from then on
+	let loaded: ReturnType<typeof loadViews> | undefined;
+	const views = () => (loaded ??= loadViews());
 	return warmUp({
+		// nothing before the first page has rendered and its own reads are in (data.ts quiet), and the browser is idle
+		ready: async () => {
+			await new Promise<void>((resolve) => idleCallback(win)(resolve));
+			await (await views()).quiet();
+		},
 		slow: () => slowConnection(win.navigator as Navigator & { connection?: Connection }),
 		busy: () => cms.pages.state(router.location().path).status === 'loading',
 		idle: idleCallback(win),
@@ -102,7 +115,7 @@ export function warmUpSite(cms: Cms, router: Router, win: Window = window): Warm
 			const current = router.location().path;
 			const lang = langOf(shell, current);
 			if (!cms.config.preview) return warmTargets({ shell, lang, current, max: PUBLIC_PAGES });
-			const rows = await (await views).paths();
+			const rows = await (await views()).paths();
 			rememberShapes(rows);
 			return warmTargets({ shell, lang, current, rows, max: PREVIEW_PAGES });
 		},
@@ -110,7 +123,7 @@ export function warmUpSite(cms: Cms, router: Router, win: Window = window): Warm
 			await cms.pages.prefetch(path);
 			const page = cms.pages.peek(path);
 			if (!page) return;
-			const m = await views;
+			const m = await views();
 			preloadView(page.kind);
 			const shell = cms.shell();
 			await m.warmPage(page, page.kind === 'entry' && path === homePath(shell, page.entry.lang));

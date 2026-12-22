@@ -35,8 +35,9 @@ afterEach(() => {
 	document.body.innerHTML = '';
 });
 
-async function mount(path: string, shell = crumbShell(), { hash = false, extra = {} as Record<string, unknown> } = {}) {
+async function mount(path: string, shell = crumbShell(), { hash = false, extra = {} as Record<string, unknown>, routes = [] as Parameters<typeof cmsFetch>[0] } = {}) {
 	const { fetch, calls } = cmsFetch([
+		...(routes ?? []),
 		(url) => {
 			if (!url.pathname.endsWith('/cms_entries')) return undefined;
 			const post = url.searchParams.get('post')?.replace(/^eq\./, '');
@@ -130,5 +131,12 @@ describe('the views', () => {
 		expect(window.location.hash).toBe(`#${path}#shape-the-loaf`);
 		expect(text(element.querySelector('h1'))).toBe('Mix the dough');
 	});
-});
 
+	it('a collection entry shows its body when the read of the posts linking to it fails', async () => {
+		const path = '/en/authors/mia';
+		const answer = { ...dough, entry: { ...dough.entry, area: 'collection', base: 'authors', path, post: null, prev: null, next: null, title: 'Mia', body: 'Mia bakes the bread.' } };
+		const { element } = await mount(path, crumbShell(), { extra: { [path]: answer }, routes: [(url) => (url.pathname.endsWith('/cms_relations') ? json({ message: 'down' }, 500) : undefined)] });
+		await vi.waitFor(() => expect(text(element.querySelector('[data-view="entry"] .prose'))).toBe('Mia bakes the bread.'), { timeout: 5000 });
+		expect(element.querySelector('[data-skeleton]')).toBeNull();
+	});
+});

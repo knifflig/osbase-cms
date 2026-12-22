@@ -47,11 +47,10 @@ export const collectionItems = (name: string, lang: string) =>
 
 /** What a collection entry's page shows of the posts linking to it: are they a blog's category? */
 export function linking(entry: Pick<EntryRow, 'path' | 'lang'>) {
-	// never rejects (an empty answer instead): the entry's body waits for it (src/views/entry.tsx)
 	return derived(`linking?${entry.lang}\n${entry.path}`, async () => {
-		const posts = await postsLinkingTo(entry.path, entry.lang).catch(() => []);
+		const posts = await postsLinkingTo(entry.path, entry.lang);
 		const base = posts[0]?.base;
-		const overview = base ? (await paths().catch(() => [])).find((p) => p.kind === 'listing' && p.area === 'content' && p.base === base && p.lang === entry.lang) : undefined;
+		const overview = base ? (await paths()).find((p) => p.kind === 'listing' && p.area === 'content' && p.base === base && p.lang === entry.lang) : undefined;
 		const isCategory = !!overview && posts.some((p) => linkedPaths(p, CATEGORY).includes(entry.path));
 		return { posts, base, overview: overview?.path ?? null, isCategory };
 	});

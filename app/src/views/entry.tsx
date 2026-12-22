@@ -5,6 +5,7 @@
 // The markdown chunk starts loading with this view's chunk (in parallel with the page's data, see
 // src/views/registry.ts) and is the only place a body is parsed.
 import { Suspense, use, type ReactNode } from 'react';
+import { ErrorBoundary } from '@/app/error-boundary';
 import { BodySkeleton } from '@/app/skeletons';
 import { useLocale, useTranslations } from 'use-intl';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
@@ -44,6 +45,8 @@ import type { ViewProps } from './types';
 const markdownChunk = import('@/markdown/markdown');
 
 type Props = { entry: EntryRow; links: LinkRow[]; media: ReadonlyMap<string, MediaRow>; shell: Shell };
+
+const nothing = () => null;
 
 const sticky = 'lg:sticky lg:top-[calc(var(--header-height)+2rem)]';
 
@@ -417,7 +420,10 @@ function CollectionEntry({ entry, links, media }: Props) {
 			{/* the tabs (when it is a blog's category) and the body together, so the body never moves down */}
 			<Suspense fallback={<ContentColumn><BodySkeleton /></ContentColumn>}>
 				<ContentColumn className="space-y-10">
-					<CollectionTabs entry={entry} />
+					{/* no Suspense of its own (the body waits for it); a failed read leaves only the tabs out */}
+					<ErrorBoundary fallback={nothing}>
+						<CollectionTabs entry={entry} />
+					</ErrorBoundary>
 					<Properties data={entry.data} />
 					<Body parsed={parsed} media={media} />
 					<Extra fallback={<GridSkeleton />}>

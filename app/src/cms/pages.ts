@@ -44,7 +44,8 @@ export function createPages(
 		for (const listener of listeners) listener(path);
 	};
 
-	function fetchInto(path: string, answer: Promise<Answer>): Promise<Resolved> {
+	/** `reading`: a reader waits for this page (load), so a failed first answer shows as its error. */
+	function fetchInto(path: string, answer: Promise<Answer>, reading = true): Promise<Resolved> {
 		const slot: Slot = cache.peek(path) ?? { at: 0, seq: 0, done: 0 };
 		const seq = ++slot.seq;
 		const settle = () => {
@@ -63,8 +64,9 @@ export function createPages(
 				return value;
 			},
 			(error: unknown) => {
-				// a failed revalidation keeps the page the reader has; a first load shows the error
-				if (settle() && !slot.value) {
+				// a failed revalidation keeps the page the reader has; a first load shows the error (a failed
+				// prefetch does not: a click on the link loads the page as if it had never been asked)
+				if (settle() && !slot.value && reading) {
 					slot.error = error;
 					notify(path);
 				}
@@ -101,7 +103,7 @@ export function createPages(
 		prefetch(path: string): Promise<void> {
 			const slot = cache.peek(path);
 			if (slot?.pending || (slot?.value && now() - slot.at < fresh)) return Promise.resolve();
-			return fetchInto(path, request(path)).then(
+			return fetchInto(path, request(path), false).then(
 				() => undefined,
 				() => undefined,
 			);
