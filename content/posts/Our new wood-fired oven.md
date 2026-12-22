@@ -2,7 +2,6 @@
 title: Our new wood-fired oven
 description: This autumn we replaced our old electric deck oven with a wood-fired one. What changed for the bread, and what we got wrong.
 date: 2026-11-14T07:30
-updated: 2026-11-20
 draft: false
 aliases:
   - Our new oven

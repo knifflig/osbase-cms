@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="t">
+  <title id="t">Crumb &amp; Co</title>
+  <!-- a round loaf with a scored ear -->
+  <path d="M6 40c0-14.4 11.6-26 26-26s26 11.6 26 26c0 5.5-4.5 10-10 10H16c-5.5 0-10-4.5-10-10z" fill="#9a5b2e"/>
+  <path d="M10 40c0-12.2 9.8-22 22-22s22 9.8 22 22c0 3.3-2.7 6-6 6H16c-3.3 0-6-2.7-6-6z" fill="#c88a4f"/>
+  <path d="M18 34c6-9 22-13 30-4" fill="none" stroke="#f3dcb8" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M22 40c5-5 14-7 20-3" fill="none" stroke="#f3dcb8" stroke-width="2.5" stroke-linecap="round" opacity=".8"/>
+</svg>

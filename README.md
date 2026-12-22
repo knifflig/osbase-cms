@@ -21,3 +21,7 @@ After that, change the example in the synced vault and bring the changes back to
 ## Photos
 
 The photos are free-licensed. Each media note in `collections/media` names the photographer, the licence and the source page.
+
+## Logos
+
+The two logos in `pages/_attachments` are drawn for this example: `logo_non_wordmark.svg` (the loaf, which the settings use as the logo, with the name next to it) and `logo_wordmark.svg` (the name as a wordmark: point **Website → Logo → Path** at it and turn **Wordmark** on to try it).

@@ -19,12 +19,15 @@
       }
     ],
     "languagePrefix": "all",
-    "links": [],
-    "favicon": "",
+    "links": [
+      "https://www.instagram.com/crumbandco.example",
+      "https://mastodon.social/@crumbandco"
+    ],
+    "favicon": "🥐",
     "logo": {
-      "name": "",
-      "alt": "",
-      "path": "",
+      "name": "Crumb & Co",
+      "alt": "Crumb & Co: a round loaf with a scored ear",
+      "path": "pages/_attachments/logo_non_wordmark.svg",
       "wordmark": false
     },
     "cover": "pages/_attachments/home-bakery.jpg",
@@ -168,7 +171,7 @@
       }
     ],
     "postAttachments": {
-      "on": false,
+      "on": true,
       "folder": "_attachments"
     }
   },
@@ -206,7 +209,16 @@
       },
       {
         "name": "categories",
-        "names": {},
+        "names": {
+          "en": {
+            "title": "Categories",
+            "description": "Bread, sourdough, pastry and the basics: everything we bake, sorted by kind."
+          },
+          "de": {
+            "title": "Kategorien",
+            "description": "Brot, Sauerteig, Gebäck und die Grundlagen: alles, was wir backen, nach Art sortiert."
+          }
+        },
         "folder": "categories",
         "kind": "entries",
         "public": true,

@@ -4,7 +4,6 @@ description: Diesen Herbst haben wir den alten Elektro-Etagenofen durch einen Ho
 lang: de
 translationOf: "[[Our new wood-fired oven]]"
 date: 2026-11-14T07:30
-updated: 2026-11-20
 draft: false
 tags:
   - bakery
