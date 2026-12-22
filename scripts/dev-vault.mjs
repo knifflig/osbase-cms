@@ -307,8 +307,13 @@ async function sync() {
 // Purges the session's vault on the server with SupaBase Jump's own code (the "Start over" action
 // without its re-upload): attachments in storage, version history and the vault's rows. Jump's
 // services stop first, so nothing uploads again; the caller stops Obsidian and removes the folder.
-async function wipe() {
-	return evaluate(`(async () => {
+// Jump's wipe, as evaluated in the vault window (`wipe-script` prints it, for the offline test)
+function wipeScript() {
+	return `(async () => {
+		// right after start the window exists before Obsidian's app and its plugins do: wait up to 60 s
+		const loaded = () => typeof app === 'object' && app.plugins?.plugins?.['${JUMP_ID}'];
+		for (let i = 0; i < 120 && !loaded(); i++) await new Promise((r) => setTimeout(r, 500));
+		if (typeof app !== 'object') throw new Error('Obsidian did not load');
 		const jump = app.plugins.plugins['${JUMP_ID}'];
 		if (!jump) throw new Error('SupaBase Jump is not loaded');
 		if (jump.settings.vaultId !== ${JSON.stringify(vaultId)}) throw new Error('the running vault syncs another vault id');
@@ -316,7 +321,11 @@ async function wipe() {
 		if (!jump.connection?.ready) throw new Error('SupaBase Jump is not connected');
 		jump.stopServices();
 		return jump.sync.wipeVault();
-	})()`);
+	})()`;
+}
+
+async function wipe() {
+	return evaluate(wipeScript());
 }
 
 // after a rebuild: `prepare` copies the new main.js into the vault, this loads it
@@ -353,6 +362,7 @@ const commands = {
 	'cli-path': async () => console.log(await cliPath()),
 	// where this vault lives (for scripts and tests; no secrets)
 	paths: async () => console.log(JSON.stringify({ folder: vault, userData, state, port, vaultId })),
+	'wipe-script': async () => console.log(wipeScript()),
 	wipe: async () => {
 		if (!vaultId) throw new Error('JUMP_VAULT_ID is not set: nothing to wipe');
 		console.log(`removed ${await wipe()} files of vault ${vaultId} from the server`);

@@ -55,4 +55,18 @@ wd "$tmp/no-dist" > /dev/null 2>&1; code=$?
 set -e
 [ "$code" = 1 ] || fail "website-dev with nothing at all: exit $code"
 
+# wipe right after `start`: the window exists before Obsidian's app does, so the wipe waits for it
+script=$(env -u DEV_VAULT_DIR -u DEV_STATE_DIR -u DEV_PORT DEV_SESSION_FILE="$tmp/none.json" JUMP_VAULT_ID=crumb-w-0001 node "$root/scripts/dev-vault.mjs" wipe-script)
+out=$(SCRIPT="$script" node -e '
+const vm = require("node:vm");
+const ctx = vm.createContext({ setTimeout });
+setTimeout(() => {
+  ctx.app = { plugins: { plugins: { "supabase-jump": {
+    settings: { vaultId: "crumb-w-0001" }, connection: { ready: true }, stopServices() {},
+    sync: { wipeVault: async () => "wiped" } } } } };
+}, 300);
+vm.runInContext(process.env.SCRIPT, ctx).then((r) => console.log(r), (e) => console.log("error: " + e.message));
+' 2>&1)
+[ "$out" = wiped ] || fail "wipe waits until Obsidian and SupaBase Jump are loaded: $out"
+
 echo "dev-vault tests passed"
