@@ -6,6 +6,7 @@
  */
 import type { SettingDefinitionPage, TFile } from 'obsidian';
 import { THEME_DENSITIES, THEME_PRESETS, themeLength } from '../../core/settings/theme';
+import { CSS_FILE_PROBLEMS } from '../../features/website/custom-css';
 import { colorsPage } from './colors';
 import { fontsPage } from './fonts';
 import { capital } from './shared';
@@ -21,6 +22,7 @@ const isCss = (f: TFile): boolean => f.extension.toLowerCase() === 'css';
 export function themePage(tab: OsbaseCmsSettingTab): SettingDefinitionPage {
 	const t = () => tab.plugin.settings.theme;
 	const fromFile = () => t().customCssSource === 'file';
+	const problem = tab.plugin.customCss.problem;
 	return {
 		type: 'page',
 		name: 'Theme',
@@ -51,7 +53,7 @@ export function themePage(tab: OsbaseCmsSettingTab): SettingDefinitionPage {
 				items: [
 					{
 						name: 'From a file in the vault',
-						desc: 'Off: write the CSS here. On: the plugin reads a CSS file of your vault and copies it into the settings whenever the file changes.',
+						desc: 'Off: the CSS written here. On: a CSS file of your vault, copied into the settings whenever it changes. Your written CSS stays for when you switch back.',
 						control: { type: 'toggle', key: CSS_FROM_FILE_KEY },
 					},
 					{
@@ -67,9 +69,9 @@ export function themePage(tab: OsbaseCmsSettingTab): SettingDefinitionPage {
 						control: { type: 'file', key: 'theme.customCssFile', placeholder: 'website/theme.css', filter: isCss },
 					},
 					{
-						name: 'File not found',
-						desc: `No file at ${t().customCssFile}. The website keeps the CSS read last.`,
-						visible: () => fromFile() && tab.plugin.customCss.missing,
+						name: problem === null ? 'File not copied' : CSS_FILE_PROBLEMS[problem],
+						desc: problem === 'not-css' ? 'Choose a file whose name ends in .css. The website keeps the CSS copied last.' : `${t().customCssFile}: the website keeps the CSS copied last.`,
+						visible: () => fromFile() && tab.plugin.customCss.problem !== null,
 					},
 				],
 			},

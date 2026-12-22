@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(79);
+select plan(81);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -123,6 +123,10 @@ select is((select array_agg(c order by c) from jsonb_object_keys(cms.normalize_t
 select is(cms.theme_css(cms.normalize_theme(null)), '', 'the default theme is no CSS: the website''s own look');
 select is(cms.theme_css(cms.normalize_theme('{"radius": "0", "colors": {"background": "#fff", "primaryForeground": "white"}}')),
   ':root{--ground:#fff;--primary-foreground:white;--radius:0}', 'colours and the radius become the website''s tokens');
+select is(cms.theme_css(cms.normalize_theme('{"customCss": "h1 { color: red }", "customCssSource": "file", "customCssFile": "site.css", "customCssFileText": "h2 { url(https://x.example/a.png) }"}')),
+  'h2 {  }', 'from a file, the copied file''s text is the custom CSS, cleaned; the CSS written by hand is kept for later');
+select is(cms.theme_css(cms.normalize_theme('{"customCss": "h1 { color: red }", "customCssSource": "text", "customCssFileText": "h2 { margin: 0 }"}')),
+  'h1 { color: red }', 'written in the settings, the custom CSS is customCss, whatever text a file left');
 select is(cms.clean_css($c$@import "https://a.example/x.css";
 a { background: url( 'https://b.example/i.png' ); mask: URL(//c.example/m.svg); list-style: url(data:image/png;base64,AA); cursor: url(/own.png) }
 b { background: image-set("https://d.example/i.png" 1x); content: "\2014" } /* note */ i { color: red }

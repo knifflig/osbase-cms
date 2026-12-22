@@ -5,7 +5,7 @@
  */
 import type { SettingDefinitionItem } from 'obsidian';
 import { describe, vi } from 'vitest';
-import { CSS_DEBOUNCE_MS } from '../../src/features/website/custom-css';
+import { CSS_DEBOUNCE_MS, CSS_MAX_BYTES } from '../../src/features/website/custom-css';
 import type { OsbaseCmsSettingTab } from '../../src/ui/settings/tab';
 import { expect, settle, test } from '../fixtures';
 import { El, type MockApp, Notice, Setting, type TFile } from '../mocks/obsidian';
@@ -158,8 +158,10 @@ describe('theme page', () => {
 		text!.type('oklch(60% 0.1 200)');
 		await settle();
 		expect(colors.surface).toBe('oklch(60% 0.1 200)');
-		// not a hex code: the picker keeps its colour
-		expect(picker!.getValue()).toBe('#112233');
+		// not a hex code: the picker shows a neutral swatch and says how to replace the value
+		expect(picker!.getValue()).toBe('#808080');
+		expect(setting.desc).toBe('Not a hex code: change it here to replace it.');
+		expect(text!.getValue()).toBe('oklch(60% 0.1 200)');
 		text!.type('#445566');
 		await settle();
 		expect(picker!.getValue()).toBe('#445566');
@@ -180,11 +182,22 @@ describe('theme page', () => {
 		expect(colors.surface).toBe('');
 		expect(setting.desc).toContain('A CSS colour');
 
-		// a value that is no hex code: the picker starts at black
-		colors.surface = 'rebeccapurple';
-		const other = new Setting(new El('div'));
-		(code['render'] as (s: Setting) => void)(other);
-		expect(other.pickers[0]!.getValue()).toBe('#000000');
+		// a stored value that is no hex code: drawing the row keeps it; only using the picker replaces it
+		for (const v of ['light-dark(#fff, #111)', 'var(--x)', 'rgb(0 0 0)']) {
+			colors.surface = v;
+			const other = new Setting(new El('div'));
+			(code['render'] as (s: Setting) => void)(other);
+			await settle();
+			expect(other.pickers[0]!.getValue()).toBe('#808080');
+			expect(other.desc).toBe('Not a hex code: change it here to replace it.');
+			expect(colors.surface).toBe(v);
+		}
+		const last = new Setting(new El('div'));
+		(code['render'] as (s: Setting) => void)(last);
+		last.pickers[0]!.pick('#204060');
+		await settle();
+		expect(colors.surface).toBe('#204060');
+		expect(last.desc).toContain('A CSS colour');
 	});
 
 	test('fonts: a dropdown per kind of text with readable names and a sample that follows it', async ({ plugin }) => {
@@ -240,32 +253,37 @@ describe('theme page', () => {
 });
 
 describe('custom CSS file', () => {
+	type Data = { theme: { customCss: string; customCssFileText: string; customCssFile: string } };
+	const saved = (plugin: unknown) => (plugin as { data: Data }).data.theme;
+
 	/** Points the setting at `path` as the user does (the file is read at once). */
 	async function useFile(tab: Tab, path: string): Promise<void> {
 		await tab.setControlValue('theme.customCssFromFile', true);
 		await tab.setControlValue('theme.customCssFile', path);
 	}
 
-	test('choosing the file copies it into the settings and saves them at once', async ({ app, plugin }) => {
+	test('choosing the file copies it apart from the written CSS, at once; back to text shows the own CSS unchanged', async ({ app, plugin }) => {
 		const tab = tabOf(plugin);
+		await tab.setControlValue('theme.customCss', 'p { color: navy; }');
 		await make(app, 'site/theme.css', 'h1 { color: teal; }');
 		const read = vi.spyOn(app.vault, 'cachedRead');
 		await tab.setControlValue('theme.customCssFromFile', true);
 		// no file chosen yet: nothing to read, no hint
 		expect(read).not.toHaveBeenCalled();
-		expect(plugin.customCss.missing).toBe(false);
+		expect(plugin.customCss.problem).toBeNull();
 		await tab.setControlValue('theme.customCssFile', 'site/theme.css');
 		expect(read).toHaveBeenCalledTimes(1);
-		expect(plugin.settings.theme.customCss).toBe('h1 { color: teal; }');
-		expect((plugin as unknown as { data: { theme: { customCss: string } } }).data.theme.customCss).toBe('h1 { color: teal; }');
+		expect(plugin.settings.theme).toMatchObject({ customCss: 'p { color: navy; }', customCssFileText: 'h1 { color: teal; }' });
+		expect(saved(plugin)).toMatchObject({ customCss: 'p { color: navy; }', customCssFileText: 'h1 { color: teal; }' });
+		await tab.setControlValue('theme.customCssFromFile', false);
+		expect(plugin.settings.theme.customCssSource).toBe('text');
+		expect(tab.getControlValue('theme.customCss')).toBe('p { color: navy; }');
 	});
 
-	test('a change to the file is copied; several changes in a row are read once', async ({ app, plugin }) => {
+	test('a change to the file is copied; several changes in a row are read once; the same text is not saved', async ({ app, plugin }) => {
 		const tab = tabOf(plugin);
 		const file = await make(app, 'site/theme.css', 'a {}');
 		await useFile(tab, 'site/theme.css');
-		plugin.customCss.schedule.run();
-		await settle();
 		const read = vi.spyOn(app.vault, 'cachedRead');
 		await app.vault.modify(file, 'a { color: red; }');
 		await app.vault.modify(file, 'a { color: blue; }');
@@ -278,8 +296,8 @@ describe('custom CSS file', () => {
 		plugin.customCss.schedule.run();
 		await settle();
 		expect(read).toHaveBeenCalledTimes(1);
-		expect(plugin.settings.theme.customCss).toBe('a { color: blue; }');
-		// the same text again: no save
+		expect(plugin.settings.theme.customCssFileText).toBe('a { color: blue; }');
+		// the same text again (another device's copy, or a save without a change): no save
 		const save = vi.spyOn(plugin, 'saveSettings');
 		app.vault.trigger('modify', file);
 		plugin.customCss.schedule.run();
@@ -287,12 +305,28 @@ describe('custom CSS file', () => {
 		expect(save).not.toHaveBeenCalled();
 	});
 
+	test('settings changed on another device are not copied back', async ({ app, plugin }) => {
+		const tab = tabOf(plugin);
+		await make(app, 'site/theme.css', 'here {}');
+		await useFile(tab, 'site/theme.css');
+		plugin.customCss.schedule.run();
+		await settle();
+		// the other device copied its version of the file; this one's file has not synced yet
+		(plugin as unknown as { data: unknown }).data = { ...structuredClone(plugin.settings), theme: { ...plugin.settings.theme, customCssFileText: 'there {}' } };
+		const read = vi.spyOn(app.vault, 'cachedRead');
+		const save = vi.spyOn(plugin, 'saveSettings');
+		await plugin.onExternalSettingsChange();
+		plugin.customCss.schedule.run();
+		await settle();
+		expect(read).not.toHaveBeenCalled();
+		expect(save).not.toHaveBeenCalled();
+		expect(plugin.settings.theme.customCssFileText).toBe('there {}');
+	});
+
 	test('a renamed file is followed; the setting takes its new path', async ({ app, plugin }) => {
 		const tab = tabOf(plugin);
 		const file = await make(app, 'site/theme.css', 'a {}');
 		await useFile(tab, 'site/theme.css');
-		plugin.customCss.schedule.run();
-		await settle();
 		const updates = tab.updates;
 		await app.vault.createFolder('design');
 		app.vault.rename(file, 'design/site.css');
@@ -300,7 +334,7 @@ describe('custom CSS file', () => {
 		expect(plugin.settings.theme.customCssFile).toBe('design/site.css');
 		plugin.customCss.schedule.run();
 		await settle();
-		expect((plugin as unknown as { data: { theme: { customCssFile: string } } }).data.theme.customCssFile).toBe('design/site.css');
+		expect(saved(plugin).customCssFile).toBe('design/site.css');
 		expect(tab.updates).toBeGreaterThan(updates);
 		// a file renamed onto the path is read; another file's rename is ignored
 		await tab.setControlValue('theme.customCssFile', 'other.css');
@@ -311,19 +345,17 @@ describe('custom CSS file', () => {
 		plugin.customCss.schedule.run();
 		await settle();
 		expect(plugin.settings.theme.customCssFile).toBe('other.css');
-		expect(plugin.settings.theme.customCss).toBe('c {}');
+		expect(plugin.settings.theme.customCssFileText).toBe('c {}');
 	});
 
-	test('a deleted or missing file keeps the last CSS, shows "File not found" and logs at info, without an alert', async ({ app, plugin, fileLog }) => {
+	test('a deleted or missing file keeps the last copy, shows "File not found" and logs at info, without an alert', async ({ app, plugin, fileLog }) => {
 		plugin.settings.logging.debug = true;
 		plugin.settings.logging.levels.file = 'info';
 		plugin.logs.apply(plugin.settings.logging);
 		const tab = tabOf(plugin);
 		const file = await make(app, 'site/theme.css', 'a { color: red; }');
 		await useFile(tab, 'site/theme.css');
-		plugin.customCss.schedule.run();
-		await settle();
-		const hint = () => find([themePage(tab)], 'File not found');
+		const hint = () => children(find([themePage(tab)], 'Custom CSS')).at(-1)!;
 		expect(value(hint()['visible'])).toBe(false);
 
 		app.vault.entries.delete(file.path);
@@ -331,13 +363,14 @@ describe('custom CSS file', () => {
 		app.vault.trigger('delete', file);
 		plugin.customCss.schedule.run();
 		await settle();
-		expect(plugin.customCss.missing).toBe(true);
-		expect(plugin.settings.theme.customCss).toBe('a { color: red; }');
+		expect(plugin.customCss.problem).toBe('missing');
+		expect(plugin.settings.theme.customCssFileText).toBe('a { color: red; }');
 		expect(tab.updates).toBe(updates + 1);
 		expect(value(hint()['visible'])).toBe(true);
-		expect(hint()['desc']).toBe('No file at site/theme.css. The website keeps the CSS read last.');
+		expect(hint()['name']).toBe('File not found');
+		expect(hint()['desc']).toBe('site/theme.css: the website keeps the CSS copied last.');
 		expect(Notice.shown).toEqual([]);
-		const records = (await fileLog()).filter((r) => r.message.includes('was not found'));
+		const records = (await fileLog()).filter((r) => r.message.includes('is not copied'));
 		expect(records).toHaveLength(1);
 		expect(records[0]!.level).toBe('info');
 
@@ -345,27 +378,111 @@ describe('custom CSS file', () => {
 		app.vault.trigger('delete', file);
 		plugin.customCss.schedule.run();
 		await settle();
-		expect((await fileLog()).filter((r) => r.message.includes('was not found'))).toHaveLength(1);
+		expect((await fileLog()).filter((r) => r.message.includes('is not copied'))).toHaveLength(1);
 		await make(app, 'site/theme.css', 'a { color: green; }');
 		plugin.customCss.schedule.run();
 		await settle();
-		expect(plugin.customCss.missing).toBe(false);
-		expect(plugin.settings.theme.customCss).toBe('a { color: green; }');
+		expect(plugin.customCss.problem).toBeNull();
+		expect(plugin.settings.theme.customCssFileText).toBe('a { color: green; }');
 		// back to written CSS: the hint never shows, the file is not read
 		await tab.setControlValue('theme.customCssFromFile', false);
-		plugin.customCss.schedule.run();
-		await settle();
 		expect(value(hint()['visible'])).toBe(false);
-		expect(plugin.settings.theme.customCss).toBe('a { color: green; }');
 	});
 
-	test('a file that can not be read: one alert, the CSS stays', async ({ app, plugin }) => {
+	test('only a .css file of at most 256 KB is copied; else a hint and nothing copied', async ({ app, plugin }) => {
+		const tab = tabOf(plugin);
+		const hint = () => children(find([themePage(tab)], 'Custom CSS')).at(-1)!;
+		await make(app, 'site/theme.css', 'ok {}');
+		await useFile(tab, 'site/theme.css');
+		const read = vi.spyOn(app.vault, 'cachedRead');
+		await make(app, 'pages/Note.md', 'h1 { color: red }');
+		await tab.setControlValue('theme.customCssFile', 'pages/Note.md');
+		expect(read).not.toHaveBeenCalled();
+		expect(plugin.customCss.problem).toBe('not-css');
+		expect(hint()['name']).toBe('Not a CSS file');
+		expect(plugin.settings.theme.customCssFileText).toBe('ok {}');
+
+		// over the limit by the vault's index: not even read
+		const big = await make(app, 'site/big.css', 'x {}');
+		big.stat.size = CSS_MAX_BYTES + 1;
+		await tab.setControlValue('theme.customCssFile', 'site/big.css');
+		expect(read).not.toHaveBeenCalled();
+		expect(plugin.customCss.problem).toBe('too-large');
+		expect(hint()['name']).toBe('File too large, at most 256 KB');
+		// over the limit by its text (the index lags behind a write)
+		await make(app, 'site/grown.css', 'y'.repeat(CSS_MAX_BYTES + 1));
+		await tab.setControlValue('theme.customCssFile', 'site/grown.css');
+		expect(plugin.customCss.problem).toBe('too-large');
+		expect(plugin.settings.theme.customCssFileText).toBe('ok {}');
+		// exactly the limit is fine
+		await make(app, 'site/full.css', 'z'.repeat(CSS_MAX_BYTES));
+		await tab.setControlValue('theme.customCssFile', 'site/full.css');
+		expect(plugin.customCss.problem).toBeNull();
+		expect(plugin.settings.theme.customCssFileText).toHaveLength(CSS_MAX_BYTES);
+		expect(Notice.shown).toEqual([]);
+	});
+
+	test('a read that ends after the user switched to text, chose another file, or after unload writes nothing', async ({ app, plugin }) => {
+		const tab = tabOf(plugin);
+		const file = await make(app, 'site/theme.css', 'a {}');
+		await make(app, 'site/other.css', 'other {}');
+		await useFile(tab, 'site/theme.css');
+		const save = vi.spyOn(plugin, 'saveSettings');
+		/** Holds the next read until release() is called. */
+		const holdRead = () => {
+			let release = () => {};
+			const real = app.vault.cachedRead.bind(app.vault);
+			vi.spyOn(app.vault, 'cachedRead').mockImplementationOnce(async (f) => {
+				await new Promise<void>((r) => (release = r));
+				return real(f);
+			});
+			return () => release();
+		};
+
+		await app.vault.modify(file, 'slow {}');
+		let release = holdRead();
+		plugin.customCss.schedule.run();
+		await settle();
+		await tab.setControlValue('theme.customCssFromFile', false);
+		save.mockClear();
+		release();
+		await settle();
+		expect(save).not.toHaveBeenCalled();
+		expect(plugin.settings.theme.customCssFileText).toBe('a {}');
+
+		// another file chosen while the read runs: only the newer read writes
+		await tab.setControlValue('theme.customCssFromFile', true);
+		release = holdRead();
+		app.vault.trigger('modify', file);
+		plugin.customCss.schedule.run();
+		await settle();
+		await tab.setControlValue('theme.customCssFile', 'site/other.css');
+		release();
+		await settle();
+		expect(plugin.settings.theme.customCssFileText).toBe('other {}');
+
+		// unloaded while reading
+		await tab.setControlValue('theme.customCssFile', 'site/theme.css');
+		expect(plugin.settings.theme.customCssFileText).toBe('slow {}');
+		release = holdRead();
+		await app.vault.modify(file, 'late {}');
+		plugin.customCss.schedule.run();
+		await settle();
+		plugin.unload();
+		save.mockClear();
+		release();
+		await settle();
+		expect(save).not.toHaveBeenCalled();
+		expect(plugin.settings.theme.customCssFileText).toBe('slow {}');
+	});
+
+	test('a file that can not be read: one alert, the copy stays', async ({ app, plugin }) => {
 		const tab = tabOf(plugin);
 		await make(app, 'site/theme.css', 'a {}');
 		vi.spyOn(app.vault, 'cachedRead').mockRejectedValueOnce(new Error('EACCES'));
 		await useFile(tab, 'site/theme.css');
 		expect(Notice.shown).toEqual(['Could not read site/theme.css. Check that the file is readable, then change the setting again.']);
-		expect(plugin.settings.theme.customCss).toBe('');
+		expect(plugin.settings.theme.customCssFileText).toBe('');
 	});
 
 	test('on load the file is read; written CSS is left alone', async ({ app, plugin }) => {
@@ -382,24 +499,14 @@ describe('custom CSS file', () => {
 		plugin.customCss.start();
 		plugin.customCss.schedule.run();
 		await settle();
-		expect(plugin.settings.theme.customCss).toBe('p {}');
-	});
-
-	test('settings changed on another device are read again', async ({ app, plugin }) => {
-		await make(app, 'site/theme.css', 'q {}');
-		(plugin as unknown as { data: unknown }).data = { ...structuredClone(plugin.settings), theme: { ...plugin.settings.theme, customCssSource: 'file', customCssFile: 'site/theme.css' } };
-		await plugin.onExternalSettingsChange();
-		plugin.customCss.schedule.run();
-		await settle();
-		expect(plugin.settings.theme.customCss).toBe('q {}');
+		expect(plugin.settings.theme.customCssFileText).toBe('p {}');
+		expect(plugin.settings.theme.customCss).toBe('');
 	});
 
 	test('unload stops listening and drops a pending read', async ({ app, plugin }) => {
 		const tab = tabOf(plugin);
 		const file = await make(app, 'site/theme.css', 'a {}');
 		await useFile(tab, 'site/theme.css');
-		plugin.customCss.schedule.run();
-		await settle();
 		await app.vault.modify(file, 'a { color: red; }');
 		const read = vi.spyOn(app.vault, 'cachedRead');
 		plugin.unload();
@@ -409,6 +516,6 @@ describe('custom CSS file', () => {
 		plugin.customCss.schedule.run();
 		await settle();
 		expect(read).not.toHaveBeenCalled();
-		expect(plugin.settings.theme.customCss).toBe('a {}');
+		expect(plugin.settings.theme.customCssFileText).toBe('a {}');
 	});
 });

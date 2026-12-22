@@ -128,8 +128,8 @@ export default class OsbaseCmsPlugin extends Plugin {
 		await runAction('settings', 'Reload settings', async () => {
 			this.settings = normalizeSettings(await this.loadData());
 			this.logs.apply(this.settings.logging);
+			// no copy of the custom CSS file here: the other device made it, and copying back would send the settings to and fro
 			log.debug('Settings changed on disk; reloaded.');
-			this.customCss.schedule();
 			this.tab?.update();
 		});
 	}

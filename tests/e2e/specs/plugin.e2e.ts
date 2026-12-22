@@ -365,9 +365,9 @@ describe('osBase CMS', function () {
 			await shot('custom-css-file');
 		});
 		// the copy waits for the debounce, whose timer the hidden main window may hold back for seconds
-		await browser.waitUntil(() => browser.executeObsidian(({ plugins }, text) => plugins.osbaseCms.settings.theme.customCss === text, css), { timeout: 15000 }).catch(() => undefined);
+		await browser.waitUntil(() => browser.executeObsidian(({ plugins }, text) => plugins.osbaseCms.settings.theme.customCssFileText === text, css), { timeout: 15000 }).catch(() => undefined);
 		const theme = await browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.theme);
-		expect(theme).toMatchObject({ customCss: css, customCssSource: 'file', customCssFile: 'theme.css', fonts: { headings: 'slab' }, colors: { accent: '#0b5f8a' } });
+		expect(theme).toMatchObject({ customCss: '', customCssFileText: css, customCssSource: 'file', customCssFile: 'theme.css', fonts: { headings: 'slab' }, colors: { accent: '#0b5f8a' } });
 
 		await inSettings(async () => {
 			await browser.$('.setting-item-name=Website').click();
@@ -381,7 +381,7 @@ describe('osBase CMS', function () {
 		await browser.executeObsidian(async ({ plugins }) => {
 			const s = plugins.osbaseCms.settings;
 			s.website.app = '';
-			s.theme = { ...s.theme, customCssSource: 'text', customCssFile: '', customCss: '', fonts: { ...s.theme.fonts, headings: 'default' }, colors: { ...s.theme.colors, accent: '' } };
+			s.theme = { ...s.theme, customCssSource: 'text', customCssFile: '', customCss: '', customCssFileText: '', fonts: { ...s.theme.fonts, headings: 'default' }, colors: { ...s.theme.colors, accent: '' } };
 			await plugins.osbaseCms.saveSettings();
 		});
 	});

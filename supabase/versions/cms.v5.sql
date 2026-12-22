@@ -781,7 +781,7 @@ language sql immutable set search_path = '' as $$
                                               "surface": "", "primary": "", "primaryForeground": ""},
               "radius": "", "density": "comfortable",
               "fonts": {"headings": "default", "text": "default", "code": "default", "ui": "default"},
-              "customCss": "", "customCssSource": "text", "customCssFile": ""},
+              "customCss": "", "customCssSource": "text", "customCssFile": "", "customCssFileText": ""},
     "live": true
   }'::jsonb;
 $$;
@@ -879,8 +879,8 @@ $$;
 -- is '' (the preset's). A colour: hex, a name or a colour function, nothing that could end its
 -- declaration or load a file; a radius: 0 or a number of px, rem or em. The fonts: a known name per
 -- kind of text (headings, text, code, ui), or an earlier version's pair name (sans, serif, classic,
--- mono) read as the new shape (cms.theme_fonts). The custom CSS file is a vault path (the plugin puts
--- its content into customCss).
+-- mono) read as the new shape (cms.theme_fonts). The custom CSS file is a vault path; the plugin
+-- copies its text into customCssFileText, apart from the CSS written by hand (customCss).
 create function cms.theme_color(v jsonb) returns text
 language sql immutable set search_path = '' as $$
   select case when jsonb_typeof(v) = 'string'
@@ -921,7 +921,8 @@ language sql immutable set search_path = '' as $$
     'fonts', cms.theme_fonts(r -> 'fonts'),
     'customCss', cms.j_str(r -> 'customCss', ''),
     'customCssSource', case when cms.j_str(r -> 'customCssSource', '') in ('text', 'file') then r ->> 'customCssSource' else 'text' end,
-    'customCssFile', btrim(cms.j_str(r -> 'customCssFile', ''), E' \t\r\n'))
+    'customCssFile', btrim(cms.j_str(r -> 'customCssFile', ''), E' \t\r\n'),
+    'customCssFileText', cms.j_str(r -> 'customCssFileText', ''))
   from x;
 $$;
 
@@ -1003,7 +1004,8 @@ end $$;
 
 -- The theme as CSS: :root{<the tokens of the preset and density, the font stacks (headings
 -- --font-display, text --font-body, code --font-code, menus and buttons --font-ui), then the colours
--- and the radius set over them>} and the cleaned custom CSS. '' when nothing is set. t: a normalised theme.
+-- and the radius set over them>} and the cleaned custom CSS: customCss written in the settings, or with
+-- customCssSource 'file' the copied file's text customCssFileText. '' when nothing is set. t: a normalised theme.
 create function cms.theme_css(t jsonb) returns text
 language sql immutable set search_path = '' as $$
   with m as (
@@ -1022,7 +1024,8 @@ language sql immutable set search_path = '' as $$
             from unnest(array['ground', 'ink', 'ink-muted', 'signal', 'rule', 'raised', 'primary', 'primary-foreground', 'radius',
                               'font-body', 'font-display', 'font-code', 'font-ui', 'gutter', 'grid-gap', 'space-section', 'space-title']) with ordinality u(k, o)
             where m.tokens ? k) as vars,
-           nullif(btrim(cms.clean_css(t ->> 'customCss'), E' \t\r\n'), '') as custom
+           nullif(btrim(cms.clean_css(case when t ->> 'customCssSource' = 'file' then t ->> 'customCssFileText' else t ->> 'customCss' end),
+                        E' \t\r\n'), '') as custom
     from m
   )
   select coalesce(array_to_string(array_remove(array[vars, custom], null), E'\n'), '') from parts;

@@ -40,15 +40,22 @@ export async function createFile(app: App, path: string, body: string): Promise<
 	}
 }
 
-/** The text of the vault file at `path`; null when there is no file there. */
-export async function readTextFile(app: App, path: string): Promise<string | null> {
+/** What readTextFile found: the text, no file at the path, or a file over the size limit (not read). */
+export type TextFileRead = { text: string } | 'missing' | 'too-large';
+
+/** The text of the vault file at `path`, if it has at most `maxBytes` bytes. */
+export async function readTextFile(app: App, path: string, maxBytes: number): Promise<TextFileRead> {
 	const file = app.vault.getFileByPath(normalizePath(path));
-	if (file === null) return null;
+	if (file === null) return 'missing';
+	if (file.stat.size > maxBytes) return 'too-large';
+	let text: string;
 	try {
-		return await app.vault.cachedRead(file);
+		text = await app.vault.cachedRead(file);
 	} catch (e) {
 		throw new FileReadError(file.path, e);
 	}
+	// the size in the vault's index may lag behind a write
+	return new TextEncoder().encode(text).length > maxBytes ? 'too-large' : { text };
 }
 
 /** Changes a note's properties with Obsidian's own YAML writer. */

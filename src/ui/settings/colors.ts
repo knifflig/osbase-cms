@@ -3,7 +3,8 @@
  * named colours (./swatches.ts) and Custom. Custom shows a field for a colour code (validated with
  * themeColor, as the database does) next to Obsidian's colour picker; both write the same value. The
  * field and the picker are one rendered row, so each follows the other without redrawing the page
- * (a redraw would close the picker while it is open).
+ * (a redraw would close the picker while it is open). A colour that is no hex code (light-dark(),
+ * var(), rgb(), a name) is shown by a neutral picker and replaced only when the picker is used.
  */
 import type { ColorComponent, SettingDefinitionPage, TextComponent } from 'obsidian';
 import { THEME_COLORS, type ThemeColor, themeColor } from '../../core/settings/theme';
@@ -28,6 +29,14 @@ export function colorChoiceKey(c: ThemeColor): string {
 
 const CODE_DESC = 'A CSS colour, e.g. #0b5f8a, rgb(11 95 138) or light-dark(#ffffff, #111111). The picker fills in a hex code.';
 const CODE_INVALID = 'Enter a CSS colour (no url() or image).';
+/** For a colour the picker can't show (light-dark(), var(), rgb(), a name): the picker shows NEUTRAL until it is used. */
+const NOT_HEX = 'Not a hex code: change it here to replace it.';
+const NEUTRAL = '#808080';
+
+/** The row's description for a stored or typed colour. */
+function codeDesc(v: string): string {
+	return v.trim() !== '' && pickerHex(v) === null ? NOT_HEX : CODE_DESC;
+}
 
 export function colorsPage(tab: OsbaseCmsSettingTab): SettingDefinitionPage {
 	const colors = () => tab.plugin.settings.theme.colors;
@@ -63,24 +72,25 @@ export function colorsPage(tab: OsbaseCmsSettingTab): SettingDefinitionPage {
 										// Obsidian's picker reports its own setValue as a change: ignore that one, or it would rewrite the field while typing
 										let typing = false;
 										const save = (v: string) => void tab.setControlValue(`theme.colors.${c}`, v);
+										setting.setDesc(codeDesc(colors()[c]));
 										setting.addText((t) => {
 											text = t;
 											t.setPlaceholder('#0b5f8a')
 												.setValue(colors()[c])
 												.onChange((v) => {
 													const ok = v.trim() === '' || themeColor(v) !== '';
-													setting.setDesc(ok ? CODE_DESC : CODE_INVALID);
+													setting.setDesc(ok ? codeDesc(v) : CODE_INVALID);
 													if (!ok) return;
-													const hex = pickerHex(v);
 													typing = true;
-													if (hex !== null) picker?.setValue(hex);
+													picker?.setValue(pickerHex(v) ?? NEUTRAL);
 													typing = false;
 													save(v);
 												});
 										});
 										setting.addColorPicker((p) => {
 											picker = p;
-											p.setValue(pickerHex(colors()[c]) ?? '#000000').onChange((v) => {
+											// a value that is no hex code stays until the picker itself is used
+											p.setValue(pickerHex(colors()[c]) ?? NEUTRAL).onChange((v) => {
 												if (typing) return;
 												text?.setValue(v);
 												setting.setDesc(CODE_DESC);

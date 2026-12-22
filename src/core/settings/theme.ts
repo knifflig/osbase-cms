@@ -80,12 +80,17 @@ export interface ThemeSettings {
 	density: ThemeDensity;
 	/** A font per kind of text; `default` = the website's own. */
 	fonts: ThemeFonts;
-	/** Own CSS after the tokens. The database removes @import, url() and strings to other hosts, backslashes and `<`. */
+	/** Own CSS written in the settings, after the tokens. The database removes @import, url() and strings to other hosts, backslashes and `<`. */
 	customCss: string;
-	/** Whether customCss is written in the settings (`text`) or the content of customCssFile (`file`). */
+	/** Which own CSS the website gets: customCss (`text`) or customCssFileText (`file`). */
 	customCssSource: ThemeCssSource;
 	/** The vault path of the CSS file, for customCssSource `file`; '' = none. */
 	customCssFile: string;
+	/**
+	 * The text of customCssFile as the plugin copied it last (src/features/website/custom-css.ts); kept
+	 * apart from customCss, so switching to a file never replaces the CSS written by hand. Cleaned as customCss.
+	 */
+	customCssFileText: string;
 }
 
 export const DEFAULT_THEME: ThemeSettings = {
@@ -97,6 +102,7 @@ export const DEFAULT_THEME: ThemeSettings = {
 	customCss: '',
 	customCssSource: 'text',
 	customCssFile: '',
+	customCssFileText: '',
 };
 
 /** Change broadcasts to the website (Realtime) are on by default. */
@@ -155,5 +161,6 @@ export function normalizeTheme(raw: unknown): ThemeSettings {
 		customCss: typeof r['customCss'] === 'string' ? r['customCss'] : '',
 		customCssSource: oneOf(THEME_CSS_SOURCES, r['customCssSource'], DEFAULT_THEME.customCssSource),
 		customCssFile: typeof r['customCssFile'] === 'string' ? trim(r['customCssFile']) : '',
+		customCssFileText: typeof r['customCssFileText'] === 'string' ? r['customCssFileText'] : '',
 	};
 }

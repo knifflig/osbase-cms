@@ -155,7 +155,8 @@
     },
     "customCss": "",
     "customCssSource": "text",
-    "customCssFile": ""
+    "customCssFile": "",
+    "customCssFileText": ""
   },
   "live": true
 }

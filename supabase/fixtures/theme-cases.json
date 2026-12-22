@@ -24,7 +24,8 @@
       },
       "customCss": "",
       "customCssSource": "text",
-      "customCssFile": ""
+      "customCssFile": "",
+      "customCssFileText": ""
     }
   },
   {
@@ -41,7 +42,8 @@
       "customCssSource": 1,
       "customCssFile": [
         "a.css"
-      ]
+      ],
+      "customCssFileText": 7
     },
     "out": {
       "preset": "default",
@@ -65,7 +67,8 @@
       },
       "customCss": "",
       "customCssSource": "text",
-      "customCssFile": ""
+      "customCssFile": "",
+      "customCssFileText": ""
     }
   },
   {
@@ -98,7 +101,8 @@
       },
       "customCss": "",
       "customCssSource": "text",
-      "customCssFile": ""
+      "customCssFile": "",
+      "customCssFileText": ""
     }
   },
   {
@@ -117,7 +121,8 @@
       "fonts": "classic",
       "customCss": "h1 { letter-spacing: -0.02em; }",
       "customCssSource": "file",
-      "customCssFile": " snippets/site.css\n"
+      "customCssFile": " snippets/site.css\n",
+      "customCssFileText": "h2 { margin: 0; }"
     },
     "out": {
       "preset": "forest",
@@ -141,7 +146,8 @@
       },
       "customCss": "h1 { letter-spacing: -0.02em; }",
       "customCssSource": "file",
-      "customCssFile": "snippets/site.css"
+      "customCssFile": "snippets/site.css",
+      "customCssFileText": "h2 { margin: 0; }"
     }
   },
   {
@@ -180,7 +186,8 @@
       },
       "customCss": "",
       "customCssSource": "text",
-      "customCssFile": ""
+      "customCssFile": "",
+      "customCssFileText": ""
     }
   },
   {
@@ -210,7 +217,8 @@
       },
       "customCss": "",
       "customCssSource": "text",
-      "customCssFile": ""
+      "customCssFile": "",
+      "customCssFileText": ""
     }
   },
   {
@@ -240,7 +248,8 @@
       },
       "customCss": "",
       "customCssSource": "text",
-      "customCssFile": ""
+      "customCssFile": "",
+      "customCssFileText": ""
     }
   },
   {
@@ -270,7 +279,8 @@
       },
       "customCss": "@import url(https://example.com/a.css);",
       "customCssSource": "text",
-      "customCssFile": ""
+      "customCssFile": "",
+      "customCssFileText": ""
     }
   },
   {
@@ -306,7 +316,8 @@
       },
       "customCss": "",
       "customCssSource": "text",
-      "customCssFile": ""
+      "customCssFile": "",
+      "customCssFileText": ""
     }
   },
   {
@@ -341,7 +352,8 @@
       },
       "customCss": "",
       "customCssSource": "text",
-      "customCssFile": ""
+      "customCssFile": "",
+      "customCssFileText": ""
     }
   },
   {
@@ -371,7 +383,8 @@
       },
       "customCss": "",
       "customCssSource": "text",
-      "customCssFile": ""
+      "customCssFile": "",
+      "customCssFileText": ""
     }
   },
   {
@@ -401,7 +414,8 @@
       },
       "customCss": "",
       "customCssSource": "text",
-      "customCssFile": ""
+      "customCssFile": "",
+      "customCssFileText": ""
     }
   },
   {
@@ -431,7 +445,8 @@
       },
       "customCss": "",
       "customCssSource": "text",
-      "customCssFile": ""
+      "customCssFile": "",
+      "customCssFileText": ""
     }
   },
   {
@@ -461,7 +476,8 @@
       },
       "customCss": "",
       "customCssSource": "text",
-      "customCssFile": ""
+      "customCssFile": "",
+      "customCssFileText": ""
     }
   },
   {
@@ -491,7 +507,8 @@
       },
       "customCss": "",
       "customCssSource": "text",
-      "customCssFile": ""
+      "customCssFile": "",
+      "customCssFileText": ""
     }
   },
   {
@@ -523,7 +540,8 @@
       },
       "customCss": "",
       "customCssSource": "text",
-      "customCssFile": ""
+      "customCssFile": "",
+      "customCssFileText": ""
     }
   },
   {
@@ -555,7 +573,8 @@
       },
       "customCss": "p{}",
       "customCssSource": "text",
-      "customCssFile": "a/b.css"
+      "customCssFile": "a/b.css",
+      "customCssFileText": ""
     }
   }
 ]
