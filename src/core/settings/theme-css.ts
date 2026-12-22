@@ -93,11 +93,13 @@ const TOKEN_ORDER = [
 ];
 
 /**
- * Postgres' \s in the database: ASCII white space only, as a URL parser drops it. A no-break space or
- * U+2028 is none there (supabase/fixtures/theme-css-cases.json pins it), and a URL keeps them as part
- * of a path on the own site.
+ * Postgres' \s in the database (UTF-8, ICU), as cms.css_url_ok removes it: ASCII white space, U+001C–U+001F,
+ * U+0085 and Unicode's space separators (a no-break space, U+2028, U+3000, …). Listed from the database
+ * image; JavaScript's \s differs (U+FEFF, but not U+001C–U+001F or U+0085). supabase/fixtures/theme-css-cases.json
+ * pins a no-break space and U+2028 for both.
  */
-const SPACE = /[ \t\n\v\f\r]/g;
+// eslint-disable-next-line no-control-regex -- the control characters are white space to Postgres
+const SPACE = /[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/g;
 
 /** cms.css_url_ok: a data: URL, or a relative address on the site's own host. */
 export function cssUrlOk(u: string): boolean {

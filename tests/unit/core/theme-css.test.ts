@@ -38,6 +38,19 @@ describe('cleanCss', () => {
 	});
 });
 
+describe("cssUrlOk: white space as the database's \\s", () => {
+	// every code point Postgres' \s matches in the database image (select … where chr(i) ~ '\s')
+	const POSTGRES_SPACE = [0x9, 0xa, 0xb, 0xc, 0xd, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x85, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000];
+
+	it('drops each before it looks for another host', () => {
+		for (const cp of POSTGRES_SPACE) expect(cssUrlOk(`/${String.fromCodePoint(cp)}/evil.example/x`), cp.toString(16)).toBe(false);
+	});
+
+	it("keeps what isn't white space there (JavaScript's \\s has U+FEFF)", () => {
+		for (const cp of [0xfeff, 0x200b, 0x180e]) expect(cssUrlOk(`/${String.fromCodePoint(cp)}/evil.example/x`), cp.toString(16)).toBe(true);
+	});
+});
+
 describe('hostCss: CSS for a shadow root', () => {
 	it(':root becomes :host, with its conditions inside', () => {
 		expect(hostCss(':root{--a:1}')).toBe(':host{--a:1}');

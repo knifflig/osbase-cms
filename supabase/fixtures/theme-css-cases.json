@@ -176,18 +176,18 @@
     "out": "a { background:  }"
   },
   {
-    "why": "a no-break space (U+00A0) is no white space the URL parser drops: the address stays a path on the own site, and is kept",
+    "why": "a no-break space (U+00A0) is white space to the database (Postgres' \\s): it does not hide another host",
     "in": {
       "customCss": "a { background: url(/\u00a0/evil.example/x) }"
     },
-    "out": "a { background: url(/\u00a0/evil.example/x) }"
+    "out": "a { background:  }"
   },
   {
-    "why": "nor is a line separator (U+2028), before the slashes too",
+    "why": "nor does a line separator (U+2028), before or between the slashes, quoted or not",
     "in": {
       "customCss": "a { background: url(\u2028//evil.example/x), url('/\u2028/evil.example/y') }"
     },
-    "out": "a { background: url(\u2028//evil.example/x), url('/\u2028/evil.example/y') }"
+    "out": "a { background: ,  }"
   },
   {
     "why": "a backslash after the slash",
