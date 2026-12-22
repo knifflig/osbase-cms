@@ -59,6 +59,15 @@ function pluginDir(plugin: OsbaseCmsPlugin): string {
 	return plugin.manifest.dir ?? `${plugin.app.vault.configDir}/plugins/${plugin.manifest.id}`;
 }
 
+/** What addressOf answers when the addresses of the notes could not be read. */
+export const LOOKUP_FAILED: unique symbol = Symbol('lookup failed');
+
+/** The addresses of the notes as read (or known before), and whether reading them failed just now. */
+interface PathsRead {
+	paths: NotePaths | null;
+	failed: boolean;
+}
+
 export class WebsitePreview {
 	private server: WebsiteServer | null = null;
 	/** The folder the running server was started for. */
@@ -75,7 +84,7 @@ export class WebsitePreview {
 	private listeners = new Set<ConfigListener>();
 	private timer: number | null = null;
 	private lookup: { site: string; paths: NotePaths; at: number } | null = null;
-	private loading: Promise<NotePaths | null> | null = null;
+	private loading: Promise<PathsRead> | null = null;
 	/** The setup helper's checks and fixes. */
 	readonly setup: WebsiteSetup;
 
@@ -194,28 +203,28 @@ export class WebsitePreview {
 
 	// --- note ↔ address -------------------------------------------------------------------------
 
-	private async paths(site: string, refresh: boolean): Promise<NotePaths | null> {
+	private async paths(site: string, refresh: boolean): Promise<PathsRead> {
 		const known = this.lookup?.site === site ? this.lookup : null;
-		if (known !== null && !(refresh && mayRefresh(known.at, this.now()))) return known.paths;
+		if (known !== null && !(refresh && mayRefresh(known.at, this.now()))) return { paths: known.paths, failed: false };
 		this.loading ??= this.load(site, known?.paths ?? null).finally(() => {
 			this.loading = null;
 		});
 		return this.loading;
 	}
 
-	private async load(site: string, known: NotePaths | null): Promise<NotePaths | null> {
+	private async load(site: string, known: NotePaths | null): Promise<PathsRead> {
 		try {
 			const rows = await readNotePaths(this.plugin.app, site);
 			if (rows === null) {
 				log.debug("SupaBase Jump is not signed in: the website preview does not know the notes' addresses.");
-				return known;
+				return { paths: known, failed: false };
 			}
 			this.lookup = { site, paths: new NotePaths(rows), at: this.now() };
 			log.debug('Read the addresses of {count} notes of {site}.', { count: rows.length, site });
-			return this.lookup.paths;
+			return { paths: this.lookup.paths, failed: false };
 		} catch (e) {
 			log.warning('Could not read the addresses of the notes: {reason}', { reason: e instanceof Error ? e.message : String(e), error: errorData(e) });
-			return known;
+			return { paths: known, failed: true };
 		}
 	}
 
@@ -224,18 +233,25 @@ export class WebsitePreview {
 		return id === null ? null : siteKey(id);
 	}
 
-	/** The address of a note (vault path); null when it has none (the view says why: ./absent.ts). */
-	async addressOf(file: string): Promise<string | null> {
+	/**
+	 * The address of a note (vault path); null when it has none (the view says why: ./absent.ts);
+	 * LOOKUP_FAILED when the addresses could not be read just now, so it can't tell (the view says it
+	 * can't load and offers Try again).
+	 */
+	async addressOf(file: string): Promise<string | null | typeof LOOKUP_FAILED> {
 		const site = this.site();
 		if (site === null) return null;
-		return (await this.paths(site, false))?.addressOf(file) ?? (await this.paths(site, true))?.addressOf(file) ?? null;
+		const known = (await this.paths(site, false)).paths?.addressOf(file) ?? null;
+		if (known !== null) return known;
+		const fresh = await this.paths(site, true);
+		return fresh.paths?.addressOf(file) ?? (fresh.failed ? LOOKUP_FAILED : null);
 	}
 
 	/** The note (vault path) of an address; null when none is known. */
 	async noteAt(address: string): Promise<string | null> {
 		const site = this.site();
 		if (site === null) return null;
-		return (await this.paths(site, false))?.noteAt(address) ?? (await this.paths(site, true))?.noteAt(address) ?? null;
+		return (await this.paths(site, false)).paths?.noteAt(address) ?? (await this.paths(site, true)).paths?.noteAt(address) ?? null;
 	}
 
 	// --- the build --------------------------------------------------------------------------

@@ -7,7 +7,7 @@ import { locate } from '../../../src/core/location/locate';
 import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
 import { SETUP_SQL } from '../../../src/core/sql/bundle';
 import { absentReason, BLOCKING_ISSUES } from '../../../src/core/website/absent';
-import { apiVersionOf, compareVersions, fixesOf, SETUP_STEPS, setupProgress, shellChecks, type StepCheck } from '../../../src/core/website/setup';
+import { apiVersionOf, compareVersions, fixesOf, isUnreachable, SETUP_STEPS, setupProgress, shellChecks, type StepCheck, UNREACHABLE } from '../../../src/core/website/setup';
 
 describe('the setup helper: steps and the next step', () => {
 	it('runs in a fixed order', () => {
@@ -95,6 +95,14 @@ describe('the setup helper: the database', () => {
 		expect(shellChecks({ data: null, error: null }, '2.2')).toEqual([{ id: 'database', ok: false, hint: 'missing' }]);
 	});
 
+	it('unreachable: only when the current step could not be told; a check that threw is unreachable', () => {
+		expect(isUnreachable(setupProgress([{ id: 'installed', ok: true }, { id: 'enabled', ok: true }, { id: 'connected', ok: true }, ...shellChecks({ data: null, error: new TypeError('Failed to fetch') }, '2.2')]))).toBe(true);
+		expect(isUnreachable(setupProgress([{ id: 'installed', ok: true }, { id: 'enabled', ok: true }, { id: 'connected', ok: true }, ...shellChecks({ data: null, error: { code: 'PGRST202' } }, '2.2')]))).toBe(false);
+		expect(isUnreachable(setupProgress([]))).toBe(false);
+		expect(isUnreachable(UNREACHABLE)).toBe(true);
+		expect(UNREACHABLE.ready).toBe(false);
+	});
+
 	it('any other error (offline, a timeout): unreachable', () => {
 		expect(shellChecks({ data: null, error: new TypeError('Failed to fetch') }, '2.2')).toEqual([{ id: 'database', ok: false, hint: 'unreachable' }]);
 		expect(shellChecks({ data: null, error: 'down' }, '2.2')).toEqual([{ id: 'database', ok: false, hint: 'unreachable' }]);
@@ -136,24 +144,31 @@ describe('why a note is not on the website', () => {
 		expect(why('collections/authors/ann.md').reason).toBe('not-synced');
 	});
 
-	it('drafts: draft true or yes, and a page or content note without the property', () => {
-		expect(why('pages/about.md').reason).toBe('draft');
-		expect(why('pages/about.md', { draft: true }).reason).toBe('draft');
-		expect(why('pages/about.md', { draft: 'Yes' }).reason).toBe('draft');
-		expect(why('pages/about.md', { draft: null }).reason).toBe('draft');
-		expect(why('content/posts/a.md', { draft: false, date: '2026-01-01' }).reason).toBe('not-synced');
-		expect(why('pages/about.md', { draft: 'no' }).reason).toBe('not-synced');
-		expect(why('pages/about.md', { draft: 1 }).reason).toBe('not-synced');
-		expect(why('collections/authors/ann.md', { draft: true }).reason).toBe('draft');
+	it('a draft, a future date or a passed expiry is not-synced (editors get synced ones), with the state for its wording', () => {
+		// cms_note_paths gives a signed-in editor drafts, scheduled and expired entries too
+		expect(why('pages/about.md')).toEqual({ reason: 'not-synced', state: 'draft', date: null });
+		expect(why('pages/about.md', { draft: true }).state).toBe('draft');
+		expect(why('pages/about.md', { draft: 'Yes' }).state).toBe('draft');
+		expect(why('pages/about.md', { draft: null }).state).toBe('draft');
+		expect(why('content/posts/a.md', { draft: false, date: '2026-01-01' })).toEqual({ reason: 'not-synced', state: null, date: null });
+		expect(why('pages/about.md', { draft: 'no' }).state).toBeNull();
+		expect(why('pages/about.md', { draft: 1 }).state).toBeNull();
+		expect(why('collections/authors/ann.md', { draft: true })).toEqual({ reason: 'not-synced', state: 'draft', date: null });
+		expect(why('collections/authors/ann.md').state).toBeNull();
 	});
 
 	it('a date in the future: scheduled; an expiry in the past: expired; with the date as written', () => {
-		expect(why('pages/a.md', { draft: false, date: '2027-01-05' })).toEqual({ reason: 'scheduled', date: '2027-01-05' });
-		expect(why('pages/a.md', { draft: false, date: '2026-12-22 13:00' })).toEqual({ reason: 'scheduled', date: '2026-12-22 13:00' });
-		expect(why('pages/a.md', { draft: false, expires: '2026-12-01' })).toEqual({ reason: 'expired', date: '2026-12-01' });
-		expect(why('pages/a.md', { draft: false, date: new Date('2027-02-01T00:00:00Z') }).reason).toBe('scheduled');
-		expect(why('pages/a.md', { draft: false, date: '2026-01-01', expires: '2027-01-01' }).reason).toBe('not-synced');
-		expect(why('pages/a.md', { draft: false, date: 'soon', expires: 3 }).reason).toBe('not-synced');
+		expect(why('pages/a.md', { draft: false, date: '2027-01-05' })).toEqual({ reason: 'not-synced', state: 'scheduled', date: '2027-01-05' });
+		expect(why('pages/a.md', { draft: false, date: '2026-12-22 13:00' })).toEqual({ reason: 'not-synced', state: 'scheduled', date: '2026-12-22 13:00' });
+		expect(why('pages/a.md', { draft: false, expires: '2026-12-01' })).toEqual({ reason: 'not-synced', state: 'expired', date: '2026-12-01' });
+		expect(why('pages/a.md', { draft: false, date: new Date('2027-02-01T00:00:00Z') }).state).toBe('scheduled');
+		expect(why('pages/a.md', { draft: false, date: '2026-01-01', expires: '2027-01-01' }).state).toBeNull();
+		expect(why('pages/a.md', { draft: false, date: 'soon', expires: 3 }).state).toBeNull();
+	});
+
+	it('a problem that keeps it off comes before a draft or a date', () => {
+		expect(why('content/posts/a.md', {}, ['missing-date']).reason).toBe('issues');
+		expect(why('content/posts/a.md', { draft: false, date: '2999-01-01' }, ['missing-start-page']).reason).toBe('issues');
 	});
 
 	it('a problem that keeps it off: issues; other findings do not count', () => {
@@ -162,15 +177,15 @@ describe('why a note is not on the website', () => {
 		expect(why('content/posts/a.md', { draft: false }, ['missing-description']).reason).toBe('not-synced');
 	});
 
-	it('asks for the check only when nothing before explains it', () => {
+	it('asks for the check only when the place does not explain it', () => {
 		let asked = 0;
 		const codes = () => {
 			asked++;
 			return [];
 		};
-		absentReason('pages/a.md', locate('pages/a.md', s), {}, s, codes, NOW);
+		absentReason('notes/a.md', locate('notes/a.md', s), {}, s, codes, NOW);
 		expect(asked).toBe(0);
-		absentReason('pages/a.md', locate('pages/a.md', s), { draft: false }, s, codes, NOW);
+		absentReason('pages/a.md', locate('pages/a.md', s), {}, s, codes, NOW);
 		expect(asked).toBe(1);
 	});
 });

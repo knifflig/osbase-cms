@@ -11,7 +11,7 @@ import { enablePluginAndSave, openSettingsTab } from '../../src/adapters/interna
 import { readShell } from '../../src/adapters/jump';
 import { WebsiteServerError } from '../../src/core/errors';
 import { SETUP_SQL } from '../../src/core/sql/bundle';
-import { WebsitePreview } from '../../src/features/website/preview';
+import { LOOKUP_FAILED, WebsitePreview } from '../../src/features/website/preview';
 import { REQUIRED_API } from '../../src/features/website/setup-steps';
 import { FindingsModal } from '../../src/features/check/findings-modal';
 import type OsbaseCmsPlugin from '../../src/main';
@@ -44,15 +44,25 @@ function jump() {
 		token: 'tok-1' as string | null,
 		shell: { data: SHELL as unknown, error: null as unknown },
 		shellCalls: 0,
+		/** cms_shell rejects (offline). */
+		shellThrows: false,
+		/** cms_shell waits for this before it answers. */
+		shellGate: null as Promise<void> | null,
+		rows: ROWS as unknown[],
+		/** cms_note_paths rejects (offline). */
+		pathsThrow: false,
 	};
 	const client = {
 		auth: { getSession: async () => ({ data: { session: state.token === null ? null : { access_token: state.token, expires_at: 2_000_000_000 } }, error: null }) },
 		rpc: async (fn: string) => {
 			if (fn === 'cms_shell') {
 				state.shellCalls++;
+				if (state.shellGate !== null) await state.shellGate;
+				if (state.shellThrows) throw new TypeError('Failed to fetch https://abc.supabase.co/rest/v1/rpc/cms_shell');
 				return state.shell;
 			}
-			return { data: ROWS, error: null };
+			if (state.pathsThrow) throw new TypeError('Failed to fetch');
+			return { data: state.rows, error: null };
 		},
 	};
 	const instance = { settings: state.settings, connection: { client: client as unknown } };
@@ -73,14 +83,14 @@ function settingsWindow(app: MockApp): string[] {
 	return tabs;
 }
 
-function fakeServer(plugin: OsbaseCmsPlugin, fail: { now: boolean } = { now: false }): void {
+function fakeServer(plugin: OsbaseCmsPlugin, fail: { now: boolean } = { now: false }, now?: () => number): void {
 	const dir = path.join(tmp, 'dist');
 	fs.mkdirSync(dir, { recursive: true });
 	fs.writeFileSync(path.join(dir, 'index.html'), '<html><head><title>Website</title></head></html>');
 	plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dir }, async (root, ports) => {
 		if (fail.now) throw new WebsiteServerError('listen', new Error('EADDRINUSE'));
 		return { port: ports[0]!, root, close: async () => undefined };
-	});
+	}, undefined, now);
 }
 
 async function openPreview(app: MockApp, file: TFile | null): Promise<WebsiteView> {
@@ -195,7 +205,8 @@ describe('the setup helper', () => {
 		// the database: not set up, older, not answering
 		j.state.shell = { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.cms_shell' } };
 		await click(view, 'Check again');
-		expect(currentStep(view)).toContain("Set up the database Copy the setup SQL, run it in your project's SQL editor, then check again.");
+		// one sentence for a database never set up and one set up before cms_shell (version 4)
+		expect(currentStep(view)).toContain("Set up the database Run the setup SQL in your project's SQL editor: it sets up your database or brings it up to date.");
 		await click(view, 'Copy setup SQL');
 		const setupModal = Modal.opened.at(-1) as unknown as CopyModal;
 		expect(setupModal).toBeInstanceOf(CopyModal);
@@ -203,15 +214,16 @@ describe('the setup helper', () => {
 		j.state.shell = { data: { ...SHELL, api_version: '0.1' }, error: null };
 		await click(view, 'Check again');
 		expect(currentStep(view)).toContain('set up for an older version of osBase CMS');
+		// not answering is no step to take: the website can't load, Try again checks again
 		j.state.shell = { data: null, error: new TypeError('Failed to fetch') };
 		await click(view, 'Check again');
-		expect(currentStep(view)).toContain("Your Supabase project didn't answer.");
-		// no fix of its own: Check again is the main button
-		expect(button(view, 'Check again')?.cls).toBe('mod-cta');
+		expect(find(view, (e) => e.tag === 'h2')?.text).toBe("The website can't load");
+		expect(text(view)).toContain("Your Supabase project didn't answer. Check your connection, then try again.");
+		expect(text(view)).not.toContain('Set up your website');
 
 		// the site: not registered, no home page
 		j.state.shell = { data: { ...SHELL, sites: [] }, error: null };
-		await click(view, 'Check again');
+		await click(view, 'Try again');
 		expect(currentStep(view)).toContain('Run the registration SQL');
 		await click(view, 'Copy registration SQL');
 		expect((Modal.opened.at(-1) as unknown as CopyModal).text).toBe("select cms.register_site('Crumb & Co');\n");
@@ -346,15 +358,17 @@ describe('not on the website', () => {
 
 	test('each reason has its sentence and its action', async ({ app, plugin }) => {
 		const j = await ready(app, plugin);
+		plugin.settings.collections.items.push({ ...plugin.settings.collections.items[0]!, name: 'tools', folder: 'tools', public: false });
 		const view = await openPreview(app, await app.note('pages/home.md'));
 		expect(frame(view)).not.toBeNull();
 		const cases: Array<[string, Record<string, unknown>, string, string | null]> = [
 			['content/recipes/bread.md', {}, "This note's folder isn't a content base or collection yet", 'Open CMS settings'],
-			['collections/media/photo.md', {}, 'The entries of this collection have no page of their own.', 'Open CMS settings'],
-			['pages/about.md', {}, "This note is a draft and hasn't reached the website yet.", 'Show the draft'],
-			['pages/later.md', { draft: false, date: '2999-01-05' }, `This note goes online on ${formatDay('2999-01-05')}.`, null],
-			['pages/gone.md', { draft: false, expires: '2001-01-05 10:00' }, `This note went offline on ${formatDay('2001-01-05 10:00')}.`, null],
-			['content/posts/undated.md', { draft: false }, 'Something in this note keeps it off the website.', 'Show issues'],
+			['collections/tools/oven.md', {}, 'The entries of this collection have no page of their own.', 'Open CMS settings'],
+			['collections/media/photo.md', {}, 'The entries of this collection have no page of their own.', null],
+			['pages/about.md', {}, "This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only editors see it.", 'Check again'],
+			['pages/later.md', { draft: false, date: '2999-01-05' }, `SupaBase Jump may still be syncing it. Visitors see it from ${formatDay('2999-01-05')}.`, 'Check again'],
+			['pages/gone.md', { draft: false, expires: '2001-01-05 10:00' }, `SupaBase Jump may still be syncing it. Visitors stopped seeing it on ${formatDay('2001-01-05 10:00')}.`, 'Check again'],
+			['content/posts/undated.md', {}, 'Something in this note keeps it off the website.', 'Show issues'],
 			['content/posts/fresh.md', { draft: false, date: '2020-01-01' }, "This note hasn't reached the website yet. SupaBase Jump may still be syncing it.", 'Check again'],
 		];
 		for (const [p, fm, says, act] of cases) {
@@ -364,20 +378,18 @@ describe('not on the website', () => {
 			expect(text(view)).toContain(says);
 			expect(frame(view)?.isShown()).toBe(false);
 			if (act !== null) expect(button(view, act)?.cls).toBe('mod-cta');
-			else expect(button(view, 'Home page')?.cls).toBe('mod-cta');
+			// media entries never get a page: only Home page
+			else expect(find(view, (e) => e.tag === 'button')?.allText().join(' ')).toBe('Home page');
+			expect(button(view, 'Home page')).not.toBeNull();
+			expect(button(view, 'Show the draft')).toBeNull();
 		}
 		await click(view, 'Check again');
 		expect(text(view)).toContain("hasn't reached the website yet");
 		await view.follow('content/posts/undated.md');
 		await click(view, 'Show issues');
 		expect(Modal.opened.at(-1)).toBeInstanceOf(FindingsModal);
-		// signed out meanwhile: a draft needs the sign-in
-		const tabs = settingsWindow(app);
+		// signed out meanwhile: Reload looks the note up again and finds the sign-in missing
 		j.instance.connection.client = null;
-		await view.follow('pages/about.md');
-		expect(text(view)).toContain("Drafts show here while you're signed in to SupaBase Jump.");
-		await click(view, 'Open SupaBase Jump settings');
-		expect(tabs).toEqual(['open', 'supabase-jump']);
 		// Reload looks the note up again
 		await (view as unknown as { reload: () => Promise<void> }).reload();
 		expect(text(view)).toContain('Set up your website');
@@ -407,6 +419,224 @@ describe("the website can't load", () => {
 		fail.now = false;
 		await click(view, 'Try again');
 		expect(frame(view)?.src).toMatch(/#\/en\/&cms=/);
+		await plugin.website.stop();
+	});
+});
+
+describe('the status pages stay right when things go wrong', () => {
+	function liveRegion(view: WebsiteView): El | null {
+		return find(view, (e) => e.attrs['aria-live'] === 'polite');
+	}
+
+	test('signed in, a synced draft shows at its address; one not synced yet says so, and Check again finds it', async ({ app, plugin }) => {
+		const clock = { now: 1_000_000 };
+		fakeServer(plugin, undefined, () => clock.now);
+		const j = jump();
+		j.state.rows = [...ROWS, { file_path: 'pages/about.md', path: '/en/about', lang: 'en' }];
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		// a page without a draft property is a draft
+		const view = await openPreview(app, await app.note('pages/about.md'));
+		expect(frame(view)?.src).toMatch(/#\/en\/about&cms=/);
+		await view.follow((await app.note('pages/new.md', { draft: true })).path);
+		expect(frame(view)?.isShown()).toBe(false);
+		expect(text(view)).toContain("This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only editors see it.");
+		expect(button(view, 'Check again')?.cls).toBe('mod-cta');
+		expect(button(view, 'Show the draft')).toBeNull();
+		// synced meanwhile
+		j.state.rows = [...j.state.rows, { file_path: 'pages/new.md', path: '/en/new', lang: 'en' }];
+		clock.now += 10 * 60_000;
+		await click(view, 'Check again');
+		expect(frame(view)?.isShown()).toBe(true);
+		expect((frame(view)!.contentWindow as { location: { href: string } }).location.href).toMatch(/#\/en\/new$/);
+		await plugin.website.stop();
+	});
+
+	test("a database that fails to answer: the website can't load, not the setup helper; Try again checks again", async ({ app, plugin }) => {
+		fakeServer(plugin);
+		const j = jump();
+		j.state.shellThrows = true;
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		const view = await openPreview(app, null);
+		expect(find(view, (e) => e.tag === 'h2')?.text).toBe("The website can't load");
+		expect(text(view)).toContain("Your Supabase project didn't answer. Check your connection, then try again.");
+		expect(text(view)).not.toContain('Set up your website');
+		expect(button(view, 'Try again')?.cls).toBe('mod-cta');
+		const calls = j.state.shellCalls;
+		j.state.shellThrows = false;
+		await click(view, 'Try again');
+		expect(j.state.shellCalls).toBe(calls + 1);
+		expect(frame(view)?.src).toMatch(/#\/en\/&cms=/);
+		await plugin.website.stop();
+	});
+
+	test("addresses that can't be read: the website can't load, not \"not synced yet\"; Try again looks again", async ({ app, plugin }) => {
+		fakeServer(plugin);
+		const j = jump();
+		j.state.pathsThrow = true;
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		const pretzels = await app.note('content/posts/pretzels.md', { date: '2026-01-01', draft: false });
+		const view = await openPreview(app, pretzels);
+		expect(await plugin.website.addressOf(pretzels.path)).toBe(LOOKUP_FAILED);
+		expect(find(view, (e) => e.tag === 'h2')?.text).toBe("The website can't load");
+		expect(text(view)).toContain("Your Supabase project didn't answer.");
+		expect(text(view)).not.toContain("hasn't reached the website yet");
+		j.state.pathsThrow = false;
+		await click(view, 'Try again');
+		expect(frame(view)?.src).toMatch(/#\/en\/posts\/pretzels&cms=/);
+		// known addresses stay known when a later read fails; an unknown note then can't be told
+		j.state.pathsThrow = true;
+		expect(await plugin.website.addressOf(pretzels.path)).toBe('/en/posts/pretzels');
+		await plugin.website.stop();
+	});
+
+	test('closed during a fix: nothing more happens when the fix ends', async ({ app, plugin }) => {
+		fakeServer(plugin);
+		const j = jump();
+		app.plugins.manifests['supabase-jump'] = { version: '1.2.5' };
+		let finish: (ok: boolean) => void = () => undefined;
+		(app.plugins as unknown as { enablePluginAndSave: (id: string) => Promise<boolean> }).enablePluginAndSave = () => new Promise((r) => (finish = r));
+		const view = await openPreview(app, null);
+		const source = vi.spyOn(plugin.website, 'source');
+		const check = vi.spyOn(plugin.website.setup, 'check');
+		await click(view, 'Turn on');
+		await (view as unknown as { onClose: () => Promise<void> }).onClose();
+		// the fix ends: Jump is on and everything is set up
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		finish(true);
+		await settle();
+		expect(check).not.toHaveBeenCalled();
+		expect(j.state.shellCalls).toBe(0);
+		expect(source).not.toHaveBeenCalled();
+		expect(frame(view)).toBeNull();
+		expect((view as unknown as { source: unknown }).source).toBeNull();
+		await plugin.website.stop();
+	});
+
+	test('closed while the helper is open: no more checks, by timer or focus', async ({ app, plugin }) => {
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+		fakeServer(plugin);
+		const j = jump();
+		j.state.shell = { data: null, error: { code: 'PGRST202' } };
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		const view = await openPreview(app, null);
+		expect(currentStep(view)).toContain('Set up the database');
+		const removed = vi.spyOn(window, 'removeEventListener');
+		const cleared = vi.spyOn(window, 'clearInterval');
+		await (view as unknown as { onClose: () => Promise<void> }).onClose();
+		expect(removed).toHaveBeenCalledWith('focus', expect.any(Function));
+		expect(cleared).toHaveBeenCalled();
+		const calls = j.state.shellCalls;
+		j.state.settings['syncConfigFolder'] = true;
+		vi.advanceTimersByTime(SETUP_RECHECK_MS * 2);
+		window.dispatchEvent(new Event('focus'));
+		await settle();
+		expect(j.state.shellCalls).toBe(calls);
+		await plugin.website.stop();
+	});
+
+	test("a check that throws (SupaBase Jump's state unreadable): can't load, logged at warning without URLs; nothing escapes", async ({ app, plugin, fileLog }) => {
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+		logInfo(plugin);
+		fakeServer(plugin);
+		const j = jump();
+		j.state.shell = { data: null, error: { code: 'PGRST202' } };
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		const view = await openPreview(app, null);
+		expect(currentStep(view)).toContain('Set up the database');
+		// getJumpStatus reads Jump's settings: they throw now
+		Object.defineProperty(j.instance, 'settings', {
+			get: () => {
+				throw new TypeError('Cannot read https://abc.supabase.co');
+			},
+		});
+		vi.advanceTimersByTime(SETUP_WATCH_MS);
+		await settle();
+		expect(find(view, (e) => e.tag === 'h2')?.text).toBe("The website can't load");
+		const warned = (await fileLog()).filter((r) => r.message === 'Could not check the website setup.');
+		expect(warned.map((r) => r.level)).toEqual(['warning']);
+		expect(JSON.stringify(warned)).not.toContain('abc.supabase.co');
+		await plugin.website.stop();
+	});
+
+	test('Check again when the check itself fails: the button is not left busy, nothing escapes', async ({ app, plugin }) => {
+		fakeServer(plugin);
+		const j = jump();
+		j.state.shell = { data: null, error: { code: 'PGRST202' } };
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		const view = await openPreview(app, null);
+		vi.spyOn(plugin.website.setup, 'check').mockRejectedValueOnce(new Error('broken'));
+		const again = button(view, 'Check again')!;
+		await click(view, 'Check again');
+		expect(again.attrs['aria-busy']).toBe('false');
+		expect(again.hasClass('is-checking')).toBe(false);
+		expect(currentStep(view)).toContain('Set up the database');
+		await plugin.website.stop();
+	});
+
+	test("a note whose reason can't be told: not synced yet, with Check again", async ({ app, plugin, fileLog }) => {
+		logInfo(plugin);
+		fakeServer(plugin);
+		app.enablePlugin('supabase-jump', '1.2.5', jump().instance);
+		const view = await openPreview(app, await app.note('pages/home.md'));
+		const note = await app.note('pages/about.md');
+		vi.spyOn(app.metadataCache, 'getFileCache').mockImplementation(() => {
+			throw new Error('cache gone');
+		});
+		await view.follow(note.path);
+		expect(text(view)).toContain("This note hasn't reached the website yet.");
+		expect(button(view, 'Check again')?.cls).toBe('mod-cta');
+		expect((await fileLog()).some((r) => r.level === 'warning' && r.message.startsWith('Could not tell why'))).toBe(true);
+		await plugin.website.stop();
+	});
+
+	test('Check again while a background check runs: its result is said and focused as a manual one', async ({ app, plugin }) => {
+		fakeServer(plugin);
+		const j = jump();
+		j.state.shell = { data: null, error: { code: 'PGRST202' } };
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		const view = await openPreview(app, null);
+		let open: () => void = () => undefined;
+		j.state.shellGate = new Promise((r) => (open = r));
+		// the window gets the focus: a background check starts and waits for the database
+		window.dispatchEvent(new Event('focus'));
+		await settle();
+		const again = button(view, 'Check again')!;
+		again.click();
+		expect(again.hasClass('is-checking')).toBe(true);
+		expect(again.attrs['aria-busy']).toBe('true');
+		j.state.shellGate = null;
+		open();
+		await settle();
+		await new Promise((r) => setTimeout(r, 60));
+		expect(liveRegion(view)?.text).toBe('3 of 5 done. Next: Set up the database.');
+		expect(button(view, 'Check again')?.focused).toBe(true);
+		expect(button(view, 'Check again')?.attrs['aria-busy']).toBeUndefined();
+		await plugin.website.stop();
+	});
+
+	test("the live region uses the timer of the view's own window (a pop-out has its own)", async ({ app, plugin }) => {
+		fakeServer(plugin);
+		const j = jump();
+		j.state.shell = { data: null, error: { code: 'PGRST202' } };
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		const view = await openPreview(app, null);
+		const timers: number[] = [];
+		const popout = {
+			setTimeout: (fn: () => void, ms: number) => {
+				timers.push(ms);
+				fn();
+				return 1;
+			},
+			setInterval: (fn: () => void, ms: number) => window.setInterval(fn, ms),
+			clearInterval: (id: number) => window.clearInterval(id),
+			addEventListener: () => undefined,
+			removeEventListener: () => undefined,
+		};
+		root(view).ownerDocument.defaultView = popout as unknown as Window;
+		await click(view, 'Check again');
+		expect(timers).toEqual([50]);
+		expect(liveRegion(view)?.text).toBe('3 of 5 done. Next: Set up the database.');
+		await (view as unknown as { onClose: () => Promise<void> }).onClose();
 		await plugin.website.stop();
 	});
 });

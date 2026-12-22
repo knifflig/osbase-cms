@@ -17,18 +17,22 @@ export type AbsentReason =
 	| 'unregistered'
 	/** an entry of a collection without pages (not public, or the media collection) */
 	| 'no-page'
-	| 'draft'
-	/** its date is in the future */
-	| 'scheduled'
-	/** its expiry date has passed */
-	| 'expired'
 	/** the plugin's check finds a problem that keeps it off the website */
 	| 'issues'
 	/** none of the above: the database has not got it yet */
 	| 'not-synced';
 
+/**
+ * What the note's properties say about its publishing, for the wording of `not-synced` only: the
+ * preview is signed in, and cms_note_paths gives an editor every synced entry, drafts, scheduled and
+ * expired ones included, so none of these keeps a synced note from its address.
+ */
+export type PublishState = 'draft' | 'scheduled' | 'expired';
+
 export interface Absence {
 	reason: AbsentReason;
+	/** For `not-synced`: a draft, a date in the future or an expiry that has passed; else null. */
+	state: PublishState | null;
 	/** The date of `scheduled` and `expired`, as the note has it. */
 	date: string | null;
 }
@@ -49,6 +53,16 @@ function isDraft(value: unknown, area: Location['area']): boolean {
 	return typeof value === 'string' && ['true', 'yes'].includes(value.trim().toLowerCase());
 }
 
+/** A draft, a date in the future or an expiry that has passed, in that order; null for none. */
+function publishState(frontmatter: Readonly<Record<string, unknown>>, area: Location['area'], now: number): Pick<Absence, 'state' | 'date'> {
+	if (isDraft(frontmatter['draft'], area)) return { state: 'draft', date: null };
+	const date = dateOf(frontmatter['date']);
+	if (date !== null && date.ms > now) return { state: 'scheduled', date: date.text };
+	const expires = dateOf(frontmatter['expires']);
+	if (expires !== null && expires.ms <= now) return { state: 'expired', date: expires.text };
+	return { state: null, date: null };
+}
+
 /**
  * The reason a note at `path` has no address: the first that applies, in the order the list of
  * AbsentReason gives. `now` in ms since 1970.
@@ -62,7 +76,7 @@ export function absentReason(
 	issueCodes: () => readonly string[],
 	now: number,
 ): Absence {
-	const none = (reason: AbsentReason): Absence => ({ reason, date: null });
+	const none = (reason: AbsentReason): Absence => ({ reason, state: null, date: null });
 	if (loc === null) {
 		const inArea = [settings.content.folder, settings.collections.folder].some((f) => f !== '' && below(path, f) !== null);
 		const inRegistered = [...settings.content.bases.map((b) => join(settings.content.folder, b.folder)), ...settings.collections.items.map((c) => join(settings.collections.folder, c.folder))].some((f) => below(path, f) !== null);
@@ -72,11 +86,6 @@ export function absentReason(
 		const collection = settings.collections.items.find((c) => c.name === loc.name);
 		if (collection !== undefined && (!collection.public || collection.kind === 'media')) return none('no-page');
 	}
-	if (isDraft(frontmatter['draft'], loc.area)) return none('draft');
-	const date = dateOf(frontmatter['date']);
-	if (date !== null && date.ms > now) return { reason: 'scheduled', date: date.text };
-	const expires = dateOf(frontmatter['expires']);
-	if (expires !== null && expires.ms <= now) return { reason: 'expired', date: expires.text };
 	if (issueCodes().some((c) => BLOCKING_ISSUES.includes(c))) return none('issues');
-	return none('not-synced');
+	return { reason: 'not-synced', ...publishState(frontmatter, loc.area, now) };
 }

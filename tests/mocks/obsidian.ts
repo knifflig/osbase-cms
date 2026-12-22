@@ -539,7 +539,12 @@ export class El {
 	cls: string | undefined;
 	attrs: Record<string, string> = {};
 	listeners = new Map<string, Array<(e: { preventDefault: () => void; key?: string }) => void>>();
-	ownerDocument = { querySelector: (_s: string): El | null => null };
+	/** Shared by an element and those made in it, as a document is; `defaultView` is its window. */
+	ownerDocument: { querySelector: (s: string) => El | null; defaultView?: Window } = { querySelector: (_s: string): El | null => null };
+	/** The element's window, as Obsidian's `el.win`: its document's window (a pop-out has its own). */
+	get win(): Window {
+		return this.ownerDocument.defaultView ?? window;
+	}
 	classes = new Set<string>();
 	/** false after toggle(false); isShown() reports it. */
 	shown = true;
@@ -560,6 +565,7 @@ export class El {
 	}
 	createEl(tag: string, o?: ElOptions): El {
 		const e = new El(tag, o);
+		e.ownerDocument = this.ownerDocument;
 		this.children.push(e);
 		return e;
 	}
@@ -604,7 +610,11 @@ export class El {
 	empty(): void {
 		this.children = [];
 	}
-	focus(): void {}
+	/** focus() was called on it (tests read it). */
+	focused = false;
+	focus(): void {
+		this.focused = true;
+	}
 	remove(): void {
 		this.removed = true;
 	}

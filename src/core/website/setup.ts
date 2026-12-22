@@ -15,8 +15,11 @@ export const SETUP_STEPS: readonly SetupStepId[] = ['installed', 'enabled', 'con
 /**
  * Why a step is not done yet, when the step can fail in more than one way:
  *  - connected: `no-url`, `no-key`, `no-vault-id`, `signed-out`, `sync-off`;
- *  - database: `missing` (no CMS read API), `older` (an older one than this plugin's), `unreachable`;
+ *  - database: `missing` (no CMS read API: never set up, or set up before cms_shell), `older` (an older
+ *    one than this plugin's), `unreachable`;
  *  - site: `unregistered`, `no-home`.
+ * `unreachable` means the check could not tell (offline, a failing database, a check that threw): the
+ * preview then says it can't load and offers Try again, not the setup helper.
  */
 export type SetupHint =
 	| 'no-url'
@@ -74,6 +77,14 @@ export function setupProgress(checks: readonly StepCheck[]): SetupProgress {
 	const done = steps.filter((s) => s.status === 'done').length;
 	return { steps, current, done, ready: current === null };
 }
+
+/** The check could not tell whether the current step is done (see SetupHint `unreachable`). */
+export function isUnreachable(progress: SetupProgress): boolean {
+	return progress.steps.some((s) => s.status === 'current' && s.hint === 'unreachable');
+}
+
+/** The progress of a check that could not run at all (it threw): unreachable. */
+export const UNREACHABLE: SetupProgress = setupProgress([{ id: 'installed', ok: false, hint: 'unreachable' }]);
 
 // --- the database ------------------------------------------------------------------------------
 

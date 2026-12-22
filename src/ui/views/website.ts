@@ -18,27 +18,28 @@
  * helper while SupaBase Jump or the database is not set up (checked live: on open, on Check again, when
  * Jump's state changes and every SETUP_RECHECK_MS while the page is open; it loads the website by itself
  * once every step is done), "not on the website" for a note without an address, and "can't load" when
- * the website could not be loaded. A loaded frame stays loaded behind a page, hidden.
+ * the website could not be loaded or Supabase did not answer (the setup check or the address lookup).
+ * A loaded frame stays loaded behind a page, hidden. A closed view starts nothing more.
  *
  * Built on Obsidian's ItemView with an iframe; checked and not used: the core plugin Web viewer (no way
  * to set only the fragment, a second tab per page, and not on every phone).
  */
 import { ItemView, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { openSettingsTab, updateLeafHeader } from '../../adapters/internals';
-import { hasJumpClient, JUMP_ID } from '../../adapters/jump';
 import type { CmsError } from '../../core/errors';
+import { locate } from '../../core/location/locate';
 import type { AbsentReason } from '../../core/website/absent';
 import { FRAME_SANDBOX, OPAQUE_SANDBOX, pageTitle, routeMessage } from '../../core/website/preview';
-import type { SetupFix, SetupProgress, SetupStepId } from '../../core/website/setup';
+import { isUnreachable, type SetupFix, type SetupProgress, type SetupStepId } from '../../core/website/setup';
 import { type AppConfig, configFragment, frameFragment } from '../../core/website/url';
 import { checkNote } from '../../features/check/check';
 import { FindingsModal } from '../../features/check/findings-modal';
 import { absenceOf } from '../../features/website/absent';
-import type { FrameSource } from '../../features/website/preview';
+import { type FrameSource, LOOKUP_FAILED } from '../../features/website/preview';
 import { logger } from '../../log/logger';
 import type OsbaseCmsPlugin from '../../main';
 import { action, runAction } from '../action';
-import { ABSENT_ICON, absentText, renderSetup, renderStatus, setupLiveText, type StatusButton } from './status';
+import { ABSENT_ICON, absentText, renderSetup, renderStatus, setupLiveText, type StatusButton, UNREACHABLE_TEXT } from './status';
 
 export const WEBSITE_VIEW = 'osbase-cms-website';
 
@@ -97,7 +98,11 @@ export class WebsiteView extends ItemView {
 	/** The steps done when the setup helper was drawn last (null: not drawn yet). */
 	private setupDone: SetupStepId[] | null = null;
 	private checking: Promise<void> | null = null;
+	/** Check again was pressed while a check ran: its result is said and focused as a manual one. */
+	private manual = false;
 	private stopWatch: (() => void) | null = null;
+	/** The view was closed: a check, load or fix still running does nothing more. */
+	private closed = false;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -122,6 +127,7 @@ export class WebsiteView extends ItemView {
 	}
 
 	protected onOpen(): Promise<void> {
+		this.closed = false;
 		this.contentEl.addClass('osbase-cms-website');
 		this.addAction('refresh-ccw', 'Reload', action('website', 'Reload website', () => this.reload()));
 		this.addAction('pencil-line', 'Edit note', action('website', 'Edit note', () => this.edit(this)));
@@ -134,8 +140,12 @@ export class WebsiteView extends ItemView {
 	}
 
 	protected onClose(): Promise<void> {
+		this.closed = true;
 		this.run++;
 		this.unwatchSetup();
+		this.setupShown = false;
+		this.checking = null;
+		this.manual = false;
 		this.stopConfig?.();
 		this.stopConfig = null;
 		this.stopMessages?.();
@@ -163,8 +173,9 @@ export class WebsiteView extends ItemView {
 		this.file = file;
 		const address = await this.plugin.website.addressOf(file);
 		// another note was opened while this one's address was looked up: that one wins
-		if (this.file !== file) return;
-		if (address === null) await this.showAbsent(file);
+		if (this.file !== file || this.closed) return;
+		if (address === LOOKUP_FAILED) this.showLookupFailed(file);
+		else if (address === null) await this.showAbsent(file);
 		else await this.show(address);
 	}
 
@@ -193,6 +204,15 @@ export class WebsiteView extends ItemView {
 		await this.startLoad();
 	}
 
+	/** The addresses could not be read: can't load, and Try again looks the note up again. */
+	private showLookupFailed(file: string): void {
+		this.absent = file;
+		this.address = null;
+		// a load still running would draw over this page
+		this.run++;
+		this.renderError(null, UNREACHABLE_TEXT);
+	}
+
 	/** Loads again from the start (new build, new configuration); a note without an address is looked up again. */
 	async reload(): Promise<void> {
 		this.release();
@@ -201,6 +221,7 @@ export class WebsiteView extends ItemView {
 	}
 
 	private startLoad(): Promise<void> {
+		if (this.closed) return Promise.resolve();
 		const loading = this.loadFrame().finally(() => {
 			if (this.loading === loading) this.loading = null;
 		});
@@ -209,10 +230,16 @@ export class WebsiteView extends ItemView {
 	}
 
 	private async loadFrame(): Promise<void> {
+		if (this.closed) return;
 		const run = ++this.run;
 		this.unwatchSetup();
 		const progress = await this.plugin.website.setup.check();
-		if (run !== this.run) return;
+		if (run !== this.run || this.closed) return;
+		// offline, or the database failed: not a step to take, but something to try again
+		if (isUnreachable(progress)) {
+			this.renderError(null, UNREACHABLE_TEXT);
+			return;
+		}
 		if (!progress.ready) {
 			this.renderSetupPage(progress);
 			this.watchSetup();
@@ -224,7 +251,7 @@ export class WebsiteView extends ItemView {
 		}
 		let failure: CmsError | null = null;
 		const got = await runAction('website', 'Show on website', async () => ({ source: await this.plugin.website.source(), config: await this.plugin.website.config() }), (e) => (failure = e));
-		if (run !== this.run) {
+		if (run !== this.run || this.closed) {
 			got?.source?.release();
 			return;
 		}
@@ -346,37 +373,39 @@ export class WebsiteView extends ItemView {
 		this.frame?.toggle(true);
 	}
 
-	private renderError(error: CmsError | null): void {
+	private renderError(error: CmsError | null, text?: string): void {
 		renderStatus(this.statusHost(), 'error', {
 			icon: 'cloud-off',
 			title: "The website can't load",
-			text: error?.userMessage ?? 'Try again in a moment.',
+			text: text ?? error?.userMessage ?? 'Try again in a moment.',
 			buttons: [{ text: 'Try again', icon: 'refresh-cw', cta: true, run: action('website', 'Reload website', () => this.reload()) }],
 		});
 	}
 
 	private renderAbsent(path: string): void {
 		const { app, settings } = this.plugin;
-		const { reason, date } = absenceOf(app, settings, path);
-		const signedIn = hasJumpClient(app);
+		const absence = absenceOf(app, settings, path);
 		const name = app.vault.getFileByPath(path)?.basename ?? path.replace(/^.*\//, '').replace(/\.md$/i, '');
-		const main = this.absentAction(reason, signedIn, path);
+		const main = this.absentAction(absence.reason, path);
 		const home: StatusButton = { text: 'Home page', icon: 'home', run: action('website', 'Show home page', () => this.show(this.plugin.website.home())) };
-		renderStatus(this.statusHost(), 'absent', { icon: ABSENT_ICON[reason], title: name, text: absentText(reason, date, signedIn), buttons: main === null ? [{ ...home, cta: true }] : [main, home] });
+		renderStatus(this.statusHost(), 'absent', { icon: ABSENT_ICON[absence.reason], title: name, text: absentText(absence), buttons: main === null ? [{ ...home, cta: true }] : [main, home] });
 		this.setTitle();
 	}
 
 	/** The one action that helps with a reason, if there is one. */
-	private absentAction(reason: AbsentReason, signedIn: boolean, path: string): StatusButton | null {
-		const { app } = this.plugin;
-		const again = (text: string): StatusButton => ({ text, icon: 'refresh-cw', cta: true, run: action('website', 'Check again', () => this.follow(path)) });
+	private absentAction(reason: AbsentReason, path: string): StatusButton | null {
+		const { app, settings } = this.plugin;
+		const openSettings: StatusButton = { text: 'Open CMS settings', icon: 'settings', cta: true, run: action('website', 'Open CMS settings', () => openSettingsTab(app, this.plugin.manifest.id)) };
 		switch (reason) {
 			case 'outside':
 			case 'unregistered':
-			case 'no-page':
-				return { text: 'Open CMS settings', icon: 'settings', cta: true, run: action('website', 'Open CMS settings', () => openSettingsTab(app, this.plugin.manifest.id)) };
-			case 'draft':
-				return signedIn ? again('Show the draft') : { text: 'Open SupaBase Jump settings', icon: 'log-in', cta: true, run: action('website', 'Open SupaBase Jump settings', () => openSettingsTab(app, JUMP_ID)) };
+				return openSettings;
+			case 'no-page': {
+				// media entries never get a page: no setting changes that
+				const loc = locate(path, settings);
+				const media = loc?.area === 'collection' && settings.collections.items.some((c) => c.name === loc.name && c.kind === 'media');
+				return media ? null : openSettings;
+			}
 			case 'issues':
 				return {
 					text: 'Show issues',
@@ -384,14 +413,11 @@ export class WebsiteView extends ItemView {
 					cta: true,
 					run: action('website', 'Show issues', () => {
 						const file = app.vault.getFileByPath(path);
-						if (file !== null) new FindingsModal(app, `Check: ${file.basename}`, checkNote(app, file, this.plugin.settings)).open();
+						if (file !== null) new FindingsModal(app, `Check: ${file.basename}`, checkNote(app, file, settings)).open();
 					}),
 				};
 			case 'not-synced':
-				return again('Check again');
-			case 'scheduled':
-			case 'expired':
-				return null;
+				return { text: 'Check again', icon: 'refresh-cw', cta: true, run: action('website', 'Check again', () => this.follow(path)) };
 		}
 	}
 
@@ -408,31 +434,53 @@ export class WebsiteView extends ItemView {
 	}
 
 	private async fix(fix: SetupFix): Promise<void> {
+		if (this.closed) return;
 		await runAction('website', 'Set up the website', () => this.plugin.website.setup.fix(fix));
+		if (this.closed) return;
 		await this.recheck(false);
 	}
 
 	/**
 	 * Checks the steps again while the setup helper is shown: redraws it when something changed (always
-	 * after Check again, which says the result), loads the website when every step is done.
+	 * after Check again, which says the result), loads the website when every step is done, and says it
+	 * can't load when Supabase did not answer. Check again while a check runs makes that one manual.
+	 * Never rejects (the watch calls it without waiting).
 	 */
 	private recheck(manual: boolean): Promise<void> {
-		this.checking ??= this.checkNow(manual).finally(() => {
-			this.checking = null;
-		});
+		if (this.closed) return Promise.resolve();
+		if (manual) {
+			this.manual = true;
+			this.checkButton?.addClass('is-checking');
+			this.checkButton?.setAttr('aria-busy', 'true');
+		}
+		this.checking ??= this.checkNow()
+			.catch((e: unknown) => log.warning('Could not check the website setup again.', { error: e instanceof Error ? e.name : typeof e }))
+			.finally(() => {
+				this.checking = null;
+				this.manual = false;
+			});
 		return this.checking;
 	}
 
-	private async checkNow(manual: boolean): Promise<void> {
-		if (!this.setupShown) return;
+	private async checkNow(): Promise<void> {
+		if (this.closed || !this.setupShown) return;
 		const run = this.run;
-		const busy = manual ? this.checkButton : null;
-		busy?.addClass('is-checking');
-		busy?.setAttr('aria-busy', 'true');
-		const progress = await this.plugin.website.setup.check();
-		busy?.removeClass('is-checking');
-		busy?.setAttr('aria-busy', 'false');
-		if (!this.setupShown || run !== this.run) return;
+		const button = this.checkButton;
+		let progress: SetupProgress;
+		try {
+			progress = await this.plugin.website.setup.check();
+		} finally {
+			button?.removeClass('is-checking');
+			button?.setAttr('aria-busy', 'false');
+		}
+		if (this.closed || !this.setupShown || run !== this.run) return;
+		const manual = this.manual;
+		this.manual = false;
+		if (isUnreachable(progress)) {
+			this.unwatchSetup();
+			this.renderError(null, UNREACHABLE_TEXT);
+			return;
+		}
 		if (progress.ready) {
 			this.unwatchSetup();
 			this.setupShown = false;

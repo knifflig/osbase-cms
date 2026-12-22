@@ -84,7 +84,7 @@ async function notes(app: MockApp): Promise<{ home: TFile; pretzels: TFile; brea
 		home: await app.note('pages/home.md'),
 		pretzels: await app.note('content/posts/pretzels.md'),
 		bread: await app.note('content/posts/bread.md'),
-		other: await app.note('content/posts/unknown.md'),
+		other: await app.note('content/posts/unknown.md', { date: '2026-01-01' }),
 	};
 }
 
@@ -572,7 +572,8 @@ describe('Show on website', () => {
 		await note.openFile(files.other);
 		await settle();
 		expect(frame.isShown()).toBe(false);
-		expect(text(view!)).toContain("This note is a draft and hasn't reached the website yet.");
+		// signed in, a synced draft has its address: one without is not synced yet, its draft only a clause
+		expect(text(view!)).toContain("This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only editors see it.");
 		expect(view!.getDisplayText()).toBe('unknown');
 		expect(view!.getState()).toEqual({ file: 'content/posts/unknown.md', address: null, beside: true });
 		// the command again: the same split, revealed, the frame shown again

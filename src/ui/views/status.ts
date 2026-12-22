@@ -10,7 +10,7 @@
  * The text is the user's: short, plain, no build steps.
  */
 import { setIcon } from 'obsidian';
-import type { AbsentReason } from '../../core/website/absent';
+import type { Absence, AbsentReason } from '../../core/website/absent';
 import type { SetupFix, SetupHint, SetupProgress, SetupStep, SetupStepId } from '../../core/website/setup';
 import { fixesOf } from '../../core/website/setup';
 
@@ -67,7 +67,8 @@ function head(inner: HTMLElement, icon: string, title: string, text: string): vo
 function live(inner: HTMLElement, text: string | undefined, visible = true): HTMLElement {
 	const el = inner.createEl('p', { cls: visible ? `${ROOT}-live` : `${ROOT}-live ${ROOT}-sr`, attr: { 'aria-live': 'polite', role: 'status' } });
 	// filled a moment after the region is in the page: screen readers announce a change, not a new region
-	if (text !== undefined && text !== '') window.setTimeout(() => el.setText(text), LIVE_DELAY_MS);
+	// the element's own window: a pop-out window has its own timers
+	if (text !== undefined && text !== '') el.win.setTimeout(() => el.setText(text), LIVE_DELAY_MS);
 	return el;
 }
 
@@ -89,15 +90,18 @@ const STEP_TEXT: Record<SetupStepId, { todo: string; done: string; text: string 
 	site: { todo: 'Create your website', done: 'Your website is ready', text: 'Autosetup creates its home page.' },
 };
 
+/** The can't-load page's sentence when Supabase did not answer (the setup check or the address lookup). */
+export const UNREACHABLE_TEXT = "Your Supabase project didn't answer. Check your connection, then try again.";
+
 const HINT_TEXT: Record<SetupHint, string> = {
 	'no-url': "Add your project's URL in SupaBase Jump's settings.",
 	'no-key': "Add your project's publishable key in SupaBase Jump's settings.",
 	'no-vault-id': "Finish SupaBase Jump's setup, so this vault gets its vault ID.",
 	'sync-off': "In SupaBase Jump's settings, turn on Sync settings, themes and plugins. Your website reads its settings from there.",
 	'signed-out': 'Sign in to SupaBase Jump.',
-	missing: "Copy the setup SQL, run it in your project's SQL editor, then check again.",
+	missing: "Run the setup SQL in your project's SQL editor: it sets up your database or brings it up to date.",
 	older: "Your database is set up for an older version of osBase CMS. Run the new setup SQL in your project's SQL editor.",
-	unreachable: "Your Supabase project didn't answer. Check your connection, then check again.",
+	unreachable: UNREACHABLE_TEXT,
 	unregistered: "Run the registration SQL in your project's SQL editor. It makes this vault a website.",
 	'no-home': 'Your website needs a home page. Autosetup creates it; then give SupaBase Jump a moment to sync.',
 };
@@ -184,33 +188,37 @@ export const ABSENT_ICON: Record<AbsentReason, string> = {
 	outside: 'folder-x',
 	unregistered: 'folder-x',
 	'no-page': 'file-minus',
-	draft: 'pencil-line',
-	scheduled: 'calendar-clock',
-	expired: 'calendar-x',
 	issues: 'triangle-alert',
 	'not-synced': 'refresh-cw',
 };
 
-/** The sentence that says why a note is not on the website. */
-export function absentText(reason: AbsentReason, date: string | null, signedIn: boolean): string {
-	const day = date === null ? '' : formatDay(date);
-	switch (reason) {
+/** The sentence that says why a note is not on the website; a draft or a date adds a clause to not-synced. */
+export function absentText(absence: Pick<Absence, 'reason' | 'state' | 'date'>): string {
+	switch (absence.reason) {
 		case 'outside':
 			return "This note isn't in one of your website's folders, so it isn't published.";
 		case 'unregistered':
 			return "This note's folder isn't a content base or collection yet, so it isn't published.";
 		case 'no-page':
 			return 'The entries of this collection have no page of their own.';
-		case 'draft':
-			return signedIn ? "This note is a draft and hasn't reached the website yet." : "This note is a draft. Drafts show here while you're signed in to SupaBase Jump.";
-		case 'scheduled':
-			return `This note goes online on ${day}.`;
-		case 'expired':
-			return `This note went offline on ${day}.`;
 		case 'issues':
 			return 'Something in this note keeps it off the website.';
 		case 'not-synced':
-			return "This note hasn't reached the website yet. SupaBase Jump may still be syncing it.";
+			return `This note hasn't reached the website yet. SupaBase Jump may still be syncing it.${stateClause(absence)}`;
+	}
+}
+
+function stateClause({ state, date }: Pick<Absence, 'state' | 'date'>): string {
+	const day = date === null ? '' : formatDay(date);
+	switch (state) {
+		case 'draft':
+			return " It's a draft, so only editors see it.";
+		case 'scheduled':
+			return ` Visitors see it from ${day}.`;
+		case 'expired':
+			return ` Visitors stopped seeing it on ${day}.`;
+		case null:
+			return '';
 	}
 }
 

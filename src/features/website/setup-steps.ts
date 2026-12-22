@@ -9,7 +9,7 @@ import { enablePluginAndSave, openPluginPage, openSettingsTab, pluginState } fro
 import { getJumpStatus, hasJumpClient, JUMP_ID, jumpAccessToken, readShell } from '../../adapters/jump';
 import { SETUP_SQL } from '../../core/sql/bundle';
 import { registerSiteSql } from '../../core/sql/register';
-import { apiVersionOf, type SetupFix, type SetupProgress, setupProgress, shellChecks, type StepCheck } from '../../core/website/setup';
+import { apiVersionOf, type SetupFix, type SetupProgress, setupProgress, shellChecks, type StepCheck, UNREACHABLE } from '../../core/website/setup';
 import { siteKey } from '../../core/website/url';
 import { logger } from '../../log/logger';
 import type OsbaseCmsPlugin from '../../main';
@@ -29,9 +29,19 @@ export class WebsiteSetup {
 
 	constructor(private readonly plugin: OsbaseCmsPlugin) {}
 
-	/** Checks the steps in order up to the first that is not done. Never throws. */
+	/**
+	 * Checks the steps in order up to the first that is not done. Never throws: a check that throws is
+	 * an unreachable result (logged at warning, with the error's name only: its message may hold a URL).
+	 */
 	async check(): Promise<SetupProgress> {
-		const progress = setupProgress(await this.checks());
+		let progress: SetupProgress;
+		try {
+			progress = setupProgress(await this.checks());
+		} catch (e) {
+			log.warning('Could not check the website setup.', { error: e instanceof Error ? e.name : typeof e });
+			this.logged = null;
+			return UNREACHABLE;
+		}
 		const step = progress.steps.find((s) => s.status === 'current');
 		const key = step === undefined ? null : `${step.id}:${step.hint ?? ''}`;
 		if (key !== this.logged) {
@@ -63,9 +73,14 @@ export class WebsiteSetup {
 	 */
 	localKey(): string {
 		const { app } = this.plugin;
-		const p = pluginState(app, JUMP_ID);
-		const j = getJumpStatus(app);
-		return JSON.stringify([p.installed, p.enabled, j.supabaseUrl !== null, j.anonKey !== null, j.vaultId, j.syncConfig, hasJumpClient(app)]);
+		try {
+			const p = pluginState(app, JUMP_ID);
+			const j = getJumpStatus(app);
+			return JSON.stringify([p.installed, p.enabled, j.supabaseUrl !== null, j.anonKey !== null, j.vaultId, j.syncConfig, hasJumpClient(app)]);
+		} catch (e) {
+			// SupaBase Jump's state can't be read just now: a key of its own, so the page checks (and says so)
+			return `unreadable: ${e instanceof Error ? e.name : typeof e}`;
+		}
 	}
 
 	/** Runs a fix. Throws PluginEnableError, InternalApiError, the errors of Autosetup. */
