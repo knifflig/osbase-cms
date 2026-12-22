@@ -31,6 +31,8 @@ npm run check:bundle     # only used components in the build, and the privacy ru
 
 The CI job `app` in `.github/workflows/checks.yml` runs the same five.
 
+`npm run build` also builds `dist-status/status.css` (`vite.status.config.ts`): the plugin's status pages in this app's design (`src/status/status.css`, with `src/design.css`, the tokens and base styles both share). The plugin inlines it into `main.js`, so it is committed; `npm test` fails while it differs from a fresh build.
+
 The end-to-end tests (Playwright) read a real CMS site, such as your session's. `npm run test:e2e` builds, copies the build into `dist-e2e/` with its own `config.json` (`e2e/prepare.mjs`; `dist/` stays as built) and runs every spec against `vite preview` of that copy at `/`. `e2e/site.spec.ts` runs again under the sub path `/sub/path/`.
 
 | Variable | Meaning |

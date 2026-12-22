@@ -248,11 +248,11 @@ export function checkBundle(root, outDir = 'dist') {
 	// into the build puts them in its list), each read on its own: a quote left open in one file (an
 	// apostrophe in a comment) must not change how the next one is read
 	const unusedLibrary = (f) => f.startsWith(GALLERY) || (isLibrary(f) && !used.has(f));
-	const usedTexts = [...tailwindInput(root, [...appFiles, ...used, 'index.html']), 'src/styles.css']
+	const usedTexts = [...tailwindInput(root, [...appFiles, ...used, 'index.html']), 'src/styles.css', 'src/design.css']
 		.filter((f) => !unusedLibrary(f))
 		.map((f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), 'utf8') : ''));
 	const usedTokens = new Set(usedTexts.flatMap((text) => [...classTokens(text)]));
-	// index.html and src/styles.css are among them: their hand-written classes count as used
+	// index.html, src/styles.css and the design it imports (src/design.css) are among them: their hand-written classes count as used
 	const usedWords = new Set(usedTexts.flatMap((text) => [...wordsOf(text)]));
 	const css = Object.values(manifest)
 		.flatMap((e) => [...(e.css ?? []), ...(e.file.endsWith('.css') ? [e.file] : [])])

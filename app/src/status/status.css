@@ -1,0 +1,246 @@
+/* The plugin's status pages (the setup helper, "not on the website", "can't load": src/ui/views/status.ts
+   in the plugin) in the website's design: the same tokens, base styles and focus (../design.css), the
+   same components (the Button, the Badge, the Icon tile: generated/components.css, written by
+   vite/status-css.ts from the components' own classes) and the same theme (the plugin puts the site's
+   theme CSS after this sheet).
+
+   Built with `npm run build` (vite.status.config.ts) into dist-status/status.css, which the plugin inlines
+   into main.js. Not part of the website: none of its pages loads it.
+
+   The pages live in a shadow root, so neither Obsidian's CSS nor this sheet reaches the other. The plugin
+   turns :root into :host (src/core/website/shadow-css.ts) and sets data-theme="light" or "dark" on the
+   host and on .osbase-cms-status-scope after Obsidian's theme, as the website's theme toggle does.
+
+   Fonts: none are loaded. A shadow root ignores @font-face, and the website's own faces (about 47 KB
+   each as woff2) would not fit the plugin's budget; the faces fall back to the rest of each --font-*
+   stack (the system's sans-serif and monospace), and a theme's fonts are system fonts anyway. */
+@import "tailwindcss" source(none);
+@import "../design.css";
+@import "./generated/components.css";
+
+/* the page's surface: what <body> is for the website */
+.osbase-cms-status-scope {
+  @apply bg-background font-sans text-base text-foreground;
+  container-type: inline-size;
+  height: 100%;
+  overflow-y: auto;
+  line-height: 1.6;
+  font-size-adjust: from-font;
+  caret-color: var(--signal);
+  accent-color: var(--signal);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Obsidian's icons (setIcon): lucide SVGs, sized here as the website sizes lucide-react's */
+.osbase-cms-status-scope .svg-icon {
+  width: 1em;
+  height: 1em;
+  stroke-width: 2;
+}
+
+.osbase-cms-status {
+  display: flex;
+  justify-content: center;
+  min-height: 100%;
+  padding: 3rem var(--gutter) 2rem;
+}
+
+.osbase-cms-status-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  max-width: 32rem;
+  /* a little above the middle: the eye lands there first */
+  margin: auto 0;
+  padding-bottom: 8vh;
+}
+
+/* the Icon tile takes its tint from the text colour */
+.osbase-cms-status-icon {
+  @apply mb-5 text-signal;
+}
+.osbase-cms-status-absent .osbase-cms-status-icon {
+  @apply text-muted-foreground;
+}
+.osbase-cms-status-error .osbase-cms-status-icon {
+  @apply text-destructive;
+}
+
+/* a page's heading, as the website's page titles */
+.osbase-cms-status-title {
+  @apply mb-2 font-heading text-2xl leading-tight font-semibold tracking-tight text-foreground;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.osbase-cms-status-text {
+  @apply max-w-measure text-muted-foreground;
+  text-wrap: pretty;
+}
+
+.osbase-cms-status-actions {
+  @apply mt-6 flex flex-wrap gap-2;
+}
+
+.osbase-cms-status-button {
+  cursor: pointer;
+}
+
+.osbase-cms-status-button-icon {
+  display: inline-flex;
+}
+/* Check again while a check runs */
+.osbase-cms-status-button.is-checking {
+  pointer-events: none;
+  opacity: 0.7;
+}
+.osbase-cms-status-button.is-checking .osbase-cms-status-button-icon {
+  animation: osbase-cms-status-spin 900ms linear infinite;
+}
+
+.osbase-cms-status-live {
+  @apply mt-3 text-sm text-muted-foreground tabular-nums;
+  min-height: 1lh;
+}
+.osbase-cms-status-live:empty {
+  min-height: 0;
+  margin: 0;
+}
+
+/* for screen readers only: "Done", "Next step", "Not yet" before each step */
+.osbase-cms-status-sr {
+  @apply sr-only;
+}
+
+/* the setup helper: how far (the Badge and a segmented bar), then the steps */
+.osbase-cms-status-progress {
+  @apply mt-8 flex w-full items-center gap-3;
+}
+
+.osbase-cms-status-count {
+  @apply flex-none tabular-nums;
+}
+
+.osbase-cms-status-track {
+  @apply flex flex-1 gap-1;
+}
+
+.osbase-cms-status-segment {
+  @apply h-1 flex-1 rounded-full bg-border;
+  transition: background-color var(--duration-base) var(--ease-out);
+}
+.osbase-cms-status-segment.is-done {
+  @apply bg-primary;
+}
+.osbase-cms-status-segment.is-current {
+  @apply bg-signal;
+}
+
+/* the steps: the markers of the website's Stepper (components/reui/stepper.tsx), the current step on a Card's surface */
+.osbase-cms-status-steps {
+  @apply mt-5 w-full list-none p-0;
+}
+
+.osbase-cms-status-step {
+  @apply relative m-0 flex gap-3 rounded-xl px-3 py-2;
+}
+
+/* the line that ties the markers together */
+.osbase-cms-status-step:not(:last-child)::after {
+  content: "";
+  @apply absolute w-px bg-border;
+  left: calc(--spacing(3) + 11.5px);
+  top: calc(--spacing(2) + 28px);
+  bottom: calc(-1 * --spacing(2) + 4px);
+}
+.osbase-cms-status-step.is-done:not(:last-child)::after {
+  @apply bg-primary;
+}
+
+/* the Card (components/ui/card.tsx) */
+.osbase-cms-status-step.is-current {
+  @apply my-1 bg-card pt-3 pb-4 text-card-foreground ring-1 ring-foreground/10;
+}
+.osbase-cms-status-step.is-current:not(:last-child)::after {
+  display: none;
+}
+
+.osbase-cms-status-marker {
+  @apply relative flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs text-primary-foreground;
+}
+.osbase-cms-status-marker .svg-icon {
+  @apply size-3.5;
+  stroke-width: 3;
+}
+.osbase-cms-status-step.is-done .osbase-cms-status-marker {
+  @apply border-primary bg-primary;
+}
+.osbase-cms-status-step.is-current .osbase-cms-status-marker {
+  @apply border-signal bg-background;
+  box-shadow: 0 0 0 4px color-mix(in oklch, var(--signal) 18%, transparent);
+}
+
+/* the one moment of motion: a step that has just been done gets its check */
+.osbase-cms-status-step.is-fresh .osbase-cms-status-marker {
+  animation: osbase-cms-status-done 420ms var(--ease-out);
+}
+
+.osbase-cms-status-step-body {
+  @apply min-w-0 flex-1;
+  padding-top: 1px;
+}
+
+.osbase-cms-status-step-label {
+  @apply m-0 block font-ui text-base leading-6 font-normal text-muted-foreground;
+}
+.osbase-cms-status-step.is-current .osbase-cms-status-step-label {
+  @apply font-semibold text-foreground;
+}
+.osbase-cms-status-step.is-waiting .osbase-cms-status-step-label {
+  color: color-mix(in oklch, var(--muted-foreground) 75%, transparent);
+}
+
+.osbase-cms-status-step-text {
+  @apply mt-1 mb-0 text-sm text-muted-foreground;
+}
+
+.osbase-cms-status-step .osbase-cms-status-actions {
+  @apply mt-4;
+}
+
+.osbase-cms-status-foot {
+  @apply mt-4 w-full border-t border-border pt-4;
+}
+/* no rule over a foot without a button (the custom app's step has its own Check again) */
+.osbase-cms-status-foot:not(:has(button)) {
+  @apply mt-0 border-t-0 pt-0;
+}
+.osbase-cms-status-foot .osbase-cms-status-actions {
+  @apply mt-0;
+}
+
+/* a narrow tab or a phone: the buttons take the whole width */
+@container (max-width: 360px) {
+  .osbase-cms-status-actions .osbase-cms-status-button {
+    @apply w-full;
+  }
+}
+
+@keyframes osbase-cms-status-done {
+  0% {
+    scale: 0.6;
+  }
+  60% {
+    scale: 1.12;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes osbase-cms-status-spin {
+  to {
+    rotate: 360deg;
+  }
+}
