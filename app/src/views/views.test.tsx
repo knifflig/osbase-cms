@@ -81,7 +81,9 @@ describe('the views', () => {
 		// published on the 12th, updated on the 20th: a later day, so Updated shows
 		expect(text(element.querySelector('article header'))).toContain('Updated');
 		await vi.waitFor(() => expect(element.querySelector('img[fetchpriority="high"]')).not.toBeNull());
-		const cover = element.querySelector('img[fetchpriority="high"]');
+		// the cover sits in the slot beside the title, as on a single post, not as a wide image
+		expect(element.querySelectorAll('img[fetchpriority="high"]')).toHaveLength(1);
+		const cover = element.querySelector('article header [data-cover-block="cover"] .cover-slot img');
 		expect(cover?.getAttribute('src')).toContain('/storage/v1/object/sign/vault-attachments/');
 		expect(cover?.getAttribute('width')).toBeTruthy();
 		expect(calls.filter((c) => c.url.includes('/object/sign/'))).toHaveLength(1);

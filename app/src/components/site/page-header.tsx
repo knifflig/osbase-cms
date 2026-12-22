@@ -5,8 +5,12 @@
 // on the cover: the slot is no taller than the title and description boxes. Between such pages (a blog's
 // "All" and a category, a post with a cover and one without) the change animates: the slot fades and
 // grows in, the text slides aside (transforms only, so nothing counts as a layout shift; not with
-// prefers-reduced-motion). The pages are separate mounts, so the last block's state is kept here.
-import { useEffect, useState, type ReactNode } from 'react';
+// prefers-reduced-motion). The pages are separate mounts, so the state of the route on screen is kept
+// here and handed on at every route change: a block animates only from the route right before it (a page
+// without a slot in between, or no title block at all, means no animation).
+import { use, useEffect, useState, type ReactNode } from 'react';
+import { RouterContext } from '@/router/context';
+import type { Router } from '@/router/router';
 import type { MediaRow } from '@/cms/schemas';
 import { cx } from '@/lib/cx';
 import { Cover } from './cover';
@@ -34,17 +38,37 @@ export function PageHeader({ children, ...props }: Props & { children?: ReactNod
 	);
 }
 
-// whether the last title block with a slot had a cover (null: none yet on this visit)
-let lastCover: boolean | null = null;
+// whether the route on screen has a slot with a cover (null: no slot, or no title block), and the route before it
+let shown: boolean | null = null;
+let before: boolean | null = null;
+let watched: { router: Router; path: string } | undefined;
+
+/** Hands the route's cover state on at each change of address (not of the anchor or the query). */
+function watch(router: Router | null): void {
+	if (!router || watched?.router === router) return;
+	const w = { router, path: router.location().path };
+	watched = w;
+	router.subscribe(() => {
+		const path = router.location().path;
+		if (watched !== w || path === w.path) return;
+		w.path = path;
+		before = shown;
+		shown = null;
+	});
+}
 
 /** The title and description, with the cover slot when `cover` is given (see the head of this file). */
 export function TitleBlock({ title, description, size = 'page', badge, cover, className }: Props & { className?: string }) {
 	const slotted = cover !== undefined;
 	const has = !!cover;
-	// where this block comes from: set once, on mount, and only when it differs from the last one
-	const [from] = useState(() => (slotted && lastCover !== null && lastCover !== has ? (lastCover ? 'cover' : 'empty') : undefined));
+	const router = use(RouterContext);
+	// where this block comes from: set once, on mount, and only when it differs from the route before
+	const [from] = useState(() => {
+		watch(router);
+		return slotted && before !== null && before !== has ? (before ? 'cover' : 'empty') : undefined;
+	});
 	useEffect(() => {
-		lastCover = slotted ? has : null;
+		shown = slotted ? has : null;
 	}, [slotted, has]);
 	const text = (
 		<>

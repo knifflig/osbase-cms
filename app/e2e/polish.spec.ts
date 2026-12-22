@@ -1,4 +1,4 @@
-// The page header: the cover in a slot left of the title, so the title never moves vertically between a
+// The page header: the cover in a slot left of the title (posts, pages of multipage posts, listings, categories), so the title never moves vertically between a
 // blog's "All" and a category or between a post with a cover and one without; the publishing status as a
 // badge after the title; and the logo and favicon on a hash-route deep link, as the plugin's local server
 // serves the app to a plain browser (config.json with router "hash").
@@ -52,17 +52,6 @@ const shiftsSince = async (page: Page, from: number) => {
 	return { cls: list.reduce((s, x) => s + x.value, 0), text: JSON.stringify(list) };
 };
 
-/** A post without a cover: the seed has none, so the cover is taken out of its answer. */
-async function withoutCover(page: Page, path: string): Promise<void> {
-	await page.route('**/rest/v1/rpc/cms_resolve', async (route: Route) => {
-		if ((route.request().postDataJSON() as { p_path?: string } | null)?.p_path !== `/${path}`) return route.fallback();
-		const response = await route.fetch();
-		const body = (await response.json()) as { entry?: Record<string, unknown> };
-		if (body.entry) Object.assign(body.entry, { cover: null, banner: null });
-		await route.fulfill({ response, json: body });
-	});
-}
-
 for (const [size, viewport] of [
 	['mobile', { width: 390, height: 844 }],
 	['desktop', { width: 1280, height: 900 }],
@@ -90,7 +79,7 @@ for (const [size, viewport] of [
 	test(`a post with a cover and one without: the title stays put, ${size}`, async ({ page }) => {
 		await page.setViewportSize(viewport);
 		await observeShifts(page);
-		await withoutCover(page, 'en/journal/feed-your-starter');
+		// Feed your starter has no cover in the seed; Our new wood-fired oven has one
 		await page.goto('en/journal/our-new-wood-fired-oven');
 		const withCover = await titleTop(page, 'Our new wood-fired oven');
 		await expect(page.locator('.cover-slot img')).toBeVisible();
@@ -104,6 +93,14 @@ for (const [size, viewport] of [
 		expect(cls, text).toBeLessThan(CLS_MAX);
 	});
 }
+
+test('a page of a multipage post has its cover beside the title, like a single post', async ({ page }) => {
+	await page.goto('en/journal/sourdough-course/mix-the-dough');
+	await expect(page.locator('h1')).toContainText('Mix the dough');
+	await expect(page.locator('article header .cover-slot img')).toBeVisible();
+	// the slot's is the page's one lead image: no wide copy of the cover below the title
+	await expect(page.locator('img[fetchpriority="high"]')).toHaveCount(1);
+});
 
 test('an unpublished entry has its status as a badge after the title, and no banner', async ({ page }) => {
 	await page.route('**/rest/v1/rpc/cms_resolve', async (route: Route) => {
@@ -133,6 +130,15 @@ test('a hash-route deep link shows the logo and the favicon', async ({ page }) =
 	await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), { timeout: 15_000 }).toBe(true);
 	const icon = page.locator('link[rel="icon"]');
 	await expect(icon).toHaveAttribute('href', /.+/);
-	const status = await icon.evaluate(async (link: HTMLLinkElement) => (await fetch(link.href)).status);
-	expect(status).toBe(200);
+	// drawn as an image (a fetch of a data: URL answers 200 whatever it holds)
+	const width = await icon.evaluate(
+		(link: HTMLLinkElement) =>
+			new Promise<number>((resolve) => {
+				const img = new Image();
+				img.onload = () => resolve(img.naturalWidth);
+				img.onerror = () => resolve(0);
+				img.src = link.href;
+			}),
+	);
+	expect(width).toBeGreaterThan(0);
 });

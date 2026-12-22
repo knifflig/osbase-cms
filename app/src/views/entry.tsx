@@ -15,7 +15,6 @@ import { ContentColumn } from '@/components/site/content-column';
 import { Cover } from '@/components/site/cover';
 import { Disclosure } from '@/components/site/disclosure';
 import { DocsSidebar } from '@/components/site/docs-sidebar';
-import { FitDescription, FitTitle } from '@/components/site/fit-text';
 import { OnThisPage } from '@/components/site/on-this-page';
 import { PageHeader, TitleBlock, type HeaderCover } from '@/components/site/page-header';
 import { useStatusBadge } from '@/components/site/status-badge';
@@ -82,7 +81,7 @@ function Body({ parsed, media }: { parsed: Parsed; media: ReadonlyMap<string, Me
 	return <MarkdownBody tree={tree} media={media} />;
 }
 
-/** The wide image at the top of a page: its banner, else its cover (`bannerOnly`: posts, whose cover sits beside the title). */
+/** The wide image at the top of a page: its banner, else its cover (`bannerOnly`: posts and their pages, whose cover sits beside the title). */
 function LeadImage({ entry, media, className, bannerOnly = false }: { entry: EntryRow; media: ReadonlyMap<string, MediaRow>; className?: string; bannerOnly?: boolean }) {
 	const key = entry.banner ?? (bannerOnly ? null : entry.cover);
 	const row = key ? media.get(key) : undefined;
@@ -314,19 +313,17 @@ function BookPage({ entry, links, media, tree }: Props & { tree: TreeNode[] }) {
 							</Breadcrumb>
 						)}
 					</div>
-					<div className="space-y-2">
-						<FitTitle text={entry.title} badge={badge} />
-						<FitDescription text={entry.description} />
-						<div className="flex flex-wrap gap-x-4 text-sm text-muted-foreground [&>*]:inline">
-							<Dates entry={entry} />
-						</div>
+					{/* the cover beside the title, as on a single post */}
+					<TitleBlock title={entry.title} description={entry.description} badge={badge} cover={coverOf(entry, media)} />
+					<div className="mt-2 flex flex-wrap gap-x-4 text-sm text-muted-foreground [&>*]:inline">
+						<Dates entry={entry} />
 					</div>
 				</header>
 				<Disclosure summary={entry.post_title ?? t('contents')} className="lg:hidden">
 					<DocsSidebar tree={tree} current={entry.path} />
 				</Disclosure>
 				<OnThisPageDisclosure headings={headings} className="xl:hidden" />
-				<LeadImage entry={entry} media={media} />
+				<LeadImage entry={entry} media={media} bannerOnly />
 				<Body parsed={parsed} media={media} />
 				<TagList tags={entry.tags ?? []} label={t('tags')} />
 				<Pager entry={entry} />
