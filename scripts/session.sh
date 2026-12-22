@@ -151,7 +151,11 @@ export DEV_CACHE_DIR
 vault() { node scripts/dev-vault.mjs "$@"; }
 
 if [ "$reseed" = 1 ] && [ -d "$vault_dir" ]; then
-  if [ -z "$missing" ] && vault running; then vault wipe || die "could not purge vault $vault_id on the server"; fi
+  # Jump's wipe needs Obsidian: start it if it is stopped, or Jump pulls the old files back after the seed
+  if [ -z "$missing" ]; then
+    vault running || vault start || die "Obsidian did not start: vault $vault_id could not be purged on the server"
+    vault wipe || die "could not purge vault $vault_id on the server"
+  fi
   vault stop
   rm -rf "$vault_dir" "$DEV_STATE_DIR"
 fi

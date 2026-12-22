@@ -53,7 +53,7 @@ if [ "\${1:-}" = scripts/dev-vault.mjs ]; then
   echo "vault \$2 port=\${DEV_PORT:-} id=\${JUMP_VAULT_ID:-} nosync=\${DEV_NO_SYNC:-}" >> "$calls"
   mkdir -p "\$DEV_STATE_DIR"
   case \$2 in
-    running) [ -f "\$DEV_STATE_DIR/pid" ] ;;
+    running) [ -f "\$DEV_STATE_DIR/pid" ]; exit \$? ;;
     start) touch "\$DEV_STATE_DIR/pid" ;;
     stop) rm -f "\$DEV_STATE_DIR/pid" ;;
     wipe) echo "removed 3 files of vault \$JUMP_VAULT_ID from the server" ;;
@@ -162,6 +162,15 @@ run "${creds[@]}" T_CODER=tok bash scripts/session.sh --redeploy > /dev/null
 : > "$calls"
 run "${creds[@]}" T_CODER=tok bash scripts/session.sh > /dev/null
 [ "$(deploys)" = 0 ] || fail "after --redeploy a rerun keeps the web app"
+
+# 4c. --reseed purges the server copy even when Obsidian is not running (else Jump pulls old files back)
+rm -f "$repo/.setup-state/vault/pid"
+echo stale > "$repo/mockups/stale.md"
+: > "$calls"
+run "${creds[@]}" T_CODER=tok bash scripts/session.sh --reseed > /dev/null
+grep -q "vault start" "$calls" || fail "--reseed starts a stopped Obsidian to purge the vault"
+grep -q "vault wipe" "$calls" || fail "--reseed purges the vault on the server"
+[ ! -e "$repo/mockups/stale.md" ] && [ "$(cat "$repo/mockups/note.md")" = hello ] || fail "--reseed seeds the vault again"
 
 # 5. cleanup: exactly this session, then nothing
 : > "$calls"
