@@ -27,5 +27,3 @@ Heat the oven with the Dutch oven inside to 250 °C for 45 minutes. Turn the col
 Lower the loaf into the pot on its paper, put the lid on and bake for 20 minutes. Take the lid off, turn the oven down to 230 °C and bake another 20 to 25 minutes, until the crust is deep brown.
 
 Let it cool for an hour before cutting. It is still baking inside.
-
-Previous: [[Stretch and fold]]. Back to the [[Sourdough course]].

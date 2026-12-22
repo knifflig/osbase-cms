@@ -44,12 +44,6 @@
       "items": [
         {
           "label": "",
-          "target": "pages/About.md",
-          "lang": "",
-          "items": []
-        },
-        {
-          "label": "",
           "target": "pages/Baking guide/Baking guide.md",
           "lang": "",
           "items": [
@@ -78,6 +72,12 @@
           "target": "recipes",
           "lang": "",
           "items": []
+        },
+        {
+          "label": "",
+          "target": "pages/About.md",
+          "lang": "",
+          "items": []
         }
       ]
     },
@@ -86,19 +86,19 @@
       "items": [
         {
           "label": "",
-          "target": "pages/Contact.md",
+          "target": "pages/footer/Contact.md",
           "lang": "",
           "items": []
         },
         {
           "label": "",
-          "target": "pages/Imprint.md",
+          "target": "pages/footer/Imprint.md",
           "lang": "",
           "items": []
         },
         {
           "label": "",
-          "target": "pages/Privacy policy.md",
+          "target": "pages/footer/Privacy policy.md",
           "lang": "",
           "items": []
         }

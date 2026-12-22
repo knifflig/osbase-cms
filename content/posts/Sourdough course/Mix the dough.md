@@ -31,5 +31,3 @@ Stir the flours and the 350 g water together until no dry flour is left. Cover t
 Add the starter and squeeze it in with a wet hand for two minutes. Then add the salt with the last 15 g of water and squeeze again until you cannot feel the grains.
 
 The dough will be sticky. Do not add more flour.
-
-Next: [[Stretch and fold]].

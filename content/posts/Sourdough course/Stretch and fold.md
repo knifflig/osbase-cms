@@ -28,5 +28,3 @@ Do a set every 30 minutes, four sets in total. After the third, the dough feels 
 ## Let it rise
 
 Leave the covered bowl at room temperature until the dough has grown by about half and has bubbles on the sides. At 24 °C this takes three to four hours, longer in a cold kitchen.
-
-Previous: [[Mix the dough]]. Next: [[Score and bake]].
