@@ -11,6 +11,7 @@ import { loadMessages } from '@/i18n/messages';
 import type { Prefetcher } from '@/router/prefetch';
 import { createRouter, type Router } from '@/router/router';
 import { preloadView } from '@/views/registry';
+import { reportRoute } from './route-report';
 
 export class UnknownSiteError extends Error {
 	override name = 'UnknownSiteError';
@@ -62,6 +63,8 @@ export async function init(boot: Boot, win: Window = window): Promise<App> {
 	const cms = initCms(config, shell, pages);
 	await Promise.all([messages, loadMessages(langOf(shell, path))]);
 	router.start();
+	// the preview's parent frame learns the route (src/app/route-report.ts)
+	reportRoute(win, router, config.preview);
 	return { cms, router, prefetcher: lazyPrefetch(win, router, (p) => pages.prefetch(p)) };
 }
 
