@@ -6,10 +6,10 @@
 // image from another host would make the reader's browser contact it (privacy): a link instead.
 import type { Element, ElementContent, Root as Hast } from 'hast';
 import { toJsxRuntime, type Components } from 'hast-util-to-jsx-runtime';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, CSSProperties } from 'react';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
 import { useTranslations } from 'use-intl';
-import { CmsMedia } from '@/components/site/cms-media';
+import { CmsMedia, NamedMedia } from '@/components/site/cms-media';
 import { CodeBlock } from '@/components/site/code-block';
 import { cms } from '@/cms/client';
 import type { MediaRow } from '@/cms/schemas';
@@ -108,7 +108,13 @@ export function MarkdownBody({ tree, media }: { tree: Hast; media: ReadonlyMap<s
 			</div>
 		),
 		// ![[file]] embeds, made by src/markdown/obsidian.ts
-		'cms-media': ({ mediaKey, alt, inline }: { mediaKey?: string; alt?: string; inline?: boolean }) => <CmsMedia row={mediaKey ? media.get(mediaKey) : undefined} alt={alt} inline={!!inline} />,
+		'cms-media': ({ mediaKey, vaultName, alt, inline, html, className, style, width, height }: { mediaKey?: string; vaultName?: string; alt?: string; inline?: boolean; html?: boolean; className?: string; style?: CSSProperties; width?: string | number; height?: string | number }) => {
+			if (!html) return <CmsMedia row={mediaKey ? media.get(mediaKey) : undefined} alt={alt} inline={!!inline} />;
+			// an <img> of the note's HTML (src/markdown/html.ts): its own class, style and size
+			const image = { className, style, width: Number(width) || undefined, height: Number(height) || undefined };
+			if (vaultName) return <NamedMedia name={vaultName} alt={alt} html={image} />;
+			return <CmsMedia row={mediaKey ? media.get(mediaKey) : undefined} alt={alt} html={image} />;
+		},
 	} as unknown as Partial<Components>;
 	return <div className="prose">{toJsxRuntime(tree, { Fragment, jsx, jsxs, components, passNode: true })}</div>;
 }

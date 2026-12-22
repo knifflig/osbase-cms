@@ -59,6 +59,36 @@ describe('history mode', () => {
 		window.history.back();
 		await vi.waitFor(() => expect(router.location().path).toBe('/en'));
 	});
+	it("keeps the page for a link to one of its anchors, under any <base href> (\"On this page\" led to the home page)", () => {
+		window.history.replaceState(null, '', '/en/docs/how-to');
+		const router = createRouter(window);
+		stop = router.start();
+		// <base href="/"> resolves #grow-your-site to /#grow-your-site, the home page
+		expect(click(link('#grow-your-site')).defaultPrevented).toBe(true);
+		expect(window.location.pathname).toBe('/en/docs/how-to');
+		expect(window.location.hash).toBe('#grow-your-site');
+		expect(router.location()).toMatchObject({ path: '/en/docs/how-to', anchor: 'grow-your-site' });
+		window.history.replaceState(null, '', '/en/docs/how-to?x=1#a');
+		const again = createRouter(window);
+		stop();
+		stop = again.start();
+		click(link('#b'));
+		expect(window.location.pathname + window.location.search + window.location.hash).toBe('/en/docs/how-to?x=1#b');
+	});
+	it('moves focus to the target of the skip link without a history entry', () => {
+		window.history.replaceState(null, '', '/en/docs/how-to');
+		const router = createRouter(window);
+		stop = router.start();
+		const main = document.createElement('main');
+		main.id = 'main';
+		main.tabIndex = -1;
+		document.body.append(main);
+		const length = window.history.length;
+		expect(click(link('#main', { 'data-router-ignore': '' })).defaultPrevented).toBe(true);
+		expect(document.activeElement).toBe(main);
+		expect(window.history.length).toBe(length);
+		expect(window.location.pathname).toBe('/en/docs/how-to');
+	});
 	it('leaves other links to the browser', () => {
 		const router = createRouter(window);
 		stop = router.start();
@@ -154,12 +184,14 @@ describe('hash mode', () => {
 		window.history.replaceState(null, '', '/#/en/journal?q=1');
 		const router = createRouter(window, 'hash');
 		stop = router.start();
-		// a skip link or heading link: the browser goes to the anchor itself
-		expect(click(link('#main')).defaultPrevented).toBe(false);
-		window.location.hash = '#main';
-		await vi.waitFor(() => expect(router.location().anchor).toBe('main'));
-		expect(router.location()).toMatchObject({ path: '/en/journal', search: '?q=1' });
+		// a heading link: the router keeps the route in front of the anchor
+		expect(click(link('#main')).defaultPrevented).toBe(true);
+		expect(router.location()).toMatchObject({ path: '/en/journal', search: '?q=1', anchor: 'main' });
 		expect(window.location.hash).toBe('#/en/journal?q=1#main');
+		// the browser going to an anchor by itself (typed into the address bar) is put back the same way
+		window.location.hash = '#other';
+		await vi.waitFor(() => expect(router.location().anchor).toBe('other'));
+		expect(window.location.hash).toBe('#/en/journal?q=1#other');
 	});
 });
 

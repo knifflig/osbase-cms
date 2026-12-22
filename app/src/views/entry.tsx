@@ -24,7 +24,7 @@ import { PrevNext } from '@/components/site/prev-next';
 import { TagList } from '@/components/site/tag-list';
 import type { Shell } from '@/cms/contract';
 import type { EntryRow, LinkRow, MediaRow } from '@/cms/schemas';
-import { homePath } from '@/cms/site';
+import { homePath, showsTitles } from '@/cms/site';
 import type { Heading } from '@/markdown/headings';
 import { useSignAll } from '@/media/signer';
 import type { Person } from './cards';
@@ -64,12 +64,14 @@ export default function EntryView({ page, shell }: ViewProps<'entry'>) {
 }
 
 /** The body's tree and its h2 and h3, from the markdown chunk (suspends until it has loaded). */
-function useBody(entry: EntryRow, links: LinkRow[]) {
+function useBody(entry: EntryRow, links: LinkRow[], media: ReadonlyMap<string, MediaRow>) {
 	const t = useTranslations('Markdown');
 	const body = entry.body?.trim() ? entry.body : null;
 	if (!body) return null;
 	const markdown = use(markdownChunk);
-	const tree = markdown.parse(body, links, { footnotes: t('footnotes'), backToContent: t('backToContent') });
+	// HTML in the note: its plugins' chunk first (only for such a body)
+	const html = markdown.hasHtml(body) ? use(markdown.loadHtml()).htmlPlugins([...media.values()]) : undefined;
+	const tree = markdown.parse(body, links, { footnotes: t('footnotes'), backToContent: t('backToContent') }, html);
 	return { tree, headings: markdown.headingsOf(tree), Body: markdown.MarkdownBody };
 }
 
@@ -213,7 +215,7 @@ function BookOrPost(props: Props) {
 function Post({ entry, links, media }: Props) {
 	const t = useTranslations('Entry');
 	const badge = useStatusBadge(entry);
-	const parsed = useBody(entry, links);
+	const parsed = useBody(entry, links, media);
 	const headings = parsed?.headings ?? [];
 	return (
 		<article>
@@ -271,7 +273,7 @@ function KeepReading({ entry }: { entry: EntryRow }) {
 function BookPage({ entry, links, media, tree }: Props & { tree: TreeNode[] }) {
 	const t = useTranslations('Entry');
 	const badge = useStatusBadge(entry);
-	const parsed = useBody(entry, links);
+	const parsed = useBody(entry, links, media);
 	const headings = parsed?.headings ?? [];
 	const post = entry.post ?? entry.path;
 	const isStart = entry.path === post;
@@ -343,14 +345,21 @@ function BookPage({ entry, links, media, tree }: Props & { tree: TreeNode[] }) {
 function Page({ entry, links, media, shell }: Props) {
 	const t = useTranslations('Entry');
 	const badge = useStatusBadge(entry);
-	const parsed = useBody(entry, links);
+	const parsed = useBody(entry, links, media);
 	const headings = parsed?.headings ?? [];
 	const isHome = entry.path === homePath(shell, entry.lang);
 	// a long page gets its contents beside it (not the home page, which runs full width)
 	const contents = !isHome && headings.filter((h) => h.depth === 2).length >= 3 ? headings : [];
+	// the site's "Show page titles" (API 2.4; before it, titles show): off, the note's own `# …` is the title
+	const titled = showsTitles(shell, entry.lang);
 	return (
-		<article>
-			<PageHeader title={entry.title} description={entry.description} size={isHome ? 'display' : 'page'} badge={badge} />
+		<article data-titled={titled ? undefined : 'false'}>
+			{titled ? (
+				<PageHeader title={entry.title} description={entry.description} size={isHome ? 'display' : 'page'} badge={badge} />
+			) : (
+				// the room above the body that the title block's top had; an editor's status badge stays
+				<div className="page-grid pt-(--space-title) pb-4">{badge && <p className="-ms-3 lg:col-start-3 lg:col-end-13">{badge.node}</p>}</div>
+			)}
 			{/* the image (if any) and its gap to the body; without one the body follows the title block */}
 			<div className="page-grid [&:has(*)]:pb-8">
 				<LeadImage entry={entry} media={media} className={`aspect-[16/9] lg:col-start-3 lg:col-end-13 ${isHome ? 'lg:aspect-[3/1]' : 'lg:aspect-[5/2]'}`} />
@@ -406,7 +415,7 @@ function SubPages({ entry }: { entry: EntryRow }) {
 /** A collection entry: an author, a category, or an entry of a collection of the site's own. */
 function CollectionEntry({ entry, links, media, shell, scope }: Props) {
 	const badge = useStatusBadge(entry);
-	const parsed = useBody(entry, links);
+	const parsed = useBody(entry, links, media);
 	const cover = coverOf(entry, media);
 	return (
 		<article>

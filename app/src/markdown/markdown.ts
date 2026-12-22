@@ -4,4 +4,8 @@
 import './prose.css';
 export { MarkdownBody } from './body';
 export { headingsOf, type Heading } from './headings';
-export { parse, type MarkdownLabels } from './pipeline';
+export { hasHtml, parse, type MarkdownLabels } from './pipeline';
+
+// HTML in notes: its own chunk (an HTML parser and the sanitizer), loaded once, only for a body with HTML
+let html: Promise<typeof import('./html')> | undefined;
+export const loadHtml = (): Promise<typeof import('./html')> => (html ??= import('./html'));

@@ -4,6 +4,8 @@
 // - history mode: the History API, with clicks on same-origin links under the base intercepted
 // - hash mode: the address in the fragment (#/en/post), for hosts that cannot serve index.html everywhere;
 //   a fragment without `#/` (#main, a heading's id) is an anchor inside the page, and the route stays
+// - a link to an anchor of the page (href="#id") is taken in both modes: the browser would resolve it
+//   against <base href> and go to the home page (or, in an about:srcdoc frame, to another document)
 // - links to files (a path whose last segment has an extension) are left to the browser
 // - back/forward, and the scroll position of each history entry restored (in memory only)
 import { cmsPath, decode, inDocument } from '@/boot/start';
@@ -104,8 +106,25 @@ export function createRouter(win: Window, mode: Mode = 'history') {
 	function onClick(event: MouseEvent) {
 		if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		const link = (event.target as Element | null)?.closest?.('a');
-		if (!link || !link.hasAttribute('href') || link.hasAttribute('download') || link.hasAttribute('data-router-ignore')) return;
+		if (!link || !link.hasAttribute('href') || link.hasAttribute('download')) return;
 		if (link.target && link.target !== '_self') return;
+		// an anchor of this page (#grow-your-site: "On this page", [[#Heading]], footnotes, a note's HTML).
+		// The browser would resolve it against <base href> (the site's root, or the parent document of an
+		// about:srcdoc frame) and leave the page for the home page: keep the route, go to the anchor
+		const raw = link.getAttribute('href') ?? '';
+		if (raw.startsWith('#') && !raw.startsWith('#/')) {
+			event.preventDefault();
+			if (link.hasAttribute('data-router-ignore')) {
+				// the skip link: focus the target, no history entry
+				const target = raw.length > 1 ? win.document.getElementById(decode(raw.slice(1))) : null;
+				target?.scrollIntoView();
+				target?.focus({ preventScroll: true });
+				return;
+			}
+			navigate(`${current.path}${current.search}${raw.length > 1 ? raw : ''}`);
+			return;
+		}
+		if (link.hasAttribute('data-router-ignore')) return;
 		const url = new URL(link.href, win.document.baseURI);
 		const path = toPath(url);
 		if (path === null) return;

@@ -25,9 +25,11 @@ const EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx']
 
 /**
  * Hosts an app module may name: identifiers, not requests: XML namespaces (SVG) and the JSON-LD
- * vocabulary (`"@context": "https://schema.org"`, src/seo/json-ld.ts).
+ * vocabulary (`"@context": "https://schema.org"`, src/seo/json-ld.ts), and github.com as the target of
+ * the footer's "Star on GitHub" link (src/app/shell/site-footer.tsx), which the browser opens only on a
+ * click: the app never fetches it.
  */
-export const ALLOWED_HOSTS = ['www.w3.org', 'schema.org'];
+export const ALLOWED_HOSTS = ['www.w3.org', 'schema.org', 'github.com'];
 /**
  * The only built modules that may write web storage: supabase-js keeps a signed-in reader's session
  * (src/cms/client.ts, storageKey). The auth package adds its own module here when it needs one.

@@ -120,18 +120,148 @@ describe('the views', () => {
 			expect(href.startsWith('#/')).toBe(false);
 			expect(document.getElementById(decodeURIComponent(href.slice(1)))).not.toBeNull();
 		}
-		// the router leaves a click to the browser, and keeps the route in front of the anchor
+		// the router takes the click (the browser would resolve it against <base href>) and keeps the
+		// route in front of the anchor
 		const link = anchors.find((a) => a.getAttribute('href') === '#shape-the-loaf');
 		const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
-		link?.dispatchEvent(click);
-		expect(click.defaultPrevented).toBe(false);
 		await act(async () => {
-			window.location.hash = '#shape-the-loaf';
+			link?.dispatchEvent(click);
 		});
+		expect(click.defaultPrevented).toBe(true);
 		await vi.waitFor(() => expect(router.location().anchor).toBe('shape-the-loaf'));
 		expect(router.location().path).toBe(path);
 		expect(window.location.hash).toBe(`#${path}#shape-the-loaf`);
 		expect(text(element.querySelector('h1'))).toBe('Mix the dough');
+	});
+
+	it('shows a page without its title block when the site turns titles off; the note\'s own # is the title', async () => {
+		const page = { ...dough, entry: { ...dough.entry, area: 'page', base: 'pages', path: '/en/about', title: 'About us', description: 'Who we are', post: null, prev: null, next: null, cover: null, banner: null, body: '# We bake bread\n\nEvery day.' } };
+		const shell = crumbShell();
+		shell.sites = shell.sites.map((s) => ({ ...s, show_titles: false }));
+		const { element } = await mount('/en/about', shell, { extra: { '/en/about': page } });
+		await vi.waitFor(() => expect(element.querySelector('[data-view="entry"] .prose h1')).not.toBeNull(), { timeout: 5000 });
+		expect(element.querySelectorAll('main h1')).toHaveLength(1);
+		expect(text(element.querySelector('main h1'))).toBe('We bake bread');
+		expect(element.querySelector('article')?.getAttribute('data-titled')).toBe('false');
+		expect(text(element.querySelector('main'))).not.toContain('Who we are');
+		// the document's title still comes from the entry
+		await vi.waitFor(() => expect(document.title).toContain('About us'));
+	});
+
+	it('shows the title block when show_titles is true or absent (a CMS before API 2.4)', async () => {
+		const page = { ...dough, entry: { ...dough.entry, area: 'page', base: 'pages', path: '/en/about', title: 'About us', post: null, prev: null, next: null, cover: null, banner: null, body: 'Every day.' } };
+		const { element } = await mount('/en/about', crumbShell(), { extra: { '/en/about': page } });
+		await vi.waitFor(() => expect(text(element.querySelector('main h1'))).toBe('About us'), { timeout: 5000 });
+	});
+
+	it('renders an HTML hero: two columns, styled text and links, and a vault image beside it', async () => {
+		const path = '/en/journal/sourdough-course/mix-the-dough';
+		const key = dough.media[0]?.key ?? '';
+		const name = (dough.media[0] as { name?: string }).name ?? '';
+		const body = [
+			'<div class="hero" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 2rem; position: fixed">',
+			'<div>',
+			'',
+			'<span style="font-family: Georgia, serif; color: var(--signal); font-size: 48px">Write in Obsidian.</span>',
+			'',
+			'<p style="line-height: 2.2"><a href="/en/journal" style="color: var(--signal); background: url(https://tracker.example/x.png)" onclick="alert(1)">Set up osBase CMS</a> →</p>',
+			'',
+			'</div>',
+			'<div>',
+			'',
+			`<img src="${name}" alt="The card" style="width: 100%; transform: rotate(-3deg)">`,
+			'',
+			'</div>',
+			'</div>',
+			'',
+			'<script>window.hacked = true</script>',
+		].join('\n');
+		const answer = { ...dough, entry: { ...dough.entry, body } };
+		const { element } = await mount(path, crumbShell(), { extra: { [path]: answer } });
+		const hero = await vi.waitFor(() => {
+			const el = element.querySelector<HTMLElement>('.prose .hero');
+			if (!el) throw new Error('no hero yet');
+			return el;
+		}, { timeout: 5000 });
+		expect(hero.style.display).toBe('grid');
+		expect(hero.style.gap).toBe('2rem');
+		expect(hero.style.position).toBe('');
+		expect(hero.children).toHaveLength(2);
+		const span = hero.querySelector('span');
+		expect(span?.style.color).toBe('var(--signal)');
+		const link = hero.querySelector('a');
+		expect(link?.getAttribute('href')).toBe('/en/journal');
+		expect(link?.getAttribute('onclick')).toBeNull();
+		expect(link?.getAttribute('style')).not.toContain('url(');
+		// the vault image: the page's own file, signed like ![[embeds]], with its own style
+		await vi.waitFor(() => expect(hero.querySelector('img[alt="The card"]')?.getAttribute('src')).toContain('/object/sign/'));
+		const img = hero.querySelector<HTMLImageElement>('img[alt="The card"]');
+		expect(img?.style.transform).toBe('rotate(-3deg)');
+		expect(img?.getAttribute('src')).toContain(encodeURI(key).slice(0, 20));
+		expect(element.querySelector('script')).toBeNull();
+		expect((window as { hacked?: boolean }).hacked).toBeUndefined();
+	});
+
+	it('places the header and footer menus by their orientation, middle by default', async () => {
+		const { element } = await mount('/en/nope');
+		await vi.waitFor(() => expect(element.querySelector('footer [data-orientation]')).not.toBeNull());
+		expect(element.querySelector('header [data-nav-slot]')?.getAttribute('data-orientation')).toBe('middle');
+		expect(element.querySelector('header [data-nav-slot]')?.className).toContain('justify-center-safe');
+		expect(element.querySelector('footer [data-orientation]')?.getAttribute('data-orientation')).toBe('middle');
+		act(() => root?.unmount());
+		document.body.innerHTML = '';
+		const shell = { ...crumbShell(), menu_orientation: { header: 'right', footer: 'left' } };
+		const again = await mount('/en/nope', shell);
+		await vi.waitFor(() => expect(again.element.querySelector('footer [data-orientation]')).not.toBeNull());
+		expect(again.element.querySelector('header [data-nav-slot]')?.className).toContain('justify-end-safe');
+		expect(again.element.querySelector('footer [data-orientation]')?.className).toContain('md:justify-start');
+	});
+
+	it('shows the dark logo in the dark scheme, the light one in the light scheme', async () => {
+		const shell = crumbShell();
+		shell.sites = shell.sites.map((s) => ({ ...s, logo: 'https://crumb.example/logo.svg', logo_dark: 'https://crumb.example/logo-dark.svg', logo_wordmark: true, logo_alt: 'Crumb & Co' }));
+		const { element } = await mount('/en/nope', shell);
+		await vi.waitFor(() => expect(element.querySelector('header img[data-scheme="dark"]')).not.toBeNull(), { timeout: 5000 });
+		const light = element.querySelector('header img[data-scheme="light"]');
+		const dark = element.querySelector('header img[data-scheme="dark"]');
+		expect(light?.getAttribute('src')).toBe('https://crumb.example/logo.svg');
+		expect(light?.className).toContain('dark:hidden');
+		expect(dark?.getAttribute('src')).toBe('https://crumb.example/logo-dark.svg');
+		expect(dark?.className).toContain('hidden');
+		expect(dark?.className).toContain('dark:block');
+	});
+
+	it('shows one logo when the site has no dark logo', async () => {
+		const shell = crumbShell();
+		shell.sites = shell.sites.map((s) => ({ ...s, logo: 'https://crumb.example/logo.svg', logo_wordmark: true, logo_alt: 'Crumb & Co' }));
+		const { element } = await mount('/en/nope', shell);
+		await vi.waitFor(() => expect(element.querySelector('header img')).not.toBeNull(), { timeout: 5000 });
+		expect(element.querySelectorAll('header img')).toHaveLength(1);
+		expect(element.querySelector('header img')?.hasAttribute('data-scheme')).toBe(false);
+	});
+
+	it('shows the footer reference with the version and a star link, and hides it when the site says so', async () => {
+		const { element, calls } = await mount('/en/nope');
+		const reference = await vi.waitFor(() => {
+			const el = element.querySelector('footer [data-reference]');
+			if (!el) throw new Error('no reference yet');
+			return el;
+		});
+		expect(text(reference)).toContain('Built with osBase CMS in Obsidian');
+		expect(text(reference)).toContain(`v${__APP_VERSION__}`);
+		const star = reference.querySelector('a');
+		expect(star?.getAttribute('href')).toBe('https://github.com/knifflig/osbase-cms');
+		expect(star?.getAttribute('target')).toBe('_blank');
+		expect(text(star)).toContain('Star on GitHub');
+		// nothing asks GitHub
+		expect(calls.some((c) => c.url.includes('github'))).toBe(false);
+		act(() => root?.unmount());
+		document.body.innerHTML = '';
+		const shell = crumbShell();
+		shell.sites = shell.sites.map((s) => ({ ...s, hide_reference: true }));
+		const again = await mount('/en/nope', shell);
+		await vi.waitFor(() => expect(again.element.querySelector('footer')).not.toBeNull());
+		expect(again.element.querySelector('footer [data-reference]')).toBeNull();
 	});
 
 	it('a collection entry shows its body when the read of the posts linking to it fails', async () => {

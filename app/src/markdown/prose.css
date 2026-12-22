@@ -30,6 +30,17 @@
   font-size: var(--step-0);
   line-height: 1.7;
   max-width: var(--measure);
+  /* a page's own title (`# …`, when the site shows no title block): the title block's face and size */
+  & :where(h1) {
+    font-family: var(--font-display);
+    font-size: var(--step-4);
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    line-height: 1.08;
+    text-wrap: balance;
+    margin-top: 0;
+    margin-bottom: 0.6em;
+  }
   & :where(h2) {
     font-size: var(--step-2);
     font-weight: 650;
@@ -47,7 +58,7 @@
   }
   & :where(a) {
     font-weight: inherit;
-    text-decoration-color: color-mix(in oklch, var(--ink) 35%, transparent);
+    text-decoration-color: color-mix(in oklch, var(--link) 35%, transparent);
     transition: color var(--duration-fast) var(--ease-out);
   }
   & :where(a:hover) {

@@ -25,7 +25,8 @@ test('a menu page below the fold is read, with its sub-pages, before the reader 
 	await link.evaluate((a: HTMLAnchorElement) => a.click());
 	await expect(page).toHaveURL(new RegExp(`${TARGET}$`));
 	expect(await page.locator('main [data-skeleton]').count()).toBe(0);
-	await expect(page.locator('[data-view="entry"] h1')).toBeVisible();
+	// the title block's h1, or the note's own # (both while the site shows titles)
+	await expect(page.locator('[data-view="entry"] h1').first()).toBeVisible();
 	expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
 });
 

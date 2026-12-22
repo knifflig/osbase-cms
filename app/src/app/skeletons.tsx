@@ -56,7 +56,8 @@ function Cards() {
 	);
 }
 
-export function PageSkeleton({ shape }: { shape: Shape }) {
+/** `untitled`: a page of a site whose pages show no title block (cms_site.show_titles). */
+export function PageSkeleton({ shape, untitled = false }: { shape: Shape; untitled?: boolean }) {
 	let body;
 	if (shape === 'post')
 		body = (
@@ -99,7 +100,7 @@ export function PageSkeleton({ shape }: { shape: Shape }) {
 	else
 		body = (
 			<>
-				<Header />
+				{shape === 'page' && untitled ? <div className="pt-(--space-title) pb-4" /> : <Header />}
 				<div className="page-grid">
 					<Lines className="lg:col-start-3 lg:col-end-10" />
 				</div>

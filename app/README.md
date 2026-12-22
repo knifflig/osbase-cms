@@ -102,11 +102,29 @@ The site's theme (the plugin's theme settings, sent as `theme_css` by `cms_shell
 | `--rule`, `--raised` | hairlines, the one raised surface (code, image wells, callouts) |
 | `--primary`, `--primary-foreground` | buttons |
 | `--radius` | corners |
-| `--font-display`, `--font-body`, `--font-code`, `--font-ui` | headings, running text, code, and menus, buttons and labels (`--font-ui` is `--font-body` unless set) |
+| `--font-display`, `--font-body`, `--font-code`, `--font-ui` | headings, running text, code, and menus, buttons and labels (`--font-ui` is `--font-body` unless set); custom fonts arrive as `@font-face` rules before the `:root` rule |
+| `--link` | links in a note's body (`--ink` unless set) |
+| `--font-size-base`, `--type-ratio` | a modular type scale: step n is base × ratioⁿ (ratio 1.2 unless set), the three largest steps smaller on narrow screens; without a base the fluid default scale |
+| `--measure` | the line length of a note's body (`62ch` unless set) |
 
 A page that can have a cover (a blog's overview, a category, an author, a post, a page of a multipage post) shows it in a fixed square slot left of its title and description, so the title stays at the same height with and without one; between such pages the slot fades in and the text slides aside (not with reduced motion). The slot stays beside the title on narrow screens too (4.5rem square, 6.5rem from `lg` up) instead of stacking above it, so the title never moves down. A post's wide image is its `banner`; a plain page (`pages/`) keeps its cover as a wide image at the top. A page only editors see has its status after the title: **Draft** (`draft`), **Expired** (`expires` has passed), **Scheduled** (it has a `date`) or else **Draft**. The header shows the site's logo and sets the favicon from the CMS settings (an image, a URL or an emoji; a Lucide icon name gives none yet). SVG files come from Storage as `text/plain`, which browsers don't draw, so the app reads them and hands them to the page as `data:` URLs.
 
+`cms_shell` (API 2.4) also says, per language, whether pages show their title block (`show_titles`; when it is false, a page's own `# …` is its visible title, while the browser tab, Open Graph and JSON-LD keep the entry's title), the dark scheme's logo (`logo_dark`, shown by the system's dark mode and by the theme toggle), whether the footer hides its reference (`hide_reference`), and where each menu's items sit on wide screens (`menu_orientation`: left, middle or right, middle by default; narrow screens keep the menu sheet). A CMS before 2.4 sends none of these, and the app shows titles, centres the menus and shows the reference. The footer's reference, on its right, says "Built with osBase CMS in Obsidian", the plugin's version this build ships with (from the repository's `manifest.json`, at build time) and "★ Star on GitHub", a plain link to the plugin's repository.
+
 Every surface reads these, also the skeleton in `index.html` before the app has mounted. `e2e/theme.spec.ts` checks it with a theme that sets them all.
+
+## HTML in notes
+
+A note may contain HTML: a hero, columns, styled text, links. `src/markdown/html.ts` parses it (rehype-raw) and keeps only what an allowlist names (rehype-sanitize, plus a filter of `style` declarations); `src/markdown/html.test.ts` has a test for each rule.
+
+- **Tags:** `div`, `span`, `section`, `p`, `a`, `br`, `strong`, `em`, `b`, `i`, `img`, `figure`, `figcaption`, `details`, `summary`, tables, lists, `h1`–`h6`, `blockquote`, `code`, `pre`, and what markdown itself makes. `script`, `style`, `iframe`, `object`, `embed`, inline `svg`, forms and media elements are removed with their content; any other tag leaves its text.
+- **Attributes:** `style`, `class`, `href`, `title`, `alt`, `src`, `width`, `height`, `id` (not the app's own `root` and `main`). No `on*` handler.
+- **Addresses:** links may be relative, `#anchors`, `https:`, `http:`, `mailto:` or `tel:`; never `javascript:` or `data:`. Images load only from the site and its Supabase project, as in markdown: an image from another host becomes a link.
+- **`style`:** type, colour, spacing, border, flex and grid, sizing, `text-align`, `opacity`, `transform`, `transition`, `animation` and custom properties. Never `url()`, `image-set()`, `expression()`, `@import`, escapes or comments; `position` only `static` or `relative`. Write colours as theme tokens (`color: var(--signal)`) and the HTML follows the theme and dark mode.
+- **Vault images:** `<img src="hero-card.svg">` naming a file of the vault shows that file, signed like `![[hero-card.svg]]`, with the `<img>`'s own `style`, `class`, `width` and `height`. The page's own files are found by name; any other is looked up in `cms_media` by name. An animated SVG keeps its CSS animation (an `<img>` runs it, but never the SVG's scripts).
+- Markdown between HTML blocks works when blank lines separate them, as in Obsidian.
+
+The parser and the sanitizer load in a chunk of their own, only for a body with HTML, so the markdown chunk stays within its budget.
 
 ## Search engines and link previews
 
@@ -120,7 +138,7 @@ The app renders in the browser, and that has costs:
 
 ## Privacy
 
-An anonymous visitor gets no cookies and nothing in web storage, and the app makes no requests to third parties: fonts are bundled. After someone signs in, Supabase keeps their session in `localStorage`. That is needed for the sign-in and needs no consent banner. Share tokens (`?share=` or `#share=`) and the preview's lent `accessToken` are taken out of the address at once and kept in memory only. `npm run check:bundle` fails when a built module writes web storage or names a third-party host, other than the listed exceptions.
+An anonymous visitor gets no cookies and nothing in web storage, and the app makes no requests to third parties: fonts are bundled. After someone signs in, Supabase keeps their session in `localStorage`. That is needed for the sign-in and needs no consent banner. Share tokens (`?share=` or `#share=`) and the preview's lent `accessToken` are taken out of the address at once and kept in memory only. The footer's "Star on GitHub" is a plain link with no live star count, so a visitor's browser contacts GitHub only when they click it. `npm run check:bundle` fails when a built module writes web storage or names a third-party host, other than the listed exceptions.
 
 ## Budgets
 
@@ -131,6 +149,7 @@ An anonymous visitor gets no cookies and nothing in web storage, and the app mak
 | The markdown chunk (an entry's body: the markdown pipeline and its renderer), which loads beside the first page | 60 KB gzipped | `npm run size` |
 | The inline boot script in `index.html` | 2,400 bytes, 1,536 gzipped | `npm run build` (`vite/boot-inline.ts`) |
 | supabase-js | not in the first page | `npm run check:bundle` |
+| HTML in notes (rehype-raw and rehype-sanitize) | loaded only for a body with HTML, never with the first page | `src/markdown/markdown.ts` (`loadHtml`) |
 
 Supabase's client, sign-in, live updates and the component gallery load in their own chunks, after the first page. So does the warm-up: once the first page has painted, in idle time and one or two at a time, it reads the pages a reader is likely to open next (their CMS answer, their view's chunk and the view's other reads) into memory, the pages the current one links to first, so they open complete and without layout shift. In the preview that is every page of the site (up to 300), on a public site the menus' targets. Their images follow in a queue of their own, two at a time at low priority while the tab is visible, signed through the same signer as the views (so with the URL the page will render, never one about to expire) and fetched with `new Image()` into the HTTP cache (Storage answers a signed URL with `Expires` at the signature's end): in the preview the current page's own lazy images first, then the covers and card images of the pages it links to, then those of the other pages, then the rest of their images, at most 400 images a visit; on a public site only the first 12 covers and card images of the menus' pages (about 2.4 MB for the example's photos). A cap of bytes, counted at a byte per pixel since Storage does not tell the browser the size, only stops unusually large files. The warm-up waits while a navigation loads and does nothing with Save-Data or on 2G. The views, the validation of the CMS's answers (zod) and the markdown chunk with its stylesheet load in parallel with the first page's data; Shiki loads only for a page with code.
 

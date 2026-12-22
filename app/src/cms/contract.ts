@@ -31,6 +31,12 @@ export const shellSite = z.looseObject({
 	cover: text,
 	cover_alt: text,
 	home_path: text,
+	// API 2.4 (absent before: today's behaviour). The dark scheme's logo (same rules as `logo`); whether
+	// pages show their title block (false: the note's own `# …` is its title); whether the footer hides
+	// its "Built with osBase CMS" reference
+	logo_dark: z.optional(text),
+	show_titles: z.optional(z.nullable(z.boolean())),
+	hide_reference: z.optional(z.nullable(z.boolean())),
 });
 
 /** One menu item, as `cms_menus` has it. */
@@ -54,6 +60,9 @@ export const shellMenuItem = z.looseObject({
  *   @import and url() to other hosts removed); '' when nothing is set
  * - live: whether the site sends change broadcasts (the settings can turn them off)
  * - api_version: cms_api_version()
+ * - menu_orientation (2.4): { header: 'left' | 'middle' | 'right', footer: … }
+ * - sites[].logo_dark, show_titles, hide_reference (2.4)
+ * theme_css may set (2.4) --link, --font-size-base and --type-ratio, --measure, and @font-face rules.
  * An unknown site answers { sites: [], menus: [], theme_css: '', live: false, api_version }.
  */
 export const shell = z.looseObject({
@@ -62,6 +71,8 @@ export const shell = z.looseObject({
 	theme_css: z.string(),
 	live: z.boolean(),
 	api_version: z.string(),
+	// API 2.4: where each menu's items sit on wide screens, by menu key (default middle)
+	menu_orientation: z.optional(z.nullable(z.record(z.string(), z.string()))),
 });
 export type Shell = z.infer<typeof shell>;
 

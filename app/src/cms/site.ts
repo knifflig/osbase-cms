@@ -24,6 +24,11 @@ export function siteFor(shell: Shell, lang: string): SiteRow | undefined {
 	return shell.sites.find((s) => s.lang === lang) ?? mainSite(shell);
 }
 
+/** Whether pages show their title block (cms_site.show_titles; absent in a CMS before API 2.4: yes). */
+export function showsTitles(shell: Shell, lang: string): boolean {
+	return siteFor(shell, lang)?.show_titles !== false;
+}
+
 /** A language's home address: its own home page, else the main language's (cms_site.home_path). */
 export function homePath(shell: Shell, lang: string): string {
 	const site = siteFor(shell, lang);

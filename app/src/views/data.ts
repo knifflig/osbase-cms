@@ -190,6 +190,14 @@ export function mediaFor(keys: readonly string[]): Promise<Map<string, MediaRow>
 	});
 }
 
+/**
+ * The site's file with this name (case as written), for `<img src="hero-card.svg">` in a note's HTML
+ * whose page has no row of that name (src/markdown/html.ts); undefined when the reader may not see it.
+ */
+export function mediaNamed(name: string): Promise<MediaRow | undefined> {
+	return cached(`mediaNamed?${name}`, async () => (await read('cms_media', mediaRow, `name=${eq(name)}&order=key&limit=1`))[0]);
+}
+
 /** The content entries in `lang` whose link properties point at `path`, newest first. */
 export function postsLinkingTo(path: string, lang: string): Promise<ListEntry[]> {
 	return cached(`postsLinkingTo?${lang}\n${path}`, async () => {

@@ -1,8 +1,8 @@
 // The page's own contents (its h2 and h3) as links (the starter's components/site/on-this-page.tsx).
 // While the reader scrolls, the section in view is marked (aria-current and the signal colour). The links
-// are plain #id anchors (as are the body's footnote and [[#Heading]] links): in history mode the browser
-// scrolls to them; in hash mode the router takes a fragment without `#/` as an anchor of the current
-// page and keeps the route in front of it (src/router/router.ts, from the app core's review fixes on).
+// are plain #id anchors (as are the body's footnote and [[#Heading]] links); the router takes their clicks
+// in both modes and keeps the route in front of the anchor (src/router/router.ts): left to the browser,
+// they resolved against <base href> and led to the home page.
 import { useEffect, useState } from 'react';
 import { cx } from '@/lib/cx';
 import type { Heading } from '@/markdown/headings';

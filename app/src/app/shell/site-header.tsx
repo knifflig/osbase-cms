@@ -12,7 +12,7 @@ import { MobileNav } from '@/components/site/mobile-nav';
 import { ThemeToggle } from '@/components/site/theme-toggle';
 import { borrowing } from '@/auth/borrowed';
 import type { Shell } from '@/cms/contract';
-import { HEADER_MENU, menuTree } from '@/cms/menu';
+import { HEADER_MENU, menuOrientation, menuTree, type Orientation } from '@/cms/menu';
 import { homePath, siteFor } from '@/cms/site';
 import { textDirection } from '@/i18n/direction';
 import { useRouter } from '@/router/context';
@@ -22,6 +22,10 @@ import { SiteFavicon, SiteLogo } from '@/views/registry';
 // sign-in: its own chunk, so the first page's JavaScript stays within its budget
 const AccountButton = lazy(() => import('@/auth/account-button'));
 
+// the menu's place in the room between the title and the controls (the settings' Orientation); "safe"
+// keeps the start reachable when the items do not fit (the bar then collapses into the menu button)
+const PLACE: Record<Orientation, string> = { left: 'justify-start', middle: 'justify-center-safe', right: 'justify-end-safe' };
+
 export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lang: string; path: string; languages: ReactNode }) {
 	const t = useTranslations('Shell');
 	const auth = useTranslations('Auth');
@@ -30,6 +34,7 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 	const items = menuTree(shell.menus, lang, HEADER_MENU, router.href);
 	const wordmark = !!site?.logo && !!site.logo_wordmark;
 	const title = site?.title ?? '';
+	const orientation = menuOrientation(shell, HEADER_MENU);
 	return (
 		<header className="sticky top-0 z-40 border-b bg-background">
 			<HeaderBar className="group/bar page-width flex h-(--header-height) items-center gap-6">
@@ -52,7 +57,7 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 				</ErrorBoundary>
 				<div className="hidden min-w-0 flex-1 items-center justify-between gap-6 lg:flex">
 					{/* room for the focus outline at the edges; hidden (and out of the tab order) when it overflows */}
-					<div data-nav-slot className="-mx-1 -my-1 min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto px-1 py-1 group-data-collapsed/bar:invisible">
+					<div data-nav-slot data-orientation={orientation} className={`-mx-1 -my-1 flex min-w-0 flex-1 ${PLACE[orientation]} [scrollbar-width:none] overflow-x-auto px-1 py-1 group-data-collapsed/bar:invisible`}>
 						<DesktopNavLazy items={items} path={path} label={t('mainNav')} external={t('externalLink')} />
 					</div>
 					<div className="flex items-center gap-3">

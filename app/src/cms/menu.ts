@@ -7,6 +7,14 @@ export const FOOTER_MENU = 'footer';
 
 type MenuRow = Shell['menus'][number];
 
+export type Orientation = 'left' | 'middle' | 'right';
+
+/** Where a menu's items sit on wide screens (cms_shell.menu_orientation, API 2.4): middle unless set. */
+export function menuOrientation(shell: Pick<Shell, 'menu_orientation'>, menu: string): Orientation {
+	const value = shell.menu_orientation?.[menu];
+	return value === 'left' || value === 'right' ? value : 'middle';
+}
+
 export type MenuItem = {
 	label: string;
 	href: string;

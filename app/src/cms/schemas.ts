@@ -29,6 +29,10 @@ export const siteRow = z.looseObject({
 	cover_alt: text,
 	// the language's home page, else the main language's; null when the reader may read neither
 	home_path: text,
+	// API 2.4 (src/cms/contract.ts)
+	logo_dark: z.optional(text),
+	show_titles: z.optional(z.nullable(z.boolean())),
+	hide_reference: z.optional(z.nullable(z.boolean())),
 });
 export type SiteRow = z.infer<typeof siteRow>;
 

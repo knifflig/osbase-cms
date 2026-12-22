@@ -14,7 +14,7 @@ import type { Cms } from '@/cms/client';
 import type { Resolved } from '@/cms/schemas';
 import { scopeOf } from '@/cms/scope';
 import { shapeOf } from '@/cms/shapes';
-import { homeRedirect, langOf } from '@/cms/site';
+import { homeRedirect, langOf, showsTitles } from '@/cms/site';
 import { textDirection } from '@/i18n/direction';
 import { loadMessages, useMessages } from '@/i18n/messages';
 import { startLive } from '@/live/start';
@@ -173,13 +173,13 @@ function Site({ cms, prefetcher, onShown }: { cms: Cms; prefetcher: Prefetcher; 
 								<Problem error={error} />
 							</Suspense>
 						)}>
-						<Suspense fallback={<PageSkeleton shape={shapeOf(path, page)} />}>
+						<Suspense fallback={<PageSkeleton shape={shapeOf(path, page)} untitled={!showsTitles(shell, lang)} />}>
 							<View page={page} shell={shell} lang={lang} location={location} />
 							<Rendered location={location} ready={state.status === 'ready'} prefetcher={prefetcher} onShown={onShown} />
 						</Suspense>
 					</ErrorBoundary>
 				) : (
-					<PageSkeleton shape={shapeOf(path)} />
+					<PageSkeleton shape={shapeOf(path)} untitled={!showsTitles(shell, lang)} />
 				)}
 			</main>
 			<SiteFooter shell={shell} lang={lang} />

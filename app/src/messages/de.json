@@ -11,7 +11,11 @@
     "privacySettings": "Datenschutz-Einstellungen",
     "star": "Star",
     "templateOnGitHub": "die Vorlage obase-cms-starter auf GitHub",
-    "externalLink": "(andere Website, öffnet in neuem Tab)"
+    "externalLink": "(andere Website, öffnet in neuem Tab)",
+    "builtWith": "Erstellt mit osBase CMS in Obsidian",
+    "version": "v{version}",
+    "starOnGitHub": "Auf GitHub einen Stern geben",
+    "reference": "Über diese Website"
   },
   "Language": {
     "label": "Sprache"
