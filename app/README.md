@@ -87,6 +87,23 @@ In preview mode (`"preview": true`) inside a frame, the app tells the parent fra
 
 The app also runs in a sandboxed frame without `allow-same-origin` (an opaque origin), where every access to `localStorage` and `sessionStorage` throws: it then reads anonymously, or with the lent `accessToken`, and stores nothing.
 
+## Design and theme
+
+The app looks like the [obase-cms-starter](https://github.com/knifflig/obase-cms-starter) template (its `app/globals.css` at `cfe1dd1`): neutral ink on white, one signal blue, hairline rules, Schibsted Grotesk for headings and text, JetBrains Mono for code. The tokens are in `src/styles.css`; components read only their names.
+
+The site's theme (the plugin's theme settings, sent as `theme_css` by `cms_shell`) sets on `:root`:
+
+| Token | Used for |
+|---|---|
+| `--ground`, `--ink`, `--ink-muted` | the page's background, its text, secondary text |
+| `--signal` | the current menu item, focus, link hover |
+| `--rule`, `--raised` | hairlines, the one raised surface (code, image wells, callouts) |
+| `--primary`, `--primary-foreground` | buttons |
+| `--radius` | corners |
+| `--font-display`, `--font-body`, `--font-code`, `--font-ui` | headings, running text, code, and menus, buttons and labels (`--font-ui` is `--font-body` unless set) |
+
+Every surface reads these, also the skeleton in `index.html` before the app has mounted. `e2e/theme.spec.ts` checks it with a theme that sets them all.
+
 ## Search engines and link previews
 
 The app renders in the browser, and that has costs:
