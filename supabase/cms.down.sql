@@ -25,6 +25,7 @@ drop function if exists public.cms_shared(text, text);
 drop function if exists public.cms_api_version();
 drop function if exists public.cms_shell(text);
 drop function if exists public.cms_note_paths(text);
+drop function if exists public.cms_site_key(text);
 drop function if exists public.cms_sitemap(text, text);
 drop function if exists public.cms_feed(text, text, text);
 drop view if exists public.cms_paths, public.cms_relations, public.cms_entries, public.cms_issues, public.cms_links, public.cms_media,

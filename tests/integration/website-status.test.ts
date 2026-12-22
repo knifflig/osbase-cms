@@ -13,6 +13,7 @@ import { readShell } from '../../src/adapters/jump';
 import { WebsiteServerError } from '../../src/core/errors';
 import { SETUP_SQL } from '../../src/core/sql/bundle';
 import { checksumUrl, zipUrl } from '../../src/core/website/release';
+import { fromBase64url } from '../../src/core/website/url';
 import { LOOKUP_FAILED, WebsitePreview } from '../../src/features/website/preview';
 import { REQUIRED_API } from '../../src/features/website/setup-steps';
 import { FindingsModal } from '../../src/features/check/findings-modal';
@@ -55,10 +56,16 @@ function jump() {
 		rows: ROWS as unknown[],
 		/** cms_note_paths rejects (offline). */
 		pathsThrow: false,
+		/** What cms_site_key answers: by default the vault is no site yet (the key from the vault id is used). */
+		siteKey: { data: null as unknown, error: null as unknown },
+		/** The sites cms_shell and cms_note_paths were asked for. */
+		sites: [] as unknown[],
 	};
 	const client = {
 		auth: { getSession: async () => ({ data: { session: state.token === null ? null : { access_token: state.token, expires_at: 2_000_000_000 } }, error: null }) },
-		rpc: async (fn: string) => {
+		rpc: async (fn: string, args: Record<string, unknown>) => {
+			if (fn === 'cms_site_key') return state.siteKey;
+			state.sites.push(args['p_site']);
 			if (fn === 'cms_shell') {
 				state.shellCalls++;
 				if (state.shellGate !== null) await state.shellGate;
@@ -300,6 +307,26 @@ describe('the setup helper', () => {
 		await plugin.website.refreshToken();
 		await settle();
 		expect(frame(view)).not.toBeNull();
+		await plugin.website.stop();
+	});
+
+	test('a vault registered under its own key (dev): the setup helper checks that site and the website loads it', async ({ app, plugin }) => {
+		fakeServer(plugin);
+		const j = jump();
+		j.state.siteKey = { data: 'dev', error: null };
+		j.state.shell = { data: { ...SHELL, sites: [{ site: 'dev', lang: 'en', main: true, home_path: '/en/' }] }, error: null };
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		const view = await openPreview(app, await app.note('pages/home.md'));
+		expect(frame(view)).not.toBeNull();
+		expect(j.state.sites.length).toBeGreaterThan(0);
+		expect(new Set(j.state.sites)).toEqual(new Set(['dev']));
+		const config = JSON.parse(fromBase64url(/&cms=([\w-]+)$/.exec(frame(view)!.src)![1]!)) as { site: string };
+		expect(config.site).toBe('dev');
+		// registered under the key from the vault id: the same
+		j.state.siteKey = { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.cms_site_key' } };
+		j.state.sites = [];
+		expect((await plugin.website.setup.check()).steps.every((s) => s.status === 'done')).toBe(true);
+		expect(j.state.sites).toEqual(['crumb-co']);
 		await plugin.website.stop();
 	});
 

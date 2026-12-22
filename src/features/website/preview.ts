@@ -8,7 +8,8 @@
  *  - Mobile: the build in the app's cache folder (the plugin's folder without Capacitor's Filesystem),
  *    loaded from a blob: page whose <base href> is that folder (src/adapters/website-host.ts).
  *
- * The Supabase URL, the publishable key and the vault id come from SupaBase Jump, and so does the editor's
+ * The Supabase URL, the publishable key and the vault id come from SupaBase Jump (the site key is the one
+ * the vault is registered under: ./site-key.ts), and so does the editor's
  * access token while Jump is signed in (src/adapters/jump.ts): the frame shows drafts without a second
  * sign-in, and gets a new token shortly before the old one expires (Jump is asked again every minute
  * while it is signed out, so a later sign-in reaches open previews; they reload for it, as the app
@@ -25,13 +26,14 @@ import { themeCss } from '../../core/settings/theme-css';
 import { NotePaths } from '../../core/website/lookup';
 import { portCandidates } from '../../core/website/port';
 import { mayRefresh, tokenRefreshDelay, withBase } from '../../core/website/preview';
-import { type AppConfig, homePath, localOrigin, servedConfig, siteKey } from '../../core/website/url';
+import { type AppConfig, homePath, localOrigin, servedConfig } from '../../core/website/url';
 import { logger } from '../../log/logger';
 import { errorData } from '../../log/record';
 import type OsbaseCmsPlugin from '../../main';
 import type { BuildInfo } from './build-info';
 import { checkCustomApp, type CustomAppCheck, prepareBuild } from './build';
 import { WebsiteSetup } from './setup-steps';
+import { SiteKeys } from './site-key';
 
 const log = logger('website');
 
@@ -95,6 +97,8 @@ export class WebsitePreview {
 	private timer: number | null = null;
 	private lookup: { site: string; paths: NotePaths; at: number } | null = null;
 	private loading: Promise<PathsRead> | null = null;
+	/** The key this vault's site is registered under (asked once per vault id). */
+	readonly siteKeys: SiteKeys;
 	/** The setup helper's checks and fixes. */
 	readonly setup: WebsiteSetup;
 	private themeListeners = new Set<ThemeListener>();
@@ -115,7 +119,8 @@ export class WebsitePreview {
 		/** Whether an opaque frame runs the website on this device (src/adapters/website-host.ts). */
 		private readonly probe: (store: BuildStore, dir: string) => Promise<{ isolated: boolean; reason: string }> = (store, dir) => probeIsolation(store, dir),
 	) {
-		this.setup = new WebsiteSetup(plugin);
+		this.siteKeys = new SiteKeys(plugin.app);
+		this.setup = new WebsiteSetup(plugin, this.siteKeys);
 	}
 
 	/** The probe's answer, asked once per plugin load on mobile, before the first preview. */
@@ -198,7 +203,8 @@ export class WebsitePreview {
 		if (jump.anonKey === null) throw new WebsiteSetupError('supabase', 'publishable key');
 		if (jump.vaultId === null) throw new WebsiteSetupError('supabase', 'vault ID');
 		const token = await jumpAccessToken(this.plugin.app);
-		const config: AppConfig = { supabaseUrl: jump.supabaseUrl.replace(/\/+$/, ''), key: jump.anonKey, site: siteKey(jump.vaultId), preview: true, router: 'hash' };
+		const site = await this.siteKeys.key(jump.vaultId);
+		const config: AppConfig = { supabaseUrl: jump.supabaseUrl.replace(/\/+$/, ''), key: jump.anonKey, site, preview: true, router: 'hash' };
 		if (token !== null) config.accessToken = token.accessToken;
 		this.served = servedConfig(config);
 		this.expiresAt = token?.expiresAt ?? null;
@@ -306,9 +312,9 @@ export class WebsitePreview {
 		}
 	}
 
-	private site(): string | null {
+	private async site(): Promise<string | null> {
 		const id = getJumpStatus(this.plugin.app).vaultId;
-		return id === null ? null : siteKey(id);
+		return id === null ? null : this.siteKeys.key(id);
 	}
 
 	/**
@@ -317,7 +323,7 @@ export class WebsitePreview {
 	 * can't load and offers Try again).
 	 */
 	async addressOf(file: string): Promise<string | null | typeof LOOKUP_FAILED> {
-		const site = this.site();
+		const site = await this.site();
 		if (site === null) return null;
 		const known = (await this.paths(site, false)).paths?.addressOf(file) ?? null;
 		if (known !== null) return known;
@@ -327,7 +333,7 @@ export class WebsitePreview {
 
 	/** The note (vault path) of an address; null when none is known. */
 	async noteAt(address: string): Promise<string | null> {
-		const site = this.site();
+		const site = await this.site();
 		if (site === null) return null;
 		return (await this.paths(site, false)).paths?.noteAt(address) ?? (await this.paths(site, true)).paths?.noteAt(address) ?? null;
 	}

@@ -59,7 +59,7 @@ describe('Show on website', function () {
 				connection: {
 					client: {
 						auth: { getSession: async () => ({ data: { session: { access_token: 'e2e-token', expires_at: 4_000_000_000 } }, error: null }) },
-						rpc: async (fn: string) => ({ data: fn === 'cms_shell' ? shell : rows, error: null }),
+						rpc: async (fn: string) => ({ data: fn === 'cms_site_key' ? 'e2e-vault' : fn === 'cms_shell' ? shell : rows, error: null }),
 					},
 				},
 			};

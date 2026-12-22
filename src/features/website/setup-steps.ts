@@ -1,8 +1,8 @@
 /**
  * The setup helper's checks and fixes (the page: src/ui/views/status.ts; the order and the next-step
  * rule: src/core/website/setup.ts). Every check goes through the existing adapters: which plugins are
- * installed and on (src/adapters/internals.ts), SupaBase Jump's settings and sign-in, and one call of
- * `cms_shell` through Jump's client (src/adapters/jump.ts), so no Jump table is touched; and, while a
+ * installed and on (src/adapters/internals.ts), SupaBase Jump's settings and sign-in, the site's key
+ * (`cms_site_key`, ./site-key.ts) and one call of `cms_shell` through Jump's client (src/adapters/jump.ts), so no Jump table is touched; and, while a
  * custom app is in use, whether its release can be used (WebsitePreview.checkCustomApp: the optional
  * last step).
  */
@@ -13,11 +13,11 @@ import { customAppActive } from '../../core/settings/defaults';
 import { SETUP_SQL } from '../../core/sql/bundle';
 import { registerSiteSql } from '../../core/sql/register';
 import { apiVersionOf, type AppCheck, customAppCheck, type SetupFix, type SetupProgress, setupProgress, shellChecks, type StepCheck, UNREACHABLE } from '../../core/website/setup';
-import { siteKey } from '../../core/website/url';
 import { logger } from '../../log/logger';
 import type OsbaseCmsPlugin from '../../main';
 import { showSql } from '../setup/setup';
 import { autosetup } from '../structure/manage';
+import type { SiteKeys } from './site-key';
 
 const log = logger('website');
 
@@ -30,7 +30,11 @@ export class WebsiteSetup {
 	/** The step and hint logged last, so a check repeated while nothing changed logs nothing. */
 	private logged: string | null = null;
 
-	constructor(private readonly plugin: OsbaseCmsPlugin) {}
+	constructor(
+		private readonly plugin: OsbaseCmsPlugin,
+		/** The key the vault's site is registered under (asked anew on every check, so a site registered meanwhile is found). */
+		private readonly siteKeys: SiteKeys,
+	) {}
 
 	/**
 	 * Checks the steps in order up to the first that is not done. Never throws: a check that throws is
@@ -66,7 +70,7 @@ export class WebsiteSetup {
 		const jump = getJumpStatus(app);
 		const hint = jump.supabaseUrl === null ? 'no-url' : jump.anonKey === null ? 'no-key' : jump.vaultId === null ? 'no-vault-id' : jump.syncConfig === false ? 'sync-off' : null;
 		if (hint !== null || jump.vaultId === null) return [...checks, { id: 'connected', ok: false, hint: hint ?? 'no-vault-id' }];
-		const shell = (await jumpAccessToken(app)) === null ? null : await readShell(app, siteKey(jump.vaultId));
+		const shell = (await jumpAccessToken(app)) === null ? null : await readShell(app, await this.siteKeys.key(jump.vaultId, true));
 		if (shell === null) return [...checks, { id: 'connected', ok: false, hint: 'signed-out' }];
 		const database = shellChecks(shell, REQUIRED_API);
 		const all = [...checks, { id: 'connected', ok: true } as StepCheck, ...database];

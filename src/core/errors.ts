@@ -37,6 +37,7 @@ export type ErrorCode =
 	| 'website-supabase'
 	| 'website-host'
 	| 'website-lookup'
+	| 'website-site-key'
 	| 'website-no-note'
 	| 'website-previews-off'
 	| 'website-download'
@@ -298,6 +299,18 @@ export class NoteLookupError extends CmsError {
 
 	constructor(site: string, cause?: unknown) {
 		super(`Could not read the addresses of the notes of ${site}.`, 'Could not find the page of this note; the website shows its home page.', { site }, cause);
+	}
+}
+
+/**
+ * cms_site_key could not be read through SupaBase Jump's sign-in (an older database without it, offline):
+ * logged at debug; the plugin uses the key made from the vault id instead.
+ */
+export class SiteKeyLookupError extends CmsError {
+	readonly code = 'website-site-key';
+
+	constructor(vaultId: string, cause?: unknown) {
+		super(`Could not read the site key of vault ${vaultId}.`, 'Could not find the website of this vault; check that SupaBase Jump is signed in, then try again.', { vault: vaultId }, cause);
 	}
 }
 

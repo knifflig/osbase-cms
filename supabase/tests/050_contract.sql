@@ -5,9 +5,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(18);
+select plan(19);
 
-select is(public.cms_api_version(), '2.2', 'the API version this file pins');
+select is(public.cms_api_version(), '2.3', 'the API version this file pins');
 
 select set_eq($$select table_name::text from information_schema.views where table_schema = 'public' and table_name like 'cms\_%'$$,
   array['cms_collections', 'cms_entries', 'cms_issues', 'cms_links', 'cms_logs', 'cms_media', 'cms_menus', 'cms_paths', 'cms_redirects',
@@ -21,7 +21,7 @@ select set_eq($$select p.proname || '(' || pg_get_function_identity_arguments(p.
         'cms_shared(p_token text, p_path text) jsonb',
         'cms_shares(p_site text) TABLE(id uuid, path text, title text, email text, link boolean, created_at timestamp with time zone, expires_at timestamp with time zone)',
         'cms_unshare(p_id uuid) boolean', 'cms_shell(p_site text) jsonb',
-        'cms_note_paths(p_site text) TABLE(file_path text, path text, lang text)',
+        'cms_note_paths(p_site text) TABLE(file_path text, path text, lang text)', 'cms_site_key(p_vault text) text',
         'cms_sitemap(site text, apikey text) "*/*"', 'cms_feed(site text, lang text, apikey text) "*/*"'],
   'the functions of the API');
 
@@ -50,8 +50,9 @@ select columns_are('public', 'cms_tags', array['site', 'lang', 'tag', 'entries']
 
 -- the answers of cms_resolve that need no data
 select is(public.cms_resolve('nowhere', '/'), '{"kind": "not-found"}', 'cms_resolve: not-found for an unknown site');
-select is(public.cms_shell('nowhere'), '{"sites": [], "menus": [], "theme_css": "", "live": false, "api_version": "2.2"}',
+select is(public.cms_shell('nowhere'), '{"sites": [], "menus": [], "theme_css": "", "live": false, "api_version": "2.3"}',
   'cms_shell: empty for an unknown site');
+select is(public.cms_site_key('nowhere'), null, 'cms_site_key: null for a vault that is no site');
 
 select * from finish();
 rollback;

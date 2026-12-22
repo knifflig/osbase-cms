@@ -1,4 +1,4 @@
--- The website's API 2.2: cms_shell (everything a site needs to start, as the reader may see it), the
+-- The website's API 2.3: cms_shell (everything a site needs to start, as the reader may see it), the
 -- theme (normalising as src/core/settings/theme.ts, the CSS, its cleaning), cms_sitemap and cms_feed
 -- (XML; drafts, members-only and noindex never appear) and the change broadcasts (the public topic
 -- never names what only editors or members read; the editors' topic and its policy; the setting live;
@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(82);
+select plan(87);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -178,8 +178,8 @@ select ok(public.cms_shell('web') ->> 'theme_css' like '%h1 { color: red; backgr
           and public.cms_shell('web') ->> 'theme_css' not like '%example%',
   'and the custom CSS, without anything from another host');
 select is(public.cms_shell('web') -> 'live', 'true', 'live updates are on by default');
-select is(public.cms_shell('web') ->> 'api_version', '2.2', 'with the API version');
-select is(public.cms_shell('nowhere'), '{"sites": [], "menus": [], "theme_css": "", "live": false, "api_version": "2.2"}',
+select is(public.cms_shell('web') ->> 'api_version', '2.3', 'with the API version');
+select is(public.cms_shell('nowhere'), '{"sites": [], "menus": [], "theme_css": "", "live": false, "api_version": "2.3"}',
   'an unknown site: empty');
 reset role;
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
@@ -355,6 +355,22 @@ set local role anon;
 select is((select count(*) from public.cms_note_paths('web')), 0::bigint, 'cms_note_paths: anyone not signed in gets none');
 select lives_ok($$select * from public.cms_note_paths('nowhere') union all select * from public.cms_note_paths(null)$$,
   'cms_note_paths: an unknown site is no error');
+reset role;
+
+-- cms_site_key: the key a vault is registered under (w1 is the site 'web', not 'w1'), for its owner only
+select pg_temp.sign_in('00000000-0000-0000-0000-0000000000a1');
+set local role authenticated;
+select is(public.cms_site_key('w1'), 'web', 'cms_site_key: the owner gets the key the vault is registered under');
+select is(public.cms_site_key('w9'), null, 'cms_site_key: a vault that is not registered has none');
+select lives_ok($$select public.cms_site_key(null)$$, 'cms_site_key: a null is no error');
+reset role;
+select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
+set local role authenticated;
+select is(public.cms_site_key('w1'), null, 'cms_site_key: another user gets nothing for the vault');
+reset role;
+select pg_temp.sign_out();
+set local role anon;
+select is(public.cms_site_key('w1'), null, 'cms_site_key: anyone not signed in gets nothing');
 reset role;
 
 -- live off: nothing is sent, also not when the settings change

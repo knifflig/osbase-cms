@@ -73,6 +73,7 @@ drop function if exists public.cms_shared(text, text);
 drop function if exists public.cms_api_version();
 drop function if exists public.cms_shell(text);
 drop function if exists public.cms_note_paths(text);
+drop function if exists public.cms_site_key(text);
 drop function if exists public.cms_sitemap(text, text);
 drop function if exists public.cms_feed(text, text, text);
 do $$ begin
@@ -3010,6 +3011,18 @@ $$;
 revoke all on function public.cms_note_paths(text) from public, anon, authenticated;
 grant execute on function public.cms_note_paths(text) to anon, authenticated;
 
+-- For the site's owner (cms.can_edit): the key the site of a synced vault is registered under
+-- (supabase.rpc('cms_site_key', {p_vault})). A site may have a key of its own (cms.register_site(vault,
+-- key)), so the plugin asks with SupaBase Jump's vault id instead of assuming the key made from it.
+-- Only the owner, as cms_note_paths: vault ids are not public, and nobody else needs to map one to a
+-- site. Anyone else, a vault that is no site and a null: null. Never raises.
+create function public.cms_site_key(p_vault text) returns text
+language sql stable security definer set search_path = '' as $$
+  select s.key from cms.sites s where s.vault_id = p_vault and cms.can_edit(s.vault_id);
+$$;
+revoke all on function public.cms_site_key(text) from public, anon, authenticated;
+grant execute on function public.cms_site_key(text) to anon, authenticated;
+
 -- whether a published members-only entry has this address, or had it (an old address or an alias):
 -- lets cms_resolve tell a reader who is not a member to sign in. Says nothing else about the entry.
 -- (security definer: it sees every redirect, also those a non-member's cms_redirects hides)
@@ -3028,7 +3041,7 @@ grant execute on function cms.members_only_at(text, text) to anon, authenticated
 -- (a rename, a removal, a new meaning) raises MAJOR. A website checks MAJOR when it builds.
 -- supabase/tests/050_contract.sql pins the API to this version.
 create function public.cms_api_version() returns text
-language sql immutable set search_path = '' as $$ select '2.2' $$;
+language sql immutable set search_path = '' as $$ select '2.3' $$;
 grant execute on function public.cms_api_version() to anon, authenticated;
 
 -- What is at an address, in one call (supabase.rpc('cms_resolve', {p_site, p_path})). The address is

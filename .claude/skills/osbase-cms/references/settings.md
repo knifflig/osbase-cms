@@ -376,7 +376,8 @@ plugin** → **Database**):
    history and shares are kept. An older schema is refused: run the removal SQL first.
 3. Sync the vault once, then **Show registration SQL**, copy it and run it: `select
    cms.register_site('<vault id>');` makes the vault a site. The site's public key is the slugified vault
-   ID (a second argument sets another key).
+   ID (a second argument sets another key; the plugin's preview and setup helper find either through
+   `cms_site_key`).
 
 New attachments (pasted or dropped) of a CMS note go to its area's attachments folder, created when
 needed: a page's to `pages/_attachments`, a content note's to its base's (`content/posts/_attachments`)

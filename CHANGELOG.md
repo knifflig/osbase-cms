@@ -29,11 +29,12 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - A page in the preview for a note that isn't on your website, saying why and what to do, and one for a website that can't load (for example offline), with **Try again**
 - The preview's pages (Set up your website, not on the website, can't load) have the website app's design and follow the theme settings and Obsidian's light or dark mode, also with a custom app. A custom app that can't be used adds the step **Custom app works** to the checklist, with **Check again** and **Use the app osBase CMS delivers**
 - A sitemap (`cms_sitemap`) and an RSS feed per language (`cms_feed`), served as XML by your Supabase project
+- A site registered under a key of its own (`cms.register_site('<vault id>', '<key>')`) works in the preview and the setup helper: the plugin asks the database which key the vault is registered under, and uses the key made from the vault ID only while it can't say (SupaBase Jump signed out, the vault not registered yet, an older database)
 
 ### Changed
 
 - `updated` is set by the database from each note's history. The property `updated` is no longer read (Check this note reports it as `not-registered`); remove it from your notes. Only `date` and `expires` decide when a note is public
-- The website API is version 2.2. It adds `cms_shell` (site, menus and theme in one request), `cms_sitemap`, `cms_feed`, `cms_note_paths` (the address of every note, for the site's editors) and the change broadcasts
+- The website API is version 2.3. It adds `cms_shell` (site, menus and theme in one request), `cms_sitemap`, `cms_feed`, `cms_note_paths` (the address of every note, for the site's editors), `cms_site_key` (the key a vault's site is registered under, for its owner) and the change broadcasts
 - The plugin now uses the network, for the website preview only: it downloads the website from the GitHub release once per version and checks its SHA-256, keeps it in the device's cache folder outside the vault (builds no vault on the device used for 30 days are removed), serves it on `127.0.0.1` on a computer (ports 47000–47999), and asks your Supabase project for the addresses of your notes through SupaBase Jump's sign-in. The README lists it under Network use
 - The setup SQL is one file per database version, and each new version updates the earlier ones in place
 - The settings page Features is now Other features; publishing has its own page

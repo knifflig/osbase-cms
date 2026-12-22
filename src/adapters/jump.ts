@@ -9,13 +9,14 @@
  *    `deviceName`, `lastSyncTime`;
  *  - `plugin.connection.client`: the supabase-js client Jump signs in with (null while signed out;
  *    autoRefreshToken on). Used: `auth.getSession()`, of whose session only `access_token` and
- *    `expires_at` are read, `rpc('cms_note_paths')` and `rpc('cms_shell')` (the setup helper's database check).
+ *    `expires_at` are read, `rpc('cms_site_key')` (the key the vault's site is registered under), `rpc('cms_note_paths')` and
+ *    `rpc('cms_shell')` (the setup helper's database check).
  * Never read: Jump's stored access token secret, its password and the session's refresh token. The
  * access token goes only into the preview frame's fragment and is never logged or stored; the email is
  * only shown in the settings, never logged.
  */
 import type { App } from 'obsidian';
-import { NoteLookupError } from '../core/errors';
+import { NoteLookupError, SiteKeyLookupError } from '../core/errors';
 import { type NotePathRow, noteRows } from '../core/website/lookup';
 import type { ShellAnswer } from '../core/website/setup';
 
@@ -120,6 +121,25 @@ export async function jumpAccessToken(app: App): Promise<JumpToken | null> {
 	const { access_token: token, expires_at: expires } = session as { access_token?: unknown; expires_at?: unknown };
 	if (typeof token !== 'string' || token === '') return null;
 	return { accessToken: token, expiresAt: typeof expires === 'number' && Number.isFinite(expires) ? expires : null };
+}
+
+/**
+ * The key of the site this vault is registered under, from `public.cms_site_key(vault)` through Jump's
+ * signed-in client (only the site's owner gets it): `{ key }`, with key null when the vault is no site
+ * (or the database answered something else); null when Jump is not signed in. Throws SiteKeyLookupError
+ * (an older database without the function: PGRST202; offline).
+ */
+export async function readSiteKey(app: App, vaultId: string): Promise<{ key: string | null } | null> {
+	const client = jumpClient(app);
+	if (client === null) return null;
+	let answer: { data?: unknown; error?: unknown };
+	try {
+		answer = await client.rpc('cms_site_key', { p_vault: vaultId });
+	} catch (e) {
+		throw new SiteKeyLookupError(vaultId, e);
+	}
+	if (answer.error !== null && answer.error !== undefined) throw new SiteKeyLookupError(vaultId, answer.error);
+	return { key: typeof answer.data === 'string' && answer.data !== '' ? answer.data : null };
 }
 
 /**
