@@ -174,9 +174,12 @@
  * The preview's status page (src/ui/views/status.ts): the setup helper, "not on the website" and
  * "can't load". This element is the host of its shadow root; the page inside has the website app's own
  * design and the site's theme (src/ui/views/status-shadow.ts, app/src/status/status.css), not these styles.
+ * Contained (size, layout, paint, style): nothing inside, not even a fixed-position rule of the theme's
+ * custom CSS, is drawn outside it over Obsidian's workspace.
  */
 .osbase-cms-website-status {
 	height: 100%;
+	contain: strict;
 }
 
 /* the website preview's isolation probe (src/adapters/website-host.ts): never shown */

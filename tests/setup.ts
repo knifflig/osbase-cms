@@ -23,7 +23,12 @@ class FakeImage {
 
 /** A constructed stylesheet (the status pages' shadow root, src/ui/views/status-shadow.ts): keeps its text. */
 export class FakeStyleSheet {
+	/** How many were made (tests check that redraws make none). */
+	static made = 0;
 	text = '';
+	constructor() {
+		FakeStyleSheet.made++;
+	}
 	replaceSync(text: string): void {
 		this.text = text;
 	}

@@ -172,9 +172,11 @@ describe('Show on website', function () {
 		const style = await browser.executeObsidian(({ app }) => {
 			const host = app.workspace.getLeavesOfType('osbase-cms-website')[0]?.view.containerEl.querySelector('.osbase-cms-website-status');
 			const scope = host?.shadowRoot?.querySelector('.osbase-cms-status-scope');
-			return { sheets: host?.shadowRoot?.adoptedStyleSheets.length ?? 0, font: scope === null || scope === undefined ? '' : getComputedStyle(scope).fontFamily };
+			return { sheets: host?.shadowRoot?.adoptedStyleSheets.length ?? 0, font: scope === null || scope === undefined ? '' : getComputedStyle(scope).fontFamily, contain: host === null || host === undefined ? '' : getComputedStyle(host).contain };
 		});
 		expect(style.sheets).toBe(2);
+		// contained: the theme's custom CSS can't draw over Obsidian's workspace
+		expect(style.contain).toBe('strict');
 		expect(style.font).toContain('Schibsted Grotesk Variable');
 		expect(await preview()).toBeNull();
 		// Home page: the website at its home, in place of the page

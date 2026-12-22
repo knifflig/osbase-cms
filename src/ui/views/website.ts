@@ -411,16 +411,15 @@ export class WebsiteView extends ItemView {
 	}
 
 	/**
-	 * The element a status page is drawn in, inside the status page's shadow root (made once, with the
-	 * theme of the settings and Obsidian's light or dark): the frame, if loaded, is hidden behind it.
+	 * The element a status page is drawn in, inside the status page's shadow root (made once and kept
+	 * while status pages follow each other, with the theme of the settings and Obsidian's light or
+	 * dark): the frame, if loaded, is hidden behind it.
 	 */
 	private statusHost(): HTMLElement {
 		this.frame?.toggle(false);
 		// without a loaded frame the page is all there is (a frame given up by reload goes too)
 		if (this.frame === null) {
-			this.contentEl.empty();
-			this.statusEl = null;
-			this.shadow = null;
+			for (const el of Array.from(this.contentEl.children)) if (el !== this.statusEl) el.remove();
 		}
 		if (this.statusEl === null || this.shadow === null) {
 			this.statusEl = this.contentEl.createDiv({ cls: 'osbase-cms-website-status' });

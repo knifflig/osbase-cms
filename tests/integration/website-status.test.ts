@@ -623,6 +623,7 @@ describe('the status pages stay right when things go wrong', () => {
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
 		const view = await openPreview(app, null);
 		const timers: number[] = [];
+		class PopoutSheet extends FakeStyleSheet {}
 		const popout = {
 			setTimeout: (fn: () => void, ms: number) => {
 				timers.push(ms);
@@ -631,7 +632,7 @@ describe('the status pages stay right when things go wrong', () => {
 			},
 			setInterval: (fn: () => void, ms: number) => window.setInterval(fn, ms),
 			clearInterval: (id: number) => window.clearInterval(id),
-			CSSStyleSheet: FakeStyleSheet,
+			CSSStyleSheet: PopoutSheet,
 			addEventListener: () => undefined,
 			removeEventListener: () => undefined,
 		};
@@ -639,6 +640,12 @@ describe('the status pages stay right when things go wrong', () => {
 		await click(view, 'Check again');
 		expect(timers).toEqual([50]);
 		expect(liveRegion(view)?.text).toBe('3 of 5 done. Next: Set up the database.');
+		// the page's stylesheets are the pop-out window's own (a sheet can't be shared across documents)
+		const host = find(view, (e) => e.cls === 'osbase-cms-website-status')!;
+		const sheets = host.shadowRoot!.adoptedStyleSheets;
+		expect(sheets).toHaveLength(2);
+		for (const sheet of sheets) expect(sheet).toBeInstanceOf(PopoutSheet);
+		expect((sheets[0] as FakeStyleSheet).text).toContain('.osbase-cms-status-step');
 		await (view as unknown as { onClose: () => Promise<void> }).onClose();
 		await plugin.website.stop();
 	});
@@ -712,6 +719,42 @@ describe("the status pages in the website's design", () => {
 		// a page drawn later starts dark
 		await click(view, 'Check again');
 		expect(sheets(view).host.attrs['data-theme']).toBe('dark');
+		await plugin.website.stop();
+	});
+
+	test('redraws keep the host, its shadow root and its sheets; the app sheet is made once per window', async ({ app, plugin }) => {
+		fakeServer(plugin);
+		const view = await openPreview(app, null);
+		const host = sheets(view).host;
+		const shadow = host.shadowRoot!;
+		const [design, theme] = shadow.adoptedStyleSheets;
+		const made = FakeStyleSheet.made;
+		/** The status hosts in the view (the mock keeps removed elements, flagged). */
+		const hosts = (): El[] => {
+			const all = (e: El): El[] => [...(e.cls === 'osbase-cms-website-status' && !e.removed ? [e] : []), ...e.children.flatMap(all)];
+			return all(root(view));
+		};
+		// the setup helper again, a theme change, light or dark, a reload
+		await click(view, 'Check again');
+		await click(view, 'Check again');
+		plugin.settings.theme.preset = 'forest';
+		await plugin.saveSettings();
+		app.workspace.trigger('css-change');
+		await view.reload();
+		expect(text(view)).toContain('Set up your website');
+		expect(hosts()).toHaveLength(1);
+		expect(hosts()[0]).toBe(host);
+		expect(host.shadowRoot).toBe(shadow);
+		expect(shadow.adoptedStyleSheets[0]).toBe(design);
+		expect(shadow.adoptedStyleSheets[1]).toBe(theme);
+		expect((theme as FakeStyleSheet).text).toContain('--ground:light-dark(#f7f8f3');
+		expect(FakeStyleSheet.made).toBe(made);
+		// a second view in the same window: the same app sheet, a theme sheet of its own
+		const other = await openPreview(app, null);
+		const [design2, theme2] = sheets(other).host.shadowRoot!.adoptedStyleSheets;
+		expect(design2).toBe(design);
+		expect(theme2).not.toBe(theme);
+		expect(FakeStyleSheet.made).toBe(made + 1);
 		await plugin.website.stop();
 	});
 });
