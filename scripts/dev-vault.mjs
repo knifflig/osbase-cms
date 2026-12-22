@@ -414,8 +414,24 @@ async function applySeed(seedDir) {
 		if (size > 2_000_000) await flush();
 	}
 	await flush();
-	// let Jump notice the changes before waiting for it to be idle again
-	await sleep(5000);
+	// Jump queues each deletion and drops the path from its sync state once the server has it: wait for
+	// that, so a restart cannot leave a removed file live on the server (after a restart Jump's own
+	// guard holds back many deletions at once and asks first)
+	const pending = await evaluate(`(async () => {
+		const sync = app.plugins.plugins['${JUMP_ID}']?.sync;
+		if (!sync?.state?.paths) return ['SupaBase Jump has no sync state'];
+		const removed = new Set(${JSON.stringify(diff.remove)});
+		let left = [];
+		for (let i = 0; i < 240; i++) {
+			const known = new Set(sync.state.paths());
+			left = [...removed].filter((p) => known.has(p));
+			if (left.length === 0) break;
+			await new Promise((r) => setTimeout(r, 500));
+		}
+		return left;
+	})()`);
+	if (pending.length > 0) throw new Error(`SupaBase Jump did not send these deletions in 2 minutes: ${pending.join(', ')}`);
+	await sleep(3000);
 	await waitOnline();
 	return { removed: diff.remove.length, written: diff.write.length, folders: diff.folders.length };
 }
