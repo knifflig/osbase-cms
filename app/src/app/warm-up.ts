@@ -1,11 +1,16 @@
 // The background warm-up: once the first page's view has rendered and its own reads are in, while the browser is idle, the app reads the
 // pages a reader is likely to open into the in-memory caches (the page's cms_resolve answer in
 // src/cms/pages.ts, its view's chunk, and the view's other reads in src/views/data.ts), one or two at a
-// time, so opening one later renders at once and complete instead of part after part. Images are neither
-// loaded nor signed. Nothing is stored (memory only, bounded by the caches' caps).
+// time, so opening one later renders at once and complete instead of part after part; and their images
+// (src/app/warm-images.ts). Nothing is stored (memory only, bounded by the caches' caps).
 // - scope: in the preview (config.preview) every address of the site (cms_paths); on a public site only
 //   the menus' targets
-// - order: the menus of the page's language, then its language's other pages, then the other languages
+// - order: the pages the page on screen links to, then the menus of the page's language, then its
+//   language's other pages, then the other languages
+// - images, two at a time in their own queue, in this order: in the preview the page on screen's own
+//   (the lazy ones below the fold), then the covers and cards' images of the pages it links to, then
+//   those of the other pages, then the rest of their images; at most PREVIEW_IMAGES or about 40 MB a
+//   visit. On a public site only the covers and cards' images of the menus' pages (PUBLIC_IMAGES).
 // - a navigation's own request goes first: nothing new starts while the page on screen is loading
 // - stops with Save-Data or a 2G connection, and when stopped
 // - shares requests with link prefetching (src/router/prefetch.ts): both go through pages.prefetch,
@@ -16,8 +21,11 @@ import type { Cms } from '@/cms/client';
 import type { Shell } from '@/cms/contract';
 import { rememberShapes } from '@/cms/shapes';
 import { homePath, langOf } from '@/cms/site';
+import type { MediaRow } from '@/cms/schemas';
+import { signer } from '@/media/signer';
 import type { Router } from '@/router/router';
 import { preloadView } from '@/views/registry';
+import { estimateBytes, imageWarmer, loadImage, type ImageJob, type Limits } from './warm-images';
 
 type Connection = { saveData?: boolean; effectiveType?: string };
 
@@ -34,7 +42,28 @@ export function warmTargets({ shell, lang, current, rows, max }: { shell: Shell;
 	return [...new Set(ordered)].filter((p) => p !== current).slice(0, max);
 }
 
-export type WarmUp = { stop(): void; done: Promise<void> };
+/** `targets` with the pages in `first` (the ones the page on screen links to) ahead, in their order. */
+export function linkedFirst(targets: readonly string[], first: ReadonlySet<string>): string[] {
+	return [...targets.filter((p) => first.has(p)), ...targets.filter((p) => !first.has(p))];
+}
+
+/** The CMS addresses the links in `root` lead to, in document order. */
+export function linkedPaths(root: ParentNode | null, toPath: (url: URL) => string | null): Set<string> {
+	const found = new Set<string>();
+	for (const a of root?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? []) {
+		let url: URL;
+		try {
+			url = new URL(a.href);
+		} catch {
+			continue;
+		}
+		const path = toPath(url);
+		if (path) found.add(path);
+	}
+	return found;
+}
+
+export type WarmUp = { stop(): void; done: Promise<void>; images?: () => Promise<void> };
 
 type Options = {
 	/** settles when the warm-up may begin (the first page has settled); default: at once */
@@ -93,6 +122,32 @@ export const idleCallback = (win: Window) => (fn: () => void) => {
 /** At most this many pages warmed: the page cache holds a few more (src/app/init.ts pageCacheSize). */
 export const PREVIEW_PAGES = 300;
 export const PUBLIC_PAGES = 48;
+/** The images a visit loads ahead, and about how many bytes. */
+export const PREVIEW_IMAGES: Limits = { count: 400, bytes: 40_000_000 };
+export const PUBLIC_IMAGES: Limits = { count: 100, bytes: 10_000_000 };
+
+/** The URL the view renders for `row`: the app's one signer, so the same one; null when it cannot load. */
+export function signedUrl(row: MediaRow): Promise<string | null> {
+	const s = signer();
+	return new Promise((resolve) => {
+		let unsubscribe = () => {};
+		const check = () => {
+			const url = s.get(row.key);
+			if (url === undefined) return false;
+			unsubscribe();
+			resolve(url);
+			return true;
+		};
+		if (check()) return;
+		unsubscribe = s.subscribe(() => void check());
+		s.request([row]);
+	});
+}
+
+/** Image jobs of these rows at `tier`; each asks for its URL when it starts. */
+export function imageJobs(rows: readonly MediaRow[], tier: number, url: (row: MediaRow) => Promise<string | null> = signedUrl): ImageJob[] {
+	return rows.map((row) => ({ key: row.key, tier, url: () => url(row), estimate: estimateBytes(row) }));
+}
 
 const loadViews = () => import('@/views/views');
 
@@ -101,23 +156,47 @@ export function warmUpSite(cms: Cms, router: Router, win: Window = window): Warm
 	// the views' chunk is in by the time the first page has rendered; asked only from then on
 	let loaded: ReturnType<typeof loadViews> | undefined;
 	const views = () => (loaded ??= loadViews());
-	return warmUp({
+	const preview = !!cms.config.preview;
+	const slow = () => slowConnection(win.navigator as Navigator & { connection?: Connection });
+	const busy = () => cms.pages.state(router.location().path).status === 'loading';
+	const idle = idleCallback(win);
+	// the Image objects keep the loaded images in the memory cache for the visit
+	const kept = new Set<HTMLImageElement>();
+	const images = imageWarmer({ load: (url) => loadImage(url, win, kept), idle, busy, slow, limits: preview ? PREVIEW_IMAGES : PUBLIC_IMAGES });
+	// a page's files are signed in one batch (one request) as they join the queue
+	const add = (rows: readonly MediaRow[], tier: number) => {
+		if (!rows.length || !images.open()) return;
+		signer().request(rows);
+		images.add(imageJobs(rows, tier));
+	};
+	// the pages the page on screen links to (its <main>), known once the targets are worked out
+	let linked = new Set<string>();
+	const pages = warmUp({
 		// nothing before the first page has rendered and its own reads are in (data.ts quiet), and the browser is idle
 		ready: async () => {
-			await new Promise<void>((resolve) => idleCallback(win)(resolve));
+			await new Promise<void>((resolve) => idle(resolve));
 			await (await views()).quiet();
 		},
-		slow: () => slowConnection(win.navigator as Navigator & { connection?: Connection }),
-		busy: () => cms.pages.state(router.location().path).status === 'loading',
-		idle: idleCallback(win),
+		slow,
+		busy,
+		idle,
 		targets: async () => {
 			const shell = cms.shell();
 			const current = router.location().path;
 			const lang = langOf(shell, current);
-			if (!cms.config.preview) return warmTargets({ shell, lang, current, max: PUBLIC_PAGES });
+			linked = linkedPaths(win.document.querySelector('main'), router.toPath);
+			if (preview) {
+				// the page on screen's own images first (its reads are in: data.ts is quiet)
+				const page = cms.pages.peek(current);
+				if (page) {
+					const own = await (await views()).warmPage(page, page.kind === 'entry' && current === homePath(shell, page.entry.lang));
+					add([...own.other, ...own.covers], 0);
+				}
+			}
+			if (!preview) return linkedFirst(warmTargets({ shell, lang, current, max: PUBLIC_PAGES }), linked);
 			const rows = await (await views()).paths();
 			rememberShapes(rows);
-			return warmTargets({ shell, lang, current, rows, max: PREVIEW_PAGES });
+			return linkedFirst(warmTargets({ shell, lang, current, rows, max: PREVIEW_PAGES }), linked);
 		},
 		warm: async (path) => {
 			await cms.pages.prefetch(path);
@@ -126,7 +205,20 @@ export function warmUpSite(cms: Cms, router: Router, win: Window = window): Warm
 			const m = await views();
 			preloadView(page.kind);
 			const shell = cms.shell();
-			await m.warmPage(page, page.kind === 'entry' && path === homePath(shell, page.entry.lang));
+			const found = await m.warmPage(page, page.kind === 'entry' && path === homePath(shell, page.entry.lang));
+			add(found.covers, linked.has(path) ? 1 : 2);
+			if (preview) add(found.other, 3);
 		},
 	});
+	return {
+		stop: () => {
+			pages.stop();
+			images.stop();
+		},
+		done: pages.done,
+		images: async () => {
+			await pages.done;
+			await images.settled();
+		},
+	};
 }

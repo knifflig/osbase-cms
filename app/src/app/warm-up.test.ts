@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createPages } from '@/cms/pages';
 import { config, crumb, crumbShell, ok } from '@/test/cms';
-import { slowConnection, warmTargets, warmUp } from './warm-up';
+import { linkedFirst, linkedPaths, slowConnection, warmTargets, warmUp } from './warm-up';
 
 const now = () => Promise.resolve();
 const shell = crumbShell();
@@ -159,5 +159,89 @@ describe('warmUpSite', () => {
 		expect(pub).not.toContain('/en/recipes/focaccia');
 		expect(new Set(pub)).toEqual(new Set(shell.menus.filter((m) => m.path && m.path !== '/en').map((m) => m.path)));
 		expect(localStorage.length).toBe(0);
+	});
+});
+
+describe('linkedFirst and linkedPaths', () => {
+	it('puts the pages the page on screen links to first, in their order', () => {
+		expect(linkedFirst(['/a', '/b', '/c', '/d'], new Set(['/d', '/b']))).toEqual(['/b', '/d', '/a', '/c']);
+	});
+
+	it('takes the CMS addresses of the links, without other sites and duplicates', () => {
+		const main = document.createElement('main');
+		main.innerHTML = '<a href="/en/recipes">a</a><a href="https://elsewhere.test/x">b</a><a href="/en/journal">c</a><a href="/en/recipes#steps">d</a>';
+		const toPath = (url: URL) => (url.origin === window.location.origin ? url.pathname : null);
+		expect([...linkedPaths(main, toPath)]).toEqual(['/en/recipes', '/en/journal']);
+		expect(linkedPaths(null, toPath).size).toBe(0);
+	});
+});
+
+describe('warmUpSite, images', () => {
+	const MIX = '/en/journal/sourdough-course/mix-the-dough';
+	const answers = crumb.resolve as Record<string, { entry?: { banner?: string | null; cover?: string | null }; media?: { key: string; download: string | null }[] }>;
+	const fileOf = (key: string | null | undefined) => key?.replace(/^.*\//, '') ?? '';
+	const home = answers['/en'] ?? {};
+	const homeLead = fileOf(home.entry?.banner ?? home.entry?.cover);
+	const homeBody = fileOf(home.media?.find((m) => m.key !== (home.entry?.banner ?? home.entry?.cover))?.key);
+	const mixCover = fileOf(answers[MIX]?.entry?.cover);
+
+	async function site(preview: boolean, { slow = false } = {}) {
+		vi.resetModules();
+		const { initCms } = await import('@/cms/client');
+		const { createRouter } = await import('@/router/router');
+		const { cmsFetch, json } = await import('@/test/cms');
+		const { warmUpSite } = await import('./warm-up');
+		const rows = [{ path: MIX, lang: 'en', kind: 'entry', area: 'content', base: 'posts', access: 'public', title: 'Mix', description: null }];
+		const { fetch } = cmsFetch([
+			(url) => (url.pathname.endsWith('/cms_paths') ? json(rows) : undefined),
+			(url, init) => {
+				if (!url.pathname.includes('/storage/v1/object/sign/')) return undefined;
+				const { paths } = JSON.parse(String(init?.body)) as { paths: string[] };
+				return json(paths.map((path) => ({ path, signedURL: `/object/sign/vault-attachments/${path}?token=t` })));
+			},
+		]);
+		vi.stubGlobal('fetch', fetch);
+		const loaded: string[] = [];
+		class FakeImage {
+			decoding = '';
+			fetchPriority = '';
+			set src(url: string) {
+				loaded.push(fileOf(url.replace(/\?.*$/, '')));
+			}
+			decode() {
+				return Promise.resolve();
+			}
+		}
+		const jsdomImage = window.Image;
+		window.Image = FakeImage as unknown as typeof Image;
+		Object.defineProperty(navigator, 'connection', { value: { saveData: slow }, configurable: true });
+		window.history.replaceState(null, '', '/en');
+		const pages = createPages(config, { request: async (p: string) => ok((answers as Record<string, unknown>)[p] ?? { kind: 'not-found' }) });
+		const cms = initCms({ ...config, preview }, shell, pages);
+		await pages.load('/en');
+		const run = warmUpSite(cms, createRouter(window), window);
+		await run.images?.();
+		vi.unstubAllGlobals();
+		window.Image = jsdomImage;
+		Object.defineProperty(navigator, 'connection', { value: undefined, configurable: true });
+		return { loaded };
+	}
+
+	it('in the preview: the page on screen’s own images first (the body’s before its lead), then the warmed pages’ covers', async () => {
+		const { loaded } = await site(true);
+		expect(loaded.slice(0, 2)).toEqual([homeBody, homeLead]);
+		expect(loaded).toContain(mixCover);
+		expect(new Set(loaded).size).toBe(loaded.length);
+	});
+
+	it('on a public site: not the page on screen’s images nor the other pages’, only the menus’ pages’ covers', async () => {
+		const { loaded } = await site(false);
+		expect(loaded).not.toContain(homeBody);
+		expect(loaded).not.toContain(mixCover);
+	});
+
+	it('loads nothing with Save-Data', async () => {
+		const { loaded } = await site(true, { slow: true });
+		expect(loaded).toEqual([]);
 	});
 });
