@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
 import { answerFor, extensionOf, mimeOf, safeRelative } from '../../../src/core/website/files';
 import { defaultPort, PORT_RANGE, portCandidates } from '../../../src/core/website/port';
-import { checksumUrl, parseChecksum, parseStamp, safeEntry, toHex, unpackZip, ZipContentError, zipName, zipUrl } from '../../../src/core/website/release';
+import { checksumUrl, checkZip, parseChecksum, parseStamp, safeEntry, toHex, unpackZip, ZipContentError, zipName, zipUrl } from '../../../src/core/website/release';
 import { base64url, configFragment, frameFragment, fromBase64url, homePath, localOrigin, servedConfig, siteKey } from '../../../src/core/website/url';
 import { addressKey, NotePaths, noteRows } from '../../../src/core/website/lookup';
 import { BUILD_KEEP_MS, effectivePlace, folderOf, LOOKUP_REFRESH_MS, mayRefresh, pageTitle, parseLastUsed, routeMessage, staleVersions, tokenRefreshDelay, withBase } from '../../../src/core/website/preview';
@@ -137,6 +137,29 @@ describe('the release assets', () => {
 		expect(() => unpackZip(new Uint8Array([1, 2, 3]))).toThrow(ZipContentError);
 		expect(() => unpackZip(zipSync({ 'index.html': new Uint8Array(), '../evil.js': new Uint8Array([1]) }))).toThrow(/unsafe entry/);
 		expect(() => unpackZip(zipSync({ 'app/index.html': new Uint8Array() }))).toThrow(/no index.html/);
+	});
+	it('names the problem, and caps the unpacked size by the sizes the zip declares and the inflated ones', () => {
+		const problem = (f: () => unknown) => {
+			try {
+				f();
+			} catch (e) {
+				return (e as ZipContentError).problem;
+			}
+			return null;
+		};
+		expect(problem(() => unpackZip(new Uint8Array([1, 2, 3])))).toBe('not-zip');
+		expect(problem(() => unpackZip(zipSync({ 'index.html': new Uint8Array(), '../evil.js': new Uint8Array([1]) })))).toBe('unsafe-entry');
+		expect(problem(() => unpackZip(zipSync({ 'app/index.html': new Uint8Array() })))).toBe('no-index');
+		const ten = zipSync({ 'index.html': new Uint8Array(4), 'a.js': new Uint8Array(6) });
+		expect(problem(() => unpackZip(ten, 9))).toBe('too-large');
+		expect(unpackZip(ten, 10).size).toBe(2);
+		expect(problem(() => checkZip(ten, 9))).toBe('too-large');
+	});
+	it('checkZip inflates only index.html, with the same checks', () => {
+		expect(() => checkZip(zipSync({ 'index.html': new TextEncoder().encode('<html>'), 'assets/a.js': new Uint8Array([1]) }))).not.toThrow();
+		expect(() => checkZip(new Uint8Array([1, 2, 3]))).toThrow(/not a zip/);
+		expect(() => checkZip(zipSync({ 'index.html': new Uint8Array(), '../evil.js': new Uint8Array([1]) }))).toThrow(/unsafe entry/);
+		expect(() => checkZip(zipSync({ 'app/index.html': new Uint8Array() }))).toThrow(/no index.html/);
 	});
 });
 

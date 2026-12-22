@@ -22,6 +22,24 @@ describe('WebsiteBuildError', () => {
 	});
 });
 
+describe('WebsiteBuildError: what is wrong with the zip', () => {
+	const fix = `Ask the app's maker for a fixed release, or turn off ${SETTING} to use the app osBase CMS delivers.`;
+	it.each([
+		['not-zip', `The release's website-1.1.0.zip from me/site is not a zip file. ${fix}`],
+		['no-index', `The release's website-1.1.0.zip from me/site has no index.html at its top level. ${fix}`],
+		['bad-entry', `The release's website-1.1.0.zip from me/site holds a file with an unsafe name (outside its folder), so it was not used. ${fix}`],
+		['too-large', `The release's website-1.1.0.zip from me/site is larger than 100 MB, downloaded or unpacked, so it was not used. ${fix}`],
+	] as const)('%s says so, with its own code', (op, text) => {
+		const e = new WebsiteBuildError(op, context);
+		expect(e.code).toBe(`website-${op}`);
+		expect(e.userMessage).toBe(text);
+		expect(e.userMessage).not.toContain('writable');
+	});
+	it('the plugin folder is named only for a failed write', () => {
+		expect(new WebsiteBuildError('unpack', context).userMessage).toBe('Could not unpack the website for version 1.1.0. Check that the plugin folder is writable, then try again.');
+	});
+});
+
 describe('ClipboardError', () => {
 	it('says how to copy by hand', () => {
 		const e = new ClipboardError('address', new Error('denied'));

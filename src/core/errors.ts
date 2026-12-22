@@ -41,6 +41,10 @@ export type ErrorCode =
 	| 'website-download'
 	| 'website-checksum'
 	| 'website-unpack'
+	| 'website-not-zip'
+	| 'website-no-index'
+	| 'website-bad-entry'
+	| 'website-too-large'
 	| 'clipboard'
 	| 'website-server'
 	| 'unexpected';
@@ -308,13 +312,25 @@ export class WebsiteNoNoteError extends CmsError {
 /** Where the user picks a custom app, as the messages name it. */
 export const CUSTOM_APP_SETTING = 'Settings → osBase CMS → Publishing → Use custom app';
 
-/** The website build could not be fetched, did not match its checksum, or could not be unpacked. */
-export class WebsiteBuildError extends CmsError {
-	readonly code: 'website-download' | 'website-checksum' | 'website-unpack';
+/** The website build's size limit, as the messages name it. */
+const MAX_WEBSITE_TEXT = '100 MB';
 
-	constructor(op: 'download' | 'checksum' | 'unpack', context: { url: string; version: string; repo: string }, cause?: unknown) {
+/** Why a website build could not be used; `unpack` is only a failed write of the unpacked files. */
+export type WebsiteBuildOp = 'download' | 'checksum' | 'unpack' | 'not-zip' | 'no-index' | 'bad-entry' | 'too-large';
+
+/**
+ * The website build could not be fetched, did not match its checksum, was no usable website zip
+ * (not a zip, no index.html at its top level, a file with an unsafe name, larger than 100 MB), or its
+ * files could not be written.
+ */
+export class WebsiteBuildError extends CmsError {
+	readonly code: `website-${WebsiteBuildOp}`;
+
+	constructor(op: WebsiteBuildOp, context: { url: string; version: string; repo: string }, cause?: unknown) {
 		const { version, repo } = context;
-		const messages = {
+		const zip = `website-${version}.zip`;
+		const fix = `Ask the app's maker for a fixed release, or turn off ${CUSTOM_APP_SETTING} to use the app osBase CMS delivers.`;
+		const messages: Record<WebsiteBuildOp, readonly [string, string]> = {
 			download: [
 				`Could not download ${context.url}.`,
 				`Could not download the website for version ${version} from ${repo}. Check your internet connection and ${CUSTOM_APP_SETTING} (off uses the app osBase CMS delivers), then try again.`,
@@ -324,7 +340,11 @@ export class WebsiteBuildError extends CmsError {
 				`The website downloaded from ${repo} does not match its checksum, so it was not used. Try again; if it happens again, check ${CUSTOM_APP_SETTING} (off uses the app osBase CMS delivers).`,
 			],
 			unpack: [`Could not unpack ${context.url}.`, `Could not unpack the website for version ${version}. Check that the plugin folder is writable, then try again.`],
-		} as const;
+			'not-zip': [`${context.url} is not a zip file.`, `The release's ${zip} from ${repo} is not a zip file. ${fix}`],
+			'no-index': [`${context.url} has no index.html at its top level.`, `The release's ${zip} from ${repo} has no index.html at its top level. ${fix}`],
+			'bad-entry': [`${context.url} holds a file with an unsafe name.`, `The release's ${zip} from ${repo} holds a file with an unsafe name (outside its folder), so it was not used. ${fix}`],
+			'too-large': [`${context.url} is larger than ${MAX_WEBSITE_TEXT}.`, `The release's ${zip} from ${repo} is larger than ${MAX_WEBSITE_TEXT}, downloaded or unpacked, so it was not used. ${fix}`],
+		};
 		super(messages[op][0], messages[op][1], context, cause);
 		this.code = `website-${op}`;
 	}

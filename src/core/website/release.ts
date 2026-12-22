@@ -57,25 +57,63 @@ export function parseStamp(text: string | null): WebsiteStamp | null {
 	}
 }
 
-export class ZipContentError extends Error {}
+/** The most a website release may be: the zip's download and the sum of its files unpacked. */
+export const MAX_WEBSITE_BYTES = 100 * 1024 * 1024;
+
+/** Why a zip can't be used as a website: not a zip, a file with an unsafe name, no index.html at its top level, too large. */
+export type ZipProblem = 'not-zip' | 'unsafe-entry' | 'no-index' | 'too-large';
+
+export class ZipContentError extends Error {
+	constructor(readonly problem: ZipProblem, detail: string) {
+		super(detail);
+	}
+}
+
+/**
+ * Inflates the entries `keep` asks for, after checking every entry's name and the sum of the sizes
+ * the zip declares (fflate's unzipSync with its filter: the filter sees every entry before anything is
+ * inflated). The inflated sizes are checked as well, so a zip that understates them gains nothing.
+ */
+function inflate(bytes: Uint8Array, keep: (name: string) => boolean, max: number): Record<string, Uint8Array> {
+	// what the filter saw (an object: the filter runs inside unzipSync)
+	const seen: { declared: number; unsafe: string | null } = { declared: 0, unsafe: null };
+	const refused = (): ZipContentError | null => {
+		if (seen.unsafe !== null) return new ZipContentError('unsafe-entry', `unsafe entry ${seen.unsafe}`);
+		if (seen.declared > max) return new ZipContentError('too-large', `more than ${max} bytes unpacked`);
+		return null;
+	};
+	let entries: Record<string, Uint8Array>;
+	try {
+		entries = unzipSync(bytes, {
+			filter: (f) => {
+				seen.declared += f.originalSize;
+				if (!f.name.endsWith('/') && !safeEntry(f.name)) seen.unsafe ??= f.name;
+				return refused() === null && !f.name.endsWith('/') && keep(f.name);
+			},
+		});
+	} catch (e) {
+		throw refused() ?? new ZipContentError('not-zip', `not a zip: ${e instanceof Error ? e.message : String(e)}`);
+	}
+	const problem = refused();
+	if (problem !== null) throw problem;
+	if (Object.values(entries).reduce((n, d) => n + d.byteLength, 0) > max) throw new ZipContentError('too-large', `more than ${max} bytes unpacked`);
+	return entries;
+}
 
 /**
  * The files of a website zip (folders left out), by relative path. Throws ZipContentError for a zip
- * that can't be read, holds an unsafe name, or has no index.html at its root.
+ * that can't be read, holds an unsafe name, has no index.html at its root, or unpacks to more than `max` bytes.
  */
-export function unpackZip(bytes: Uint8Array): Map<string, Uint8Array> {
-	let entries: Record<string, Uint8Array>;
-	try {
-		entries = unzipSync(bytes);
-	} catch (e) {
-		throw new ZipContentError(`not a zip: ${e instanceof Error ? e.message : String(e)}`);
-	}
-	const files = new Map<string, Uint8Array>();
-	for (const [name, data] of Object.entries(entries)) {
-		if (name.endsWith('/')) continue;
-		if (!safeEntry(name)) throw new ZipContentError(`unsafe entry ${name}`);
-		files.set(name, data);
-	}
-	if (!files.has('index.html')) throw new ZipContentError('no index.html at its root');
+export function unpackZip(bytes: Uint8Array, max = MAX_WEBSITE_BYTES): Map<string, Uint8Array> {
+	const files = new Map(Object.entries(inflate(bytes, () => true, max)));
+	if (!files.has('index.html')) throw new ZipContentError('no-index', 'no index.html at its root');
 	return files;
+}
+
+/**
+ * Checks a website zip as unpackZip does, but inflates only its index.html (the custom app's check
+ * keeps nothing). Throws ZipContentError.
+ */
+export function checkZip(bytes: Uint8Array, max = MAX_WEBSITE_BYTES): void {
+	if (inflate(bytes, (name) => name === 'index.html', max)['index.html'] === undefined) throw new ZipContentError('no-index', 'no index.html at its root');
 }

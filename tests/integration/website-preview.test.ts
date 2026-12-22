@@ -19,10 +19,10 @@ import { prepareBuild } from '../../src/features/website/build';
 import { WebsitePreview } from '../../src/features/website/preview';
 import { FRAME_SANDBOX, OPAQUE_SANDBOX } from '../../src/core/website/preview';
 import { WEBSITE_VIEW, WebsiteView } from '../../src/ui/views/website';
-import { WebsitePlaces } from '../../src/ui/website';
+import { HIDDEN_CLASS, WebsitePlaces } from '../../src/ui/website';
 import OsbaseCmsPlugin from '../../src/main';
 import { expect, MANIFEST, settle, test } from '../fixtures';
-import { type El, MarkdownView, type MockApp, Notice, Platform, requested, responses, type TFile, type WorkspaceLeaf } from '../mocks/obsidian';
+import { DeferredView, type El, MarkdownView, type MockApp, Notice, Platform, requested, responses, type TFile, type WorkspaceLeaf } from '../mocks/obsidian';
 
 let tmp: string;
 beforeEach(() => {
@@ -119,6 +119,12 @@ function frameOf(view: WebsiteView): El {
 }
 
 /** Where the frame was sent last with location.replace (no history entry); its first src before that. */
+/** Whether the ribbon's globe shows: the plugin hides it with its own class only, never with toggle() (the user's own ribbon choice). */
+function globeShown(el: El): boolean {
+	expect(el.isShown()).toBe(true);
+	return !el.hasClass(HIDDEN_CLASS);
+}
+
 function shown(frame: El): string {
 	const replaced = (frame.contentWindow as { location: { replaced: string[] } }).location.replaced;
 	return replaced.at(-1) ?? frame.src;
@@ -970,13 +976,13 @@ describe('the frame tells its route; the plugin never reads it', () => {
 		expect(note.view).toBeInstanceOf(WebsiteView);
 		const view = tabNote.view as MarkdownView;
 		expect(view.actions.filter((a) => !a.removed).map((a) => a.attrs['icon'])).toEqual(['globe']);
-		expect(p.ribbon[0]!.el.isShown()).toBe(true);
+		expect(globeShown(p.ribbon[0]!.el)).toBe(true);
 
 		const tab = (plugin as unknown as { settingTabs: Array<{ setControlValue: (k: string, v: unknown) => Promise<void> }> }).settingTabs[0]!;
 		await tab.setControlValue('website.previews', false);
 		await settle();
 		expect(plugin.settings.website.previews).toBe(false);
-		expect(p.ribbon[0]!.el.isShown()).toBe(false);
+		expect(globeShown(p.ribbon[0]!.el)).toBe(false);
 		expect(view.actions.every((a) => a.removed)).toBe(true);
 		for (const id of ['show-on-website', 'switch-website-tab', 'show-website-beside', 'open-website']) expect(p.commands.get(id)?.checkCallback?.(true)).toBe(false);
 		// the preview that took a note's tab is the note again; the one beside is gone
@@ -993,7 +999,7 @@ describe('the frame tells its route; the plugin never reads it', () => {
 
 		await tab.setControlValue('website.previews', true);
 		await settle();
-		expect(p.ribbon[0]!.el.isShown()).toBe(true);
+		expect(globeShown(p.ribbon[0]!.el)).toBe(true);
 		expect((note.view as MarkdownView).actions.filter((a) => !a.removed).map((a) => a.attrs['icon'])).toEqual(['globe']);
 		expect((tabNote.view as MarkdownView).actions.filter((a) => !a.removed)).toHaveLength(1);
 		for (const id of ['show-on-website', 'switch-website-tab', 'show-website-beside', 'open-website']) expect(p.commands.get(id)?.checkCallback?.(true)).toBe(true);
@@ -1005,13 +1011,13 @@ describe('the frame tells its route; the plugin never reads it', () => {
 
 	test('Previews turned off on another device: the synced settings take the globe away here too', async ({ plugin }) => {
 		const ribbon = (plugin as unknown as { ribbon: Array<{ el: El }> }).ribbon[0]!.el;
-		expect(ribbon.isShown()).toBe(true);
+		expect(globeShown(ribbon)).toBe(true);
 		(plugin as unknown as { data: { website: { previews: boolean } } }).data.website.previews = false;
 		await plugin.onExternalSettingsChange();
-		expect(ribbon.isShown()).toBe(false);
+		expect(globeShown(ribbon)).toBe(false);
 		(plugin as unknown as { data: { website: { previews: boolean } } }).data.website.previews = true;
 		await plugin.onExternalSettingsChange();
-		expect(ribbon.isShown()).toBe(true);
+		expect(globeShown(ribbon)).toBe(true);
 	});
 
 	test('Previews off when Obsidian starts: the ribbon globe is hidden and a preview restored from the layout closes', async ({ app }) => {
@@ -1028,10 +1034,57 @@ describe('the frame tells its route; the plugin never reads it', () => {
 		});
 		await plugin.onload();
 		await settle();
-		expect((plugin as unknown as { ribbon: Array<{ el: El }> }).ribbon[0]!.el.isShown()).toBe(false);
+		expect(globeShown((plugin as unknown as { ribbon: Array<{ el: El }> }).ribbon[0]!.el)).toBe(false);
 		expect(restored.detached).toBe(true);
 		expect(previews(app)).toHaveLength(0);
 		plugin.unload();
+	});
+
+	test('Previews off when Obsidian starts: tabs Obsidian has not loaded yet (deferred views) turn back into their note or close', async ({ app }) => {
+		await app.note('content/posts/bread.md', { title: 'Bread' });
+		const stored = structuredClone(DEFAULT_SETTINGS);
+		stored.website.previews = false;
+		const inTab = app.workspace.getLeaf('tab');
+		inTab.view = new DeferredView(inTab, WEBSITE_VIEW, { file: 'content/posts/bread.md', address: null, beside: false });
+		const beside = app.workspace.getLeaf('split', 'vertical');
+		beside.view = new DeferredView(beside, WEBSITE_VIEW, { file: 'content/posts/bread.md', address: null, beside: true });
+		const plugin = new OsbaseCmsPlugin(app as never, MANIFEST as never);
+		(plugin as unknown as { data: unknown }).data = stored;
+		await plugin.onload();
+		await settle();
+		expect(inTab.view).toBeInstanceOf(MarkdownView);
+		expect((inTab.view as unknown as MarkdownView).file?.path).toBe('content/posts/bread.md');
+		expect(beside.detached).toBe(true);
+		expect(app.workspace.getLeavesOfType(WEBSITE_VIEW)).toHaveLength(0);
+		plugin.unload();
+	});
+
+	test('Previews turned off: tabs Obsidian has not loaded yet close too', async ({ app, plugin }) => {
+		await app.note('content/posts/bread.md', { title: 'Bread' });
+		const inTab = app.workspace.getLeaf('tab');
+		inTab.view = new DeferredView(inTab, WEBSITE_VIEW, { file: 'content/posts/bread.md', address: '/en/posts/bread', beside: false });
+		const gone = app.workspace.getLeaf('tab');
+		gone.view = new DeferredView(gone, WEBSITE_VIEW, { file: 'content/posts/deleted.md', address: null, beside: false });
+		const tab = (plugin as unknown as { settingTabs: Array<{ setControlValue: (k: string, v: unknown) => Promise<void> }> }).settingTabs[0]!;
+		await tab.setControlValue('website.previews', false);
+		await settle();
+		expect((inTab.view as unknown as MarkdownView).file?.path).toBe('content/posts/bread.md');
+		expect(gone.detached).toBe(true);
+		expect(app.workspace.getLeavesOfType(WEBSITE_VIEW)).toHaveLength(0);
+	});
+
+	test('Previews off: a preview opened later (history, a deferred tab loading) reverts to its note or closes', async ({ app, plugin }) => {
+		await app.note('content/posts/bread.md', { title: 'Bread' });
+		plugin.settings.website.previews = false;
+		const back = app.workspace.getLeaf('tab');
+		await back.setViewState({ type: WEBSITE_VIEW, state: { file: 'content/posts/bread.md', address: null, beside: false } });
+		const beside = app.workspace.getLeaf('split', 'vertical');
+		await beside.setViewState({ type: WEBSITE_VIEW, state: { file: 'content/posts/bread.md', address: null, beside: true } });
+		await settle();
+		expect((back.view as unknown as MarkdownView).file?.path).toBe('content/posts/bread.md');
+		expect(beside.detached).toBe(true);
+		// nothing was loaded for them
+		expect(plugin.website.port).toBeNull();
 	});
 
 	test('closed note views lose their globe entry', async ({ app, plugin }) => {

@@ -20,7 +20,7 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - Your website's theme, set in Settings → Publishing → Theme: a preset (Default, Mono, Forest, Ocean or Plum), density and corner radius; under Colours, each colour as Default, one of 13 named colours or a custom colour code with a colour picker; under Fonts, a font for headings, text, code, and menus and buttons, from fonts your readers already have
 - Your own CSS for the website, written in the settings or taken from a `.css` file in your vault (at most 256 KB). The plugin copies the file into the settings each time it changes and follows it when you rename it. The database cleans the CSS so it loads nothing from another host
 - Live updates: after a sync the database tells open pages what changed, on private Realtime channels. Turn this off with Settings → Publishing → Live update
-- Use custom app: a switch, off by default, and a GitHub repository whose release replaces the website app osBase CMS delivers, in the preview. A badge shows whether the custom app's release works, checked when the settings open, after a change and with a button. A custom app has its own design, so the theme doesn't apply to it
+- Use custom app: a switch, off by default, and a GitHub repository whose release replaces the website app osBase CMS delivers, in the preview. A badge shows whether the custom app's release works, checked when the settings open, after a change and with a button. The check downloads only the release's `.sha256` when this device already has that build; a release larger than 100 MB is refused. A custom app has its own design, so the theme doesn't apply to it
 - The settings page Publishing, above Logging, with the sections Preview (Previews, Show on website, Address on this computer, Live update) and App settings (Theme, Use custom app, Custom app repository)
 - Previews: turn the whole website preview off (globes, commands, open previews and the website on your computer) and on again without reloading the plugin
 - Address on this computer can be selected and copied with a button
@@ -36,8 +36,9 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - The plugin now uses the network, for the website preview only: it downloads the website from the GitHub release once per version and checks its SHA-256, keeps it in the device's cache folder outside the vault (builds no vault on the device used for 30 days are removed), serves it on `127.0.0.1` on a computer (ports 47000–47999), and asks your Supabase project for the addresses of your notes through SupaBase Jump's sign-in. The README lists it under Network use
 - The setup SQL is one file per database version, and each new version updates the earlier ones in place
 - The settings page Features is now Other features; publishing has its own page
-- Autosetup puts the footer pages (Contact, Imprint, Privacy policy) in `pages/footer`, where they keep their addresses (`/contact`), and adds a draft About us page to an empty header menu. It still never overwrites a file and never adds to a menu you changed
+- Autosetup puts the footer pages (Contact, Imprint, Privacy policy) in `pages/footer`, where they keep their addresses (`/contact`), and adds a draft About us page to an empty header menu. A page of that name your pages folder already has (such as `pages/Imprint.md` from an earlier version) is listed instead of a new one. It still never overwrites a file and never adds to a menu you changed
 - Settings that named a custom app before the switch Use custom app existed get it turned on once
+- A device with an older plugin version may turn Use custom app back on while a repository is set: it reads the custom app from the repository alone. Update the plugin on every device that syncs the vault
 
 ## [1.0.3] - 2026-12-21
 

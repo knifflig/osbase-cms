@@ -7,15 +7,16 @@
 import { zipSync } from 'fflate';
 import type { SettingDefinitionItem } from 'obsidian';
 import { afterEach, describe, vi } from 'vitest';
-import { checkCustomApp } from '../../src/features/website/build';
-import { checksumUrl, zipUrl } from '../../src/core/website/release';
+import type { BuildStore } from '../../src/adapters/website-host';
+import { checkCustomApp, STAMP } from '../../src/features/website/build';
+import { checksumUrl, MAX_WEBSITE_BYTES, zipUrl } from '../../src/core/website/release';
 import { customAppBadge } from '../../src/ui/settings/publishing';
 import type { OsbaseCmsSettingTab } from '../../src/ui/settings/tab';
 import { expect, MANIFEST, settle, test } from '../fixtures';
-import { El, Notice, requested, responses, Setting } from '../mocks/obsidian';
+import { El, gates, Notice, Platform, requested, responses, Setting } from '../mocks/obsidian';
 
 type Item = SettingDefinitionItem & Record<string, unknown>;
-type Tab = Pick<OsbaseCmsSettingTab, 'getSettingDefinitions' | 'getControlValue' | 'setControlValue' | 'hide'> & { updates: number; checkSoon: { run: () => void } };
+type Tab = Pick<OsbaseCmsSettingTab, 'getSettingDefinitions' | 'getControlValue' | 'setControlValue' | 'hide' | 'customAppPending'> & { updates: number; checkSoon: { run: () => void } };
 
 const VERSION = MANIFEST.version;
 const REPO = 'me/my-website';
@@ -69,12 +70,28 @@ function draw(tab: Tab, name: string): Setting {
 	return setting;
 }
 
-/** A release of the custom app: the zip and its .sha256 file. */
-async function release(files: Record<string, string> = { 'index.html': '<html></html>' }, o: { sha?: string; zipStatus?: number } = {}): Promise<void> {
-	const zip = zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, new TextEncoder().encode(v)])));
-	const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', zip)), (b) => b.toString(16).padStart(2, '0')).join('');
-	responses.set(checksumUrl(REPO, VERSION), { status: 200, body: `${o.sha ?? sha}  website-${VERSION}.zip` });
-	responses.set(zipUrl(REPO, VERSION), { status: o.zipStatus ?? 200, body: zip });
+async function sha(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+	return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** A release of the custom app: the zip and its .sha256 file; returns the zip's hash. */
+async function release(files: Record<string, string | Uint8Array> = { 'index.html': '<html></html>' }, o: { sha?: string; zipStatus?: number; repo?: string } = {}): Promise<string> {
+	const repo = o.repo ?? REPO;
+	const zip = zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, typeof v === 'string' ? new TextEncoder().encode(v) : v])), { level: 1 });
+	const hash = await sha(zip);
+	responses.set(checksumUrl(repo, VERSION), { status: 200, body: `${o.sha ?? hash}  website-${VERSION}.zip` });
+	responses.set(zipUrl(repo, VERSION), { status: o.zipStatus ?? 200, body: zip });
+	return hash;
+}
+
+/** Holds back the answers for a URL until the returned function is called. */
+function hold(url: string): () => void {
+	let open = () => undefined as void;
+	gates.set(url, new Promise<void>((r) => (open = r)));
+	return () => {
+		gates.delete(url);
+		open();
+	};
 }
 
 describe('the page', () => {
@@ -163,6 +180,16 @@ describe('Address on this computer', () => {
 		expect(Notice.shown).toEqual(['Copied']);
 	});
 
+	test('hidden on phones and tablets, where no local server runs', async ({ plugin }) => {
+		plugin.settings.website.port = 47123;
+		expect(shown(tabOf(plugin), 'Address on this computer')).toBe(true);
+		Platform.isMobile = true;
+		Platform.isDesktopApp = false;
+		expect(shown(tabOf(plugin), 'Address on this computer')).toBe(false);
+		// the rest of the section stays
+		expect(shown(tabOf(plugin), 'Live update')).toBe(true);
+	});
+
 	test('a clipboard that refuses: a notice that says how to copy by hand, logged', async ({ plugin, fileLog }) => {
 		vi.stubGlobal('navigator', { clipboard: { writeText: async () => Promise.reject(new Error('NotAllowedError')) } });
 		plugin.settings.website.port = 47123;
@@ -174,9 +201,12 @@ describe('Address on this computer', () => {
 });
 
 describe('the custom app', () => {
-	test('the badge: checking and not working look alike, working is green', () => {
-		expect(customAppBadge(null).lamp).toBe('badge');
-		expect(customAppBadge({ repo: REPO, state: 'checking' })).toMatchObject({ lamp: 'badge', label: 'Custom app: checking' });
+	test('the badge: a neutral loader while checking or not known, orange only for a failed check, green for a working one', () => {
+		// not known: never checked, or a typed repository waits for typing to stop
+		expect(customAppBadge(null)).toMatchObject({ lamp: 'loader', label: 'Custom app: checking' });
+		expect(customAppBadge({ repo: REPO, state: 'done', ok: true }, true)).toMatchObject({ lamp: 'loader', label: 'Custom app: checking' });
+		// checking
+		expect(customAppBadge({ repo: REPO, state: 'checking' })).toMatchObject({ lamp: 'loader', label: 'Custom app: checking' });
 		expect(customAppBadge({ repo: REPO, state: 'done', ok: true })).toMatchObject({ lamp: 'badge-check', label: 'Custom app: working' });
 		const broken = customAppBadge({ repo: REPO, state: 'done', ok: false, code: 'website-download', reason: 'Could not download.' });
 		expect(broken).toMatchObject({ lamp: 'badge', label: 'Custom app: not working' });
@@ -187,10 +217,14 @@ describe('the custom app', () => {
 		await release();
 		plugin.settings.website = { ...plugin.settings.website, useCustomApp: true, app: REPO };
 		const tab = tabOf(plugin);
+		const updates = tab.updates;
 		const first = draw(tab, 'Custom app status');
-		// drawn while checking
-		expect(first.nameEl.children[0]?.attrs['data-icon']).toBe('badge');
-		expect(plugin.website.customApp).toEqual({ repo: REPO, state: 'checking' });
+		// drawn before the check: a neutral lamp; the check starts after the drawing, not during it
+		expect(first.nameEl.children[0]?.attrs['data-icon']).toBe('loader');
+		expect(first.nameEl.children[0]?.cls).toBe('osbase-cms-lamp mod-loader');
+		expect(plugin.website.customApp).toBeNull();
+		expect(tab.updates).toBe(updates);
+		expect(requested).toEqual([]);
 		await settle();
 		expect(plugin.website.customApp).toEqual({ repo: REPO, state: 'done', ok: true });
 		const again = draw(tab, 'Custom app status');
@@ -240,15 +274,83 @@ describe('the custom app', () => {
 		// still off: nothing checked
 		expect(requested).toEqual([]);
 		await tab.setControlValue('website.useCustomApp', true);
+		await settle();
 		expect(plugin.website.customApp).toEqual({ repo: REPO, state: 'done', ok: true });
 		const count = requested.length;
 		await tab.setControlValue('website.app', 'me/other');
 		expect(requested).toHaveLength(count);
-		// another repository: the old state does not count for it
+		// another repository: the old state does not count for it, and the lamp is neutral until it is checked
 		expect(plugin.website.customApp).toBeNull();
+		expect(tab.customAppPending).toBe(true);
+		expect(draw(tab, 'Custom app status').nameEl.children[0]?.attrs['data-icon']).toBe('loader');
 		tab.checkSoon.run();
+		expect(tab.customAppPending).toBe(false);
 		await settle();
 		expect(plugin.website.customApp).toMatchObject({ repo: 'me/other', state: 'done', ok: false });
+		expect(draw(tab, 'Custom app status').nameEl.children[0]?.attrs['data-icon']).toBe('badge');
+	});
+
+	test('turning it on does not wait for the download', async ({ plugin }) => {
+		await release();
+		const open = hold(zipUrl(REPO, VERSION));
+		const tab = tabOf(plugin);
+		await tab.setControlValue('website.app', REPO);
+		await tab.setControlValue('website.useCustomApp', true);
+		// the toggle's change is done while the zip still downloads
+		expect(plugin.website.customApp).toEqual({ repo: REPO, state: 'checking' });
+		open();
+		await settle();
+		expect(plugin.website.customApp).toEqual({ repo: REPO, state: 'done', ok: true });
+	});
+
+	test('Check again and the typing debounce run through runAction: a failure is a notice and a log entry', async ({ plugin, fileLog }) => {
+		plugin.settings.website = { ...plugin.settings.website, useCustomApp: true, app: REPO };
+		vi.spyOn(plugin.website, 'checkCustomApp').mockRejectedValue(new Error('boom'));
+		const tab = tabOf(plugin);
+		draw(tab, 'Custom app status').extraButtons[0]!.click();
+		await settle();
+		tab.checkSoon.run();
+		await settle();
+		expect(Notice.shown.filter((n) => n === 'Something went wrong: Check custom app. Details are in the log.')).toHaveLength(2);
+		const logged = (await fileLog()).filter((r) => r.level === 'error' && r.props['action'] === 'Check custom app');
+		expect(logged).toHaveLength(2);
+	});
+
+	test('a result for a repository changed meanwhile does not count: the newer repository wins', async ({ plugin }) => {
+		await release();
+		await release(undefined, { repo: 'me/other', sha: 'a'.repeat(64) });
+		const openA = hold(checksumUrl(REPO, VERSION));
+		plugin.settings.website = { ...plugin.settings.website, useCustomApp: true, app: REPO };
+		const tab = tabOf(plugin);
+		const a = plugin.website.checkCustomApp();
+		expect(plugin.website.customApp).toEqual({ repo: REPO, state: 'checking' });
+		await tab.setControlValue('website.app', 'me/other');
+		tab.checkSoon.run();
+		await settle();
+		expect(plugin.website.customApp).toMatchObject({ repo: 'me/other', state: 'done', ok: false, code: 'website-checksum' });
+		// A answers late, and would be ok
+		openA();
+		await a;
+		await settle();
+		expect(plugin.website.customApp).toMatchObject({ repo: 'me/other', state: 'done', ok: false, code: 'website-checksum' });
+		expect(value(page(tab)['status'])).toBe('warning');
+	});
+
+	test('Check again while a check runs joins it: one request', async ({ plugin }) => {
+		await release();
+		const open = hold(checksumUrl(REPO, VERSION));
+		plugin.settings.website = { ...plugin.settings.website, useCustomApp: true, app: REPO };
+		const tab = tabOf(plugin);
+		const button = draw(tab, 'Custom app status').extraButtons[0]!;
+		button.click();
+		await settle();
+		button.click();
+		await settle();
+		expect(requested.filter((u) => u === checksumUrl(REPO, VERSION))).toHaveLength(1);
+		open();
+		await settle();
+		expect(plugin.website.customApp).toEqual({ repo: REPO, state: 'done', ok: true });
+		expect(requested.filter((u) => u === zipUrl(REPO, VERSION))).toHaveLength(1);
 	});
 });
 
@@ -278,16 +380,48 @@ describe('checkCustomApp', () => {
 		expect(logged.map((r) => r.props['code'])).toEqual([code]);
 	});
 
-	test('a zip without an index.html: not working', async () => {
-		await release({ 'other.html': '' });
-		expect(await checkCustomApp({ repo: REPO, version: VERSION })).toMatchObject({ ok: false, code: 'website-unpack' });
+	test('a zip without an index.html at its top level: not working, and the reason says so', async () => {
+		await release({ 'other.html': '', 'app/index.html': '' });
+		expect(await checkCustomApp({ repo: REPO, version: VERSION })).toEqual({
+			ok: false,
+			code: 'website-no-index',
+			reason: `The release's website-${VERSION}.zip from ${REPO} has no index.html at its top level. Ask the app's maker for a fixed release, or turn off Settings → osBase CMS → Publishing → Use custom app to use the app osBase CMS delivers.`,
+		});
 	});
 
-	test('a zip that is no zip: not working', async () => {
+	test('a zip that is no zip: not working, and the reason says so (not the plugin folder)', async () => {
 		const bytes = new TextEncoder().encode('not a zip');
-		const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
-		responses.set(checksumUrl(REPO, VERSION), { status: 200, body: sha });
+		responses.set(checksumUrl(REPO, VERSION), { status: 200, body: await sha(bytes) });
 		responses.set(zipUrl(REPO, VERSION), { status: 200, body: bytes });
-		expect(await checkCustomApp({ repo: REPO, version: VERSION })).toMatchObject({ ok: false, code: 'website-unpack' });
+		const check = await checkCustomApp({ repo: REPO, version: VERSION });
+		expect(check).toMatchObject({ ok: false, code: 'website-not-zip' });
+		expect(check.ok ? '' : check.reason).toBe(`The release's website-${VERSION}.zip from ${REPO} is not a zip file. Ask the app's maker for a fixed release, or turn off Settings → osBase CMS → Publishing → Use custom app to use the app osBase CMS delivers.`);
+		expect(check.ok ? '' : check.reason).not.toContain('writable');
+	});
+
+	test('a build of the same hash in the store: ok without downloading the zip', async () => {
+		const hash = await release();
+		const dir = `cache/${REPO}/${VERSION}`;
+		const texts: Record<string, string> = { [`${dir}/${STAMP}`]: JSON.stringify({ version: VERSION, sha256: hash, repo: REPO }) };
+		const store = { where: 'disk', folder: (r: string, v: string) => `cache/${r}/${v}`, readText: async (f: string) => texts[f] ?? null, hasIndex: async (d: string) => d === dir } as unknown as BuildStore;
+		expect(await checkCustomApp({ repo: REPO, version: VERSION, store })).toEqual({ ok: true });
+		expect(requested).toEqual([checksumUrl(REPO, VERSION)]);
+		// another hash in the release now: the zip is downloaded and checked
+		const other = await release({ 'index.html': 'new' });
+		expect(other).not.toBe(hash);
+		expect(await checkCustomApp({ repo: REPO, version: VERSION, store })).toEqual({ ok: true });
+		expect(requested).toEqual([checksumUrl(REPO, VERSION), checksumUrl(REPO, VERSION), zipUrl(REPO, VERSION)]);
+	});
+
+	test('a zip over 100 MB, downloaded or unpacked: refused, with a plain reason', { timeout: 30_000 }, async () => {
+		const big = new Uint8Array(MAX_WEBSITE_BYTES + 1);
+		responses.set(checksumUrl(REPO, VERSION), { status: 200, body: await sha(big) });
+		responses.set(zipUrl(REPO, VERSION), { status: 200, body: big });
+		const download = await checkCustomApp({ repo: REPO, version: VERSION });
+		expect(download).toMatchObject({ ok: false, code: 'website-too-large' });
+		expect(download.ok ? '' : download.reason).toContain(`The release's website-${VERSION}.zip from ${REPO} is larger than 100 MB`);
+		// small to download, over the limit unpacked
+		await release({ 'index.html': '<html></html>', 'assets/blob.bin': new Uint8Array(MAX_WEBSITE_BYTES) });
+		expect(await checkCustomApp({ repo: REPO, version: VERSION })).toMatchObject({ ok: false, code: 'website-too-large' });
 	});
 });

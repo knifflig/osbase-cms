@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, vi } from 'vitest';
 import { WebsiteBuildError, WebsiteServerError, WebsiteSetupError } from '../../src/core/errors';
 import { DEFAULT_RELEASE_REPO } from '../../src/core/settings/defaults';
-import { checksumUrl, zipUrl } from '../../src/core/website/release';
+import { checksumUrl, MAX_WEBSITE_BYTES, zipUrl } from '../../src/core/website/release';
 import { diskStore } from '../../src/adapters/website-host';
 import { isBuildFolder, startWebsiteServer, type WebsiteServer } from '../../src/adapters/website-server';
 import { prepareBuild, STAMP } from '../../src/features/website/build';
@@ -232,13 +232,24 @@ describe('getting the build', () => {
 	test('a zip without index.html or a folder that is not writable: nothing unpacked', async () => {
 		const bad = zipBytes({ 'other.html': 'x' });
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bad });
-		await expect(prepareBuild(req(DEFAULT_RELEASE_REPO, sha(bad)))).rejects.toMatchObject({ code: 'website-unpack' });
+		// what is wrong is the zip, not the folder
+		await expect(prepareBuild(req(DEFAULT_RELEASE_REPO, sha(bad)))).rejects.toMatchObject({ code: 'website-no-index' });
 		const good = zipBytes();
 		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: good });
 		// a file where the cache's folder should be: nothing can be written below it
 		fs.writeFileSync(path.join(tmp, 'blocker'), '');
 		const blocked = { ...req(DEFAULT_RELEASE_REPO, sha(good)), store: store(() => path.join(tmp, 'blocker', 'website')) };
 		await expect(prepareBuild(blocked)).rejects.toMatchObject({ code: 'website-unpack' });
+		expect(fs.existsSync(cacheOf(DEFAULT_RELEASE_REPO, VERSION))).toBe(false);
+	});
+
+	test('a zip over 100 MB unpacked or downloaded: refused, nothing unpacked', { timeout: 30_000 }, async () => {
+		const bomb = zipSync({ 'index.html': new TextEncoder().encode('x'), 'big.bin': new Uint8Array(MAX_WEBSITE_BYTES) }, { level: 1 });
+		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bomb });
+		await expect(prepareBuild(req(DEFAULT_RELEASE_REPO, sha(bomb)))).rejects.toMatchObject({ code: 'website-too-large' });
+		const huge = new Uint8Array(MAX_WEBSITE_BYTES + 1);
+		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: huge });
+		await expect(prepareBuild(req(DEFAULT_RELEASE_REPO, sha(huge)))).rejects.toMatchObject({ code: 'website-too-large' });
 		expect(fs.existsSync(cacheOf(DEFAULT_RELEASE_REPO, VERSION))).toBe(false);
 	});
 

@@ -5,7 +5,7 @@
 import { resetSync } from '@logtape/logtape';
 import { afterEach, beforeEach } from 'vitest';
 import { createRequire } from 'node:module';
-import { createFragment, Modal, Notice, Platform, requested, responses } from './mocks/obsidian';
+import { createFragment, Modal, Notice, Platform, requested, responses, gates } from './mocks/obsidian';
 
 /** Image sizes by resource path; a path missing here fails to decode. */
 export const images = new Map<string, [number, number]>();
@@ -48,6 +48,7 @@ beforeEach(() => {
 	Platform.isDesktop = true;
 	Platform.isDesktopApp = true;
 	responses.clear();
+	gates.clear();
 	requested.length = 0;
 	Modal.opened = [];
 	images.clear();

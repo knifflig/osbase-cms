@@ -440,6 +440,10 @@ export class WorkspaceLeaf {
 	updateHeader(): void {
 		this.headerUpdates++;
 	}
+	/** As Obsidian's: the view's type and state (a deferred view's state is the one saved in the layout). */
+	getViewState(): { type: string; state: Record<string, unknown> } {
+		return { type: this.view?.getViewType() ?? 'empty', state: this.view?.getState() ?? {} };
+	}
 	detach(): void {
 		this.detached = true;
 		if (this.workspace !== undefined) this.workspace.leaves = this.workspace.leaves.filter((l) => l !== this);
@@ -1071,6 +1075,25 @@ export class MarkdownView extends ItemView {
 }
 
 /** What an unknown view type leaves. */
+/**
+ * The placeholder Obsidian keeps in a tab restored from the layout until the tab is first shown
+ * (a deferred view): it has the type and state of the real view, but is none.
+ */
+export class DeferredView extends ItemView {
+	constructor(leaf: WorkspaceLeaf, private readonly type: string, private readonly state: Record<string, unknown>) {
+		super(leaf);
+	}
+	getViewType(): string {
+		return this.type;
+	}
+	getState(): Record<string, unknown> {
+		return this.state;
+	}
+	getDisplayText(): string {
+		return '';
+	}
+}
+
 export class EmptyView extends ItemView {
 	getViewType(): string {
 		return 'empty';
@@ -1168,9 +1191,13 @@ export const Platform = { isDesktop: true, isMobile: false, isDesktopApp: true }
 /** requestUrl's answers by URL (tests set them); a URL without one fails as a network error does. */
 export const responses = new Map<string, { status: number; body: Uint8Array | string }>();
 export const requested: string[] = [];
+/** Answers held back by URL until the promise settles (tests of slow downloads). */
+export const gates = new Map<string, Promise<unknown>>();
 
 export async function requestUrl(req: { url: string; throw?: boolean }): Promise<{ status: number; arrayBuffer: ArrayBuffer; text: string }> {
 	requested.push(req.url);
+	const gate = gates.get(req.url);
+	if (gate !== undefined) await gate;
 	const r = responses.get(req.url);
 	if (r === undefined) throw new Error(`net::ERR_NAME_NOT_RESOLVED ${req.url}`);
 	const bytes = typeof r.body === 'string' ? new TextEncoder().encode(r.body) : r.body;

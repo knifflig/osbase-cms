@@ -58,8 +58,10 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 	private customColors = new Set<ThemeColor>();
 	/** The custom app was checked since the settings opened (checkCustomAppOnOpen). */
 	private customAppChecked = false;
-	/** A typed repository is checked once typing stops. */
+	/** A typed repository is checked once typing stops (through runAction, as every check). */
 	private checkSoon = debounce(() => void this.checkCustomApp(), 1200, true);
+	/** A typed repository waits for typing to stop: its state is not known yet. */
+	customAppPending = false;
 
 	constructor(app: App, plugin: OsbaseCmsPlugin) {
 		super(app, plugin);
@@ -172,23 +174,32 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 		if (/^site\.languages\.\d+\.name$|^logging\.debug$|^features\.|^website\.(app|useCustomApp|previews)$|^theme\.(preset|fonts\.|colorChoice\.|customCssFromFile$)/.test(key)) this.update();
 		// the globes, commands, open previews and the local server follow Previews at once
 		if (key === 'website.previews') await this.plugin.places?.apply();
-		if (key === 'website.useCustomApp') await this.checkCustomApp();
-		if (key === 'website.app') this.checkSoon();
+		// started, not awaited: the toggle does not wait for the download
+		if (key === 'website.useCustomApp') void this.checkCustomApp();
+		if (key === 'website.app') {
+			this.customAppPending = true;
+			this.checkSoon();
+		}
 		// the file picker writes once per choice, so the file is read at once: a debounce timer of the main
 		// window can wait long while the settings window has the focus
 		if (key === CSS_FROM_FILE_KEY || key === 'theme.customCssFile') await this.plugin.customCss.sync();
 	}
 
-	/** Checks the custom app again (Publishing → Custom app status); the page follows its state. Never throws. */
+	/** Checks the custom app again (Publishing → Custom app status), through runAction; the page follows its state. */
 	async checkCustomApp(): Promise<void> {
 		this.customAppChecked = true;
-		await this.plugin.website.checkCustomApp(() => this.update());
+		this.customAppPending = false;
+		await runAction('website', 'Check custom app', () => this.plugin.website.checkCustomApp(() => this.update()));
 	}
 
-	/** The custom app's check, once each time the settings open (the status row calls it when drawn). */
-	checkCustomAppOnOpen(): void {
+	/**
+	 * The custom app's check, once each time the settings open. The status row asks for it while it is
+	 * drawn, so it starts on the next tick of the row's window: the check redraws the page.
+	 */
+	checkCustomAppOnOpen(win: Window): void {
 		if (this.customAppChecked) return;
-		void this.checkCustomApp();
+		this.customAppChecked = true;
+		win.setTimeout(() => void this.checkCustomApp(), 0);
 	}
 
 	hide(): void {

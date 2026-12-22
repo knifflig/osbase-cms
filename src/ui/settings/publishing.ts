@@ -2,17 +2,20 @@
  * Settings page "Publishing", above Logging:
  *  - Preview: Previews (on by default; off turns the whole preview off, src/ui/website.ts, and hides
  *    the rest of the section), where the globe opens a note's page, the address of the local server
- *    (chosen on first use, src/core/website/port.ts; selectable, with a copy button) and live updates;
+ *    (chosen on first use, src/core/website/port.ts; selectable, with a copy button; only where a local
+ *    server runs, not on phones and tablets) and live updates;
  *  - App settings: the sub-page Theme (./theme.ts), Use custom app and its repository, a GitHub
  *    repository whose release replaces the app osBase CMS delivers. While a custom app is in use, its
  *    state shows as a badge like the Other features page's (./features.ts: green when its release
- *    works, orange while it is checked or when it can't be used), with a button that checks again. The
- *    check (src/features/website/build.ts, checkCustomApp) runs when the page opens, after a change and
- *    on that button.
+ *    works, orange when a finished check found it can't be used, a neutral loader while it is checked
+ *    or not known yet), with a button that checks again. The check (src/features/website/build.ts,
+ *    checkCustomApp) runs when the page opens (on the next tick, never while the page is drawn), after a
+ *    change and on that button, always through runAction.
  * The Supabase URL and the publishable key are SupaBase Jump's (src/adapters/jump.ts).
  */
 import { Notice, setIcon, type Setting, type SettingDefinition, type SettingDefinitionPage } from 'obsidian';
 import { writeClipboard } from '../../adapters/clipboard';
+import { usesLocalServer } from '../../adapters/website-host';
 import { customAppActive } from '../../core/settings/defaults';
 import { isRepo } from '../../core/settings/normalize';
 import { localOrigin } from '../../core/website/url';
@@ -24,9 +27,13 @@ import { themePage } from './theme';
 /** A custom app's design is its own. */
 export const CUSTOM_APP_THEME_NOTE = 'A custom app has its own design; the theme applies only to the app osBase CMS delivers.';
 
-/** The badge of the custom app's state, with its label and text. */
-export function customAppBadge(status: CustomAppStatus | null): { lamp: 'badge' | 'badge-check'; label: string; text: string } {
-	if (status === null || status.state === 'checking') return { lamp: 'badge', label: 'Custom app: checking', text: "Checking the custom app's release for this version…" };
+/**
+ * The badge of the custom app's state, with its label and text: a neutral loader while it is checked
+ * or not known (no check yet, or a typed repository waits for typing to stop: `pending`), the orange
+ * badge only for a finished check that failed, the green badge-check for one that worked.
+ */
+export function customAppBadge(status: CustomAppStatus | null, pending = false): { lamp: 'loader' | 'badge' | 'badge-check'; label: string; text: string } {
+	if (pending || status === null || status.state === 'checking') return { lamp: 'loader', label: 'Custom app: checking', text: "Checking the custom app's release for this version…" };
 	if (status.ok) return { lamp: 'badge-check', label: 'Custom app: working', text: `Working: ${status.repo} has a website for this version.` };
 	return { lamp: 'badge', label: 'Custom app: not working', text: `Not working: the preview can't show your website with it. ${status.reason}` };
 }
@@ -58,7 +65,7 @@ function addressRow(tab: OsbaseCmsSettingTab, visible: () => boolean): SettingDe
 
 /** The custom app's state as a badge, and a button that checks it again; the check runs once per opening of the settings. */
 function statusRow(tab: OsbaseCmsSettingTab, visible: () => boolean): SettingDefinition {
-	const badge = customAppBadge(tab.plugin.website.customApp);
+	const badge = customAppBadge(tab.plugin.website.customApp, tab.customAppPending);
 	return {
 		name: 'Custom app status',
 		desc: badge.text,
@@ -68,7 +75,8 @@ function statusRow(tab: OsbaseCmsSettingTab, visible: () => boolean): SettingDef
 			setting.nameEl.prepend(icon);
 			setIcon(icon, badge.lamp);
 			setting.addExtraButton((b) => b.setIcon('rotate-ccw').setTooltip('Check again').onClick(() => void tab.checkCustomApp()));
-			tab.checkCustomAppOnOpen();
+			// the check redraws the page: start it after this drawing, with the element's window's timer
+			tab.checkCustomAppOnOpen(setting.nameEl.win);
 		},
 	};
 }
@@ -103,7 +111,8 @@ export function publishingPage(tab: OsbaseCmsSettingTab): SettingDefinitionPage 
 						visible: previews,
 						control: { type: 'dropdown', key: 'website.place', options: { beside: 'Beside the note', tab: 'In the same tab' } },
 					},
-					addressRow(tab, previews),
+					// only where a local server serves the website: phones and tablets load it without one
+					addressRow(tab, () => previews() && usesLocalServer()),
 					{ name: 'Live update', desc: 'Open pages of your website update themselves when a note changes. Turn off to save requests on a busy site.', visible: previews, control: { type: 'toggle', key: 'live' } },
 				],
 			},

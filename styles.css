@@ -512,3 +512,8 @@
 	font-family: var(--osbase-cms-sample-font);
 	font-size: var(--font-ui-medium);
 }
+
+/* osBase CMS: an element the plugin hides for now (the ribbon's globe while Previews are off, src/ui/website.ts). */
+.osbase-cms-hidden {
+	display: none !important;
+}

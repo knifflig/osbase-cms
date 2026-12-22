@@ -119,14 +119,14 @@ The settings start with the plugin's version. A test version also shows its comm
 
 - **Previews** is on by default. Turn it off if you don't want the preview: the globes and the preview commands go away, open previews close, and the website on your computer stops. The other settings of the section are hidden while it is off. Turn it on again to get everything back.
 - **Show on website**: beside the note or in the same tab, as described above.
-- **Address on this computer** shows where the website runs on your computer. Select it, or copy it with the button next to it, to open the website in your browser.
+- **Address on this computer** (on a computer only) shows where the website runs on your computer. Select it, or copy it with the button next to it, to open the website in your browser.
 - **Live update** lets open pages of your website update themselves after a sync. Turn it off to save requests on a busy site.
 
 **App settings:**
 
 - **Theme** sets the look of the app osBase CMS delivers: a **Preset** (Default, Mono, Forest, Ocean or Plum), **Density** and **Corner radius**. **Colours** has an entry for each colour of the website; pick Default, one of 13 named colours, or Custom to enter a colour code or use the colour picker. **Fonts** picks a font for headings, text, code, and menus and buttons, from fonts your readers already have, so visitors load nothing from elsewhere. **Custom CSS** is CSS you write in the settings or, with **From a file in the vault** on, a `.css` file of your vault of at most 256 KB, copied into the settings each time you change it. The database removes imports and addresses of other websites from it.
 
-- **Use custom app** replaces the website app osBase CMS delivers with your own. Turn it on and enter the **Custom app repository**, the GitHub repository (`owner/name`) whose release of this plugin version has your app. With the switch off, or no repository entered, the app osBase CMS delivers is used. **Custom app status** shows a green badge when the release works and an orange one while it is checked or when it can't be used, with the reason. The check runs when you open the settings and after each change; the button next to it checks again.
+- **Use custom app** replaces the website app osBase CMS delivers with your own. Turn it on and enter the **Custom app repository**, the GitHub repository (`owner/name`) whose release of this plugin version has your app. With the switch off, or no repository entered, the app osBase CMS delivers is used. **Custom app status** shows a green badge when the release works, an orange one when it can't be used, with the reason, and a neutral one while it is checked. The check runs when you open the settings and after each change; the button next to it checks again.
 
 A custom app has its own design: the theme doesn't apply to it. Live update and the theme apply to your published website, not only to the preview.
 

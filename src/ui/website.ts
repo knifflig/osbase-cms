@@ -9,14 +9,20 @@
  * Every action runs through runAction. With Previews off (website.previews) there is none of this: no
  * globes, the commands are unavailable, open previews close and the local server stops; turned on
  * again, it all comes back without a reload (apply). Obsidian has no call to take a ribbon icon away
- * and give it back (checked 1.13–1.15 typings), so the ribbon's globe is hidden and shown.
+ * and give it back (checked 1.13–1.15 typings), so the ribbon's globe is hidden and shown with the
+ * plugin's own class HIDDEN_CLASS (styles.css), never with toggle(): the ribbon's own hiding (the user's
+ * choice in its context menu) stays untouched. Previews off also closes preview tabs Obsidian has not
+ * loaded yet (deferred views restored from the layout): apply goes through every leaf of the type.
  */
 import { MarkdownView, Platform, TFile, type WorkspaceLeaf } from 'obsidian';
 import { WebsiteNoNoteError } from '../core/errors';
 import { effectivePlace } from '../core/website/preview';
 import type OsbaseCmsPlugin from '../main';
 import { action, runAction } from './action';
-import { WEBSITE_VIEW, WebsiteView, type WebsiteViewState } from './views/website';
+import { closePreviewLeaf, WEBSITE_VIEW, WebsiteView, type WebsiteViewState } from './views/website';
+
+/** The plugin's class that hides an element it added (styles.css). */
+export const HIDDEN_CLASS = 'osbase-cms-hidden';
 
 export const OPEN_WEBSITE = 'open-website';
 export const SHOW_ON_WEBSITE = 'show-on-website';
@@ -133,18 +139,21 @@ export class WebsitePlaces {
 	 * note's tab turns back into the note) and the local server stops.
 	 */
 	async apply(): Promise<void> {
-		this.ribbon?.toggle(this.enabled);
+		this.showRibbon();
 		if (this.enabled) {
 			this.decorate();
 			return;
 		}
 		this.undecorate();
-		for (const view of this.previews()) {
-			if (!view.beside && view.file !== null && this.plugin.app.vault.getFileByPath(view.file) !== null) {
-				await view.leaf.setViewState({ type: 'markdown', state: { file: view.file, mode: 'source' } });
-			} else view.leaf.detach();
-		}
+		// every preview tab, also one Obsidian has not loaded yet (its view is a placeholder, not a WebsiteView)
+		for (const leaf of this.workspace.getLeavesOfType(WEBSITE_VIEW)) await closePreviewLeaf(this.plugin, leaf);
 		await this.plugin.website.suspend();
+	}
+
+	/** The ribbon's globe follows Previews through the plugin's own class. */
+	showRibbon(): void {
+		if (this.enabled) this.ribbon?.removeClass(HIDDEN_CLASS);
+		else this.ribbon?.addClass(HIDDEN_CLASS);
 	}
 
 	/** A globe in the header of every note view that has none yet (none while previews are off). */
@@ -186,7 +195,7 @@ export function registerWebsite(plugin: OsbaseCmsPlugin): WebsitePlaces {
 	const places = new WebsitePlaces(plugin);
 	plugin.registerView(WEBSITE_VIEW, (leaf) => new WebsiteView(leaf, plugin, (view) => places.edit(view)));
 	places.ribbon = plugin.addRibbonIcon('globe', 'Show on website', action('website', 'Show on website', () => places.show()));
-	places.ribbon.toggle(places.enabled);
+	places.showRibbon();
 	plugin.addCommand({ id: SHOW_ON_WEBSITE, name: 'Show on website', checkCallback: previewCommand(places, 'Show on website', () => places.show()) });
 	plugin.addCommand({ id: SWITCH_WEBSITE_TAB, name: 'Switch this tab between note and website', checkCallback: previewCommand(places, 'Switch tab', () => places.switchTab()) });
 	plugin.addCommand({

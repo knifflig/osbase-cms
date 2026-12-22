@@ -151,7 +151,7 @@ export class WebsitePreview {
 		if (this.appCheck !== null && this.appStatus?.repo === repo && this.appStatus.state === 'checking') return this.appCheck;
 		this.appStatus = { repo, state: 'checking' };
 		changed();
-		const run = checkCustomApp({ repo, version: this.plugin.manifest.version }).then((check) => {
+		const run = checkCustomApp({ repo, version: this.plugin.manifest.version, store: this.store() }).then((check) => {
 			// a newer check (another repository) replaced this one meanwhile: keep its state
 			if (this.appStatus?.repo !== repo || this.appStatus.state !== 'checking') return this.appStatus;
 			this.appStatus = { repo, state: 'done', ...check };

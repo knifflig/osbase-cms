@@ -21,6 +21,9 @@
  * the website could not be loaded or Supabase did not answer (the setup check or the address lookup).
  * A loaded frame stays loaded behind a page, hidden. A closed view starts nothing more.
  *
+ * With Previews off (Settings → Publishing) a preview does not open: a tab restored from the layout or
+ * from history turns back into its note, or closes (closePreviewLeaf).
+ *
  * Built on Obsidian's ItemView with an iframe; checked and not used: the core plugin Web viewer (no way
  * to set only the fragment, a second tab per page, and not on every phone).
  */
@@ -67,6 +70,24 @@ interface FrameWindow {
 /** The window the view's element lives in (a pop-out window has its own). */
 function hostWindow(el: HTMLElement): Window {
 	return el.ownerDocument.defaultView ?? window;
+}
+
+/** A view state's file and beside, whatever view holds it (a WebsiteView, or the placeholder of a tab Obsidian has not loaded yet). */
+export function previewState(state: unknown): { file: string | null; beside: boolean } {
+	const s = (typeof state === 'object' && state !== null ? state : {}) as Partial<Record<keyof WebsiteViewState, unknown>>;
+	return { file: typeof s.file === 'string' ? s.file : null, beside: s.beside === true };
+}
+
+/**
+ * Previews are off: a preview tab turns back into the note it was opened for (a preview beside the
+ * notes, or one without a note that still exists, closes). Works on any leaf of WEBSITE_VIEW, also one
+ * Obsidian has not loaded yet: its state comes from leaf.getViewState().
+ */
+export async function closePreviewLeaf(plugin: OsbaseCmsPlugin, leaf: WorkspaceLeaf, state: unknown = leaf.getViewState().state): Promise<void> {
+	const { file, beside } = previewState(state);
+	if (!beside && file !== null && plugin.app.vault.getFileByPath(file) !== null) {
+		await leaf.setViewState({ type: 'markdown', state: { file, mode: 'source' } });
+	} else leaf.detach();
 }
 
 export class WebsiteView extends ItemView {
@@ -126,7 +147,23 @@ export class WebsiteView extends ItemView {
 		return this.title;
 	}
 
+	/** Previews are off: the view reverts on the next tick (not inside Obsidian's own open or setState); true if so. */
+	private revertIfOff(): boolean {
+		if (this.plugin.settings.website.previews) return false;
+		this.closed = true;
+		if (this.reverting) return true;
+		this.reverting = true;
+		const leaf = this.leaf;
+		// the state is read when the timer fires: setState (after onOpen) has set the note by then
+		hostWindow(this.contentEl).setTimeout(() => void runAction('website', 'Close preview', () => (leaf.view === this ? closePreviewLeaf(this.plugin, leaf, this.getState()) : undefined)), 0);
+		return true;
+	}
+
+	/** revertIfOff scheduled the revert already. */
+	private reverting = false;
+
 	protected onOpen(): Promise<void> {
+		if (this.revertIfOff()) return Promise.resolve();
 		this.closed = false;
 		this.contentEl.addClass('osbase-cms-website');
 		this.addAction('refresh-ccw', 'Reload', action('website', 'Reload website', () => this.reload()));
@@ -162,6 +199,10 @@ export class WebsiteView extends ItemView {
 		const s = (typeof state === 'object' && state !== null ? state : {}) as Partial<WebsiteViewState>;
 		if (typeof s.file === 'string') this.file = s.file;
 		if (s.beside === true) this.beside = true;
+		if (this.revertIfOff()) {
+			await super.setState(state, result);
+			return;
+		}
 		if (typeof s.address === 'string' && s.address !== '') await this.show(s.address);
 		else if (this.file !== null) await this.follow(this.file);
 		else await this.show(this.plugin.website.home());

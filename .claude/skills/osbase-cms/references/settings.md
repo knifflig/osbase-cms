@@ -179,7 +179,7 @@ notes or images as you type and write their path.
   commands are not offered, open previews close (one that took a note's tab turns back into the note),
   the local server stops; on again: all back without a reload); while it is on also **Show on website**
   (dropdown *Beside the note* / *In the same tab*, `website.place`; mobile always the tab), **Address on
-  this computer** ("Chosen when you first show the website.", then `http://127.0.0.1:<port>` as
+  this computer** (only where a local server runs, not on phones and tablets; "Chosen when you first show the website.", then `http://127.0.0.1:<port>` as
   selectable text, kept so the reader stays signed in, with a copy button (icon `copy`, tooltip "Copy
   address", notice "Copied")), **Live update** (the `live` toggle). Group **App settings**: sub-page
   **Theme** (value: the preset's name; always shown, also with a custom app), toggle **Use custom app**
@@ -187,12 +187,15 @@ notes or images as you type and write their path.
   osBase CMS delivers." and to use only an app you trust); while it is on **Custom app repository**
   (`website.app`, placeholder `owner/name`; must be empty or `owner/name`; its release needs a `.sha256`
   file next to the zip) and, once a repository is set, **Custom app status**: a badge like the Other
-  features page's (orange `badge`: being checked, or not working, with the reason; green `badge-check`:
-  working) and a button (icon `rotate-ccw`, "Check again"). The check (`checkCustomApp`,
-  `src/features/website/build.ts`) downloads the release's `.sha256` and zip, checks the hash and that
-  the zip unpacks with an `index.html`, keeps nothing and never throws; it runs once each time the
-  settings open, when Use custom app is turned on, once typing in the repository stops, and on the
-  button. Theme: **Preset** (*Default*, *Mono*, *Forest*, *Ocean*, *Plum*), **Density**,
+  features page's (neutral `loader`: being checked or not known yet; orange `badge`: a finished check
+  found it not working, with the reason, e.g. "… is not a zip file" or "… has no index.html at its top
+  level"; green `badge-check`: working) and a button (icon `rotate-ccw`, "Check again"). The check
+  (`checkCustomApp`, `src/features/website/build.ts`) downloads the release's `.sha256`; a build of that
+  hash already in the device's build store is enough, else it downloads the zip (at most 100 MB, also
+  unpacked), checks the hash and inflates only `index.html`; it keeps nothing and never throws. It runs
+  through runAction once each time the settings open (after the page is drawn), when Use custom app is
+  turned on (not awaited), once typing in the repository stops, and on the button; a second check of
+  the same repository while one runs joins it. Theme: **Preset** (*Default*, *Mono*, *Forest*, *Ocean*, *Plum*), **Density**,
   **Corner radius** (empty keeps the preset's), sub-page **Colours** (value *Default* or "N set"; one
   sub-page per colour: *Background*, *Text*, *Muted text*, *Accent*, *Lines*, *Surface*, *Buttons*,
   *Button text*; each a dropdown **Colour** of *Default*, 13 named colours (Black, White, Slate, Stone, Red,

@@ -14,13 +14,16 @@
  * builds no vault on this device used for 30 days.
  *
  * checkCustomApp tells the Publishing settings whether a custom app's release for this version can be
- * used: the same download, checksum and unpacking as prepareBuild, without keeping anything.
+ * used. It downloads the `.sha256` first: a build of that hash already in the store needs nothing more.
+ * Else it downloads the zip, checks its hash, and inflates only its index.html, keeping nothing.
+ * Downloads and unpacked builds are capped at 100 MB (MAX_WEBSITE_BYTES). requestUrl has no streaming
+ * or abort (checked 1.13–1.15 typings), so a larger download is refused once it arrived, never used.
  */
 import { requestUrl } from 'obsidian';
 import type { BuildStore } from '../../adapters/website-host';
 import { asCmsError, type ErrorCode, WebsiteBuildError } from '../../core/errors';
 import { DEFAULT_RELEASE_REPO } from '../../core/settings/defaults';
-import { checksumUrl, parseChecksum, parseStamp, toHex, unpackZip, type WebsiteStamp, zipUrl } from '../../core/website/release';
+import { checksumUrl, checkZip, MAX_WEBSITE_BYTES, parseChecksum, parseStamp, toHex, unpackZip, type WebsiteStamp, ZipContentError, zipUrl } from '../../core/website/release';
 import { logger } from '../../log/logger';
 import type { BuildInfo } from './build-info';
 
@@ -92,7 +95,9 @@ async function download(url: string, ctx: { url: string; version: string; repo: 
 		throw new WebsiteBuildError('download', ctx, e);
 	}
 	if (res.status !== 200) throw new WebsiteBuildError('download', { ...ctx, url: `${url} (HTTP ${res.status})` });
-	return res.arrayBuffer;
+	const bytes = res.arrayBuffer;
+	if (bytes.byteLength > MAX_WEBSITE_BYTES) throw new WebsiteBuildError('too-large', ctx);
+	return bytes;
 }
 
 /** The hash the zip must have: the one in main.js for the plugin's own repository, else the release's .sha256 file. */
@@ -149,14 +154,16 @@ export async function prepareBuild(req: BuildRequest): Promise<string> {
 	return dir;
 }
 
-/**
- * The release's zip, downloaded, checked against its hash and unpacked in memory. Throws
- * WebsiteBuildError (download, checksum, unpack).
- */
-async function fetchRelease(req: Pick<BuildRequest, 'repo' | 'version' | 'info'>): Promise<{ files: Map<string, Uint8Array>; sha256: string }> {
+/** A ZipContentError as the WebsiteBuildError that says what is wrong with the zip. */
+function zipError(e: unknown, ctx: { url: string; version: string; repo: string }): WebsiteBuildError {
+	if (!(e instanceof ZipContentError)) return new WebsiteBuildError('not-zip', ctx, e);
+	return new WebsiteBuildError(e.problem === 'unsafe-entry' ? 'bad-entry' : e.problem, ctx, e);
+}
+
+/** The release's zip, downloaded and checked against its hash. Throws WebsiteBuildError (download, checksum, too-large). */
+async function downloadZip(req: Pick<BuildRequest, 'repo' | 'version'>, sha256: string): Promise<Uint8Array> {
 	const url = zipUrl(req.repo, req.version);
 	const ctx = { url, version: req.version, repo: req.repo };
-	const sha256 = await expectedHash(req);
 	log.info('Downloading the website {version} from {repo}.', { version: req.version, repo: req.repo });
 	const zip = await download(url, ctx);
 	const got = toHex(await crypto.subtle.digest('SHA-256', zip));
@@ -164,10 +171,20 @@ async function fetchRelease(req: Pick<BuildRequest, 'repo' | 'version' | 'info'>
 		log.warning('The website {url} has SHA-256 {got}, expected {sha256}.', { url, got, sha256 });
 		throw new WebsiteBuildError('checksum', ctx);
 	}
+	return new Uint8Array(zip);
+}
+
+/**
+ * The release's zip, downloaded, checked against its hash and unpacked in memory. Throws
+ * WebsiteBuildError (download, checksum, not-zip, no-index, bad-entry, too-large).
+ */
+async function fetchRelease(req: Pick<BuildRequest, 'repo' | 'version' | 'info'>): Promise<{ files: Map<string, Uint8Array>; sha256: string }> {
+	const sha256 = await expectedHash(req);
+	const zip = await downloadZip(req, sha256);
 	try {
-		return { files: unpackZip(new Uint8Array(zip)), sha256 };
+		return { files: unpackZip(zip), sha256 };
 	} catch (e) {
-		throw new WebsiteBuildError('unpack', ctx, e);
+		throw zipError(e, { url: zipUrl(req.repo, req.version), version: req.version, repo: req.repo });
 	}
 }
 
@@ -176,20 +193,44 @@ export type CustomAppCheck = { ok: true } | { ok: false; code: ErrorCode; reason
 
 /**
  * Whether the custom app's release for this version can be used: its `website-<version>.zip.sha256`
- * names a hash, the zip matches it, unpacks, and has an index.html. Nothing is kept. Never throws: a
- * failure is the answer, logged as a warning.
+ * names a hash, and either the store holds a build of this repository and version stamped with that
+ * hash (no zip downloaded), or the zip matches the hash, is at most 100 MB, and has an index.html at
+ * its root (only that file is inflated). Nothing is kept. Never throws: a failure is the answer,
+ * logged as a warning.
  */
-export async function checkCustomApp(req: { repo: string; version: string }): Promise<CustomAppCheck> {
+export async function checkCustomApp(req: { repo: string; version: string; store?: BuildStore }): Promise<CustomAppCheck> {
 	try {
 		// a custom app is never checked against the hash in main.js: that is the delivered app's
-		// unpacking also checks for an index.html at the zip's root
-		await fetchRelease({ ...req, info: { sha256: '', devDist: '' } });
+		const sha256 = await expectedHash({ ...req, info: { sha256: '', devDist: '' } });
+		if (req.store !== undefined && (await holds(req.store, req.repo, req.version, sha256))) {
+			log.debug('The custom app {repo} for version {version} is in the build store already.', { repo: req.repo, version: req.version, where: req.store.where });
+			return { ok: true };
+		}
+		const zip = await downloadZip(req, sha256);
+		try {
+			checkZip(zip);
+		} catch (e) {
+			throw zipError(e, { url: zipUrl(req.repo, req.version), version: req.version, repo: req.repo });
+		}
 		log.info('The custom app {repo} has a website for version {version}.', { repo: req.repo, version: req.version });
 		return { ok: true };
 	} catch (e) {
 		const err = asCmsError(e, 'Check custom app');
 		log.warning('The custom app {repo} can not be used: {reason}', { repo: req.repo, version: req.version, reason: err.message, code: err.code });
 		return { ok: false, code: err.code, reason: err.userMessage };
+	}
+}
+
+/** Whether the store holds the build of this repository and version, stamped with this hash. */
+async function holds(store: BuildStore, repo: string, version: string, sha256: string): Promise<boolean> {
+	const dir = store.folder(repo, version);
+	try {
+		const stamp = parseStamp(await store.readText(`${dir}/${STAMP}`));
+		return stamp !== null && stamp.repo === repo && stamp.version === version && stamp.sha256 === sha256 && (await store.hasIndex(dir));
+	} catch (e) {
+		// a store that can't be read holds nothing usable: the zip is checked instead
+		log.debug('Could not read the build store at {dir}: {reason}', { dir, reason: e instanceof Error ? e.message : String(e), where: store.where });
+		return false;
 	}
 }
 

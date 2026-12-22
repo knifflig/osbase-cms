@@ -76,6 +76,23 @@ describe('Autosetup', () => {
 		expect(app.frontmatter('pages/footer/Contact.md')).toEqual({ title: 'Write to us' });
 	});
 
+	test('an older vault: footer pages directly in the pages folder and About us in a subfolder are listed, not created again', async ({ app, plugin }) => {
+		await app.note('pages/Imprint.md', { title: 'Imprint' });
+		await app.note('pages/Privacy policy.md', { title: 'Privacy' });
+		await app.note('pages/team/About us.md', { title: 'About us' });
+		// a collection entry of that name is no page: not reused
+		await app.note('collections/people/Contact.md', { title: 'Contact' });
+		const text = await autosetup(plugin);
+		expect(plugin.settings.menus.find((m) => m.key === 'footer')?.items.map((i) => i.target)).toEqual(['pages/footer/Contact.md', 'pages/Imprint.md', 'pages/Privacy policy.md']);
+		expect(plugin.settings.menus.find((m) => m.key === 'header')?.items.map((i) => i.target)).toEqual(['pages/team/About us.md']);
+		expect(app.vault.getFileByPath('pages/footer/Imprint.md')).toBeNull();
+		expect(app.vault.getFileByPath('pages/footer/Privacy policy.md')).toBeNull();
+		expect(app.vault.getFileByPath('pages/About us.md')).toBeNull();
+		expect(text).toContain('pages/footer/Contact.md');
+		expect(text).not.toContain('Imprint');
+		expect(text).not.toContain('About us');
+	});
+
 	test('a footer menu with items gets no pages; a second language gets its home', async ({ app, plugin }) => {
 		plugin.settings.menus.find((m) => m.key === 'footer')!.items.push({ label: 'Legal', target: 'https://example.com/legal', lang: '', items: [] });
 		plugin.settings.site.languages.push({ code: 'de', name: 'Deutsch', title: '', description: '', home: 'pages/home.de.md' });
