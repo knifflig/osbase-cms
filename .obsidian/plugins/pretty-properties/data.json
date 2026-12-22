@@ -97,7 +97,7 @@
   "enableCoversInPopover": false,
   "hideAllEmptyProperties": false,
   "hiddenWhenEmptyProperties": [],
-  "iconInTitle": false,
+  "iconInTitle": true,
   "titleIconSize": 30,
   "titleTextIconMatchTitleSize": true,
   "imageLinkFormat": "link",
