@@ -9,5 +9,8 @@ describe('the publishing status of an entry', () => {
 	it('is draft when the note says so, also with a date to come', () => expect(publishStatus(e({ draft: true, date: '2027-01-01' }), now)).toBe('draft'));
 	it('is scheduled while its date is to come', () => expect(publishStatus(e({ date: '2027-01-01' }), now)).toBe('scheduled'));
 	it('is expired once its expiry has passed', () => expect(publishStatus(e({ date: '2026-01-01', expires: '2026-06-01' }), now)).toBe('expired'));
+	it('is expired before scheduled when both apply', () => expect(publishStatus(e({ date: '2027-01-01', expires: '2026-06-01' }), now)).toBe('expired'));
+	it('is scheduled for a date in the past that the CMS has not published yet', () => expect(publishStatus(e({ date: '2026-01-01' }), now)).toBe('scheduled'));
+	it('is scheduled while its expiry is still to come', () => expect(publishStatus(e({ date: '2027-01-01', expires: '2027-06-01' }), now)).toBe('scheduled'));
 	it('is draft for any other reason', () => expect(publishStatus(e({}), now)).toBe('draft'));
 });

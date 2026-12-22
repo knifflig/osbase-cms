@@ -1,7 +1,9 @@
-// The publishing status of an entry only editors see (cms_entries.published is false): a draft, a note
-// scheduled for later (its date is still to come) or an expired one (its `expires` has passed). The CMS
-// says only that it is not published (cms.entry_is_published); which of the three is worked out here from
-// the same columns.
+// The publishing status of an entry only editors see (cms_entries.published is false): a draft, an expired
+// note (its `expires` has passed) or a scheduled one (it has a date, so the CMS holds it back until then).
+// The CMS says only that it is not published (cms.entry_is_published); which of the three is worked out
+// here from the same columns, in this order: `draft`, then a past `expires`, then a `date`; anything else
+// is a draft. A date in the past with published false still reads as Scheduled: the CMS has not caught up
+// with it yet (its next rebuild publishes it), which is closer than Draft.
 import type { EntryRow } from '@/cms/schemas';
 
 export type PublishStatus = 'draft' | 'scheduled' | 'expired';
@@ -10,7 +12,7 @@ export function publishStatus(entry: Pick<EntryRow, 'published' | 'date' | 'draf
 	if (entry.published) return null;
 	if (entry.draft) return 'draft';
 	const at = (iso: string | null | undefined) => (iso ? Date.parse(iso) : Number.NaN);
-	if (at(entry.date) > now) return 'scheduled';
 	if (at(entry.expires) <= now) return 'expired';
+	if (entry.date) return 'scheduled';
 	return 'draft';
 }
