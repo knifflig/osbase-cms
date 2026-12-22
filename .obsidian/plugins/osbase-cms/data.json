@@ -267,7 +267,7 @@
     ]
   },
   "logging": {
-    "debug": false,
+    "debug": true,
     "levels": {
       "file": "debug",
       "view": "debug",
