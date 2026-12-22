@@ -2,7 +2,9 @@
 // cms_media key, signed like every CMS image; an SVG comes as a data: URL, src/media/sign.ts), a URL, or
 // an emoji drawn as an SVG. A Lucide icon name gets none here: the starter draws it from lucide-react's
 // dynamic imports, a chunk per icon this app does not ship. Written into one <link rel="icon"> of the
-// document's head; in the views' chunk, so the first page's JavaScript does not carry it.
+// document's head; in the views' chunk, so the first page's JavaScript does not carry it. The header
+// mounts it always: when the site's favicon goes away (a live update, another language without one), the
+// link it made goes too, or a link that was there before gets its own href back.
 import { useEffect } from 'react';
 import type { Shell } from '@/cms/contract';
 import { useMediaUrl } from '@/media/signer';
@@ -26,18 +28,25 @@ export function faviconOf(value: string | null | undefined): string | null {
 	return emojiFavicon(v);
 }
 
-/** Puts `href` into the document's one <link rel="icon"> (made when missing). */
-export function applyFavicon(href: string, doc: Document = document): void {
-	let link = doc.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
-	if (!link) {
-		link = Object.assign(doc.createElement('link'), { rel: 'icon' });
-		doc.head.append(link);
-	}
-	if (link.getAttribute('href') !== href) link.href = href;
+/**
+ * Puts `href` into the document's one <link rel="icon"> (made when missing); returns what undoes it:
+ * removes the link it made, or gives an existing one its earlier href back.
+ */
+export function applyFavicon(href: string, doc: Document = document): () => void {
+	const found = doc.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
+	const link = found ?? Object.assign(doc.createElement('link'), { rel: 'icon' });
+	if (!found) doc.head.append(link);
+	const previous = link.getAttribute('href');
+	if (previous !== href) link.setAttribute('href', href);
+	return () => {
+		if (!found) link.remove();
+		else if (previous === null) link.removeAttribute('href');
+		else link.setAttribute('href', previous);
+	};
 }
 
-export function SiteFavicon({ site }: { site: Site }) {
-	const value = site.favicon?.trim() ?? '';
+export function SiteFavicon({ site }: { site: Site | undefined }) {
+	const value = site?.favicon?.trim() ?? '';
 	if (isMediaKey(value)) return <MediaFavicon value={value} />;
 	return <Favicon href={faviconOf(value)} />;
 }
@@ -48,8 +57,6 @@ function MediaFavicon({ value }: { value: string }) {
 }
 
 function Favicon({ href }: { href: string | null }) {
-	useEffect(() => {
-		if (href) applyFavicon(href);
-	}, [href]);
+	useEffect(() => (href ? applyFavicon(href) : undefined), [href]);
 	return null;
 }

@@ -44,13 +44,12 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 					)}
 					{!wordmark && <span>{title}</span>}
 				</a>
-				{site?.favicon && (
-					<ErrorBoundary fallback={() => null}>
-						<Suspense>
-							<SiteFavicon site={site} />
-						</Suspense>
-					</ErrorBoundary>
-				)}
+				{/* always mounted: a favicon that goes away is taken out of the document again */}
+				<ErrorBoundary fallback={() => null}>
+					<Suspense>
+						<SiteFavicon site={site} />
+					</Suspense>
+				</ErrorBoundary>
 				<div className="hidden min-w-0 flex-1 items-center justify-between gap-6 lg:flex">
 					{/* room for the focus outline at the edges; hidden (and out of the tab order) when it overflows */}
 					<div data-nav-slot className="-mx-1 -my-1 min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto px-1 py-1 group-data-collapsed/bar:invisible">
