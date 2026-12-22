@@ -8,14 +8,15 @@
  */
 import type { ColorComponent, SettingDefinitionPage, TextComponent } from 'obsidian';
 import { THEME_COLORS, type ThemeColor, themeColor } from '../../core/settings/theme';
-import { COLOR_CHOICES, colorLabel, pickerHex } from './swatches';
+import { CODE_DESC, CODE_INVALID, COLOR_CHOICES, codeDesc, colorLabel, NEUTRAL, pickerHex } from './swatches';
 import type { OsbaseCmsSettingTab } from './tab';
 
 export const COLOR_NAMES: Record<ThemeColor, [string, string]> = {
 	background: ['Background', 'The page background.'],
 	foreground: ['Text', 'The colour of the text.'],
 	muted: ['Muted text', 'Dates, captions and other quiet text.'],
-	accent: ['Accent', 'Links, the current menu item and the focus ring.'],
+	accent: ['Accent', 'The current menu item, the focus ring and other highlights.'],
+	link: ['Links', 'Links in the text. Default is the text colour.'],
 	border: ['Lines', 'Borders and dividers.'],
 	surface: ['Surface', 'Cards, code blocks and other raised areas.'],
 	primary: ['Buttons', 'The background of main buttons.'],
@@ -25,17 +26,6 @@ export const COLOR_NAMES: Record<ThemeColor, [string, string]> = {
 /** Control key of a token's dropdown; the choice is derived from theme.colors.<token> (see tab.ts). */
 export function colorChoiceKey(c: ThemeColor): string {
 	return `theme.colorChoice.${c}`;
-}
-
-const CODE_DESC = 'A CSS colour, e.g. #0b5f8a, rgb(11 95 138) or light-dark(#ffffff, #111111). The picker fills in a hex code.';
-const CODE_INVALID = 'Enter a CSS colour (no url() or image).';
-/** For a colour the picker can't show (light-dark(), var(), rgb(), a name): the picker shows NEUTRAL until it is used. */
-const NOT_HEX = 'Not a hex code: change it here to replace it.';
-const NEUTRAL = '#808080';
-
-/** The row's description for a stored or typed colour. */
-function codeDesc(v: string): string {
-	return v.trim() !== '' && pickerHex(v) === null ? NOT_HEX : CODE_DESC;
 }
 
 export function colorsPage(tab: OsbaseCmsSettingTab): SettingDefinitionPage {

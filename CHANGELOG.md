@@ -31,10 +31,21 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - A sitemap (`cms_sitemap`) and an RSS feed per language (`cms_feed`), served as XML by your Supabase project
 - A site registered under a key of its own (`cms.register_site('<vault id>', '<key>')`) works in the preview and the setup helper: the plugin asks the database which key the vault is registered under, and only while it can't say (SupaBase Jump signed out, an older database, offline) uses the key it found last, else the key made from the vault ID. A vault the database says is no site gets the setup helper's register step, also when another user's site has the key made from its vault ID
 
+- Page titles are hidden on pages by default: each page writes its own heading, such as `# About us`. **Settings → Pages → Show page titles** shows the title property above the text again
+- Each menu has an **Orientation** (left, middle or right, middle by default): where its items line up on a wide screen
+- The footer shows "Built with osBase CMS in Obsidian", the plugin's version and a link to star it on GitHub (a link only: visitors make no request to GitHub). **Hide plugin reference** on the footer menu's page hides it
+- **Logo for dark mode** under Website → Logo, next to the **Logo** for light mode
+- The theme's **Links** colour, **Text size**, **Heading scale** and **Line length**
+- Every colour's Custom takes any hex code: `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`, besides other CSS colours and `light-dark()`
+- A searchable font picker on Theme → Fonts, each font shown in itself, and **Custom fonts**: a font file of your vault (with **Import** from your device), served from your Supabase Storage, or the https address of a font file, each added with **Add to fonts**
+- Presets from the themes installed in Obsidian (**Theme: <name>**) and **Obsidian's current look**: they fill in the colours and fonts for light and dark mode
+- **Enable JavaScript** under Other features, shown as coming in a later version; it will require the plugin JS Engine. It can't be turned on yet (to do: the integration with JS Engine)
+
 ### Changed
 
+- The website API is version 2.4: `cms_site` adds `logo_dark`, `show_titles` and `hide_reference`, `cms_shell` adds `menu_orientation`, and its `theme_css` may set `--link`, `--font-size-base`, `--type-ratio` and `--measure` and start with `@font-face` rules for custom fonts, a vault font file's source written as `cms-media:<Storage key>` for the website to sign
 - `updated` is set by the database from each note's history. The property `updated` is no longer read (Check this note reports it as `not-registered`); remove it from your notes. Only `date` and `expires` decide when a note is public
-- The website API is version 2.3. It adds `cms_shell` (site, menus and theme in one request), `cms_sitemap`, `cms_feed`, `cms_note_paths` (the address of every note, for the site's editors), `cms_site_key` (the key a vault's site is registered under, for its owner) and the change broadcasts
+- The website API is version 2.3 (2.4 above). It adds `cms_shell` (site, menus and theme in one request), `cms_sitemap`, `cms_feed`, `cms_note_paths` (the address of every note, for the site's editors), `cms_site_key` (the key a vault's site is registered under, for its owner) and the change broadcasts
 - The plugin now uses the network, for the website preview only: it downloads the website from the GitHub release once per version and checks its SHA-256, keeps it in the device's cache folder outside the vault (builds no vault on the device used for 30 days are removed), serves it on `127.0.0.1` on a computer (ports 47000–47999), and asks your Supabase project for the addresses of your notes through SupaBase Jump's sign-in. The README lists it under Network use
 - The setup SQL is one file per database version, and each new version updates the earlier ones in place
 - The settings page Features is now Other features; publishing has its own page

@@ -329,6 +329,8 @@ create table cms.site_info (
   logo_alt    text,
   logo_wordmark boolean not null default false,
   theme_css   text not null default '',               -- the theme's CSS (cms.theme_css), the same in every language
+  show_titles boolean not null default false,         -- pages.showTitles: pages show their title above the text
+  hide_reference boolean not null default false,      -- the footer menu's hideReference: no "Built with osBase CMS"
   live        boolean not null default true,          -- the setting live: change broadcasts on (cms.broadcast)
   primary key (site, lang)
 );
@@ -341,6 +343,7 @@ create table cms.menus (
   owner       uuid not null,
   menu_no     integer not null,                       -- which menu of the settings, from 1
   key         text not null,                          -- websites ask for a menu by key
+  orientation text not null default 'middle',         -- where its items line up: left, middle or right
   primary key (site, menu_no)
 );
 
@@ -357,22 +360,22 @@ create table cms.listings (
   primary key (site, area, base)
 );
 
--- The links in the settings: the items and sub-items of the menus, the site's favicon, logo and
--- cover, each language's home page.
+-- The links in the settings: the items and sub-items of the menus, the site's favicon, logo, dark
+-- logo and cover, the files of the custom fonts (while they are on), each language's home page.
 -- Resolved like links in notes, from the vault root. Made by cms.rebuild.
 create table cms.config_links (
   id          bigint generated always as identity primary key,
   site        text not null references cms.sites (vault_id) on delete cascade,
   site_key    text not null,
   owner       uuid not null,
-  kind        text not null check (kind in ('menu', 'favicon', 'logo', 'cover', 'home')),
+  kind        text not null check (kind in ('menu', 'favicon', 'logo', 'logo_dark', 'cover', 'font', 'home')),
   menu_no     integer,                                -- menu: which menu of the settings, from 1
   menu        text,                                   -- menu: its key
   lang        text,                                   -- menu: the item's language, '' = every language; home: its language
   position    integer not null,                       -- menu: the item, from 1
   sub         integer,                                -- menu: the sub-item of that item, from 1; null for the item
   listing     text,                                   -- menu: a content base or public collection: its route
-  label       text,
+  label       text,                                   -- font: the font's name
   target      text,
   heading     text,
   url         text,
@@ -760,9 +763,10 @@ language sql immutable set search_path = '' as $$
     "version": 4,
     "site": {"url": "", "languages": [{"code": "en", "name": "English", "title": "", "description": "", "home": "pages/home.md"}],
              "languagePrefix": "all", "links": [],
-             "favicon": "", "logo": {"name": "", "alt": "", "path": "", "wordmark": false}, "cover": "", "coverAlt": ""},
-    "pages": {"folder": "pages", "attachments": "_attachments", "properties": []},
-    "menus": [{"key": "header", "items": []}, {"key": "footer", "items": []}],
+             "favicon": "", "logo": {"name": "", "alt": "", "path": "", "wordmark": false}, "logoDark": "", "cover": "", "coverAlt": ""},
+    "pages": {"folder": "pages", "attachments": "_attachments", "properties": [], "showTitles": false},
+    "menus": [{"key": "header", "orientation": "middle", "items": []},
+              {"key": "footer", "orientation": "middle", "hideReference": false, "items": []}],
     "content": {"folder": "content", "bases": [
       {"name": "posts", "names": {}, "folder": "posts", "route": "posts", "attachments": "_attachments", "properties": [
         {"name": "authors", "collection": "authors", "type": "list"},
@@ -770,7 +774,7 @@ language sql immutable set search_path = '' as $$
       "postAttachments": {"on": false, "folder": "_attachments"}},
     "logging": {"debug": false, "levels": {"file": "debug", "view": "debug", "console": "debug"}, "areas": {},
                 "fileDays": 7, "tableDays": 90},
-    "features": {"multipage": false},
+    "features": {"multipage": false, "javascript": false},
     "collections": {"folder": "collections", "items": [
       {"name": "authors", "names": {}, "folder": "authors", "kind": "entries", "public": true, "route": "authors", "nested": false,
        "attachments": "_attachments", "properties": [{"name": "links", "type": "multitext"}]},
@@ -778,10 +782,11 @@ language sql immutable set search_path = '' as $$
        "attachments": "_attachments", "properties": [{"name": "links", "type": "multitext"}]},
       {"name": "media", "names": {}, "folder": "media", "kind": "media", "public": false, "route": "media", "nested": false,
        "attachments": "_attachments", "properties": [{"name": "links", "type": "multitext"}]}]},
-    "theme": {"preset": "default", "colors": {"background": "", "foreground": "", "muted": "", "accent": "", "border": "",
+    "theme": {"preset": "default", "colors": {"background": "", "foreground": "", "muted": "", "accent": "", "link": "", "border": "",
                                               "surface": "", "primary": "", "primaryForeground": ""},
               "radius": "", "density": "comfortable",
               "fonts": {"headings": "default", "text": "default", "code": "default", "ui": "default"},
+              "typeScale": {"base": null, "ratio": null}, "measure": null, "customFonts": {"enabled": false, "fonts": []},
               "customCss": "", "customCssSource": "text", "customCssFile": "", "customCssFileText": ""},
     "live": true
   }'::jsonb;
@@ -896,7 +901,8 @@ language sql immutable set search_path = '' as $$
               then btrim(v #>> '{}', E' \t\r\n') else '' end;
 $$;
 
-create function cms.theme_fonts(v jsonb) returns jsonb
+-- p_custom: the normalised custom fonts' list; "custom:<name>" stays while a font of that name is in it
+create function cms.theme_fonts(v jsonb, p_custom jsonb default '[]') returns jsonb
 language sql immutable set search_path = '' as $$
   with x as (
     select case when jsonb_typeof(v) = 'string'
@@ -906,20 +912,86 @@ language sql immutable set search_path = '' as $$
                                 "mono":    {"headings": "mono",         "text": "system-sans"}}'::jsonb -> (v #>> '{}'), '{}')
                 else cms.j_obj(v) end as r)
   select jsonb_object_agg(k, case when cms.j_str(r -> k, '') in ('default', 'system-sans', 'system-serif', 'rounded', 'humanist', 'slab', 'mono')
+                                  then r ->> k
+                                  when left(cms.j_str(r -> k, ''), 7) = 'custom:'
+                                       and exists (select 1 from jsonb_array_elements(coalesce(p_custom, '[]')) f
+                                                   where f ->> 'name' = substr(r ->> k, 8))
                                   then r ->> k else 'default' end)
   from x, unnest(array['headings', 'text', 'code', 'ui']) k;
 $$;
 
+-- The CSS format() of a font file's path or address by its extension (before ? of an address); null if
+-- none. Mirrors fontFormat in src/core/settings/theme.ts.
+create function cms.font_format(p text) returns text
+language sql immutable set search_path = '' as $$
+  select '{"woff2": "woff2", "woff": "woff", "ttf": "truetype", "otf": "opentype"}'::jsonb
+         ->> substring(lower(split_part(coalesce(p, ''), '?', 1)) from '\.([a-z0-9]+)$');
+$$;
+
+-- An address a custom font may load from (fontUrl): https, a host, a path ending in a font file's
+-- extension, an optional query; no quotes, parentheses, backslashes, spaces or fragment, at most 500
+-- characters, so it stands in url("...") as it is. Anything else is ''.
+create function cms.font_url(v jsonb) returns text
+language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(v) = 'string'
+               and length(btrim(v #>> '{}', E' \t\r\n')) <= 500
+               and btrim(v #>> '{}', E' \t\r\n') ~ '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[A-Za-z0-9._~!$&*+,;=:@%/-]*(\?[A-Za-z0-9._~!$&*+,;=:@%/?-]*)?$'
+               and cms.font_format(btrim(v #>> '{}', E' \t\r\n')) is not null
+              then btrim(v #>> '{}', E' \t\r\n') else '' end;
+$$;
+
+-- The custom fonts (normalizeCustomFonts): {enabled, fonts: [{name, source, file, url}]}. A name is
+-- letters, digits, spaces, _ and -, starting with a letter or digit, at most 60 characters (trimmed);
+-- an entry without one is left out, the first of a name wins; a bad source is file, a bad address ''.
+create function cms.custom_fonts(v jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  select jsonb_build_object(
+    'enabled', cms.j_bool(cms.j_obj(v) -> 'enabled', false),
+    'fonts', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'name', y.n,
+               'source', case when cms.j_str(y.f -> 'source', '') in ('file', 'url') then y.f ->> 'source' else 'file' end,
+               'file', btrim(cms.j_str(y.f -> 'file', ''), E' \t\r\n'),
+               'url', cms.font_url(y.f -> 'url')) order by y.o)
+      from (select distinct on (x.n) x.* from (
+              select cms.j_obj(e) as f, btrim(cms.j_str(cms.j_obj(e) -> 'name', ''), E' \t\r\n') as n, o
+              from jsonb_array_elements(cms.j_list(cms.j_obj(v) -> 'fonts')) with ordinality t(e, o)) x
+            where x.n ~ '^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$'
+            order by x.n, x.o) y), '[]'));
+$$;
+
+-- a whole number from lo to hi as JSON, else null
+create function cms.j_whole(v jsonb, lo numeric, hi numeric) returns jsonb
+language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(v) = 'number'
+              then case when (v #>> '{}')::numeric % 1 = 0 and (v #>> '{}')::numeric between lo and hi
+                        then to_jsonb((v #>> '{}')::numeric::bigint) else 'null'::jsonb end
+              else 'null'::jsonb end;
+$$;
+
+-- the type scale (normalizeTypeScale): base a whole number of px from 14 to 22, ratio one of 1.125,
+-- 1.2, 1.25, 1.333 (written as in that list); else null
+create function cms.type_scale(v jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  select jsonb_build_object(
+    'base', cms.j_whole(cms.j_obj(v) -> 'base', 14, 22),
+    'ratio', coalesce((select to_jsonb(r) from unnest(array[1.125, 1.2, 1.25, 1.333]::numeric[]) r
+                       where r = case when jsonb_typeof(cms.j_obj(v) -> 'ratio') = 'number' then (cms.j_obj(v) ->> 'ratio')::numeric end), 'null'::jsonb));
+$$;
+
 create function cms.normalize_theme(v jsonb) returns jsonb
 language sql immutable set search_path = '' as $$
-  with x as (select cms.j_obj(v) as r)
+  with x as (select cms.j_obj(v) as r, cms.custom_fonts(cms.j_obj(v) -> 'customFonts') as cf)
   select jsonb_build_object(
     'preset', case when cms.j_str(r -> 'preset', '') in ('default', 'mono', 'forest', 'ocean', 'plum') then r ->> 'preset' else 'default' end,
     'colors', (select jsonb_object_agg(c, cms.theme_color(cms.j_obj(r -> 'colors') -> c))
-               from unnest(array['background', 'foreground', 'muted', 'accent', 'border', 'surface', 'primary', 'primaryForeground']) c),
+               from unnest(array['background', 'foreground', 'muted', 'accent', 'link', 'border', 'surface', 'primary', 'primaryForeground']) c),
     'radius', cms.theme_length(r -> 'radius'),
     'density', case when cms.j_str(r -> 'density', '') in ('compact', 'comfortable', 'spacious') then r ->> 'density' else 'comfortable' end,
-    'fonts', cms.theme_fonts(r -> 'fonts'),
+    'fonts', cms.theme_fonts(r -> 'fonts', cf -> 'fonts'),
+    'typeScale', cms.type_scale(r -> 'typeScale'),
+    'measure', cms.j_whole(r -> 'measure', 50, 90),
+    'customFonts', cf,
     'customCss', cms.j_str(r -> 'customCss', ''),
     'customCssSource', case when cms.j_str(r -> 'customCssSource', '') in ('text', 'file') then r ->> 'customCssSource' else 'text' end,
     'customCssFile', btrim(cms.j_str(r -> 'customCssFile', ''), E' \t\r\n'),
@@ -1003,33 +1075,65 @@ begin
   return v;
 end $$;
 
--- The theme as CSS: :root{<the tokens of the preset and density, the font stacks (headings
--- --font-display, text --font-body, code --font-code, menus and buttons --font-ui), then the colours
--- and the radius set over them>} and the cleaned custom CSS: customCss written in the settings, or with
--- customCssSource 'file' the copied file's text customCssFileText. '' when nothing is set. t: a normalised theme.
-create function cms.theme_css(t jsonb) returns text
+-- The theme as CSS: the @font-face rules of the custom fonts (each on its own line, while customFonts
+-- is on: a vault file as url("cms-media:<its Storage key>"), which the website signs as it signs media,
+-- the key taken from p_font_keys {font name: key} as cms.rebuild resolves the file, a file without one
+-- left out; an https address as it is), then :root{<the tokens of the preset and density, the font
+-- stacks (headings --font-display, text --font-body, code --font-code, menus and buttons --font-ui; a
+-- custom font as "<name>", <generic family>), then the colours (link --link), the radius, the type
+-- scale (--font-size-base, --type-ratio) and the line length (--measure) set over them>} and the
+-- cleaned custom CSS: customCss written in the settings, or with customCssSource 'file' the copied
+-- file's text customCssFileText. '' when nothing is set. t: a normalised theme. Only these generated
+-- addresses reach url(): the custom CSS is cleaned on its own (cms.clean_css), which drops cms-media: too.
+create function cms.theme_css(t jsonb, p_font_keys jsonb default '{}') returns text
 language sql immutable set search_path = '' as $$
   with m as (
     select cms.theme_tokens('preset', t ->> 'preset') || cms.theme_tokens('density', t ->> 'density')
            || coalesce((select jsonb_object_agg(f.token, cms.theme_tokens('font', t #>> array['fonts', f.type]))
                         from (values ('headings', 'font-display'), ('text', 'font-body'), ('code', 'font-code'), ('ui', 'font-ui')) f(type, token)
                         where jsonb_typeof(cms.theme_tokens('font', t #>> array['fonts', f.type])) = 'string'), '{}')
+           || coalesce((select jsonb_object_agg(f.token, to_jsonb(format('"%s", %s', substr(t #>> array['fonts', f.type], 8), f.generic)))
+                        from (values ('headings', 'font-display', 'sans-serif'), ('text', 'font-body', 'sans-serif'),
+                                     ('code', 'font-code', 'monospace'), ('ui', 'font-ui', 'sans-serif')) f(type, token, generic)
+                        where left(t #>> array['fonts', f.type], 7) = 'custom:'
+                          and coalesce((t #>> '{customFonts,enabled}')::boolean, false)
+                          and exists (select 1 from jsonb_array_elements(coalesce(t #> '{customFonts,fonts}', '[]')) c
+                                      where c ->> 'name' = substr(t #>> array['fonts', f.type], 8))), '{}')
            || coalesce((select jsonb_object_agg(k.token, t #> array['colors', k.name])
                         from (values ('background', 'ground'), ('foreground', 'ink'), ('muted', 'ink-muted'), ('accent', 'signal'),
-                                     ('border', 'rule'), ('surface', 'raised'), ('primary', 'primary'),
+                                     ('link', 'link'), ('border', 'rule'), ('surface', 'raised'), ('primary', 'primary'),
                                      ('primaryForeground', 'primary-foreground')) k(name, token)
                         where coalesce(t #>> array['colors', k.name], '') <> ''), '{}')
-           || case when coalesce(t ->> 'radius', '') <> '' then jsonb_build_object('radius', t ->> 'radius') else '{}' end as tokens
+           || case when coalesce(t ->> 'radius', '') <> '' then jsonb_build_object('radius', t ->> 'radius') else '{}' end
+           || case when jsonb_typeof(t #> '{typeScale,base}') = 'number' then jsonb_build_object('font-size-base', (t #>> '{typeScale,base}') || 'px') else '{}' end
+           || case when jsonb_typeof(t #> '{typeScale,ratio}') = 'number' then jsonb_build_object('type-ratio', t #>> '{typeScale,ratio}') else '{}' end
+           || case when jsonb_typeof(t -> 'measure') = 'number' then jsonb_build_object('measure', (t ->> 'measure') || 'ch') else '{}' end as tokens
+  ), faces as (
+    select string_agg(format('@font-face{font-family:"%s";src:url("%s") format("%s");font-display:swap}', x.name, x.src, x.fmt), E'\n' order by x.o) as css
+    from (
+      select f ->> 'name' as name, o,
+             case when f ->> 'source' = 'file'
+                  then case when length(coalesce(p_font_keys, '{}') ->> (f ->> 'name')) between 1 and 1000
+                             and (p_font_keys ->> (f ->> 'name')) !~ '["\\<>\x01-\x1f\x7f]'
+                            then 'cms-media:' || (p_font_keys ->> (f ->> 'name')) end
+                  else nullif(f ->> 'url', '') end as src,
+             cms.font_format(case when f ->> 'source' = 'file' then f ->> 'file' else f ->> 'url' end) as fmt
+      from jsonb_array_elements(case when coalesce((t #>> '{customFonts,enabled}')::boolean, false)
+                                     then coalesce(t #> '{customFonts,fonts}', '[]') else '[]' end) with ordinality y(f, o)
+    ) x
+    where x.src is not null and x.fmt is not null
   ), parts as (
-    select (select ':root{' || string_agg('--' || k || ':' || (m.tokens ->> k), ';' order by o) || '}'
-            from unnest(array['ground', 'ink', 'ink-muted', 'signal', 'rule', 'raised', 'primary', 'primary-foreground', 'radius',
-                              'font-body', 'font-display', 'font-code', 'font-ui', 'gutter', 'grid-gap', 'space-section', 'space-title']) with ordinality u(k, o)
+    select (select css from faces) as faces,
+           (select ':root{' || string_agg('--' || k || ':' || (m.tokens ->> k), ';' order by o) || '}'
+            from unnest(array['ground', 'ink', 'ink-muted', 'signal', 'link', 'rule', 'raised', 'primary', 'primary-foreground', 'radius',
+                              'font-body', 'font-display', 'font-code', 'font-ui', 'font-size-base', 'type-ratio', 'measure',
+                              'gutter', 'grid-gap', 'space-section', 'space-title']) with ordinality u(k, o)
             where m.tokens ? k) as vars,
            nullif(btrim(cms.clean_css(case when t ->> 'customCssSource' = 'file' then t ->> 'customCssFileText' else t ->> 'customCss' end),
                         E' \t\r\n'), '') as custom
     from m
   )
-  select coalesce(array_to_string(array_remove(array[vars, custom], null), E'\n'), '') from parts;
+  select coalesce(array_to_string(array_remove(array[faces, vars, custom], null), E'\n'), '') from parts;
 $$;
 
 create function cms.normalize_config(raw jsonb) returns jsonb
@@ -1095,8 +1199,13 @@ begin
   ), firsts as (
     select distinct on (k) k, m, o from menus where k <> '' order by k, o
   )
+  -- the first menu of a key gives the fields: orientation left, middle or right (middle by default); the
+  -- footer menu also hideReference (false by default), the other menus don't have it
   select coalesce(jsonb_agg(jsonb_build_object(
            'key', f.k,
+           'orientation', case when cms.j_str(f.m -> 'orientation', '') in ('left', 'middle', 'right') then f.m ->> 'orientation' else 'middle' end)
+         || case when f.k = 'footer' then jsonb_build_object('hideReference', cms.j_bool(f.m -> 'hideReference', false)) else '{}' end
+         || jsonb_build_object(
            'items', (select coalesce(jsonb_agg(jsonb_build_object(
                               'label', cms.j_str(cms.j_obj(i.x) -> 'label', ''),
                               'target', cms.j_str(cms.j_obj(i.x) -> 'target', ''),
@@ -1170,12 +1279,14 @@ begin
         'alt', cms.j_str(cms.j_obj(site -> 'logo') -> 'alt', ''),
         'path', cms.j_str(cms.j_obj(site -> 'logo') -> 'path', ''),
         'wordmark', cms.j_bool(cms.j_obj(site -> 'logo') -> 'wordmark', false)),
+      'logoDark', cms.j_str(site -> 'logoDark', ''),
       'cover', cms.j_str(site -> 'cover', ''),
       'coverAlt', cms.j_str(site -> 'coverAlt', '')),
     'pages', jsonb_build_object(
       'folder', v_pages,
       'attachments', cms.clean_folder(cms.j_str(pages -> 'attachments', d #>> '{pages,attachments}')),
-      'properties', cms.link_properties(pages -> 'properties')),
+      'properties', cms.link_properties(pages -> 'properties'),
+      'showTitles', cms.j_bool(pages -> 'showTitles', false)),
     'menus', v_menus,
     'content', jsonb_build_object(
       'folder', cms.clean_folder(cms.j_str(content -> 'folder', d #>> '{content,folder}')),
@@ -1187,8 +1298,9 @@ begin
       'folder', cms.clean_folder(cms.j_str(colls -> 'folder', d #>> '{collections,folder}')),
       'items', v_items),
     'logging', cms.normalize_logging(r -> 'logging'),
-    -- the optional features (src/core/features.ts): known ids only, each a boolean, default off
-    'features', jsonb_build_object('multipage', cms.j_bool(cms.j_obj(r -> 'features') -> 'multipage', false)),
+    -- the optional features (src/core/features.ts): known ids only, each a boolean, default off;
+    -- javascript is still to come (locked): always off
+    'features', jsonb_build_object('multipage', cms.j_bool(cms.j_obj(r -> 'features') -> 'multipage', false), 'javascript', false),
     -- the website's theme (cms.normalize_theme) and its change broadcasts (cms.broadcast), on by default
     'theme', cms.normalize_theme(r -> 'theme'),
     'live', cms.j_bool(r -> 'live', true));
@@ -1383,7 +1495,8 @@ language sql stable set search_path = '' as $$
 $$;
 
 -- A file is readable while an entry the reader may read links to or embeds it (media notes do not
--- count), or the settings make it the site's favicon, logo or cover; an editor reads every file of the site.
+-- count), or the settings make it the site's favicon, logo, dark logo, cover or a custom font's file; an
+-- editor reads every file of the site.
 create function cms.is_readable_file(p_file_id text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
@@ -1391,7 +1504,7 @@ language sql stable security definer set search_path = '' as $$
     where r.target_file = p_file_id and r.kind <> 'file'
       and (cms.entry_is_readable(e) or cms.can_read_draft(e.site, e.note_id))
   ) or exists (
-    select 1 from cms.config_links c where c.target_file = p_file_id and c.kind in ('favicon', 'logo', 'cover')
+    select 1 from cms.config_links c where c.target_file = p_file_id and c.kind in ('favicon', 'logo', 'logo_dark', 'cover', 'font')
   ) or exists (
     select 1 from cms.files f where f.file_id = p_file_id and cms.can_edit(f.site)
   );
@@ -2059,7 +2172,7 @@ begin
   else
     -- one row per language of site.languages, in their order; an empty title or description is the main language's
     insert into cms.site_info (site, site_key, owner, lang, name, position, main, prefix, title, description, url, links, favicon, cover_alt,
-                               logo_name, logo_alt, logo_wordmark, theme_css, live)
+                               logo_name, logo_alt, logo_wordmark, theme_css, show_titles, hide_reference, live)
     select s.vault_id, s.key, s.user_id, l.x ->> 'code', nullif(btrim(l.x ->> 'name'), ''), l.o::int, l.o = 1,
            cms.lang_prefix(c, l.x ->> 'code'),
            coalesce(nullif(l.x ->> 'title', ''), nullif(m.x ->> 'title', '')),
@@ -2069,18 +2182,31 @@ begin
            nullif(btrim(c #>> '{site,coverAlt}'), ''),
            nullif(btrim(c #>> '{site,logo,name}'), ''), nullif(btrim(c #>> '{site,logo,alt}'), ''),
            coalesce((c #>> '{site,logo,wordmark}')::boolean, false),
-           cms.theme_css(c -> 'theme'), coalesce((c ->> 'live')::boolean, true)
+           -- the theme without its font files' keys: they follow once the links are resolved (step 1)
+           cms.theme_css(c -> 'theme'), coalesce((c #>> '{pages,showTitles}')::boolean, false),
+           coalesce((select (fm.menu ->> 'hideReference')::boolean from jsonb_array_elements(c -> 'menus') fm(menu)
+                     where fm.menu ->> 'key' = 'footer' limit 1), false),
+           coalesce((c ->> 'live')::boolean, true)
     from jsonb_array_elements(c #> '{site,languages}') with ordinality l(x, o)
     left join lateral (select y.x from jsonb_array_elements(c #> '{site,languages}') y(x)
                        where y.x ->> 'code' = v_main limit 1) m on true
     on conflict (site, lang) do nothing;
 
-    -- the favicon (an image; an emoji or icon name is in site_info), the logo's file and the cover
+    -- the favicon (an image; an emoji or icon name is in site_info), the logo's file, the dark logo's and the cover
     insert into cms.config_links (site, site_key, owner, kind, position, label, target, heading, url)
     select s.vault_id, s.key, s.user_id, k.kind, 1, x.label, x.target, x.heading, x.url
-    from (values ('favicon', c #>> '{site,favicon}'), ('logo', c #>> '{site,logo,path}'), ('cover', c #>> '{site,cover}')) k(kind, v)
+    from (values ('favicon', c #>> '{site,favicon}'), ('logo', c #>> '{site,logo,path}'), ('logo_dark', c #>> '{site,logoDark}'),
+                 ('cover', c #>> '{site,cover}')) k(kind, v)
     cross join lateral cms.parse_link(k.v) x
     where (x.target is not null or x.url is not null) and (k.kind <> 'favicon' or cms.icon_is_link(k.v));
+
+    -- the files of the custom fonts, while they are on (a vault path or link; an address is in the theme)
+    insert into cms.config_links (site, site_key, owner, kind, position, label, target, heading)
+    select s.vault_id, s.key, s.user_id, 'font', f.o::int, f.font ->> 'name', pl.target, pl.heading
+    from jsonb_array_elements(case when coalesce((c #>> '{theme,customFonts,enabled}')::boolean, false)
+                                   then c #> '{theme,customFonts,fonts}' else '[]' end) with ordinality f(font, o)
+    cross join lateral cms.parse_link(f.font ->> 'file') pl
+    where f.font ->> 'source' = 'file' and pl.target is not null;
 
     -- each language's home page (a note; a URL is ignored)
     insert into cms.config_links (site, site_key, owner, kind, lang, position, target, heading)
@@ -2098,8 +2224,8 @@ begin
     where (y ->> 'public')::boolean and y ->> 'kind' = 'entries' and y ->> 'route' <> ''
     on conflict do nothing;
 
-    insert into cms.menus (site, site_key, owner, menu_no, key)
-    select s.vault_id, s.key, s.user_id, m.o, m.x ->> 'key'
+    insert into cms.menus (site, site_key, owner, menu_no, key, orientation)
+    select s.vault_id, s.key, s.user_id, m.o, m.x ->> 'key', coalesce(m.x ->> 'orientation', 'middle')
     from jsonb_array_elements(c -> 'menus') with ordinality m(x, o);
 
     -- the items and sub-items of the menus, in list order. A target is a content base (its name: the
@@ -2163,6 +2289,14 @@ begin
     where k2.site = p_site
   ) x
   where k.id = x.id;
+  -- the theme again, now with the Storage keys of the custom fonts' files (by font name)
+  if c is not null then
+    update cms.site_info set theme_css = cms.theme_css(c -> 'theme', coalesce((
+      select jsonb_object_agg(k.label, f.storage_path) from cms.config_links k
+      join cms.files f on f.file_id = k.target_file and not f.is_note and f.storage_path is not null
+      where k.site = p_site and k.kind = 'font' and k.status in ('ok', 'ambiguous')), '{}'))
+    where site = p_site;
+  end if;
 
   -- 2. parents, neighbours and translations from the first link of up, prev, next, translationOf
   update cms.entries e set
@@ -2356,15 +2490,18 @@ begin
   select s.vault_id, s.user_id, coalesce(v_settings_id, ''), coalesce(v_settings_path, ''), 'site',
          case when k.status = 'ambiguous' then 'ambiguous-link' when k.kind in ('menu', 'home') then 'broken-link' else 'missing-media' end,
          case when k.kind = 'menu' then format('Menu %s, item %s: ', k.menu, k.position || coalesce('.' || k.sub, ''))
-              when k.kind = 'home' then format('Home page (%s): ', k.lang) else format('Site %s: ', k.kind) end
+              when k.kind = 'home' then format('Home page (%s): ', k.lang)
+              when k.kind = 'logo_dark' then 'Site dark logo: ' when k.kind = 'font' then format('Font %s: ', k.label)
+              else format('Site %s: ', k.kind) end
          || case when k.status = 'ambiguous' then format('"%s" matches several files; write its path.', k.target)
                  else format('"%s" does not exist.', k.target) end
   from cms.config_links k where k.site = p_site and k.status in ('broken', 'ambiguous')
   union all
   select s.vault_id, s.user_id, coalesce(v_settings_id, ''), coalesce(v_settings_path, ''), 'site', 'missing-media',
-         format('Site %s: "%s" is a note, not an attachment.', k.kind, k.target)
+         format('%s: "%s" is a note, not an attachment.',
+                case k.kind when 'logo_dark' then 'Site dark logo' when 'font' then 'Font ' || k.label else 'Site ' || k.kind end, k.target)
   from cms.config_links k join cms.files f on f.file_id = k.target_file
-  where k.site = p_site and k.kind in ('favicon', 'logo', 'cover') and f.is_note
+  where k.site = p_site and k.kind in ('favicon', 'logo', 'logo_dark', 'cover', 'font') and f.is_note
   -- a home page must be a page in its language; the language then uses the main language's home page
   union all
   select s.vault_id, s.user_id, coalesce(v_settings_id, ''), coalesce(v_settings_path, ''), 'site', 'bad-home',
@@ -2894,7 +3031,8 @@ create view public.cms_site with (security_invoker = on) as
          logo.media as logo, coalesce(i.logo_alt, logo.label) as logo_alt, i.logo_name, i.logo_wordmark,
          cover.media as cover, coalesce(i.cover_alt, cover.label) as cover_alt,
          coalesce(cms.home_route(i.site, i.lang), (select cms.home_route(m.site, m.lang) from cms.site_info m
-                                                    where m.site = i.site and m.main)) as home_path
+                                                    where m.site = i.site and m.main)) as home_path,
+         logo_dark.media as logo_dark, i.show_titles, i.hide_reference
   from cms.site_info i
   left join lateral (
     select coalesce(f.storage_path, k.url) as media, coalesce(k.label, cms.media_alt(f.file_id)) as label
@@ -2910,7 +3048,12 @@ create view public.cms_site with (security_invoker = on) as
     select coalesce(f.storage_path, k.url) as media, coalesce(k.label, cms.media_alt(f.file_id)) as label
     from cms.config_links k left join cms.files f on f.file_id = k.target_file and not f.is_note
     where k.site = i.site and k.kind = 'cover'
-  ) cover on true;
+  ) cover on true
+  left join lateral (
+    select coalesce(f.storage_path, k.url) as media
+    from cms.config_links k left join cms.files f on f.file_id = k.target_file and not f.is_note
+    where k.site = i.site and k.kind = 'logo_dark'
+  ) logo_dark on true;
 
 -- old addresses (slug changes, renames) and aliases, each to the entry's current address (lang: its language)
 create view public.cms_redirects with (security_invoker = on) as
@@ -3041,7 +3184,7 @@ grant execute on function cms.members_only_at(text, text) to anon, authenticated
 -- (a rename, a removal, a new meaning) raises MAJOR. A website checks MAJOR when it builds.
 -- supabase/tests/050_contract.sql pins the API to this version.
 create function public.cms_api_version() returns text
-language sql immutable set search_path = '' as $$ select '2.3' $$;
+language sql immutable set search_path = '' as $$ select '2.4' $$;
 grant execute on function public.cms_api_version() to anon, authenticated;
 
 -- What is at an address, in one call (supabase.rpc('cms_resolve', {p_site, p_path})). The address is
@@ -3102,20 +3245,24 @@ grant execute on function public.cms_resolve(text, text) to anon, authenticated;
 -- Everything a website needs to start, in one call (supabase.rpc('cms_shell', {p_site})), as the reader
 -- may see it:
 --   {"sites": [<the cms_site rows, main language first>], "menus": [<the cms_menus rows>],
+--    "menu_orientation": {<menu key>: "left" | "middle" | "right", for every menu of the settings},
 --    "theme_css": <the theme as CSS (cms.theme_css), '' for none>, "live": <change broadcasts on>,
 --    "api_version": <cms_api_version()>}
--- An unknown site: empty lists, '' and false. Never raises.
+-- theme_css may start with @font-face rules whose src is url("cms-media:<Storage key>"): the website
+-- signs each key as it signs media (cms_media.key) before it uses the CSS.
+-- An unknown site: empty lists and object, '' and false. Never raises.
 create function public.cms_shell(p_site text) returns jsonb
 language plpgsql stable security invoker set search_path = '' as $$
 begin
   return jsonb_build_object(
     'sites', coalesce((select jsonb_agg(to_jsonb(x) order by x.main desc, x.position) from public.cms_site x where x.site = p_site), '[]'),
     'menus', coalesce((select jsonb_agg(to_jsonb(m) order by m.lang, m.menu, m.position) from public.cms_menus m where m.site = p_site), '[]'),
+    'menu_orientation', coalesce((select jsonb_object_agg(m.key, m.orientation order by m.menu_no) from cms.menus m where m.site_key = p_site), '{}'),
     'theme_css', coalesce((select i.theme_css from cms.site_info i where i.site_key = p_site and i.main limit 1), ''),
     'live', coalesce((select i.live from cms.site_info i where i.site_key = p_site and i.main limit 1), false),
     'api_version', public.cms_api_version());
 exception when others then
-  return jsonb_build_object('sites', '[]'::jsonb, 'menus', '[]'::jsonb, 'theme_css', '', 'live', false,
+  return jsonb_build_object('sites', '[]'::jsonb, 'menus', '[]'::jsonb, 'menu_orientation', '{}'::jsonb, 'theme_css', '', 'live', false,
                             'api_version', public.cms_api_version());
 end $$;
 grant execute on function public.cms_shell(text) to anon, authenticated;

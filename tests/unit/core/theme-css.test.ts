@@ -8,11 +8,11 @@ import { normalizeTheme } from '../../../src/core/settings/theme';
 import { cleanCss, cssUrlOk, themeCss } from '../../../src/core/settings/theme-css';
 import { hostCss } from '../../../src/core/website/shadow-css';
 
-const CASES = JSON.parse(readFileSync(new URL('../../../supabase/fixtures/theme-css-cases.json', import.meta.url), 'utf8')) as { why: string; in: unknown; out: string }[];
+const CASES = JSON.parse(readFileSync(new URL('../../../supabase/fixtures/theme-css-cases.json', import.meta.url), 'utf8')) as { why: string; in: unknown; files?: Record<string, string>; out: string }[];
 
 describe('themeCss', () => {
 	it.each(CASES.map((c) => [c.why, c] as const))('%s', (_why, c) => {
-		expect(themeCss(normalizeTheme(c.in))).toBe(c.out);
+		expect(themeCss(normalizeTheme(c.in), c.files)).toBe(c.out);
 	});
 
 	it('has a case for every preset and density', () => {

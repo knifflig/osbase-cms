@@ -2,10 +2,10 @@
  * Normalising what loadData() returns: every field present and of the right type, defaults present.
  * Total: never throws, whatever the input (cms.normalize_config is the SQL mirror).
  */
-import { DEFAULT_FEATURES, OPTIONAL_FEATURES } from '../features';
+import { DEFAULT_FEATURES, isLockedFeature, OPTIONAL_FEATURES } from '../features';
 import { cleanFolder } from '../location/paths';
 import { normalizeTheme } from './theme';
-import { DEFAULT_BASE_PROPERTIES, DEFAULT_COLLECTION_PROPERTIES, DEFAULT_LOGGING, ATTACHMENTS, DEFAULT_RELEASE_REPO, DEFAULT_SETTINGS, DEFAULT_WEBSITE, defaultHome, HEADER_MENU } from './defaults';
+import { DEFAULT_BASE_PROPERTIES, DEFAULT_COLLECTION_PROPERTIES, DEFAULT_LOGGING, ATTACHMENTS, DEFAULT_RELEASE_REPO, DEFAULT_SETTINGS, DEFAULT_WEBSITE, defaultHome, FOOTER_MENU, HEADER_MENU } from './defaults';
 import {
 	type CmsSettings,
 	type Collection,
@@ -23,6 +23,8 @@ import {
 	type LogLevel,
 	type Menu,
 	type MenuItem,
+	MENU_ORIENTATIONS,
+	type MenuOrientation,
 	type MenuSubItem,
 	type SiteLanguage,
 	type TargetLevel,
@@ -201,7 +203,11 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 		const items = menuItems(m['items'], name(m['lang']));
 		const old = merged.get(key);
 		if (old) old.items.push(...items);
-		else merged.set(key, { key, items });
+		else {
+			// the first menu of a key gives the fields: centred unless it says otherwise; the footer's reference shown unless hidden
+			const orientation = (MENU_ORIENTATIONS as readonly unknown[]).includes(m['orientation']) ? (m['orientation'] as MenuOrientation) : 'middle';
+			merged.set(key, key === FOOTER_MENU ? { key, orientation, hideReference: bool(m['hideReference'], false), items } : { key, orientation, items });
+		}
 	}
 	const bases = arr(content['bases'])
 		.map(obj)
@@ -248,6 +254,7 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 			// version 3 called the favicon icon
 			favicon: str(site['favicon'], str(site['icon'], '')),
 			logo: { name: str(logo['name'], ''), alt: str(logo['alt'], ''), path: str(logo['path'], ''), wordmark: bool(logo['wordmark'], false) },
+			logoDark: str(site['logoDark'], ''),
 			cover: str(site['cover'], ''),
 			coverAlt: str(site['coverAlt'], ''),
 		},
@@ -255,6 +262,7 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 			folder: pagesFolder,
 			attachments: cleanFolder(str(pages['attachments'], d.pages.attachments)),
 			properties: linkProperties(pages['properties']),
+			showTitles: bool(pages['showTitles'], d.pages.showTitles),
 		},
 		// the default menus first, header then footer; the others after them in their stored order
 		menus: [
@@ -310,8 +318,8 @@ export function normalizeWebsite(raw: unknown): WebsiteSettings {
 	};
 }
 
-/** The optional features: known ids only, each a boolean (default off). */
+/** The optional features: known ids only, each a boolean (default off); a feature still to come (LOCKED_FEATURES) is always off. */
 export function normalizeFeatures(raw: unknown): CmsSettings['features'] {
 	const r = obj(raw);
-	return Object.fromEntries(OPTIONAL_FEATURES.map((id) => [id, bool(r[id], DEFAULT_FEATURES[id])])) as CmsSettings['features'];
+	return Object.fromEntries(OPTIONAL_FEATURES.map((id) => [id, isLockedFeature(id) ? false : bool(r[id], DEFAULT_FEATURES[id])])) as CmsSettings['features'];
 }

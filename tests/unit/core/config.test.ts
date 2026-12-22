@@ -9,8 +9,8 @@ import { valueFits } from '../../../src/core/rules/values';
 import { appRepo, customAppActive, DEFAULT_RELEASE_REPO, DEFAULT_SETTINGS, DEFAULT_WEBSITE, isDefault, PLUGIN_ONLY_SETTINGS, newBase, newCollection, newLanguage, newMenu } from '../../../src/core/settings/defaults';
 import { languageName, listTitle, mainLanguage } from '../../../src/core/settings/names';
 import { normalizeFeatures, normalizeLogging, normalizeSettings, normalizeWebsite } from '../../../src/core/settings/normalize';
-import { DEFAULT_THEME, normalizeTheme, THEME_COLORS, THEME_CSS_SOURCES, THEME_DENSITIES, THEME_FONT_STACKS, THEME_FONT_TOKENS, THEME_FONT_TYPES, THEME_FONTS, THEME_PRESETS, themeColor, themeLength } from '../../../src/core/settings/theme';
-import { FEATURES, featureById, isOptionalFeature, OPTIONAL_FEATURES } from '../../../src/core/features';
+import { CUSTOM_FONT_SOURCES, DEFAULT_THEME, normalizeTheme, THEME_COLORS, TYPE_RATIOS, THEME_CSS_SOURCES, THEME_DENSITIES, THEME_FONT_STACKS, THEME_FONT_TOKENS, THEME_FONT_TYPES, THEME_FONTS, THEME_PRESETS, themeColor, themeLength } from '../../../src/core/settings/theme';
+import { FEATURES, featureById, isLockedFeature, isOptionalFeature, OPTIONAL_FEATURES } from '../../../src/core/features';
 import { validateNote } from '../../../src/core/schema/validate';
 
 // The locate examples are mirrored in supabase/tests/010_rules.sql (cms.locate).
@@ -97,6 +97,8 @@ describe('normalizeTheme', () => {
 			fontStacks: THEME_FONT_STACKS,
 			cssSources: [...THEME_CSS_SOURCES],
 			colors: [...THEME_COLORS],
+			typeRatios: [...TYPE_RATIOS],
+			customFontSources: [...CUSTOM_FONT_SOURCES],
 		});
 	});
 	it('has a system font stack for every font but default, loading nothing from elsewhere', () => {
@@ -122,6 +124,15 @@ describe('normalizeTheme', () => {
 	});
 });
 
+describe('normalizeSettings: the cases of supabase/fixtures/settings-cases.json (as cms.normalize_config)', () => {
+	const cases = JSON.parse(readFileSync(new URL('../../../supabase/fixtures/settings-cases.json', import.meta.url), 'utf8')) as Array<{ why: string; in: unknown; path: string[]; out: unknown }>;
+	it.each(cases.map((c) => [c.why, c] as const))('%s', (_, c) => {
+		let node: unknown = normalizeSettings(c.in);
+		for (const k of c.path) node = (node as Record<string, unknown>)[k];
+		expect(node).toEqual(c.out);
+	});
+});
+
 describe('normalizeSettings', () => {
 	it('gives the defaults for no settings and for version 1 ({ contentRoot })', () => {
 		expect(normalizeSettings(null)).toEqual(DEFAULT_SETTINGS);
@@ -137,7 +148,12 @@ describe('normalizeSettings', () => {
 	it('installs exactly the defaults', () => {
 		const s = DEFAULT_SETTINGS;
 		expect(s.site.languages.map((l) => l.code)).toEqual(['en']);
-		expect(s.menus).toEqual([{ key: 'header', items: [] }, { key: 'footer', items: [] }]);
+		expect(s.menus).toEqual([
+			{ key: 'header', orientation: 'middle', items: [] },
+			{ key: 'footer', orientation: 'middle', hideReference: false, items: [] },
+		]);
+		expect(s.pages.showTitles).toBe(false);
+		expect(s.site.logoDark).toBe('');
 		expect(s.site.languages[0]?.home).toBe('pages/home.md');
 		expect(s.site).toMatchObject({ favicon: '', logo: { name: '', alt: '', path: '', wordmark: false } });
 		expect(s.content.postAttachments).toEqual({ on: false, folder: '_attachments' });
@@ -173,7 +189,10 @@ describe('normalizeSettings', () => {
 		expect(s.pages.folder).toBe('site/pages');
 		expect(s.pages.properties).toEqual([{ name: 'audience', collection: 'audience', type: 'single' }]);
 		// version 3: main is the header; items sorted by their old order, which is then dropped
-		expect(s.menus).toEqual([{ key: 'header', items: [{ label: '', target: '[[Home]]', lang: '', items: [] }, { label: '', target: 'https://e.com', lang: '', items: [] }] }, { key: 'footer', items: [] }]);
+		expect(s.menus).toEqual([
+			{ key: 'header', orientation: 'middle', items: [{ label: '', target: '[[Home]]', lang: '', items: [] }, { label: '', target: 'https://e.com', lang: '', items: [] }] },
+			{ key: 'footer', orientation: 'middle', hideReference: false, items: [] },
+		]);
 		expect(s.collections.items.find((c) => c.name === 'audience')).toMatchObject({ kind: 'entries', public: false, properties: [{ name: 'links', type: 'multitext' }, { name: 'level', type: 'text' }] });
 		// only the collection named media is the media collection
 		expect(s.collections.items.find((c) => c.name === 'media')).toMatchObject({ kind: 'media', public: false });
@@ -262,7 +281,8 @@ describe('defaults', () => {
 	it('makes new entities with the same fields as the defaults', () => {
 		expect(newBase('News')).toEqual({ name: 'News', names: {}, folder: 'News', route: 'news', attachments: '_attachments', properties: s.content.bases[0]?.properties });
 		expect(newCollection('audience')).toEqual({ name: 'audience', names: {}, folder: 'audience', kind: 'entries', public: false, route: 'audience', nested: false, attachments: '_attachments', properties: [{ name: 'links', type: 'multitext' }] });
-		expect(newMenu('sidebar')).toEqual({ key: 'sidebar', items: [] });
+		expect(newMenu('sidebar')).toEqual({ key: 'sidebar', orientation: 'middle', items: [] });
+		expect(newMenu('footer')).toEqual({ key: 'footer', orientation: 'middle', hideReference: false, items: [] });
 	});
 });
 
@@ -285,7 +305,7 @@ describe('locate', () => {
 		['content/posts/hello.md', null],
 		['pages/guide/install.md', null],
 	])('with Multipage content, %s belongs to the post %s', (path, post) => {
-		expect(locate(path, { ...s, features: { multipage: true } })?.post).toBe(post);
+		expect(locate(path, { ...s, features: { multipage: true, javascript: false } })?.post).toBe(post);
 	});
 	it.each([
 		['content/posts/book/book.md', true],
@@ -335,7 +355,7 @@ describe('locate', () => {
 		]);
 	});
 	it('routes new attachments to the folder of the note\'s area, base, collection or multipage post', () => {
-		const on = normalizeSettings({ ...structuredClone(s), features: { multipage: true }, content: { ...structuredClone(s.content), postAttachments: { on: true, folder: 'files' } } });
+		const on = normalizeSettings({ ...structuredClone(s), features: { multipage: true, javascript: false }, content: { ...structuredClone(s.content), postAttachments: { on: true, folder: 'files' } } });
 		const at = (set: typeof s, path: string) => {
 			const loc = locate(path, set);
 			return loc === null ? undefined : attachmentFolderFor(set, loc);
@@ -346,7 +366,7 @@ describe('locate', () => {
 		expect(at(on, 'content/posts/book/part/a.md')).toBe('content/posts/book/files');
 		expect(at(on, 'content/posts/single.md')).toBe('content/posts/_attachments');
 		// the option off, or Multipage content off: the base's folder
-		expect(at({ ...on, features: { multipage: false } }, 'content/posts/book/a.md')).toBe('content/posts/_attachments');
+		expect(at({ ...on, features: { multipage: false, javascript: false } }, 'content/posts/book/a.md')).toBe('content/posts/_attachments');
 		expect(postAttachmentsFolder(s, 'posts', 'book')).toBe('');
 		// notes inside a post's own attachments folder are not processed
 		expect(locate('content/posts/book/files/a.md', on)).toBeNull();
@@ -420,11 +440,18 @@ describe('features', () => {
 		expect(featureById('nope')).toBeUndefined();
 		expect([isOptionalFeature('multipage'), isOptionalFeature('dashboard')]).toEqual([true, false]);
 	});
+	it('lists Enable JavaScript as locked, requiring JS Engine; no other feature is locked', () => {
+		expect(featureById('javascript')).toMatchObject({ name: 'Enable JavaScript', mandatory: false, locked: true });
+		expect(featureById('javascript')?.complements.map((p) => [p.id, p.required])).toEqual([['js-engine', true]]);
+		expect(OPTIONAL_FEATURES.filter((id) => isLockedFeature(id))).toEqual(['javascript']);
+	});
 	it.each([
-		[undefined, { multipage: false }],
-		[{ multipage: true, unknown: true }, { multipage: true }],
-		[{ multipage: 'yes' }, { multipage: false }],
-		[[true], { multipage: false }],
+		[undefined, { multipage: false, javascript: false }],
+		[{ multipage: true, unknown: true }, { multipage: true, javascript: false }],
+		[{ multipage: 'yes' }, { multipage: false, javascript: false }],
+		[[true], { multipage: false, javascript: false }],
+		// JavaScript is still to come: it never turns on
+		[{ javascript: true }, { multipage: false, javascript: false }],
 	])('normalise %o', (raw, out) => {
 		expect(normalizeFeatures(raw)).toEqual(out);
 		expect(normalizeSettings({ features: raw }).features).toEqual(out);
@@ -434,6 +461,6 @@ describe('features', () => {
 		const fm = { title: 'A', next: '[[B]]', prev: '', same: ['[[C]]'] };
 		const codes = (s: typeof DEFAULT_SETTINGS) => validateNote(fm, loc, s).filter((i) => i.code === 'multipage-off').map((i) => i.message);
 		expect(codes(DEFAULT_SETTINGS)).toEqual(['next needs the feature Multipage content (Settings → Features); it is ignored.', 'same needs the feature Multipage content (Settings → Features); it is ignored.']);
-		expect(codes({ ...DEFAULT_SETTINGS, features: { multipage: true } })).toEqual([]);
+		expect(codes({ ...DEFAULT_SETTINGS, features: { multipage: true, javascript: false } })).toEqual([]);
 	});
 });

@@ -34,7 +34,7 @@ The branch [`mockups`](https://github.com/knifflig/osbase-cms/tree/mockups) hold
 
 ## What you can do
 
-- **Pages, posts and menus.** Notes in `pages` become your site's pages. Notes in a content folder, such as `content/posts`, become posts. You set up the header and footer menus in the plugin's settings.
+- **Pages, posts and menus.** Notes in `pages` become your site's pages. Notes in a content folder, such as `content/posts`, become posts. You set up the header and footer menus in the plugin's settings, each with its **Orientation** (left, middle or right). Pages show no title of their own unless you turn on **Show page titles**: each page writes its heading, such as `# About us`, in the note. The footer ends with a small "Built with osBase CMS" reference; **Hide plugin reference** on the footer menu hides it.
 - **Drafts and schedules.** A draft stays private. Give a note a date in the future and it goes online then; give it an end date and it goes offline again.
 - **Authors, categories and your own groups.** Link posts to collections such as authors, categories or "beginner" and "expert", and your website can list and filter by them.
 - **Images.** Covers, alternative text, captions and credits, with image sizes filled in for you.
@@ -125,7 +125,11 @@ The settings start with the plugin's version. A test version also shows its comm
 
 **App settings:**
 
-- **Theme** sets the look of the app osBase CMS delivers: a **Preset** (Default, Mono, Forest, Ocean or Plum), **Density** and **Corner radius**. **Colours** has an entry for each colour of the website; pick Default, one of 13 named colours, or Custom to enter a colour code or use the colour picker. **Fonts** picks a font for headings, text, code, and menus and buttons, from fonts your readers already have, so visitors load nothing from elsewhere. **Custom CSS** is CSS you write in the settings or, with **From a file in the vault** on, a `.css` file of your vault of at most 256 KB, copied into the settings each time you change it. The database removes imports and addresses of other websites from it.
+- **Theme** sets the look of the app osBase CMS delivers: a **Preset** (Default, Mono, Forest, Ocean or Plum), **Density** and **Corner radius**. The Preset list also has **Obsidian's current look** and a **Theme: <name>** for each theme installed in your Obsidian: choosing one fills in the colours and fonts from that theme, for light and dark mode, and you can change them after.
+  - **Colours** has an entry for each colour of the website, **Links** included; pick Default, one of 13 named colours, or Custom to enter any hex code (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) or other CSS colour, such as `light-dark(#8c3b19, #e8a27c)` for light and dark mode, or use the colour picker.
+  - **Fonts** picks a font for headings, text, code, and menus and buttons in a searchable list, each shown in its own font: fonts your readers already have, so visitors load nothing from elsewhere, and your own fonts. Turn on **Use custom fonts** to add one: **Upload a font** takes a `.woff2`, `.woff`, `.ttf` or `.otf` file of your vault (**Import** copies one from your device into the pages' attachments folder), which the website loads from your Supabase Storage like your images; **Font from a web address** takes the https address of such a file, which visitors then load from that website. **Add to fonts** names it and puts it in the list.
+  - **Text size**, **Heading scale** and **Line length** set the size of the running text (14 to 22 px), how much larger each heading level is (1.125 to 1.333) and the longest line of text (50 to 90 characters).
+  - **Custom CSS** is CSS you write in the settings or, with **From a file in the vault** on, a `.css` file of your vault of at most 256 KB, copied into the settings each time you change it. The database removes imports and addresses of other websites from it.
 
 - **Use custom app** replaces the website app osBase CMS delivers with your own. Turn it on and enter the **Custom app repository**, the GitHub repository (`owner/name`) whose release of this plugin version has your app. With the switch off, or no repository entered, the app osBase CMS delivers is used. **Custom app status** shows a green badge when the release works, an orange one when it can't be used, with the reason, and a neutral one while it is checked. The check runs when you open the settings and after each change; the button next to it checks again.
 
@@ -145,6 +149,7 @@ These plugins are optional. **Settings → osBase CMS → Other features** shows
 - [Front Matter Title](https://github.com/snezhig/obsidian-front-matter-title) shows each note's title instead of its file name.
 - [Bases CMS](https://github.com/davidvkimball/obsidian-bases-cms) shows the dashboard as cards.
 - [Folder notes](https://github.com/LostPaul/obsidian-folder-notes) is needed for multipage content.
+- [JS Engine](https://github.com/mprojectscode/obsidian-js-engine-plugin) will be needed for **Enable JavaScript**, listed under Other features as coming in a later version.
 
 ## How it works
 
@@ -191,7 +196,7 @@ Obsidian asks plugins to list what they do on the network. osBase CMS uses it on
 - **Asks your own Supabase project for the addresses of your notes** (`cms_note_paths`) and for the key your vault's site is registered under (`cms_site_key`), through SupaBase Jump's signed-in connection, so the preview finds your site, a note's page, and **Edit note** finds a page's note.
 - **Lets the website in the preview talk to your Supabase project**, as it does for any visitor: pages, menus, theme and live updates, with your drafts while Jump is signed in.
 
-SupaBase Jump syncs your vault as before. The plugin sends nothing else: no telemetry, no other hosts. The website loads its fonts from its own files and sets no cookies for visitors who aren't signed in.
+SupaBase Jump syncs your vault as before. The plugin sends nothing else: no telemetry, no other hosts. The website loads its fonts from its own files, or from your Supabase Storage for a font file you added, and sets no cookies for visitors who aren't signed in. Only a font you add from a web address makes visitors load it from that website.
 
 ## Removing it
 

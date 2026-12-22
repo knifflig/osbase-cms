@@ -71,8 +71,9 @@ export function newCollection(name: string): Collection {
 	return { name, names: {}, folder: name, kind: media ? 'media' : 'entries', public: false, route: name.toLowerCase(), nested: false, attachments: ATTACHMENTS, properties: structuredClone([...DEFAULT_COLLECTION_PROPERTIES]) };
 }
 
+/** A new menu: centred items, none yet; the footer menu also shows the osBase CMS reference. */
 export function newMenu(key: string): Menu {
-	return { key, items: [] };
+	return key === FOOTER_MENU ? { key, orientation: 'middle', hideReference: false, items: [] } : { key, orientation: 'middle', items: [] };
 }
 
 /** A new menu item: no target yet, every language, no sub-items. */
@@ -103,10 +104,11 @@ export const DEFAULT_SETTINGS: CmsSettings = {
 		links: [],
 		favicon: '',
 		logo: { name: '', alt: '', path: '', wordmark: false },
+		logoDark: '',
 		cover: '',
 		coverAlt: '',
 	},
-	pages: { folder: 'pages', attachments: ATTACHMENTS, properties: [] },
+	pages: { folder: 'pages', attachments: ATTACHMENTS, properties: [], showTitles: false },
 	menus: DEFAULT_MENUS.map(newMenu),
 	content: { folder: 'content', bases: [newBase(DEFAULT_BASE)], postAttachments: { on: false, folder: ATTACHMENTS } },
 	collections: {

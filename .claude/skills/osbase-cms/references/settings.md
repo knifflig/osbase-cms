@@ -59,11 +59,13 @@ the footer menu, and the draft page `pages/About us.md`, listed in the header me
 | `site.links[]` | none | Profiles and other sites, URLs. |
 | `site.favicon` | empty | The favicon: the vault path of an image (SVG or PNG, e.g. `pages/_attachments/favicon.svg`) or a URL, an emoji, or a Lucide icon name. |
 | `site.logo` | `{name: "", alt: "", path: "", wordmark: false}` | The logo, shown in the website's header and wherever a custom website needs it: `name` (what it stands for), `alt` (alternative text; empty: the file's media note `alt`), `path` (vault path of the logo file, e.g. `pages/_attachments/logo.svg`), `wordmark` (true: the logo shows the name, so the site title next to it is hidden). The same in every language. |
+| `site.logoDark` | empty | The logo for dark mode: a vault path (or link), same rules as `site.logo.path` (an attachment, readable by anyone, `missing-media` when missing). Empty: the logo in both modes. `cms_site.logo_dark`. |
 | `site.cover`, `site.coverAlt` | empty | Social image of the site (the vault path of an attachment, e.g. `pages/_attachments/cover.png`) and its alt text. |
 | `pages.folder` | `pages` | Notes in it are pages. Must not be empty. |
 | `pages.attachments` | `_attachments` | Inside the pages folder (`pages/_attachments`): new attachments of pages go here; notes here are not pages. Empty: no attachments folder (Obsidian's own setting applies). |
 | `pages.properties[]` | none | Link properties of pages: `name`, `collection`, `type` (`single` or `list`). |
-| `menus[]` | `header`, `footer` | Each: `key` (websites ask for the menu by it), `items[]`. A menu shows exactly its items; nothing is added from folders. |
+| `pages.showTitles` | `false` | Pages (area `page`, home included) show their title above the text. Off: no title block; each page writes its own heading (`# About us`) in the note, the `title` property still names the page in browser tabs, search results and menus. `cms_site.show_titles`. A value that is no boolean is off. |
+| `menus[]` | `header`, `footer` | Each: `key` (websites ask for the menu by it), `orientation` (`left`, `middle` or `right`, default `middle`: where its items line up on a wide screen; `cms_shell.menu_orientation`), `items[]`; the footer menu also `hideReference` (default `false`; true hides the website's "Built with osBase CMS" reference, `cms_site.hide_reference`), the other menus don't have it. A menu shows exactly its items; nothing is added from folders. Of two menus with one key (version 2) the first gives `orientation` and `hideReference`. |
 | `menus[].items[]` | none | In list order (the order on the website): `target` (a note as vault path, wikilink or name; a content base's name; a public collection's name; or a URL), `label` (empty = the note's title, a listing's title in the menu's language from `names` (else the main language's, else its name), or the URL), `lang` (empty = every language), `items[]` (sub-items: `target`, `label`, as for items; they have their item's language). An item without target is left out with its sub-items. Items have no order number. |
 | `content.folder` | `content` | Holds one folder per content base. |
 | `content.bases[]` | `posts` | Each: `name`, `names` (the listing's `title` and `description` per language code; none by default), `folder` (inside the content folder; default = name), `route` (address prefix; default = name in lower case), `attachments` (inside the base's folder; default `_attachments`, so `content/posts/_attachments`; empty: none), `properties[]` (link properties). |
@@ -75,8 +77,8 @@ the footer menu, and the draft page `pages/About us.md`, listed in the header me
 | `authors` | public, route `authors` | |
 | `categories` | public, route `categories`, nested | |
 | `media` | kind `media`, never public | The built-in collection of media notes. |
-| `features` | `{"multipage": false}` | The optional features that are on. Today one: `multipage` (Multipage content; needs the Folder notes plugin enabled to turn on). Unknown ids are dropped; a value that is no boolean is off. |
-| `theme` | `preset` `default`, nothing else set | The website's theme (`src/core/settings/theme.ts`; Publishing → App settings → **Theme**). It applies to the app osBase CMS delivers; a custom app (`website.useCustomApp`, `website.app`) has its own design. `preset` (`default`, `mono`, `forest`, `ocean`, `plum`; `default` = the app's own design, no colour tokens written), `colors` (`background`, `foreground`, `muted`, `accent`, `border`, `surface`, `primary`, `primaryForeground`: a CSS colour each, `''` = the preset's; a value that is no plain colour is dropped), `radius` (`0` or a number of `px`/`rem`/`em`; `''` = the preset's), `density` (`compact`, `comfortable`, `spacious`), `fonts` (`{headings, text, code, ui}`, each `default`, `system-sans`, `system-serif`, `rounded`, `humanist`, `slab` or `mono`: system font stacks, `THEME_FONT_STACKS`; `default` = the app's own font; an earlier version's pair name `sans`, `serif`, `classic` or `mono` is read as the new shape), `customCss` (CSS written in the settings), `customCssSource` (`text` or `file`: which CSS the website gets), `customCssFile` (the vault path of a `.css` file; `''` = none), `customCssFileText` (the file's text as the plugin copied it last, at most 256 KB; `src/features/website/custom-css.ts`). The database builds `theme_css` from it (`cms_shell`, see `website.md`), with `customCss` for `text` and `customCssFileText` for `file`. Unknown names fall back to the defaults. |
+| `features` | `{"multipage": false, "javascript": false}` | The optional features that are on: `multipage` (Multipage content; needs the Folder notes plugin enabled to turn on) and `javascript` (Enable JavaScript; will require the plugin JS Engine, `js-engine`; still to come: always `false`, whatever is stored). Unknown ids are dropped; a value that is no boolean is off. |
+| `theme` | `preset` `default`, nothing else set | The website's theme (`src/core/settings/theme.ts`; Publishing → App settings → **Theme**). It applies to the app osBase CMS delivers; a custom app (`website.useCustomApp`, `website.app`) has its own design. `preset` (`default`, `mono`, `forest`, `ocean`, `plum`; `default` = the app's own design, no colour tokens written), `colors` (`background`, `foreground`, `muted`, `accent`, `link`, `border`, `surface`, `primary`, `primaryForeground`: a CSS colour each (any hex code `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, a name, a colour function, `light-dark(<light>, <dark>)`), `''` = the preset's (`link`: the text colour); a value that is no plain colour is dropped), `radius` (`0` or a number of `px`/`rem`/`em`; `''` = the preset's), `density` (`compact`, `comfortable`, `spacious`), `fonts` (`{headings, text, code, ui}`, each `default`, `system-sans`, `system-serif`, `rounded`, `humanist`, `slab` or `mono`: system font stacks, `THEME_FONT_STACKS`; `default` = the app's own font; or `custom:<name>` for a custom font of that name; an earlier version's pair name `sans`, `serif`, `classic` or `mono` is read as the new shape), `typeScale` (`{base, ratio}`: `base` a whole number of px from 14 to 22, `ratio` one of 1.125, 1.2, 1.25, 1.333; `null` = the app's own; `--font-size-base`, `--type-ratio`), `measure` (a whole number of `ch` from 50 to 90, `null` = the app's own; `--measure`), `customFonts` (`{enabled, fonts[]}`: `enabled` off by default; each font `{name, source, file, url}`: `name` letters, digits, spaces, `_` and `-`, starting with a letter or digit, at most 60, unique (an entry without one is dropped); `source` `file` (a `.woff2`, `.woff`, `.ttf` or `.otf` file of the vault, `file` its vault path, served from Storage like media) or `url` (`url` an https address of such a file without quotes, parentheses, spaces or fragment, else `''`); while `enabled`, each becomes an `@font-face` in `theme_css`), `customCss` (CSS written in the settings), `customCssSource` (`text` or `file`: which CSS the website gets), `customCssFile` (the vault path of a `.css` file; `''` = none), `customCssFileText` (the file's text as the plugin copied it last, at most 256 KB; `src/features/website/custom-css.ts`). The database builds `theme_css` from it (`cms_shell`, see `website.md`), with `customCss` for `text` and `customCssFileText` for `file`. Unknown names fall back to the defaults. |
 | `live` | `true` | The database sends change broadcasts, so open pages of the website update themselves (`website.md`, "Live updates"). A value that is no boolean is on. |
 | `website` | `{previews: true, useCustomApp: false, app: "", port: null, place: "beside"}` | The preview in Obsidian (**Show on website**; `src/core/settings/types.ts` `WebsiteSettings`). **Plugin only**: the database does not read it (`cms.normalize_config` leaves it out), so it is not in `supabase/fixtures/settings.json`. The Supabase URL and publishable key are SupaBase Jump's (an older `publishableKey` is dropped). `previews` (the whole preview: globes, commands, open previews, the local server; a value that is no boolean is on), `useCustomApp` (use the custom app of `app`; on with `app` empty counts as off, `appRepo`/`customAppActive` in `src/core/settings/defaults.ts`; settings without it get it on once when `app` is set, else off), `place` (`beside` or `tab`: where the preview opens on desktop; mobile always `tab`), `app` (a custom app: `owner/name` of the GitHub repository whose release of this plugin's version has `website-<version>.zip`, used instead of the app osBase CMS delivers while `useCustomApp` is on, kept while it is off; `''` = none, the delivered app from `knifflig/osbase-cms`; anything else, and that repository itself, becomes `''`. An earlier version's `releaseRepo` is read when `app` is missing), `port` (the local server's port, 1024–65535, chosen on first open and kept; else `null`). |
 | `logging.debug` | off | Debug mode. Off: warnings and errors go to the log file and the Log tab, nothing to the developer console. On: the levels below apply. |
@@ -164,8 +166,8 @@ notes or images as you type and write their path.
   removal SQL**; each opens a box with the SQL selected, to copy with Cmd/Ctrl+C. A missing SupaBase Jump is no warning (only a debug log record).
 - **Website** (sub-page): Address, **Home page** (the main language's: a page's vault path,
   placeholder `pages/home.md`), **Favicon** (vault path of an SVG or PNG, an emoji or a Lucide icon
-  name), **Logo** (sub-page, value *None* or the logo's name: **Name**, **Alternative text**, **Path**
-  (the logo file), toggle **Wordmark** "Hides the site title next to the logo."), **Cover** (vault path
+  name), **Logo** (sub-page, value *None* or the logo's name (", dark mode too" with a dark logo): **Name**, **Alternative text**, **Logo**
+  (the logo file, light mode), **Logo for dark mode** (`site.logoDark`), toggle **Wordmark** "Hides the site title next to the logo."), **Cover** (vault path
   of an image), Cover alternative text, Links (one URL per line),
   **Language prefix** (dropdown: "Every language (/en/…)" or "All but the main language"); list
   **Languages** (**Add language**, drag to reorder; each shows its Name and its code, the first with
@@ -195,24 +197,47 @@ notes or images as you type and write their path.
   unpacked), checks the hash and inflates only `index.html`; it keeps nothing and never throws. It runs
   through runAction once each time the settings open (after the page is drawn), when Use custom app is
   turned on (not awaited), once typing in the repository stops, and on the button; a second check of
-  the same repository while one runs joins it. Theme: **Preset** (*Default*, *Mono*, *Forest*, *Ocean*, *Plum*), **Density**,
+  the same repository while one runs joins it. Theme: **Preset** (*Default*, *Mono*, *Forest*, *Ocean*, *Plum*,
+  *Obsidian's current look*, then *Theme: <name>* for each theme in `<config folder>/themes/*/theme.css`, the one
+  in use (`appearance.json`'s `cssTheme`) marked "(in use)"; a theme or the current look fills in every
+  colour and font once and sets the preset to Default: `--background-primary` → background,
+  `--text-normal` → text, `--text-muted` → muted, `--text-accent` (else `--interactive-accent`) → accent
+  and links, `--background-modifier-border` → lines, `--background-secondary` → surface,
+  `--interactive-accent` / `--text-on-accent` → buttons and button text, as `light-dark()` pairs from
+  `.theme-light` / `.theme-dark` over `body` / `:root` (the current look from the live values of both
+  modes); `--font-text-theme` → headings and text, `--font-monospace-theme` → code,
+  `--font-interface-theme` → menus and buttons, only where the first family is a custom font, a stack's
+  first font or a generic family, else Default; `src/core/settings/obsidian-theme.ts`), **Density**,
   **Corner radius** (empty keeps the preset's), sub-page **Colours** (value *Default* or "N set"; one
-  sub-page per colour: *Background*, *Text*, *Muted text*, *Accent*, *Lines*, *Surface*, *Buttons*,
+  sub-page per colour: *Background*, *Text*, *Muted text*, *Accent*, *Links*, *Lines*, *Surface*, *Buttons*,
   *Button text*; each a dropdown **Colour** of *Default*, 13 named colours (Black, White, Slate, Stone, Red,
   Orange, Amber, Green, Teal, Blue, Indigo, Violet, Pink) and *Custom*; Custom shows **Colour code**, a
-  text field and Obsidian's colour picker that write the same value; a value that is no hex code shows a
-  grey picker and "Not a hex code: change it here to replace it.", and stays until the picker is used),
-  sub-page **Fonts** (**Headings**, **Text**, **Code**, **Menus and buttons**, each a dropdown of *Default*,
-  *System sans-serif*, *System serif*, *Rounded*, *Humanist*, *Slab serif*, *Monospace* with a sample line
-  in the chosen font), and the group **Custom CSS**: toggle **From a file in the vault**; off: the text
+  text field (any hex code or CSS colour) and Obsidian's colour picker that write the same value; a value that is no hex code shows a
+  grey picker and "Not a hex code: change it here to replace it.", and stays until the picker is used; a
+  hex code with transparency (4 or 8 digits) shows in the picker without it),
+  sub-page **Fonts** (**Headings**, **Text**, **Code**, **Menus and buttons**, each a sample line in the
+  chosen font and a button with its name that opens a searchable picker (a `FuzzySuggestModal`) of *Default*,
+  *System sans-serif*, *System serif*, *Rounded*, *Humanist*, *Slab serif*, *Monospace* and, while custom
+  fonts are on, the custom fonts, each with a sample line in itself; group **Custom fonts**: toggle
+  **Use custom fonts** (`theme.customFonts.enabled`, off); while on: **Upload a font** (a vault font file with
+  suggestions, an **Import** button (icon `upload`) that copies a file chosen on the device into the
+  pages' attachments folder, and **Add to fonts**), **Font from a web address** (an https address of a
+  font file, **Add to fonts**); **Add to fonts** asks for the name (suggested from the file name) and
+  turns custom fonts on; then one row per added font with a delete button (a kind of text that used it
+  goes back to Default)), group **Text**: **Text size** (*Default*, 14–22 px), **Heading scale** (*Default*,
+  1.125 Major second, 1.2 Minor third, 1.25 Major third, 1.333 Perfect fourth), **Line length** (*Default*,
+  50–90 characters in steps of 5), and the group **Custom CSS**: toggle **From a file in the vault**; off: the text
   area **Custom CSS**; on: **CSS file** (a `.css` file of the vault), copied into the settings on every
   change of the file (a renamed file is followed). A file that can't be copied shows *File not found*, *Not
   a CSS file* or *File too large, at most 256 KB*, and the website keeps the CSS copied last. The CSS
   written by hand stays for when you switch back. No key field: the Supabase URL and
   publishable key are SupaBase Jump's.
-- **Pages** (sub-page): Folder, Attachments folder, **Autosetup**; list **Properties** (**Add
+- **Pages** (sub-page): Folder, Attachments folder, toggle **Show page titles** (`pages.showTitles`, off:
+  "each page writes its own heading, e.g. # About us"), **Autosetup**; list **Properties** (**Add
   property**; each: Name, Collection, **Type** *Single entry* or *List*); list **Menus** (**Add menu**;
-  the menus themselves are not reordered; each menu: Key, list **Items** "The menu shows exactly these
+  the menus themselves are not reordered; each menu's entry shows "N items, middle"; each menu: Key,
+  **Orientation** (*Left*, *Middle*, *Right*), for the footer menu only toggle **Hide plugin reference**,
+  list **Items** "The menu shows exactly these
   items, in this order." (**Add item**, drag to reorder); each item: **Target** (suggests notes, content
   bases and public collections as you type), **Label**, **Language** (*Every language* or one),
   **Autodiscover**, list **Sub-items** (empty for a new item; **Add sub-item**, drag to reorder; each:
@@ -231,7 +256,9 @@ notes or images as you type and write their path.
   its own page), one sub-page per feature, in two groups. **Always on** (mandatory, a lean solution of
   their own, never need a plugin): Properties (**Set property types**), Templates, Media, Dashboard (**Create dashboard**,
   **Autosetup**), Checks, Commands (lists the plugin's commands). **Optional** (off by default):
-  Multipage content. A feature's entry shows "Always on", "On" or "Off". A mandatory feature's
+  Multipage content, and **Enable JavaScript** (still to come: a row, not a sub-page, with "Coming in a
+  later version. … It will need the plugin JS Engine." and a disabled toggle that stays off; it is not
+  counted in "6 of 7 on"). A feature's entry shows "Always on", "On" or "Off". A mandatory feature's
   sub-page starts with a row **Always on** repeating its description; Commands adds a row **In the
   command palette** listing the commands' names. Dashboard's **Autosetup** repairs `CMS.base` (as the
   command **Repair dashboard**); the Dashboard entry warns while `CMS.base` has views of the other

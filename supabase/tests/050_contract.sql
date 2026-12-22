@@ -7,7 +7,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 select plan(19);
 
-select is(public.cms_api_version(), '2.3', 'the API version this file pins');
+select is(public.cms_api_version(), '2.4', 'the API version this file pins');
 
 select set_eq($$select table_name::text from information_schema.views where table_schema = 'public' and table_name like 'cms\_%'$$,
   array['cms_collections', 'cms_entries', 'cms_issues', 'cms_links', 'cms_logs', 'cms_media', 'cms_menus', 'cms_paths', 'cms_redirects',
@@ -45,12 +45,13 @@ select columns_are('public', 'cms_redirects', array['site', 'from_path', 'to_pat
 select columns_are('public', 'cms_relations', array['site', 'lang', 'source', 'property', 'position', 'target'], 'cms_relations');
 select columns_are('public', 'cms_revisions', array['site', 'path', 'file_path', 'at', 'title', 'body', 'props'], 'cms_revisions');
 select columns_are('public', 'cms_site', array['site', 'lang', 'name', 'position', 'main', 'prefix', 'title', 'description', 'url',
-  'links', 'favicon', 'logo', 'logo_alt', 'logo_name', 'logo_wordmark', 'cover', 'cover_alt', 'home_path'], 'cms_site');
+  'links', 'favicon', 'logo', 'logo_alt', 'logo_name', 'logo_wordmark', 'cover', 'cover_alt', 'home_path', 'logo_dark', 'show_titles',
+  'hide_reference'], 'cms_site');
 select columns_are('public', 'cms_tags', array['site', 'lang', 'tag', 'entries'], 'cms_tags');
 
 -- the answers of cms_resolve that need no data
 select is(public.cms_resolve('nowhere', '/'), '{"kind": "not-found"}', 'cms_resolve: not-found for an unknown site');
-select is(public.cms_shell('nowhere'), '{"sites": [], "menus": [], "theme_css": "", "live": false, "api_version": "2.3"}',
+select is(public.cms_shell('nowhere'), '{"sites": [], "menus": [], "menu_orientation": {}, "theme_css": "", "live": false, "api_version": "2.4"}',
   'cms_shell: empty for an unknown site');
 select is(public.cms_site_key('nowhere'), null, 'cms_site_key: null for a vault that is no site');
 

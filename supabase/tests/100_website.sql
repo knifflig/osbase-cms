@@ -1,4 +1,4 @@
--- The website's API 2.3: cms_shell (everything a site needs to start, as the reader may see it), the
+-- The website's API 2.4: cms_shell (everything a site needs to start, as the reader may see it), the
 -- theme (normalising as src/core/settings/theme.ts, the CSS, its cleaning), cms_sitemap and cms_feed
 -- (XML; drafts, members-only and noindex never appear) and the change broadcasts (the public topic
 -- never names what only editors or members read; the editors' topic and its policy; the setting live;
@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(88);
+select plan(100);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -122,7 +122,7 @@ select is((select array_agg(c order by c) from jsonb_object_keys(cms.normalize_t
   'the colours are those of supabase/fixtures/theme.json');
 select is(cms.theme_css(cms.normalize_theme(null)), '', 'the default theme is no CSS: the website''s own look');
 select is((select array_agg(c ->> 'why') from jsonb_array_elements(pg_read_file('/work/fixtures/theme-css-cases.json')::jsonb) c
-           where cms.theme_css(cms.normalize_theme(c -> 'in')) is distinct from c ->> 'out'), null,
+           where cms.theme_css(cms.normalize_theme(c -> 'in'), coalesce(c -> 'files', '{}')) is distinct from c ->> 'out'), null,
   'the theme becomes CSS case by case as src/core/settings/theme-css.ts (supabase/fixtures/theme-css-cases.json)');
 select is(cms.theme_css(cms.normalize_theme('{"radius": "0", "colors": {"background": "#fff", "primaryForeground": "white"}}')),
   ':root{--ground:#fff;--primary-foreground:white;--radius:0}', 'colours and the radius become the website''s tokens');
@@ -165,7 +165,7 @@ select is(cms.clean_css($c$a { background: url("/img/a.png"), url('data:image/sv
 -- ---------------------------------------------------------------------------------------------
 set local role anon;
 select is((select array_agg(k order by k) from jsonb_object_keys(public.cms_shell('web')) k),
-  array['api_version', 'live', 'menus', 'sites', 'theme_css'], 'cms_shell: one object with the sites, menus, theme, live and the version');
+  array['api_version', 'live', 'menu_orientation', 'menus', 'sites', 'theme_css'], 'cms_shell: one object with the sites, menus, their orientation, theme, live and the version');
 select is((select array_agg(x ->> 'lang' order by o) from jsonb_array_elements(public.cms_shell('web') -> 'sites') with ordinality t(x, o)),
   array['en', 'de'], 'every language, the main one first');
 select is(public.cms_shell('web') #>> '{sites,0,title}', 'Crumb & Co', 'as cms_site has them');
@@ -178,9 +178,13 @@ select ok(public.cms_shell('web') ->> 'theme_css' like '%h1 { color: red; backgr
           and public.cms_shell('web') ->> 'theme_css' not like '%example%',
   'and the custom CSS, without anything from another host');
 select is(public.cms_shell('web') -> 'live', 'true', 'live updates are on by default');
-select is(public.cms_shell('web') ->> 'api_version', '2.3', 'with the API version');
-select is(public.cms_shell('nowhere'), '{"sites": [], "menus": [], "theme_css": "", "live": false, "api_version": "2.3"}',
+select is(public.cms_shell('web') ->> 'api_version', '2.4', 'with the API version');
+select is(public.cms_shell('nowhere'), '{"sites": [], "menus": [], "menu_orientation": {}, "theme_css": "", "live": false, "api_version": "2.4"}',
   'an unknown site: empty');
+select is(public.cms_shell('web') -> 'menu_orientation', '{"header": "middle", "footer": "middle"}', 'every menu in the middle by default');
+select is((select array_agg(x ->> 'show_titles' || ',' || (x ->> 'hide_reference') || ',' || coalesce(x ->> 'logo_dark', 'null'))
+           from jsonb_array_elements(public.cms_shell('web') -> 'sites') x),
+  array['false,false,null', 'false,false,null'], 'no page titles, the plugin reference shown, no dark logo by default');
 reset role;
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
 set local role authenticated;
@@ -188,6 +192,66 @@ select is((select count(*) from jsonb_array_elements(public.cms_shell('web') -> 
   'a member''s menus also have the members-only page (row level security applies)');
 reset role;
 select pg_temp.sign_out();
+
+-- ---------------------------------------------------------------------------------------------
+-- API 2.4: page titles, menu orientation, the plugin reference, the dark logo, custom fonts
+-- ---------------------------------------------------------------------------------------------
+create function pg_temp.attach(p_path text) returns text language sql as $$
+  insert into public.vault_files (id, vault_id, path, is_binary, storage_path, mtime, ctime, size, user_id)
+  values ('w1::' || p_path, 'w1', p_path, true, '00000000-0000-0000-0000-0000000000a1/w1/' || md5(p_path) || regexp_replace(p_path, '^.*(\.[^.]+)$', '\1'),
+          0, 0, 10, '00000000-0000-0000-0000-0000000000a1');
+  insert into storage.objects (bucket_id, name)
+  values ('vault-attachments', '00000000-0000-0000-0000-0000000000a1/w1/' || md5(p_path) || regexp_replace(p_path, '^.*(\.[^.]+)$', '\1'));
+  select '00000000-0000-0000-0000-0000000000a1/w1/' || md5(p_path) || regexp_replace(p_path, '^.*(\.[^.]+)$', '\1');
+$$;
+create function pg_temp.attach_key(p_path text) returns text language sql immutable as $$
+  select '00000000-0000-0000-0000-0000000000a1/w1/' || md5(p_path) || regexp_replace(p_path, '^.*(\.[^.]+)$', '\1');
+$$;
+select pg_temp.attach('pages/_attachments/Lora.woff2');
+select pg_temp.attach('pages/_attachments/logo-dark.svg');
+select pg_temp.attach('pages/_attachments/Unused.woff2');
+select pg_temp.settings(jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(pg_temp.config(),
+  '{pages,showTitles}', 'true'),
+  '{site,logoDark}', '"[[logo-dark.svg]]"'),
+  '{menus}', '[{"key": "header", "orientation": "right", "items": []}, {"key": "footer", "hideReference": true, "items": []},
+               {"key": "side", "orientation": "left", "items": []}]'),
+  '{theme,customFonts}', '{"enabled": true, "fonts": [{"name": "Lora", "source": "file", "file": "pages/_attachments/Lora.woff2"},
+                                                      {"name": "DM Sans", "source": "url", "url": "https://fonts.example.com/dm-sans.woff2"},
+                                                      {"name": "Gone", "source": "file", "file": "pages/_attachments/Gone.woff2"},
+                                                      {"name": "Note", "source": "file", "file": "pages/About.md"}]}'),
+  '{theme,fonts}', '{"headings": "custom:Lora", "text": "custom:DM Sans", "code": "custom:Gone"}'));
+set local role anon;
+select is(public.cms_shell('web') -> 'menu_orientation', '{"header": "right", "footer": "middle", "side": "left"}', 'each menu''s orientation, by key');
+select is((select array_agg(x ->> 'show_titles' || ',' || (x ->> 'hide_reference')) from jsonb_array_elements(public.cms_shell('web') -> 'sites') x),
+  array['true,true', 'true,true'], 'page titles on and the plugin reference hidden, in every language');
+select is(public.cms_shell('web') #>> '{sites,0,logo_dark}', pg_temp.attach_key('pages/_attachments/logo-dark.svg'), 'the dark logo: its Storage key, as logo has');
+select is(split_part(public.cms_shell('web') ->> 'theme_css', E'\n', 1),
+  '@font-face{font-family:"Lora";src:url("cms-media:' || pg_temp.attach_key('pages/_attachments/Lora.woff2') || '") format("woff2");font-display:swap}',
+  'a vault font: an @font-face with its Storage key for the website to sign');
+select is(split_part(public.cms_shell('web') ->> 'theme_css', E'\n', 2),
+  '@font-face{font-family:"DM Sans";src:url("https://fonts.example.com/dm-sans.woff2") format("woff2");font-display:swap}',
+  'a web font: its address as it is; a missing file and a note are left out');
+select ok(split_part(public.cms_shell('web') ->> 'theme_css', E'\n', 3) like ':root{%--font-body:"DM Sans", sans-serif;--font-display:"Lora", sans-serif;--font-code:"Gone", monospace}',
+  'the kinds of text name the families');
+select is((select array_agg(o.name order by o.name) from storage.objects o where cms.is_readable_object(o.name)
+           and o.name in (pg_temp.attach_key('pages/_attachments/Lora.woff2'), pg_temp.attach_key('pages/_attachments/logo-dark.svg'),
+                          pg_temp.attach_key('pages/_attachments/Unused.woff2'))),
+  (select array_agg(k order by k) from unnest(array[pg_temp.attach_key('pages/_attachments/Lora.woff2'), pg_temp.attach_key('pages/_attachments/logo-dark.svg')]) k),
+  'anyone may download the font file and the dark logo the settings name, not another font file');
+reset role;
+select is((select array_agg(message order by message) from public.cms_issues where site = 'web' and (message like 'Font%' or message like '%dark logo%')),
+  array['Font Gone: "pages/_attachments/Gone.woff2" does not exist.', 'Font Note: "pages/About.md" is a note, not an attachment.'],
+  'a font file that is missing or a note is an issue');
+-- custom fonts off: no @font-face, no family, and the font file is no longer readable for that
+select pg_temp.settings(jsonb_set(jsonb_set(pg_temp.config(),
+  '{theme,customFonts}', '{"enabled": false, "fonts": [{"name": "Lora", "source": "file", "file": "pages/_attachments/Lora.woff2"}]}'),
+  '{theme,fonts}', '{"headings": "custom:Lora"}'));
+set local role anon;
+select ok(public.cms_shell('web') ->> 'theme_css' not like '%font-face%' and public.cms_shell('web') ->> 'theme_css' not like '%Lora%',
+  'custom fonts off: no @font-face and no custom family');
+select is(cms.is_readable_object(pg_temp.attach_key('pages/_attachments/Lora.woff2')), false, 'and the font file is not readable for it');
+reset role;
+select pg_temp.settings(pg_temp.config());
 
 -- ---------------------------------------------------------------------------------------------
 -- cms_sitemap, cms_feed

@@ -55,9 +55,20 @@
     "foreground",
     "muted",
     "accent",
+    "link",
     "border",
     "surface",
     "primary",
     "primaryForeground"
+  ],
+  "typeRatios": [
+    1.125,
+    1.2,
+    1.25,
+    1.333
+  ],
+  "customFontSources": [
+    "file",
+    "url"
   ]
 }

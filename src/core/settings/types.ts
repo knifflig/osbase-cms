@@ -82,10 +82,21 @@ export interface MenuItem extends MenuSubItem {
 	items: MenuSubItem[];
 }
 
+/** Where a menu's items line up on a wide screen: at the start, in the middle or at the end of their bar. */
+export const MENU_ORIENTATIONS = ['left', 'middle', 'right'] as const;
+export type MenuOrientation = (typeof MENU_ORIENTATIONS)[number];
+
 /** A menu: exactly the items listed here, nothing is added from folders. */
 export interface Menu {
 	/** Websites ask for a menu by key, e.g. header. */
 	key: string;
+	/** Where its items line up (cms_shell's menu_orientation); small screens show them in a sheet. */
+	orientation: MenuOrientation;
+	/**
+	 * The footer menu only: hides the website's "Built with osBase CMS" reference (cms_site.hide_reference).
+	 * Other menus don't have it.
+	 */
+	hideReference?: boolean;
 	items: MenuItem[];
 }
 
@@ -193,11 +204,19 @@ export interface CmsSettings {
 		/** The favicon: an image (vault path or URL), an emoji or a Lucide icon name. */
 		favicon: string;
 		logo: SiteLogo;
+		/** The logo for dark mode: a vault path (or a link), same rules as logo.path; '' = the logo in both modes. */
+		logoDark: string;
 		/** The picture for shared links: a vault path. */
 		cover: string;
 		coverAlt: string;
 	};
-	pages: { folder: string; attachments: string; properties: LinkProperty[] };
+	pages: {
+		folder: string;
+		attachments: string;
+		properties: LinkProperty[];
+		/** Pages (home included) show their title above the text; off: each page writes its own `# Title`. */
+		showTitles: boolean;
+	};
 	menus: Menu[];
 	content: {
 		folder: string;

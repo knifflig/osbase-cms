@@ -55,3 +55,25 @@ describe('colour choices', () => {
 		expect(pickerHex('')).toBeNull();
 	});
 });
+
+describe('every hex form', () => {
+	it('the picker shows #rgb, #rgba, #rrggbb and #rrggbbaa as 6 digits; other colours not', async () => {
+		const { codeDesc, hasAlpha, ALPHA, CODE_DESC, NOT_HEX } = await import('../../../src/ui/settings/swatches');
+		const cases: Array<[string, string | null, boolean]> = [
+			['#abc', '#aabbcc', false],
+			['#ABCD', '#aabbcc', true],
+			['#a1b2c3', '#a1b2c3', false],
+			[' #a1b2c3d4 ', '#a1b2c3', true],
+			['#abcde', null, false],
+			['light-dark(#fff, #000)', null, false],
+		];
+		for (const [v, hex, alpha] of cases) {
+			expect(pickerHex(v)).toBe(hex);
+			expect(hasAlpha(v)).toBe(alpha);
+			// every form is a colour the settings keep
+			expect(themeColor(v)).toBe(v.trim());
+			expect(codeDesc(v)).toBe(alpha ? ALPHA : hex === null ? NOT_HEX : CODE_DESC);
+		}
+		expect(codeDesc('')).toBe(CODE_DESC);
+	});
+});

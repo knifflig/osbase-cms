@@ -3,9 +3,9 @@ import { Notice, setIcon, type SettingDefinitionItem, type SettingDefinitionPage
 import { linkedNote } from '../../adapters/vault';
 import { cmsRoots } from '../../core/location/folders';
 import { cleanFolder } from '../../core/location/paths';
-import { isDefault, newMenu, newMenuItem } from '../../core/settings/defaults';
+import { FOOTER_MENU, isDefault, newMenu, newMenuItem } from '../../core/settings/defaults';
 import { nameProblem } from '../../core/rules/names';
-import type { Menu, MenuItem } from '../../core/settings/types';
+import { type Menu, type MenuItem, MENU_ORIENTATIONS, type MenuOrientation } from '../../core/settings/types';
 import { autodiscover } from '../../features/structure/menus';
 import { runAction } from '../action';
 import { chooseDiscovery } from '../modals/discover';
@@ -146,6 +146,8 @@ function itemPage(tab: OsbaseCmsSettingTab, m: Menu, i: number, item: MenuItem, 
 	};
 }
 
+export const ORIENTATION_NAMES: Record<MenuOrientation, string> = { left: 'Left', middle: 'Middle', right: 'Right' };
+
 function menuPage(tab: OsbaseCmsSettingTab, m: Menu, i: number): SettingDefinitionPage {
 	const plugin = tab.plugin;
 	const live = () => plugin.settings.menus[i];
@@ -154,13 +156,29 @@ function menuPage(tab: OsbaseCmsSettingTab, m: Menu, i: number): SettingDefiniti
 	return {
 		type: 'page',
 		name: m.key,
-		displayValue: () => count(live()?.items.length ?? 0, 'item', 'items'),
+		displayValue: () => `${count(live()?.items.length ?? 0, 'item', 'items')}, ${ORIENTATION_NAMES[live()?.orientation ?? 'middle'].toLowerCase()}`,
 		items: [
 			{
 				name: 'Key',
 				desc: 'The name your website uses to show this menu.',
 				control: { type: 'text', key: `menus.${i}.key`, disabled: def, validate: (v) => nameProblem(v, plugin.settings.menus.filter((_, k) => k !== i).map((x) => x.key)) ?? undefined },
 			},
+			{
+				name: 'Orientation',
+				desc: 'Where the items line up on a wide screen: at the start, in the middle or at the end of the bar. On a phone they open in a menu sheet.',
+				aliases: ['align', 'alignment'],
+				control: { type: 'dropdown', key: `menus.${i}.orientation`, options: Object.fromEntries(MENU_ORIENTATIONS.map((o) => [o, ORIENTATION_NAMES[o]])) },
+			},
+			...(m.key === FOOTER_MENU
+				? [
+						{
+							name: 'Hide plugin reference',
+							desc: 'Hides "Built with osBase CMS in Obsidian", the version and the GitHub link on the right of the footer.',
+							aliases: ['osBase CMS reference', 'built with'],
+							control: { type: 'toggle' as const, key: `menus.${i}.hideReference` },
+						},
+					]
+				: []),
 			{
 				type: 'list',
 				heading: 'Items',
@@ -198,6 +216,12 @@ export function pagesPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 		items: [
 			{ name: 'Folder', desc: 'Notes in this folder become pages. Changing it moves the folder.', control: { type: 'folder', key: 'pages.folder', placeholder: 'pages', validate: (v) => (cleanFolder(v) === '' ? 'Choose a folder.' : undefined) } },
 			{ name: 'Attachments folder', desc: "Where new images and other files of your pages go, inside the pages folder. Notes here don't become pages. Changing it moves the folder.", control: { type: 'text', key: 'pages.attachments', placeholder: '_attachments' } },
+			{
+				name: 'Show page titles',
+				desc: 'Off: pages, the home page too, show no title above their text; each page writes its own heading, e.g. # About us, and styles it as it likes. On: the website shows the title property above the text. Search engines and browser tabs use the title either way.',
+				aliases: ['title', 'heading'],
+				control: { type: 'toggle', key: 'pages.showTitles' },
+			},
 			autosetupRow(tab),
 			linkPropertyList(tab, 'pages.properties', s.pages.properties, null),
 			{

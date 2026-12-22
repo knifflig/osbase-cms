@@ -7,7 +7,9 @@ import { describe, vi } from 'vitest';
 import { CSS_DEBOUNCE_MS, CSS_MAX_BYTES } from '../../src/features/website/custom-css';
 import type { OsbaseCmsSettingTab } from '../../src/ui/settings/tab';
 import { expect, settle, test } from '../fixtures';
-import { El, type MockApp, Notice, Setting, type TFile } from '../mocks/obsidian';
+import { FontPickerModal } from '../../src/ui/modals/font-picker';
+import type { FontOption } from '../../src/ui/settings/font-choices';
+import { El, type FuzzySuggestModal, type MockApp, Modal, Notice, Setting, type TFile } from '../mocks/obsidian';
 
 type Item = SettingDefinitionItem & Record<string, unknown>;
 type Tab = Pick<OsbaseCmsSettingTab, 'getSettingDefinitions' | 'getControlValue' | 'setControlValue'> & { updates: number };
@@ -54,7 +56,7 @@ describe('theme page', () => {
 	test('the preset offers Default instead of the website\'s own; sub-pages Colours and Fonts', ({ plugin }) => {
 		const page = themePage(tabOf(plugin));
 		const preset = find([page], 'Preset')['control'] as { options: Record<string, string> };
-		expect(Object.values(preset.options)).toEqual(['Default', 'Mono', 'Forest', 'Ocean', 'Plum']);
+		expect(Object.values(preset.options)).toEqual(['Default', 'Mono', 'Forest', 'Ocean', 'Plum', "Obsidian's current look"]);
 		expect(all(children(page)).filter((i) => i['type'] === 'page').map((i) => i['name'])).toEqual(expect.arrayContaining(['Colours', 'Fonts']));
 		expect(all([page]).map((i) => i['name'])).toEqual(expect.arrayContaining(['Density', 'Corner radius', 'From a file in the vault', 'Custom CSS', 'CSS file']));
 	});
@@ -140,11 +142,11 @@ describe('theme page', () => {
 		text!.type('url(https://x.example/a.png)');
 		await settle();
 		expect(colors.surface).toBe('#abc');
-		expect(setting.desc).toBe('Enter a CSS colour (no url() or image).');
+		expect(setting.desc).toBe('Enter a hex code like #8c3b19 or another CSS colour (no url() or image).');
 		text!.type('');
 		await settle();
 		expect(colors.surface).toBe('');
-		expect(setting.desc).toContain('A CSS colour');
+		expect(setting.desc).toContain('Any hex code');
 
 		// a stored value that is no hex code: drawing the row keeps it; only using the picker replaces it
 		for (const v of ['light-dark(#fff, #111)', 'var(--x)', 'rgb(0 0 0)']) {
@@ -161,10 +163,10 @@ describe('theme page', () => {
 		last.pickers[0]!.pick('#204060');
 		await settle();
 		expect(colors.surface).toBe('#204060');
-		expect(last.desc).toContain('A CSS colour');
+		expect(last.desc).toContain('Any hex code');
 	});
 
-	test('fonts: a dropdown per kind of text with readable names and a sample that follows it', async ({ plugin }) => {
+	test('fonts: a button per kind of text opens the searchable picker; the sample follows the choice', async ({ plugin }) => {
 		const tab = tabOf(plugin);
 		const fonts = () => find([themePage(tab)], 'Fonts');
 		expect(children(children(fonts())[0]!).map((i) => i['name'])).toEqual(['Headings', 'Text', 'Code', 'Menus and buttons']);
@@ -172,23 +174,33 @@ describe('theme page', () => {
 		plugin.settings.theme.fonts.code = 'mono';
 		const setting = new Setting(new El('div'));
 		(find([fonts()], 'Headings')['render'] as (s: Setting) => void)(setting);
-		const [dropdown] = setting.dropdowns;
+		const [button] = setting.buttons;
 		const sample = setting.descFragment!.find((e) => e.cls === 'osbase-cms-font-sample')!;
-		expect(Object.values(dropdown!.options)).toEqual(['Default', 'System sans-serif', 'System serif', 'Rounded', 'Humanist', 'Slab serif', 'Monospace']);
-		expect(dropdown!.getValue()).toBe('default');
+		expect(button!.text).toBe('Default');
 		expect(setting.desc).toContain("Page titles and headings. Default is the app's own font.");
 		expect(sample.css['--osbase-cms-sample-font']).toBe('inherit');
 
-		// choosing a font sets the sample at once (an open sub-page is not drawn again) and saves it
-		dropdown!.select('slab');
+		// the picker: every built-in stack with a sample line in it, searchable by name
+		button!.click();
+		const picker = Modal.opened.at(-1) as unknown as FuzzySuggestModal<FontOption>;
+		expect(picker).toBeInstanceOf(FontPickerModal);
+		expect(picker.getItems().map((o) => picker.getItemText(o))).toEqual(['Default', 'System sans-serif', 'System serif', 'Rounded', 'Humanist', 'Slab serif', 'Monospace']);
+		const row = new El('div');
+		picker.renderSuggestion!({ item: picker.getItems()[5]!, match: null }, row);
+		expect(row.allText()).toEqual(['Slab serif', "Fonts on the visitor's device", 'The quick brown fox jumps over the lazy dog']);
+		expect(row.find((e) => e.cls === 'osbase-cms-font-sample')!.css['--osbase-cms-sample-font']).toContain('Rockwell');
+
+		// choosing a font sets the sample and the button at once (an open sub-page is not drawn again) and saves it
+		picker.choose('Slab serif');
 		await settle();
 		expect(sample.css['--osbase-cms-sample-font']).toContain('Rockwell');
+		expect(button!.text).toBe('Slab serif');
 		expect(plugin.settings.theme.fonts.headings).toBe('slab');
 		expect(value(fonts()['displayValue'])).toBe('Headings: Slab serif, Code: Monospace');
 		// a row drawn later starts with the stored font
 		const code = new Setting(new El('div'));
 		(find([fonts()], 'Code')['render'] as (s: Setting) => void)(code);
-		expect(code.dropdowns[0]!.getValue()).toBe('mono');
+		expect(code.buttons[0]!.text).toBe('Monospace');
 		expect(code.descFragment!.find((e) => e.cls === 'osbase-cms-font-sample')!.css['--osbase-cms-sample-font']).toContain('monospace');
 	});
 

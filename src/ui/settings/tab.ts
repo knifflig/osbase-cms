@@ -12,12 +12,14 @@
 import { type App, debounce, PluginSettingTab, type SettingDefinitionItem } from 'obsidian';
 import { moveFolder } from '../../adapters/vault';
 import { DefaultLockedError, FeaturePluginError } from '../../core/errors';
-import { FEATURES, featureById, type OptionalFeatureId } from '../../core/features';
+import { FEATURES, featureById, isLockedFeature, isOptionalFeature, type OptionalFeatureId } from '../../core/features';
 import { folderNotesMismatch, pluginState } from '../../adapters/internals';
 import { getJumpStatus, JUMP_ID } from '../../adapters/jump';
 import { dashboardNeedsRepair } from '../../features/dashboard/commands';
 import { cleanFolder } from '../../core/location/paths';
+import { CURRENT_LOOK, THEME_PRESET_PREFIX, themePreset } from '../../core/settings/obsidian-theme';
 import { THEME_COLORS, type ThemeColor } from '../../core/settings/theme';
+import { currentLook, currentThemeName, type InstalledTheme, installedThemes } from '../../adapters/themes';
 import type { ListName } from '../../core/settings/types';
 import { logger } from '../../log/logger';
 import { versionText } from '../../core/version';
@@ -46,6 +48,17 @@ function colorToken(key: string): ThemeColor | null {
 	return m !== null && (THEME_COLORS as readonly string[]).includes(m[1]!) ? (m[1] as ThemeColor) : null;
 }
 
+/** Settings that are a number or null (Default), shown in dropdowns of strings. */
+const NUMBER_KEYS = /^theme\.(typeScale\.base|typeScale\.ratio|measure)$/;
+
+/**
+ * The unit a number setting's dropdown option carries: px and ch keep the options' order (keys that
+ * are whole numbers would come before Default's '' in an object).
+ */
+export function numberUnit(key: string): string {
+	return key === 'theme.typeScale.base' ? 'px' : key === 'theme.measure' ? 'ch' : '';
+}
+
 /** How often the tab looks whether a complementary plugin was installed, turned on or off. */
 export const PLUGIN_POLL_MS = 1000;
 
@@ -62,6 +75,11 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 	private checkSoon = debounce(() => void this.checkCustomApp(), 1200, true);
 	/** A typed repository waits for typing to stop: its state is not known yet. */
 	customAppPending = false;
+	/** The installed Obsidian themes, read once the settings are first drawn (null: not read yet). */
+	private themes: InstalledTheme[] | null = null;
+	/** The theme Obsidian uses now (appearance.json), '' for its own. */
+	private themeInUse = '';
+	private themesLoading = false;
 
 	constructor(app: App, plugin: OsbaseCmsPlugin) {
 		super(app, plugin);
@@ -102,7 +120,42 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 		// dropdowns and text fields hold strings
 		if (/^logging\.(fileDays|tableDays)$/.test(key)) return String(typeof node === 'number' ? node : 0);
 		if (/^logging\.areas\./.test(key)) return node ?? '';
+		// the type scale and line length are numbers or null (Default); their dropdowns hold strings
+		if (NUMBER_KEYS.test(key)) return typeof node === 'number' ? `${node}${numberUnit(key)}` : '';
 		return node;
+	}
+
+	// --- presets from Obsidian themes -------------------------------------------------------
+
+	/** The installed themes for the Preset dropdown, with the one in use; reads them once, then redraws. */
+	themeNames(): { names: string[]; inUse: string } {
+		if (this.themes === null && !this.themesLoading) {
+			this.themesLoading = true;
+			void runAction('settings', 'Read themes', async () => {
+				this.themeInUse = await currentThemeName(this.app);
+				this.themes = await installedThemes(this.app);
+				if (this.themes.length > 0) this.update();
+			}).finally(() => (this.themesLoading = false));
+		}
+		return { names: (this.themes ?? []).map((t) => t.name), inUse: this.themeInUse };
+	}
+
+	/**
+	 * Fills the colours and fonts from an installed theme or from Obsidian's current look, and sets the
+	 * preset to Default; everything can be changed after. False if `value` names no such preset.
+	 */
+	applyThemePreset(value: string): boolean {
+		const theme = this.plugin.settings.theme;
+		let vars = null;
+		if (value === CURRENT_LOOK) vars = currentLook(this.containerEl.ownerDocument);
+		else if (value.startsWith(THEME_PRESET_PREFIX)) vars = this.themes?.find((t) => `${THEME_PRESET_PREFIX}${t.name}` === value)?.vars ?? null;
+		if (vars === null) return false;
+		const p = themePreset(vars, theme.customFonts.fonts);
+		theme.preset = 'default';
+		theme.colors = p.colors;
+		theme.fonts = p.fonts;
+		this.customColors.clear();
+		return true;
 	}
 
 	async setControlValue(key: string, value: unknown): Promise<void> {
@@ -131,13 +184,20 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 		if (p === null && token === null) return;
 		const { target, last } = p ?? { target: {}, last: '' };
 
+		// a feature still to come can't be turned on
+		if (/^features\./.test(key) && isOptionalFeature(String(last)) && isLockedFeature(String(last) as OptionalFeatureId)) return;
 		if (/^features\./.test(key) && value === true) {
 			// an optional feature goes on only while every plugin it requires is enabled
 			const feature = featureById(String(last));
 			const missing = feature === undefined ? [] : missingRequired(this, feature);
 			if (feature !== undefined && missing[0] !== undefined) throw new FeaturePluginError(feature.name, missing[0].plugin.name, missing[0].installed);
 		}
-		if (key === CSS_FROM_FILE_KEY) {
+		if (key === 'theme.preset' && this.applyThemePreset(String(value))) {
+			// filled in from a theme: done above
+		} else if (NUMBER_KEYS.test(key)) {
+			const n = parseFloat(String(value));
+			target[last] = Number.isFinite(n) ? n : null;
+		} else if (key === CSS_FROM_FILE_KEY) {
 			s.theme.customCssSource = value === true ? 'file' : 'text';
 		} else if (token !== null) {
 			// the choice is not stored: Default and the named colours set the value, Custom keeps it
@@ -172,7 +232,7 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 		await this.plugin.saveSettings();
 		log.debug('Changed the setting {key}.', { key });
 		// list labels and visible rows follow these
-		if (/^site\.languages\.\d+\.name$|^logging\.debug$|^features\.|^website\.(app|useCustomApp|previews)$|^theme\.(preset|fonts\.|colorChoice\.|customCssFromFile$)/.test(key)) this.update();
+		if (/^site\.languages\.\d+\.name$|^logging\.debug$|^features\.|^website\.(app|useCustomApp|previews)$|^theme\.(preset|fonts\.|colorChoice\.|customCssFromFile$|customFonts\.enabled$|measure$)|^menus\.\d+\.orientation$/.test(key)) this.update();
 		// the globes, commands, open previews and the local server follow Previews at once
 		if (key === 'website.previews') await this.plugin.places?.apply();
 		// started, not awaited: the toggle does not wait for the download

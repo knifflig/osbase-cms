@@ -9,6 +9,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -21,6 +22,15 @@
         "text": "default",
         "code": "default",
         "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "",
       "customCssSource": "text",
@@ -52,6 +62,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -64,6 +75,15 @@
         "text": "default",
         "code": "default",
         "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "",
       "customCssSource": "text",
@@ -86,6 +106,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -98,6 +119,15 @@
         "text": "default",
         "code": "default",
         "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "",
       "customCssSource": "text",
@@ -131,6 +161,7 @@
         "foreground": "",
         "muted": "",
         "accent": "oklch(0.55 0.2 30)",
+        "link": "",
         "border": "light-dark(#e7dece, #485466)",
         "surface": "",
         "primary": "rebeccapurple",
@@ -143,6 +174,15 @@
         "text": "system-sans",
         "code": "default",
         "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "h1 { letter-spacing: -0.02em; }",
       "customCssSource": "file",
@@ -171,6 +211,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -183,6 +224,15 @@
         "text": "default",
         "code": "default",
         "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "",
       "customCssSource": "text",
@@ -202,6 +252,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -214,6 +265,15 @@
         "text": "default",
         "code": "default",
         "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "",
       "customCssSource": "text",
@@ -233,6 +293,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -245,6 +306,15 @@
         "text": "default",
         "code": "default",
         "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "",
       "customCssSource": "text",
@@ -264,6 +334,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -276,6 +347,15 @@
         "text": "default",
         "code": "default",
         "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "@import url(https://example.com/a.css);",
       "customCssSource": "text",
@@ -301,6 +381,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -313,6 +394,15 @@
         "text": "humanist",
         "code": "default",
         "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "",
       "customCssSource": "text",
@@ -337,6 +427,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -349,6 +440,15 @@
         "text": "system-serif",
         "code": "mono",
         "ui": "system-sans"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "",
       "customCssSource": "text",
@@ -368,6 +468,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -380,6 +481,15 @@
         "text": "system-sans",
         "code": "default",
         "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "",
       "customCssSource": "text",
@@ -399,6 +509,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -411,6 +522,15 @@
         "text": "system-serif",
         "code": "default",
         "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "",
       "customCssSource": "text",
@@ -430,6 +550,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -442,6 +563,15 @@
         "text": "system-sans",
         "code": "default",
         "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "",
       "customCssSource": "text",
@@ -461,6 +591,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -473,6 +604,15 @@
         "text": "default",
         "code": "default",
         "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "",
       "customCssSource": "text",
@@ -492,6 +632,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -504,6 +645,15 @@
         "text": "default",
         "code": "default",
         "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "",
       "customCssSource": "text",
@@ -525,6 +675,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -537,6 +688,15 @@
         "text": "default",
         "code": "default",
         "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
       },
       "customCss": "",
       "customCssSource": "text",
@@ -558,6 +718,7 @@
         "foreground": "",
         "muted": "",
         "accent": "",
+        "link": "",
         "border": "",
         "surface": "",
         "primary": "",
@@ -571,9 +732,484 @@
         "code": "default",
         "ui": "default"
       },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
+      },
       "customCss": "p{}",
       "customCssSource": "text",
       "customCssFile": "a/b.css",
+      "customCssFileText": ""
+    }
+  },
+  {
+    "why": "the link colour, the type scale, the line length and custom fonts, chosen for kinds of text",
+    "in": {
+      "colors": {
+        "link": "#8c3b19"
+      },
+      "typeScale": {
+        "base": 17,
+        "ratio": 1.2
+      },
+      "measure": 68,
+      "customFonts": {
+        "enabled": true,
+        "fonts": [
+          {
+            "name": "Lora",
+            "source": "file",
+            "file": " pages/_attachments/Lora.woff2 ",
+            "url": ""
+          },
+          {
+            "name": " DM Sans ",
+            "source": "url",
+            "file": "",
+            "url": "https://fonts.example.com/dm-sans.woff2?v=2"
+          }
+        ]
+      },
+      "fonts": {
+        "headings": "custom:Lora",
+        "text": "custom:DM Sans",
+        "code": "custom:Gone",
+        "ui": "mono"
+      }
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "link": "#8c3b19",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "custom:Lora",
+        "text": "custom:DM Sans",
+        "code": "default",
+        "ui": "mono"
+      },
+      "typeScale": {
+        "base": 17,
+        "ratio": 1.2
+      },
+      "measure": 68,
+      "customFonts": {
+        "enabled": true,
+        "fonts": [
+          {
+            "name": "Lora",
+            "source": "file",
+            "file": "pages/_attachments/Lora.woff2",
+            "url": ""
+          },
+          {
+            "name": "DM Sans",
+            "source": "url",
+            "file": "",
+            "url": "https://fonts.example.com/dm-sans.woff2?v=2"
+          }
+        ]
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": "",
+      "customCssFileText": ""
+    }
+  },
+  {
+    "why": "custom fonts: a bad name is left out, the first of a name wins, a bad source is file, an address that is no https font file is ''",
+    "in": {
+      "customFonts": {
+        "enabled": "yes",
+        "fonts": [
+          {
+            "name": "-bad"
+          },
+          {
+            "name": "Ok",
+            "source": "ftp",
+            "url": "http://x.example/a.woff2"
+          },
+          {
+            "name": "Ok",
+            "source": "url"
+          },
+          {
+            "name": "Q\"uote"
+          },
+          {
+            "name": "Css",
+            "source": "url",
+            "url": "https://x.example/a.css"
+          },
+          {
+            "name": "Paren",
+            "source": "url",
+            "url": "https://x.example/a(1).woff2"
+          },
+          {
+            "name": "Quote",
+            "source": "url",
+            "url": "https://x.example/a'.woff2"
+          },
+          {
+            "name": "Space",
+            "source": "url",
+            "url": "https://x.example/a b.woff2"
+          },
+          {
+            "name": "Fragment",
+            "source": "url",
+            "url": "https://x.example/a.woff2#x"
+          },
+          {
+            "name": "Upper",
+            "source": "url",
+            "url": "https://X.example/A.WOFF2"
+          },
+          {
+            "name": "Long name that is exactly sixty characters long, no more.."
+          },
+          {
+            "name": "Long name that is exactly sixty characters long and that is1"
+          },
+          "x",
+          {
+            "name": 7
+          }
+        ]
+      },
+      "fonts": {
+        "headings": "custom:Q\"uote",
+        "text": "custom:Ok",
+        "code": "Lora"
+      }
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "link": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "default",
+        "text": "custom:Ok",
+        "code": "default",
+        "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": [
+          {
+            "name": "Ok",
+            "source": "file",
+            "file": "",
+            "url": ""
+          },
+          {
+            "name": "Css",
+            "source": "url",
+            "file": "",
+            "url": ""
+          },
+          {
+            "name": "Paren",
+            "source": "url",
+            "file": "",
+            "url": ""
+          },
+          {
+            "name": "Quote",
+            "source": "url",
+            "file": "",
+            "url": ""
+          },
+          {
+            "name": "Space",
+            "source": "url",
+            "file": "",
+            "url": ""
+          },
+          {
+            "name": "Fragment",
+            "source": "url",
+            "file": "",
+            "url": ""
+          },
+          {
+            "name": "Upper",
+            "source": "url",
+            "file": "",
+            "url": "https://X.example/A.WOFF2"
+          },
+          {
+            "name": "Long name that is exactly sixty characters long and that is1",
+            "source": "file",
+            "file": "",
+            "url": ""
+          }
+        ]
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": "",
+      "customCssFileText": ""
+    }
+  },
+  {
+    "why": "the type scale and line length at their limits; anything else is null",
+    "in": {
+      "typeScale": {
+        "base": 22,
+        "ratio": 1.333
+      },
+      "measure": 50
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "link": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "typeScale": {
+        "base": 22,
+        "ratio": 1.333
+      },
+      "measure": 50,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": "",
+      "customCssFileText": ""
+    }
+  },
+  {
+    "why": "the type scale and line length below and above their limits, of other types",
+    "in": {
+      "typeScale": {
+        "base": 13,
+        "ratio": "1.2"
+      },
+      "measure": 91
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "link": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": "",
+      "customCssFileText": ""
+    }
+  },
+  {
+    "why": "a whole number written with a fraction, and a ratio outside the list",
+    "in": {
+      "typeScale": {
+        "base": 14,
+        "ratio": 1.3
+      },
+      "measure": 68.5
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "link": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "typeScale": {
+        "base": 14,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": "",
+      "customCssFileText": ""
+    }
+  },
+  {
+    "why": "the type scale of a wrong type",
+    "in": {
+      "typeScale": [
+        17
+      ],
+      "measure": "68",
+      "customFonts": []
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "link": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": "",
+      "customCssFileText": ""
+    }
+  },
+  {
+    "why": "every hex form and light-dark() in a colour, the link colour too",
+    "in": {
+      "colors": {
+        "background": "#abc",
+        "foreground": "#abcd",
+        "muted": "#aabbcc",
+        "accent": "#aabbccdd",
+        "link": "light-dark(#8c3b19, #e8a27c)",
+        "border": "#ABCDEF"
+      }
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "#abc",
+        "foreground": "#abcd",
+        "muted": "#aabbcc",
+        "accent": "#aabbccdd",
+        "link": "light-dark(#8c3b19, #e8a27c)",
+        "border": "#ABCDEF",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "typeScale": {
+        "base": null,
+        "ratio": null
+      },
+      "measure": null,
+      "customFonts": {
+        "enabled": false,
+        "fonts": []
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": "",
       "customCssFileText": ""
     }
   }

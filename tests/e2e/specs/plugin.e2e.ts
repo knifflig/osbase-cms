@@ -224,6 +224,10 @@ describe('osBase CMS', function () {
 			await browser.$('.vertical-tab-content').waitForExist();
 			await browser.$('.setting-item-name=Other features').click();
 			await expect(browser.$('.vertical-tab-content')).toHaveText(expect.stringContaining('Properties'));
+			// Enable JavaScript: listed as coming, a row that opens nothing
+			await expect(browser.$('.vertical-tab-content')).toHaveText(expect.stringContaining('Coming in a later version'));
+			await browser.$('.setting-item-name=Enable JavaScript').click();
+			await expect(browser.$('.setting-item-name=Multipage content')).toBeDisplayed();
 			await browser.$('.setting-item-name=Multipage content').click();
 			await browser.$('.setting-item-name=Folder notes').waitForExist();
 			await browser.$('.checkbox-container').click();
@@ -342,13 +346,33 @@ describe('osBase CMS', function () {
 			await back();
 			await back();
 			await browser.$('.setting-item-name=Fonts').click();
-			await browser.$('.vertical-tab-content select').selectByAttribute('value', 'slab');
-			await browser.$('.osbase-cms-font-sample').waitForExist();
+			// each font row's button opens the searchable picker, each font with a sample line in itself
+			await row('Headings').$('.osbase-cms-font-button').waitForClickable();
+			await browser.waitUntil(async () => {
+				await row('Headings').$('.osbase-cms-font-button').click();
+				return browser.$('.prompt-input').waitForDisplayed({ timeout: 2000 }).catch(() => false);
+			});
+			await browser.keys([...'slab']);
+			await browser.$('.suggestion-item.is-selected .osbase-cms-font-option-name').waitForExist();
+			await shot('font-picker');
+			await browser.keys('Enter');
+			await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.theme.fonts.headings === 'slab'));
 			// the first sample (Headings) is set in the slab stack
 			const family = await browser.execute(() => getComputedStyle(document.querySelector('.osbase-cms-font-sample')!).fontFamily);
 			expect(family).toContain('Rockwell');
+			await expect(row('Headings').$('.osbase-cms-font-button')).toHaveText('Slab serif');
 			await shot('fonts');
+			// Custom fonts: off by default; on shows Upload a font and Font from a web address
+			expect(await browser.$('.setting-item-name=Upload a font').isDisplayed()).toBe(false);
+			await clickIn('Use custom fonts', '.checkbox-container');
+			await browser.$('.setting-item-name=Upload a font').waitForDisplayed();
+			await browser.$('.setting-item-name=Font from a web address').scrollIntoView();
+			await shot('custom-fonts');
+			await clickIn('Use custom fonts', '.checkbox-container');
+			await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => !plugins.osbaseCms.settings.theme.customFonts.enabled));
 			await back();
+			await browser.$('.setting-item-name=Line length').scrollIntoView();
+			await shot('theme-text');
 			await browser.$('.setting-item-name=From a file in the vault').waitForDisplayed();
 			await clickIn('From a file in the vault', '.checkbox-container');
 			await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.theme.customCssSource === 'file'));

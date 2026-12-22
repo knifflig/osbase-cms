@@ -20,21 +20,26 @@
       "path": "",
       "wordmark": false
     },
+    "logoDark": "",
     "cover": "",
     "coverAlt": ""
   },
   "pages": {
     "folder": "pages",
     "attachments": "_attachments",
-    "properties": []
+    "properties": [],
+    "showTitles": false
   },
   "menus": [
     {
       "key": "header",
+      "orientation": "middle",
       "items": []
     },
     {
       "key": "footer",
+      "orientation": "middle",
+      "hideReference": false,
       "items": []
     }
   ],
@@ -131,7 +136,8 @@
     "tableDays": 90
   },
   "features": {
-    "multipage": false
+    "multipage": false,
+    "javascript": false
   },
   "theme": {
     "preset": "default",
@@ -140,6 +146,7 @@
       "foreground": "",
       "muted": "",
       "accent": "",
+      "link": "",
       "border": "",
       "surface": "",
       "primary": "",
@@ -152,6 +159,15 @@
       "text": "default",
       "code": "default",
       "ui": "default"
+    },
+    "typeScale": {
+      "base": null,
+      "ratio": null
+    },
+    "measure": null,
+    "customFonts": {
+      "enabled": false,
+      "fonts": []
     },
     "customCss": "",
     "customCssSource": "text",

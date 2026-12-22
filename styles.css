@@ -202,3 +202,31 @@
 	font-family: var(--osbase-cms-sample-font);
 	font-size: var(--font-ui-medium);
 }
+
+/* the font picker (src/ui/modals/font-picker.ts): the font's name, what it is, and its sample line */
+.osbase-cms-font-option-name {
+	font-weight: var(--font-semibold);
+}
+
+.osbase-cms-font-option-detail {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+/* the button with the chosen font's name (Fonts page): long names wrap instead of widening the row */
+.osbase-cms-font-button {
+	max-width: 14em;
+	white-space: normal;
+	height: auto;
+}
+
+/* the file input of Import font and the probes of Obsidian's current look (src/adapters/themes.ts): never shown */
+.osbase-cms-hidden-input,
+.osbase-cms-theme-probe {
+	display: none;
+}
+
+/* Other features: a feature still to come (src/ui/settings/features.ts) */
+.osbase-cms-locked .setting-item-name {
+	color: var(--text-muted);
+}

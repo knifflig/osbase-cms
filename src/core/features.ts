@@ -19,7 +19,7 @@ export interface FeaturePlugin {
 }
 
 /** The optional features, in settings order. Their ids are the keys of `settings.features`. */
-export const OPTIONAL_FEATURES = ['multipage'] as const;
+export const OPTIONAL_FEATURES = ['multipage', 'javascript'] as const;
 export type OptionalFeatureId = (typeof OPTIONAL_FEATURES)[number];
 
 interface FeatureBase {
@@ -38,6 +38,8 @@ export interface OptionalFeature extends FeatureBase {
 	id: OptionalFeatureId;
 	mandatory: false;
 	complements: readonly FeaturePlugin[];
+	/** Coming in a later version: listed, but it can't be opened or turned on (always off in the settings). */
+	locked?: true;
 }
 
 export type Feature = MandatoryFeature | OptionalFeature;
@@ -46,6 +48,7 @@ export const FRONT_MATTER_TITLE = 'obsidian-front-matter-title-plugin';
 export const PRETTY_PROPERTIES = 'pretty-properties';
 export const BASES_CMS = 'bases-cms';
 export const FOLDER_NOTES = 'folder-notes';
+export const JS_ENGINE = 'js-engine';
 
 export const FEATURES: readonly Feature[] = [
 	{
@@ -100,9 +103,26 @@ export const FEATURES: readonly Feature[] = [
 		desc: 'Write a book, course or series as one post of several pages, with links to the previous and next page.',
 		complements: [{ id: FOLDER_NOTES, name: 'Folder notes', adds: "Opens a multipage post's first page when you click its folder.", required: true }],
 	},
+	// TODO(javascript): the integration with JS Engine (https://github.com/mprojectscode/obsidian-js-engine-plugin):
+	// what a note's JavaScript may do on the website, how it is sandboxed and how the reader opts in. Until
+	// then the feature is locked: listed as coming, always off (normalizeFeatures, cms.normalize_config).
+	{
+		id: 'javascript',
+		name: 'Enable JavaScript',
+		mandatory: false,
+		locked: true,
+		desc: 'Run JavaScript from your notes on your website, written with JS Engine.',
+		complements: [{ id: JS_ENGINE, name: 'JS Engine', adds: 'Runs JavaScript in your notes, the code the website would run too.', required: true }],
+	},
 ];
 
-export const DEFAULT_FEATURES: Record<OptionalFeatureId, boolean> = { multipage: false };
+export const DEFAULT_FEATURES: Record<OptionalFeatureId, boolean> = { multipage: false, javascript: false };
+
+/** Whether an optional feature is still to come: listed, but it can't be opened or turned on. */
+export function isLockedFeature(id: OptionalFeatureId): boolean {
+	const f = FEATURES.find((x) => x.id === id);
+	return f !== undefined && !f.mandatory && f.locked === true;
+}
 
 export function featureById(id: string): Feature | undefined {
 	return FEATURES.find((f) => f.id === id);

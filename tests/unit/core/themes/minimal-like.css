@@ -1,0 +1,46 @@
+/* A small theme in the manner of Minimal (kepano/obsidian-minimal, MIT): colours from hue, saturation
+   and lightness variables on body, each mode's own variables on .theme-light and .theme-dark, and
+   variants of the modes that the preset ignores. */
+body {
+  --base-h: 0;
+  --base-s: 0%;
+  --accent-h: 201;
+  --accent-s: 17%;
+  --accent-l: 50%;
+  --font-text-theme: "Lora", Georgia, serif;
+  --font-interface-theme: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+  --font-monospace-theme: "JetBrains Mono", ui-monospace, monospace;
+}
+.theme-light,
+.theme-light.minimal-default-light {
+  --base-l: 96%;
+  --bg1: white;
+  --bg2: hsl(var(--base-h), var(--base-s), var(--base-l));
+  --tx1: hsl(var(--base-h), var(--base-s), calc(var(--base-l) - 90%));
+  --tx2: hsl(var(--base-h), var(--base-s), 50%);
+  --ui1: hsl(var(--base-h), var(--base-s), calc(var(--base-l) - 6%));
+}
+.theme-dark,
+.theme-dark.minimal-default-dark {
+  --base-l: 15%;
+  --bg1: hsl(var(--base-h), var(--base-s), var(--base-l));
+  --bg2: hsl(var(--base-h), var(--base-s), calc(var(--base-l) - 2%));
+  --tx1: hsl(var(--base-h), var(--base-s), calc(var(--base-l) + 67%));
+  --tx2: hsl(var(--base-h), var(--base-s), 60%);
+  --ui1: hsl(var(--base-h), var(--base-s), calc(var(--base-l) + 6%));
+}
+.theme-light, .theme-dark {
+  --background-primary: var(--bg1);
+  --background-secondary: var(--bg2);
+  --text-normal: var(--tx1);
+  --text-muted: var(--tx2);
+  --background-modifier-border: var(--ui1);
+  --interactive-accent: hsl(var(--accent-h), var(--accent-s), var(--accent-l));
+  --text-on-accent: white;
+}
+.theme-light.minimal-light-tonal { --bg1: #f0f0f0 !important; }
+@media (max-width: 400pt) {
+  .is-mobile.theme-dark { --background-primary: black; }
+  .theme-dark { --text-accent: hsl(var(--accent-h), var(--accent-s), calc(var(--accent-l) + 10%)) !important; }
+}
+.markdown-preview-view h1 { --text-normal: red; color: var(--text-normal); }

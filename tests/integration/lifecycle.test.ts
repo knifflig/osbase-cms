@@ -50,7 +50,7 @@ describe('onload', () => {
 		const plugin = await load(app, null);
 		const footer = ['Contact', 'Imprint', 'Privacy policy'].map((t) => ({ label: '', target: `pages/footer/${t}.md`, lang: '', items: [] }));
 		const header = [{ label: '', target: 'pages/About us.md', lang: '', items: [] }];
-		expect((plugin as unknown as { data: unknown }).data).toEqual({ ...DEFAULT_SETTINGS, menus: [{ key: 'header', items: header }, { key: 'footer', items: footer }] });
+		expect((plugin as unknown as { data: unknown }).data).toEqual({ ...DEFAULT_SETTINGS, menus: [{ key: 'header', orientation: 'middle', items: header }, { key: 'footer', orientation: 'middle', hideReference: false, items: footer }] });
 		for (const f of ['pages', 'pages/_attachments', 'content/posts', 'content/posts/_attachments', 'collections/authors', 'collections/media/_attachments']) expect(app.vault.getFolderByPath(f)).not.toBeNull();
 		expect(app.vault.getFolderByPath('pages/main')).toBeNull();
 		expect(app.vault.getFileByPath('pages/home.md')).not.toBeNull();

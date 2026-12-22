@@ -15,6 +15,8 @@ export class NameModal extends Modal {
 		private reserved: readonly string[] = [],
 		private check: (value: string) => string | null = (v) => nameProblem(v, taken, reserved),
 		private field = 'Name',
+		/** The field's value when the modal opens. */
+		private initial = '',
 	) {
 		super(app);
 	}
@@ -31,6 +33,8 @@ export class NameModal extends Modal {
 						this.submit();
 					}
 				});
+				text.setValue(this.initial);
+				this.value = this.initial;
 				text.onChange((v) => {
 					this.value = v;
 					this.error?.setText('');

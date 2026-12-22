@@ -245,6 +245,19 @@ export class Vault {
 		this.trigger('create', file);
 		return file;
 	}
+	/** Files made with createBinary, by path. */
+	binaries = new Map<string, Uint8Array>();
+	async createBinary(path: string, data: ArrayBuffer): Promise<TFile> {
+		const p = normalizePath(path);
+		if (this.entries.has(p)) throw new Error('File already exists.');
+		if (this.refuse.has(p)) throw new Error(`EINVAL: ${p}`);
+		const file = new TFile(p);
+		file.parent = this.parentOf(p);
+		this.entries.set(p, file);
+		this.binaries.set(p, new Uint8Array(data));
+		this.trigger('create', file);
+		return file;
+	}
 	async read(file: TFile): Promise<string> {
 		const n = this.notes.get(file.path);
 		return n === undefined ? '' : serialize(n);
@@ -967,6 +980,7 @@ export class Setting {
 	name = '';
 	desc = '';
 	nameEl = new El('div');
+	settingEl = new El('div');
 	buttons: ButtonComponent[] = [];
 	texts: TextComponent[] = [];
 	constructor(public containerEl: El) {
@@ -1056,6 +1070,16 @@ export class ColorComponent {
 
 export class ToggleComponent {
 	value = false;
+	disabled = false;
+	tooltip = '';
+	setDisabled(d: boolean): this {
+		this.disabled = d;
+		return this;
+	}
+	setTooltip(t: string): this {
+		this.tooltip = t;
+		return this;
+	}
 	private cb: ((v: boolean) => unknown) | null = null;
 	setValue(v: boolean): this {
 		this.value = v;
@@ -1137,6 +1161,7 @@ export abstract class FuzzySuggestModal<T> extends Modal {
 	abstract getItems(): T[];
 	abstract getItemText(item: T): string;
 	abstract onChooseItem(item: T, evt?: unknown): void;
+	renderSuggestion?(match: { item: T; match: unknown }, el: El): void;
 	/** What choosing the item with this text does. */
 	choose(text: string): void {
 		const item = this.getItems().find((i) => this.getItemText(i) === text);

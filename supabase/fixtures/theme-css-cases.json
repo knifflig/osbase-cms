@@ -178,14 +178,14 @@
   {
     "why": "a no-break space (U+00A0) is white space to the database (Postgres' \\s): it does not hide another host",
     "in": {
-      "customCss": "a { background: url(/\u00a0/evil.example/x) }"
+      "customCss": "a { background: url(/ /evil.example/x) }"
     },
     "out": "a { background:  }"
   },
   {
     "why": "nor does a line separator (U+2028), before or between the slashes, quoted or not",
     "in": {
-      "customCss": "a { background: url(\u2028//evil.example/x), url('/\u2028/evil.example/y') }"
+      "customCss": "a { background: url( //evil.example/x), url('/ /evil.example/y') }"
     },
     "out": "a { background: ,  }"
   },
@@ -237,5 +237,167 @@
       "customCss": " \n\t "
     },
     "out": ""
+  },
+  {
+    "why": "the link colour, the type scale and the line length",
+    "in": {
+      "colors": {
+        "accent": "#8c3b19",
+        "link": "light-dark(#8c3b19, #e8a27c)"
+      },
+      "typeScale": {
+        "base": 17,
+        "ratio": 1.2
+      },
+      "measure": 68
+    },
+    "out": ":root{--signal:#8c3b19;--link:light-dark(#8c3b19, #e8a27c);--font-size-base:17px;--type-ratio:1.2;--measure:68ch}"
+  },
+  {
+    "why": "the ratio alone",
+    "in": {
+      "typeScale": {
+        "ratio": 1.125
+      }
+    },
+    "out": ":root{--type-ratio:1.125}"
+  },
+  {
+    "why": "custom fonts: a vault file by its Storage key, an https address, each before the tokens",
+    "in": {
+      "customFonts": {
+        "enabled": true,
+        "fonts": [
+          {
+            "name": "Lora",
+            "source": "file",
+            "file": "pages/_attachments/Lora.woff2"
+          },
+          {
+            "name": "DM Sans",
+            "source": "url",
+            "url": "https://fonts.example.com/dm-sans.woff2"
+          },
+          {
+            "name": "Mono Ttf",
+            "source": "url",
+            "url": "https://fonts.example.com/mono.ttf"
+          },
+          {
+            "name": "Old",
+            "source": "file",
+            "file": "fonts/Old.otf"
+          },
+          {
+            "name": "Woff",
+            "source": "file",
+            "file": "fonts/w.woff"
+          }
+        ]
+      },
+      "fonts": {
+        "headings": "custom:Lora",
+        "text": "custom:DM Sans",
+        "code": "custom:Mono Ttf",
+        "ui": "system-sans"
+      }
+    },
+    "files": {
+      "Lora": "0b1c/pages/_attachments/Lora.woff2",
+      "Old": "0b1c/fonts/Old (1).otf",
+      "Woff": "0b1c/fonts/w.woff"
+    },
+    "out": "@font-face{font-family:\"Lora\";src:url(\"cms-media:0b1c/pages/_attachments/Lora.woff2\") format(\"woff2\");font-display:swap}\n@font-face{font-family:\"DM Sans\";src:url(\"https://fonts.example.com/dm-sans.woff2\") format(\"woff2\");font-display:swap}\n@font-face{font-family:\"Mono Ttf\";src:url(\"https://fonts.example.com/mono.ttf\") format(\"truetype\");font-display:swap}\n@font-face{font-family:\"Old\";src:url(\"cms-media:0b1c/fonts/Old (1).otf\") format(\"opentype\");font-display:swap}\n@font-face{font-family:\"Woff\";src:url(\"cms-media:0b1c/fonts/w.woff\") format(\"woff\");font-display:swap}\n:root{--font-body:\"DM Sans\", sans-serif;--font-display:\"Lora\", sans-serif;--font-code:\"Mono Ttf\", monospace;--font-ui:ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif}"
+  },
+  {
+    "why": "custom fonts off: no @font-face, and a custom font chosen for a kind of text is not used",
+    "in": {
+      "customFonts": {
+        "enabled": false,
+        "fonts": [
+          {
+            "name": "Lora",
+            "source": "file",
+            "file": "pages/_attachments/Lora.woff2"
+          }
+        ]
+      },
+      "fonts": {
+        "headings": "custom:Lora",
+        "text": "slab"
+      }
+    },
+    "files": {
+      "Lora": "0b1c/pages/_attachments/Lora.woff2"
+    },
+    "out": ":root{--font-body:Rockwell, \"Rockwell Nova\", \"Roboto Slab\", \"DejaVu Serif\", \"Sitka Small\", serif}"
+  },
+  {
+    "why": "a vault font without a Storage key, with a key that could end its url(), or a file that is no font, is left out",
+    "in": {
+      "customFonts": {
+        "enabled": true,
+        "fonts": [
+          {
+            "name": "Lora",
+            "source": "file",
+            "file": "pages/_attachments/Lora.woff2"
+          },
+          {
+            "name": "Bad",
+            "source": "file",
+            "file": "pages/_attachments/Bad.woff2"
+          },
+          {
+            "name": "Lt",
+            "source": "file",
+            "file": "pages/_attachments/Lt.woff2"
+          },
+          {
+            "name": "Png",
+            "source": "file",
+            "file": "pages/_attachments/a.png"
+          },
+          {
+            "name": "Gone",
+            "source": "url",
+            "url": "https://x.example/a.css"
+          }
+        ]
+      },
+      "fonts": {
+        "headings": "custom:Lora"
+      }
+    },
+    "files": {
+      "Bad": "0b1c/x\").woff2",
+      "Lt": "0b1c/<x.woff2",
+      "Png": "0b1c/a.png"
+    },
+    "out": ":root{--font-display:\"Lora\", sans-serif}"
+  },
+  {
+    "why": "custom CSS can't load a font: cms-media: and other hosts are removed there",
+    "in": {
+      "customCss": "@font-face{font-family:X;src:url(\"cms-media:0b1c/a.woff2\")} a{src:url(cms-media:0b1c/b.woff2)} b{src:url(https://fonts.example.com/f.woff2) format(\"woff2\")}",
+      "customFonts": {
+        "enabled": true,
+        "fonts": []
+      }
+    },
+    "out": "@font-face{font-family:X;src:} a{src:} b{src: format(\"woff2\")}"
+  },
+  {
+    "why": "every hex form and light-dark() go into the tokens as they are",
+    "in": {
+      "colors": {
+        "background": "#abc",
+        "foreground": "#abcd",
+        "muted": "#aabbcc",
+        "accent": "#aabbccdd",
+        "link": "light-dark(#8c3b19, #e8a27c)"
+      }
+    },
+    "out": ":root{--ground:#abc;--ink:#abcd;--ink-muted:#aabbcc;--signal:#aabbccdd;--link:light-dark(#8c3b19, #e8a27c)}"
   }
 ]

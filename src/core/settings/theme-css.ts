@@ -5,7 +5,7 @@
  * they follow the theme settings without asking the database. Both are tested with the cases of
  * supabase/fixtures/theme-css-cases.json (tests/unit/core/theme-css.test.ts, supabase/tests/100_website.sql).
  */
-import { THEME_COLORS, THEME_FONT_STACKS, THEME_FONT_TOKENS, THEME_FONT_TYPES, type ThemeColor, type ThemeSettings } from './theme';
+import { CUSTOM_FONT_FALLBACK, customFontOf, fontFormat, THEME_COLORS, THEME_FONT_STACKS, THEME_FONT_TOKENS, THEME_FONT_TYPES, type ThemeColor, type ThemeFont, type ThemeSettings } from './theme';
 
 /** The palette tokens of each preset (default: none, the website's own). */
 const PRESET_TOKENS: Record<string, Record<string, string>> = {
@@ -65,6 +65,7 @@ const COLOR_TOKENS: Record<ThemeColor, string> = {
 	foreground: 'ink',
 	muted: 'ink-muted',
 	accent: 'signal',
+	link: 'link',
 	border: 'rule',
 	surface: 'raised',
 	primary: 'primary',
@@ -77,6 +78,7 @@ const TOKEN_ORDER = [
 	'ink',
 	'ink-muted',
 	'signal',
+	'link',
 	'rule',
 	'raised',
 	'primary',
@@ -86,6 +88,9 @@ const TOKEN_ORDER = [
 	'font-display',
 	'font-code',
 	'font-ui',
+	'font-size-base',
+	'type-ratio',
+	'measure',
 	'gutter',
 	'grid-gap',
 	'space-section',
@@ -149,20 +154,53 @@ function tokens(theme: ThemeSettings): Map<string, string> {
 	for (const [k, v] of Object.entries(DENSITY_TOKENS[theme.density] ?? {})) t.set(k, v);
 	for (const type of THEME_FONT_TYPES) {
 		const font = theme.fonts[type];
-		if (font !== 'default') t.set(THEME_FONT_TOKENS[type], THEME_FONT_STACKS[font]);
+		const custom = customFontOf(font);
+		if (custom !== null) {
+			// a custom font only while custom fonts are on and the font is still listed
+			if (theme.customFonts.enabled && theme.customFonts.fonts.some((f) => f.name === custom)) t.set(THEME_FONT_TOKENS[type], `"${custom}", ${CUSTOM_FONT_FALLBACK[type]}`);
+		} else if (font !== 'default') t.set(THEME_FONT_TOKENS[type], THEME_FONT_STACKS[font as Exclude<ThemeFont, 'default'>]);
 	}
 	for (const c of THEME_COLORS) if (theme.colors[c] !== '') t.set(COLOR_TOKENS[c], theme.colors[c]);
 	if (theme.radius !== '') t.set('radius', theme.radius);
+	if (theme.typeScale.base !== null) t.set('font-size-base', `${theme.typeScale.base}px`);
+	if (theme.typeScale.ratio !== null) t.set('type-ratio', String(theme.typeScale.ratio));
+	if (theme.measure !== null) t.set('measure', `${theme.measure}ch`);
 	return t;
 }
 
+/** Where the website signs a Storage key before it uses the CSS: `url("cms-media:<key>")` (the shell contract). */
+export const FONT_KEY_SCHEME = 'cms-media:';
+
+/** A Storage key that can stand in url("…") as it is: no quote, backslash, < or >, no control character. Same as cms.theme_css. */
+// eslint-disable-next-line no-control-regex -- control characters are what this refuses
+const KEY_OK = /^[^"\\<>\x00-\x1f\x7f]{1,1000}$/;
+
 /**
- * The theme as the CSS the database makes (cms.theme_css): `:root{--token:value;…}`, then the cleaned
- * custom CSS on its own line; '' when nothing is set. `theme`: normalised settings (normalizeTheme).
+ * The @font-face rules of the custom fonts, in their order, while custom fonts are on: a vault file by
+ * its Storage key (`keys`: font name → key, as cms.rebuild resolves the file; a file without one is
+ * left out), an address as it is (normalizeTheme let only https font addresses through). Nothing else
+ * reaches url(): the custom CSS is cleaned on its own (cleanCss).
  */
-export function themeCss(theme: ThemeSettings): string {
+function fontFaces(theme: ThemeSettings, keys: Readonly<Record<string, string>>): string[] {
+	if (!theme.customFonts.enabled) return [];
+	return theme.customFonts.fonts.flatMap((f) => {
+		const key = keys[f.name];
+		const src = f.source === 'file' ? (typeof key === 'string' && KEY_OK.test(key) ? `${FONT_KEY_SCHEME}${key}` : '') : f.url;
+		const format = fontFormat(f.source === 'file' ? f.file : f.url);
+		if (src === '' || format === null) return [];
+		return [`@font-face{font-family:"${f.name}";src:url("${src}") format("${format}");font-display:swap}`];
+	});
+}
+
+/**
+ * The theme as the CSS the database makes (cms.theme_css): the @font-face rules of the custom fonts,
+ * each on its own line, then `:root{--token:value;…}`, then the cleaned custom CSS on its own line; ''
+ * when nothing is set. `theme`: normalised settings (normalizeTheme); `fontKeys`: the Storage key of
+ * each custom font file by font name (the plugin has none: its status pages leave those fonts out).
+ */
+export function themeCss(theme: ThemeSettings, fontKeys: Readonly<Record<string, string>> = {}): string {
 	const t = tokens(theme);
 	const vars = TOKEN_ORDER.filter((k) => t.has(k)).map((k) => `--${k}:${t.get(k)!}`);
 	const custom = btrim(cleanCss(theme.customCssSource === 'file' ? theme.customCssFileText : theme.customCss), ' \t\r\n');
-	return [vars.length > 0 ? `:root{${vars.join(';')}}` : null, custom === '' ? null : custom].filter((p) => p !== null).join('\n');
+	return [...fontFaces(theme, fontKeys), vars.length > 0 ? `:root{${vars.join(';')}}` : null, custom === '' ? null : custom].filter((p) => p !== null).join('\n');
 }

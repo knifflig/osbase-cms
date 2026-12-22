@@ -49,6 +49,7 @@ export type ErrorCode =
 	| 'website-bad-entry'
 	| 'website-too-large'
 	| 'clipboard'
+	| 'font-import'
 	| 'website-server'
 	| 'unexpected';
 
@@ -231,6 +232,22 @@ export class FeaturePluginError extends CmsError {
 				? `${feature} needs the plugin ${plugin}. Turn it on in Community plugins, then try again.`
 				: `${feature} needs the plugin ${plugin}. Install and turn it on in Community plugins, then try again.`,
 			{ feature, plugin, installed },
+		);
+	}
+}
+
+/** A font file chosen from disk could not be copied into the vault, or is no font file. */
+export class FontImportError extends CmsError {
+	readonly code = 'font-import';
+
+	constructor(name: string, reason: 'not-a-font' | 'write', cause?: unknown) {
+		super(
+			reason === 'not-a-font' ? `${name} is no .woff2, .woff, .ttf or .otf file.` : `Could not copy ${name} into the vault.`,
+			reason === 'not-a-font'
+				? `${name} is no font file. Choose a .woff2, .woff, .ttf or .otf file.`
+				: `Could not copy ${name} into the vault. Check that the attachments folder is writable, then try again.`,
+			{ name, reason },
+			cause,
 		);
 	}
 }

@@ -47,11 +47,16 @@ function logoPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 		type: 'page',
 		name: 'Logo',
 		desc: 'Shown in the header of your website, and wherever a custom website needs it.',
-		displayValue: () => (logo().path.trim() === '' ? 'None' : logo().name.trim() || logo().path),
+		displayValue: () => {
+			if (logo().path.trim() === '') return 'None';
+			const name = logo().name.trim() || logo().path;
+			return tab.plugin.settings.site.logoDark.trim() === '' ? name : `${name}, dark mode too`;
+		},
 		items: [
 			{ name: 'Name', desc: 'The name the logo stands for, e.g. your brand.', control: { type: 'text', key: 'site.logo.name' } },
 			{ name: 'Alternative text', desc: 'Describes the logo for people who cannot see it.', control: { type: 'text', key: 'site.logo.alt' } },
-			pathRow(tab, 'Path', 'The logo file in your vault, e.g. an SVG or PNG.', 'site.logo.path', 'pages/_attachments/logo.svg', isImage),
+			pathRow(tab, 'Logo', 'The logo file in your vault, e.g. an SVG or PNG, shown in light mode (and in dark mode while there is no logo for dark mode).', 'site.logo.path', 'pages/_attachments/logo.svg', isImage),
+			pathRow(tab, 'Logo for dark mode', 'A logo file for dark mode, e.g. a light version of the logo. Leave empty to show the logo in both modes.', 'site.logoDark', 'pages/_attachments/logo-dark.svg', isImage),
 			{ name: 'Wordmark', desc: 'Hides the site title next to the logo.', control: { type: 'toggle', key: 'site.logo.wordmark' } },
 		],
 	};

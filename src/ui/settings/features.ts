@@ -170,6 +170,26 @@ function featureToggle(tab: OsbaseCmsSettingTab, f: OptionalFeature): SettingDef
 	};
 }
 
+/** The text a feature still to come shows instead of its page. */
+export const COMING_LATER = 'Coming in a later version';
+
+/**
+ * A feature still to come (OptionalFeature.locked): a row, not a page, so it can't be opened; its
+ * toggle is drawn off and disabled. It names the plugin it will require.
+ */
+function lockedRow(f: OptionalFeature): SettingDefinition {
+	const needs = f.complements.filter((p) => p.required).map((p) => p.name);
+	return {
+		name: f.name,
+		desc: `${COMING_LATER}. ${f.desc}${needs.length === 0 ? '' : ` It will need the plugin ${needs.join(' and ')}.`}`,
+		aliases: f.complements.map((p) => p.id),
+		render: (setting: Setting) => {
+			setting.settingEl.addClass('osbase-cms-locked');
+			setting.addToggle((t) => t.setValue(false).setDisabled(true).setTooltip(COMING_LATER));
+		},
+	};
+}
+
 function featurePage(tab: OsbaseCmsSettingTab, f: Feature): SettingDefinitionPage {
 	const s = () => tab.plugin.settings;
 	return {
@@ -197,11 +217,11 @@ export function featuresPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 		type: 'page',
 		name: 'Other features',
 		desc: 'What you can do with the CMS. Some features are always on; others you turn on yourself, and they may need another plugin.',
-		displayValue: () => `${FEATURES.filter((f) => isOn(tab, f)).length} of ${FEATURES.length} on`,
+		displayValue: () => `${FEATURES.filter((f) => isOn(tab, f)).length} of ${FEATURES.filter((f) => f.mandatory || f.locked !== true).length} on`,
 		status: () => (FEATURES.some((f) => !f.mandatory && tab.plugin.settings.features[f.id] && missingRequired(tab, f).length > 0) ? 'warning' : null),
 		items: [
 			{ type: 'group', heading: 'Always on', items: FEATURES.filter((f) => f.mandatory).map((f) => featurePage(tab, f)) },
-			{ type: 'group', heading: 'Optional', items: FEATURES.filter((f) => !f.mandatory).map((f) => featurePage(tab, f)) },
+			{ type: 'group', heading: 'Optional', items: FEATURES.filter((f) => !f.mandatory).map((f) => (f.locked === true ? lockedRow(f) : featurePage(tab, f))) },
 		],
 	};
 }

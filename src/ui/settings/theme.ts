@@ -5,7 +5,8 @@
  * (src/features/website/custom-css.ts copies it into the settings).
  */
 import type { SettingDefinitionPage, TFile } from 'obsidian';
-import { THEME_DENSITIES, THEME_PRESETS, themeLength } from '../../core/settings/theme';
+import { CURRENT_LOOK, THEME_PRESET_PREFIX } from '../../core/settings/obsidian-theme';
+import { MEASURE_MAX, MEASURE_MIN, THEME_DENSITIES, THEME_PRESETS, TYPE_BASE_MAX, TYPE_BASE_MIN, TYPE_RATIOS, themeLength } from '../../core/settings/theme';
 import { CSS_FILE_PROBLEMS } from '../../features/website/custom-css';
 import { colorsPage } from './colors';
 import { fontsPage } from './fonts';
@@ -13,6 +14,43 @@ import { capital } from './shared';
 import type { OsbaseCmsSettingTab } from './tab';
 
 export const PRESET_NAMES: Record<(typeof THEME_PRESETS)[number], string> = { default: 'Default', mono: 'Mono', forest: 'Forest', ocean: 'Ocean', plum: 'Plum' };
+
+const RATIO_NAMES: Record<number, string> = { 1.125: 'Major second', 1.2: 'Minor third', 1.25: 'Major third', 1.333: 'Perfect fourth' };
+
+/** The options of Text size: Default, then each size in px (keys with their unit, see tab.ts numberUnit). */
+export function baseSizeOptions(): Record<string, string> {
+	const o: Record<string, string> = { '': 'Default' };
+	for (let px = TYPE_BASE_MIN; px <= TYPE_BASE_MAX; px++) o[`${px}px`] = `${px} px`;
+	return o;
+}
+
+/** The options of Heading scale: Default, then each ratio with its name. */
+export function ratioOptions(): Record<string, string> {
+	return { '': 'Default', ...Object.fromEntries(TYPE_RATIOS.map((r) => [String(r), `${r} (${RATIO_NAMES[r]})`])) };
+}
+
+/** The options of Line length: Default, every 5 characters, and the stored value if it is between them. */
+export function measureOptions(current: number | null): Record<string, string> {
+	const o: Record<string, string> = { '': 'Default' };
+	const values = new Set<number>();
+	for (let ch = MEASURE_MIN; ch <= MEASURE_MAX; ch += 5) values.add(ch);
+	if (current !== null) values.add(current);
+	for (const ch of [...values].sort((a, b) => a - b)) o[`${ch}ch`] = `${ch} characters`;
+	return o;
+}
+
+/**
+ * The Preset dropdown: the palettes, then one entry per installed Obsidian theme ("Theme: <name>") and
+ * Obsidian's current look. Those fill in the colours and fonts once (tab.ts applyThemePreset); the
+ * stored preset is then Default.
+ */
+export function presetOptions(themes: { names: readonly string[]; inUse: string }): Record<string, string> {
+	return {
+		...Object.fromEntries(THEME_PRESETS.map((p) => [p, PRESET_NAMES[p]])),
+		[CURRENT_LOOK]: "Obsidian's current look",
+		...Object.fromEntries(themes.names.map((t) => [`${THEME_PRESET_PREFIX}${t}`, t === themes.inUse ? `Theme: ${t} (in use)` : `Theme: ${t}`])),
+	};
+}
 
 /** Control key of the toggle "From a file in the vault" (theme.customCssSource text | file; see tab.ts). */
 export const CSS_FROM_FILE_KEY = 'theme.customCssFromFile';
@@ -34,8 +72,8 @@ export function themePage(tab: OsbaseCmsSettingTab): SettingDefinitionPage {
 				items: [
 					{
 						name: 'Preset',
-						desc: "A ready-made palette. Colours set under Colours go over it; Default is the app's own design.",
-						control: { type: 'dropdown', key: 'theme.preset', options: Object.fromEntries(THEME_PRESETS.map((p) => [p, PRESET_NAMES[p]])) },
+						desc: "A ready-made palette. Colours set under Colours go over it; Default is the app's own design. A theme installed in Obsidian, or Obsidian's current look, fills in the colours and fonts once; change them after as you like.",
+						control: { type: 'dropdown', key: 'theme.preset', options: presetOptions(tab.themeNames()) },
 					},
 					{ name: 'Density', desc: 'The spacing of the layout.', control: { type: 'dropdown', key: 'theme.density', options: Object.fromEntries(THEME_DENSITIES.map((d) => [d, capital(d)])) } },
 					{
@@ -45,6 +83,25 @@ export function themePage(tab: OsbaseCmsSettingTab): SettingDefinitionPage {
 					},
 					colorsPage(tab),
 					fontsPage(tab),
+				],
+			},
+			{
+				type: 'group',
+				heading: 'Text',
+				items: [
+					{ name: 'Text size', desc: "The size of the running text. Default is the app's own.", aliases: ['type scale', 'font size'], control: { type: 'dropdown', key: 'theme.typeScale.base', options: baseSizeOptions() } },
+					{
+						name: 'Heading scale',
+						desc: "How much larger each heading level is than the one below it (the type scale). Default is the app's own.",
+						aliases: ['type scale', 'ratio'],
+						control: { type: 'dropdown', key: 'theme.typeScale.ratio', options: ratioOptions() },
+					},
+					{
+						name: 'Line length',
+						desc: "The longest line of running text, in characters. Default is the app's own.",
+						aliases: ['measure', 'width'],
+						control: { type: 'dropdown', key: 'theme.measure', options: measureOptions(t().measure) },
+					},
 				],
 			},
 			{
