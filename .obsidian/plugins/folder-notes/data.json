@@ -51,7 +51,7 @@
     "hideLinkList": true,
     "hideFolderOverview": false,
     "useActualLinks": false,
-    "fmtpIntegration": false,
+    "fmtpIntegration": true,
     "titleSize": 1,
     "isInCallout": false,
     "useWikilinks": true
@@ -59,7 +59,7 @@
   "useSubmenus": true,
   "syncMove": true,
   "frontMatterTitle": {
-    "enabled": false,
+    "enabled": true,
     "explorer": true,
     "path": true
   },

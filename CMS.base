@@ -230,6 +230,11 @@ views:
     tagsProperty: note.tags
   - type: cms
     name: Deutsch
+    order:
+      - file.name
+      - formula.status
+      - note.title
+      - note.date
     filters:
       and:
         - note.lang == "de"
