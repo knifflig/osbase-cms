@@ -116,4 +116,32 @@ describe('media signing', () => {
 		expect(calls.map((c) => c.auth)).toEqual(['Bearer reader', 'Bearer k']);
 		expect(signer.get('u/site/a.jpg')).toContain('token=t');
 	});
+
+	it('fresh() gives a URL only while it has more than a minute left, and signs again meanwhile', async () => {
+		const { calls, fetch } = storage();
+		let now = 0;
+		const signer = createSigner({ supabaseUrl: 'https://cms.example', key: 'k', fetch, expiresIn: 3600, now: () => now });
+		signer.request([row('a.jpg')]);
+		await tick();
+		const first = signer.fresh('u/site/a.jpg');
+		expect(first).toMatch(/token=t$/);
+		now = 3600_000 - 30_000;
+		// get() keeps the old URL for the view; fresh() waits for the new signature
+		expect(signer.get('u/site/a.jpg')).toBe(first);
+		expect(signer.fresh('u/site/a.jpg')).toBeUndefined();
+		await tick();
+		expect(calls).toHaveLength(2);
+		expect(signer.fresh('u/site/a.jpg')).toMatch(/token=t$/);
+	});
+
+	it('tells its clear() listeners', () => {
+		const signer = createSigner({ supabaseUrl: 'https://cms.example', key: 'k', fetch: storage().fetch });
+		const listener = vi.fn();
+		const off = signer.onClear(listener);
+		signer.clear();
+		expect(listener).toHaveBeenCalledTimes(1);
+		off();
+		signer.clear();
+		expect(listener).toHaveBeenCalledTimes(1);
+	});
 });

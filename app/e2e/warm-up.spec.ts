@@ -31,12 +31,22 @@ test('a menu page below the fold is read, with its sub-pages, before the reader 
 
 test('the images of a warmed page are in before the reader opens it', async ({ page }) => {
 	const LISTING = '/en/journal';
-	let lastImage = Date.now();
-	let images = 0;
+	// the network's view, whatever the viewport and lazy loading: each image asked for, and how it ended
+	const asked = new Map<string, 'open' | 'done' | 'failed'>();
+	let last = Date.now();
+	let clicked = false;
+	const after = new Set<string>();
 	page.on('request', (r) => {
 		if (r.resourceType() !== 'image') return;
-		lastImage = Date.now();
-		images += 1;
+		if (clicked) after.add(r.url());
+		else asked.set(r.url(), 'open');
+		last = Date.now();
+	});
+	page.on('requestfinished', (r) => {
+		if (!clicked && asked.has(r.url())) asked.set(r.url(), 'done');
+	});
+	page.on('requestfailed', (r) => {
+		if (!clicked && asked.has(r.url())) asked.set(r.url(), 'failed');
 	});
 	const resolved: string[] = [];
 	page.on('request', (r) => {
@@ -45,25 +55,30 @@ test('the images of a warmed page are in before the reader opens it', async ({ p
 	await page.goto('en/about');
 	await expect(page.locator('[data-view="entry"]')).toBeVisible();
 	await expect.poll(() => resolved.includes(LISTING), { timeout: 30_000 }).toBe(true);
-	// the warm-up's images have come in: it has asked for some (the page's own lead image is one), and
-	// then for none for two seconds (or 20 seconds have passed: then the check below says what is missing)
-	const start = Date.now();
-	await expect.poll(() => (images > 3 && Date.now() - lastImage > 2000) || Date.now() - start > 20_000, { timeout: 45_000, intervals: [250] }).toBe(true);
+	// the warm-up's images are in: every one asked for has ended, and none was asked for in two seconds
+	const states = () => [...asked.values()];
+	const quiet = () => asked.size > 0 && !states().includes('open') && Date.now() - last > 2000;
+	const until = Date.now() + 30_000;
+	while (!quiet()) {
+		if (Date.now() > until) {
+			const open = [...asked].filter(([, state]) => state === 'open').length;
+			throw new Error(`the warm-up's images did not settle in 30 s: ${asked.size} asked for, ${open} still loading, the last ${Math.round((Date.now() - last) / 1000)} s ago`);
+		}
+		await page.waitForTimeout(250);
+	}
+	const warmed = new Set([...asked].filter(([url]) => url.includes('/storage/v1/object/')).map(([url]) => url));
+	expect([...asked].filter(([, state]) => state === 'failed').map(([url]) => new URL(url).pathname), 'images that failed to load').toEqual([]);
+	expect(warmed.size, 'Storage images the warm-up loaded').toBeGreaterThan(1);
+	clicked = true;
 	await page.locator(`header a[href$="${LISTING}"]`).first().click();
 	await expect(page.locator('[data-view="listing"] article').first()).toBeVisible();
-	// the next two frames: the cards on screen show their pictures complete, none waits for its URL
-	const state = await page.evaluate(
-		() =>
-			new Promise<{ shown: number; incomplete: string[]; pending: number }>((resolve) =>
-				requestAnimationFrame(() =>
-					requestAnimationFrame(() => {
-						const shown = [...document.querySelectorAll<HTMLImageElement>('[data-view="listing"] article img')].filter((img) => img.getBoundingClientRect().top < innerHeight);
-						resolve({ shown: shown.length, incomplete: shown.filter((img) => !(img.complete && img.naturalWidth > 0)).map((img) => img.alt), pending: document.querySelectorAll('[data-view="listing"] [data-media-pending]').length });
-					}),
-				),
-			),
-	);
-	expect(state.shown).toBeGreaterThan(0);
-	expect(state.incomplete).toEqual([]);
-	expect(state.pending).toBe(0);
+	// none of the cards waits for its URL, they render the URLs the warm-up loaded (read from the DOM,
+	// whether on screen or not), and no image the warm-up loaded is fetched again
+	expect(await page.locator('[data-view="listing"] [data-media-pending]').count(), 'cards waiting for their URL').toBe(0);
+	const cards = await page.locator('[data-view="listing"] article img').evaluateAll((imgs) => imgs.map((img) => (img as HTMLImageElement).src));
+	expect(cards.length).toBeGreaterThan(0);
+	// (no URLs in the messages: they carry the signature)
+	expect(warmed.has(cards[0] ?? ''), 'the first card’s picture was loaded by the warm-up').toBe(true);
+	await page.waitForTimeout(500);
+	expect([...after].filter((url) => warmed.has(url)).map((url) => new URL(url).pathname), 'warmed images fetched again').toEqual([]);
 });

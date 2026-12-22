@@ -9,8 +9,9 @@
 //   language's other pages, then the other languages
 // - images, two at a time in their own queue, in this order: in the preview the page on screen's own
 //   (the lazy ones below the fold), then the covers and cards' images of the pages it links to, then
-//   those of the other pages, then the rest of their images; at most PREVIEW_IMAGES or about 40 MB a
-//   visit. On a public site only the covers and cards' images of the menus' pages (PUBLIC_IMAGES).
+//   those of the other pages, then the rest of their images; at most 400 images a visit (PREVIEW_IMAGES).
+//   On a public site only the first 12 covers and cards' images of the menus' pages (PUBLIC_IMAGES). Images wait while the tab is hidden, and
+//   are loaded again under the new URLs after a sign-in or sign-out
 // - a navigation's own request goes first: nothing new starts while the page on screen is loading
 // - stops with Save-Data or a 2G connection, and when stopped
 // - shares requests with link prefetching (src/router/prefetch.ts): both go through pages.prefetch,
@@ -122,17 +123,25 @@ export const idleCallback = (win: Window) => (fn: () => void) => {
 /** At most this many pages warmed: the page cache holds a few more (src/app/init.ts pageCacheSize). */
 export const PREVIEW_PAGES = 300;
 export const PUBLIC_PAGES = 48;
-/** The images a visit loads ahead, and about how many bytes. */
-export const PREVIEW_IMAGES: Limits = { count: 400, bytes: 40_000_000 };
-export const PUBLIC_IMAGES: Limits = { count: 100, bytes: 10_000_000 };
+/**
+ * The images a visit loads ahead: the count is the cap; the bytes, counted by the safe estimate of a byte
+ * per pixel (Storage does not tell the browser the size), only stop unusually large files. A photo of
+ * 1600 × 1067 counts 1.7 MB and weighs about 0.2 MB, so a public visit's 12 images are about 2.4 MB.
+ */
+export const PREVIEW_IMAGES: Limits = { count: 400, bytes: 700_000_000 };
+/** A public site's readers pay for their data: only the first 12 covers and card images of the menus' pages. */
+export const PUBLIC_IMAGES: Limits = { count: 12, bytes: 24_000_000 };
 
-/** The URL the view renders for `row`: the app's one signer, so the same one; null when it cannot load. */
+/**
+ * The URL the view renders for `row`: the app's one signer, so the same one; null when it cannot load.
+ * Never one with less than a minute left (signer.fresh waits for the new signature).
+ */
 export function signedUrl(row: MediaRow): Promise<string | null> {
 	const s = signer();
 	return new Promise((resolve) => {
 		let unsubscribe = () => {};
 		const check = () => {
-			const url = s.get(row.key);
+			const url = s.fresh(row.key);
 			if (url === undefined) return false;
 			unsubscribe();
 			resolve(url);
@@ -160,15 +169,22 @@ export function warmUpSite(cms: Cms, router: Router, win: Window = window): Warm
 	const slow = () => slowConnection(win.navigator as Navigator & { connection?: Connection });
 	const busy = () => cms.pages.state(router.location().path).status === 'loading';
 	const idle = idleCallback(win);
-	// the Image objects keep the loaded images in the memory cache for the visit
-	const kept = new Set<HTMLImageElement>();
-	const images = imageWarmer({ load: (url) => loadImage(url, win, kept), idle, busy, slow, limits: preview ? PREVIEW_IMAGES : PUBLIC_IMAGES });
+	// images also wait while the tab is hidden
+	const images = imageWarmer({ load: (url) => loadImage(url, win), idle, busy: () => busy() || win.document.hidden, slow, limits: preview ? PREVIEW_IMAGES : PUBLIC_IMAGES });
+	// every file handed to the queue, by tier, to hand them in again under a new reader's URLs
+	const given: { rows: readonly MediaRow[]; tier: number }[] = [];
 	// a page's files are signed in one batch (one request) as they join the queue
 	const add = (rows: readonly MediaRow[], tier: number) => {
 		if (!rows.length || !images.open()) return;
+		given.push({ rows, tier });
 		signer().request(rows);
 		images.add(imageJobs(rows, tier));
 	};
+	// a sign-in or sign-out (clearSignedMedia) changes every URL: the files are loaded again under the new ones
+	const offClear = signer().onClear(() => {
+		images.reset();
+		for (const { rows, tier } of given.splice(0)) add(rows, tier);
+	});
 	// the pages the page on screen links to (its <main>), known once the targets are worked out
 	let linked = new Set<string>();
 	const pages = warmUp({
@@ -214,6 +230,7 @@ export function warmUpSite(cms: Cms, router: Router, win: Window = window): Warm
 		stop: () => {
 			pages.stop();
 			images.stop();
+			offClear();
 		},
 		done: pages.done,
 		images: async () => {

@@ -79,12 +79,52 @@ describe('imageWarmer', () => {
 		expect(loaded).toHaveLength(3);
 	});
 
-	it('stops at the cap of bytes, counting the estimate when the browser does not say', async () => {
-		const { warmer, loaded } = harness({ limits: { count: 100, bytes: 2500 }, bytes: (url) => (url.endsWith('/sized') ? 2000 : 0) });
-		warmer.add([job('sized', 1), job('unsized', 1, { estimate: 600 }), job('late', 1)]);
+	it('starts no image whose estimate would go past the cap of bytes, counting the estimate when the browser does not say', async () => {
+		const { warmer, loaded } = harness({ limits: { count: 100, bytes: 2500 }, bytes: (url) => (url.endsWith('/sized') ? 1500 : 0) });
+		warmer.add([job('sized', 1), job('unsized', 1, { estimate: 600 }), job('big', 1, { estimate: 600 })]);
 		await warmer.settled();
 		expect(loaded).toEqual(['sized', 'unsized']);
-		expect(warmer.spent()).toEqual({ count: 2, bytes: 2600 });
+		expect(warmer.spent()).toEqual({ count: 2, bytes: 2100 });
+		expect(warmer.open()).toBe(false);
+	});
+
+	it('never goes past the cap of images with two loads under way', async () => {
+		let open = 0;
+		let most = 0;
+		const started: string[] = [];
+		const warmer = imageWarmer({
+			load: async (url) => {
+				open += 1;
+				most = Math.max(most, open);
+				started.push(url);
+				await new Promise((r) => setTimeout(r, 2));
+				open -= 1;
+				return 10;
+			},
+			idle: (fn) => void Promise.resolve().then(fn),
+			wait: () => new Promise((r) => setTimeout(r, 1)),
+			busy: () => false,
+			slow: () => false,
+			limits: { count: 3, bytes: 1e9 },
+		});
+		warmer.add(['a', 'b', 'c', 'd', 'e', 'f'].map((k) => job(k, 1)));
+		await warmer.settled();
+		expect(most).toBe(2);
+		expect(started).toHaveLength(3);
+		expect(warmer.spent().count).toBe(3);
+	});
+
+	it('takes the files again after reset() (a new reader: new URLs)', async () => {
+		const { warmer, loaded } = harness();
+		warmer.add([job('a', 1)]);
+		await warmer.settled();
+		warmer.add([job('a', 1)]);
+		await warmer.settled();
+		expect(loaded).toEqual(['a']);
+		warmer.reset();
+		warmer.add([job('a', 1)]);
+		await warmer.settled();
+		expect(loaded).toEqual(['a', 'a']);
 	});
 
 	it('does not count an image that was in already, nor one that cannot load', async () => {
@@ -138,39 +178,53 @@ describe('imageWarmer', () => {
 });
 
 describe('estimateBytes', () => {
-	it('a quarter of a byte per pixel, 250 KB without a size', () => {
-		expect(estimateBytes({ width: 2000, height: 1000 })).toBe(500_000);
-		expect(estimateBytes({ width: null, height: 1000 })).toBe(250_000);
+	it('a byte per pixel (on the safe side), 500 KB without a size', () => {
+		expect(estimateBytes({ width: 2000, height: 1000 })).toBe(2_000_000);
+		expect(estimateBytes({ width: null, height: 1000 })).toBe(500_000);
 	});
 });
 
 describe('loadImage', () => {
-	it('fetches and decodes at low priority, keeps the image, and reports its bytes', async () => {
-		const made: HTMLImageElement[] = [];
-		class FakeImage {
-			decoding = '';
-			fetchPriority = '';
-			src = '';
-			constructor() {
-				made.push(this as unknown as HTMLImageElement);
-			}
-			decode() {
-				return Promise.resolve();
-			}
+	class FakeImage {
+		static made: FakeImage[] = [];
+		fetchPriority = '';
+		src = '';
+		onload: (() => void) | null = null;
+		onerror: (() => void) | null = null;
+		decode = vi.fn(() => Promise.resolve());
+		constructor() {
+			FakeImage.made.push(this);
 		}
-		const win = {
+	}
+	const windowWith = (bytes: number) =>
+		({
 			Image: FakeImage,
 			document: { querySelectorAll: () => [] },
-			performance: { getEntriesByName: vi.fn(() => [{ encodedBodySize: 1234, transferSize: 0 }]) },
-		} as unknown as Window;
-		const keep = new Set<HTMLImageElement>();
-		expect(await loadImage('https://cdn.test/a.jpg', win, keep)).toBe(1234);
-		expect(made[0]).toMatchObject({ src: 'https://cdn.test/a.jpg', fetchPriority: 'low', decoding: 'async' });
-		expect([...keep]).toEqual(made);
+			performance: { getEntriesByName: vi.fn(() => [{ encodedBodySize: bytes, transferSize: 0 }]) },
+		}) as unknown as Window;
+
+	it('fetches at low priority without decoding, lets the image go once loaded, and reports its bytes', async () => {
+		FakeImage.made = [];
+		const loading = loadImage('https://cdn.test/a.jpg', windowWith(1234));
+		const img = FakeImage.made[0];
+		expect(img).toMatchObject({ src: 'https://cdn.test/a.jpg', fetchPriority: 'low' });
+		img?.onload?.();
+		expect(await loading).toBe(1234);
+		expect(img?.decode).not.toHaveBeenCalled();
+		// no handler holds on to anything
+		expect(img?.onload).toBeNull();
+		expect(img?.onerror).toBeNull();
+	});
+
+	it('rejects when the image cannot load', async () => {
+		FakeImage.made = [];
+		const loading = loadImage('https://cdn.test/b.jpg', windowWith(0));
+		FakeImage.made[0]?.onerror?.();
+		await expect(loading).rejects.toThrow();
 	});
 
 	it('skips an image of the same URL that the page shows complete already', async () => {
 		const win = { document: { querySelectorAll: () => [{ complete: true, naturalWidth: 10, currentSrc: 'https://cdn.test/a.jpg' }] } } as unknown as Window;
-		expect(await loadImage('https://cdn.test/a.jpg', win, new Set())).toBeNull();
+		expect(await loadImage('https://cdn.test/a.jpg', win)).toBeNull();
 	});
 });

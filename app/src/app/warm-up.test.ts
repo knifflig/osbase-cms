@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createPages } from '@/cms/pages';
 import { config, crumb, crumbShell, ok } from '@/test/cms';
-import { linkedFirst, linkedPaths, slowConnection, warmTargets, warmUp } from './warm-up';
+import { estimateBytes } from './warm-images';
+import { linkedFirst, linkedPaths, PREVIEW_IMAGES, PUBLIC_IMAGES, slowConnection, warmTargets, warmUp } from './warm-up';
 
 const now = () => Promise.resolve();
 const shell = crumbShell();
@@ -185,7 +186,7 @@ describe('warmUpSite, images', () => {
 	const homeBody = fileOf(home.media?.find((m) => m.key !== (home.entry?.banner ?? home.entry?.cover))?.key);
 	const mixCover = fileOf(answers[MIX]?.entry?.cover);
 
-	async function site(preview: boolean, { slow = false } = {}) {
+	async function site(preview: boolean, { slow = false, hidden = false, after }: { slow?: boolean; hidden?: boolean; after?: (run: { images?: () => Promise<void> }, clear: () => void, loaded: string[]) => Promise<void> } = {}) {
 		vi.resetModules();
 		const { initCms } = await import('@/cms/client');
 		const { createRouter } = await import('@/router/router');
@@ -202,14 +203,15 @@ describe('warmUpSite, images', () => {
 		]);
 		vi.stubGlobal('fetch', fetch);
 		const loaded: string[] = [];
+		const urls: string[] = [];
 		class FakeImage {
-			decoding = '';
 			fetchPriority = '';
+			onload: (() => void) | null = null;
+			onerror: (() => void) | null = null;
 			set src(url: string) {
+				urls.push(url);
 				loaded.push(fileOf(url.replace(/\?.*$/, '')));
-			}
-			decode() {
-				return Promise.resolve();
+				setTimeout(() => this.onload?.(), 0);
 			}
 		}
 		const jsdomImage = window.Image;
@@ -219,12 +221,18 @@ describe('warmUpSite, images', () => {
 		const pages = createPages(config, { request: async (p: string) => ok((answers as Record<string, unknown>)[p] ?? { kind: 'not-found' }) });
 		const cms = initCms({ ...config, preview }, shell, pages);
 		await pages.load('/en');
+		Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
 		const run = warmUpSite(cms, createRouter(window), window);
-		await run.images?.();
+		if (hidden) await new Promise((r) => setTimeout(r, 400));
+		else await run.images?.();
+		const { clearSignedMedia } = await import('@/media/signer');
+		await after?.(run, clearSignedMedia, loaded);
+		run.stop();
 		vi.unstubAllGlobals();
 		window.Image = jsdomImage;
 		Object.defineProperty(navigator, 'connection', { value: undefined, configurable: true });
-		return { loaded };
+		Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+		return { loaded, urls };
 	}
 
 	it('in the preview: the page on screen’s own images first (the body’s before its lead), then the warmed pages’ covers', async () => {
@@ -243,5 +251,35 @@ describe('warmUpSite, images', () => {
 	it('loads nothing with Save-Data', async () => {
 		const { loaded } = await site(true, { slow: true });
 		expect(loaded).toEqual([]);
+	});
+
+	it('loads nothing while the tab is hidden', async () => {
+		const { loaded } = await site(true, { hidden: true });
+		expect(loaded).toEqual([]);
+	});
+
+	it('loads the images again under the new URLs after a sign-in or sign-out', async () => {
+		let before = 0;
+		const { loaded, urls } = await site(true, {
+			after: async (run, clear, sofar) => {
+				before = sofar.length;
+				clear();
+				await new Promise((r) => setTimeout(r, 50));
+				await run.images?.();
+			},
+		});
+		expect(before).toBeGreaterThan(0);
+		expect(loaded.length).toBe(2 * before);
+		expect(loaded.slice(before)).toEqual(loaded.slice(0, before));
+		expect(urls).toHaveLength(loaded.length);
+	});
+
+	it('a public site’s readers pay for their data: 12 images a visit at most, the preview 400; the count binds first', () => {
+		expect(PUBLIC_IMAGES.count).toBe(12);
+		expect(PREVIEW_IMAGES.count).toBe(400);
+		// a photo of 1600 × 1067 by the safe estimate: the bytes stop no visit of such photos before its count
+		const photo = estimateBytes({ width: 1600, height: 1067 });
+		expect(PUBLIC_IMAGES.bytes).toBeGreaterThanOrEqual(PUBLIC_IMAGES.count * photo);
+		expect(PREVIEW_IMAGES.bytes).toBeGreaterThanOrEqual(PREVIEW_IMAGES.count * photo);
 	});
 });

@@ -2,12 +2,14 @@
 // images are in the browser's cache too, else opening one still lets its cover and cards pop in. This
 // queue loads them in idle time, two at a time, at low priority, in tiers: lower tiers first, in the
 // order they were added within a tier. Each image is signed through the app's one signer (the same key,
-// so the same URL the view renders: src/media/signer.ts keeps a URL until shortly before it expires), then
-// fetched and decoded with new Image(), which the view's <img> then finds complete. It stops at a cap
-// (images or bytes per visit), with Save-Data or 2G, and when stopped. Nothing is stored: the browser's
-// memory cache holds the images while this queue keeps their Image objects.
-// Own code: nothing in the stack loads images ahead in idle time; new Image() + decode() is the web
-// platform's way (an <link rel=prefetch> goes to the HTTP cache only and cannot be told the priority).
+// so the same URL the view renders: src/media/signer.ts keeps a URL until shortly before it expires; a URL
+// with less than a minute left is never loaded), then fetched with new Image() and let go once it has
+// loaded: the view's <img> of the same URL then comes from the HTTP cache (Storage answers a signed URL
+// with Expires at the signature's end, and ETag and Last-Modified). It pauses while a navigation loads
+// and while the tab is hidden, and stops at its caps (images, the main one, and estimated bytes, both
+// per visit, each slot reserved before a load starts), with Save-Data or 2G, and when stopped.
+// Own code: nothing in the stack loads images ahead in idle time; new Image() is the web platform's way
+// that takes a priority (<link rel=prefetch> cannot be told one).
 
 export type ImageJob = {
 	/** the cms_media key: each file once per visit */
@@ -23,10 +25,10 @@ export type ImageJob = {
 export type Limits = { count: number; bytes: number };
 
 type Options = {
-	/** loads and decodes one image; resolves to its bytes (0 when unknown), null when it was in already */
+	/** loads one image; resolves to its bytes (0 when unknown), null when it was in already */
 	load: (url: string) => Promise<number | null>;
 	idle: (fn: () => void) => void;
-	/** a navigation is loading: wait */
+	/** a navigation is loading, or the tab is hidden: wait */
 	busy: () => boolean;
 	/** the connection asks for no reads ahead: stop */
 	slow: () => boolean;
@@ -44,6 +46,8 @@ export type ImageWarmer = {
 	spent(): { count: number; bytes: number };
 	/** false once stopped (a cap, the connection, stop()): add() takes nothing then */
 	open(): boolean;
+	/** forgets which files it has loaded (their URLs changed: a new reader), so they are taken again */
+	reset(): void;
 };
 
 export function imageWarmer({ load, idle, busy, slow, wait = (ms) => new Promise((r) => setTimeout(r, ms)), limits, concurrency = 2 }: Options): ImageWarmer {
@@ -53,9 +57,13 @@ export function imageWarmer({ load, idle, busy, slow, wait = (ms) => new Promise
 	let active = 0;
 	let count = 0;
 	let bytes = 0;
+	// loads under way: their slots and estimated bytes are taken before they start
+	let reservedCount = 0;
+	let reservedBytes = 0;
 	let waiters: (() => void)[] = [];
 	const whenIdle = () => new Promise<void>((resolve) => idle(resolve));
-	const full = () => count >= limits.count || bytes >= limits.bytes;
+	// whether `next` would go past a cap, counting the loads under way
+	const full = (next: ImageJob) => count + reservedCount + 1 > limits.count || bytes + reservedBytes + next.estimate > limits.bytes;
 
 	const settle = () => {
 		if (active > 0 || (queue.length > 0 && !stopped)) return;
@@ -70,10 +78,9 @@ export function imageWarmer({ load, idle, busy, slow, wait = (ms) => new Promise
 	};
 
 	/** the first job of the lowest tier */
-	const take = (): ImageJob | undefined => {
+	const first = (): ImageJob | undefined => {
 		let best: ImageJob | undefined;
 		for (const job of queue) if (!best || job.tier < best.tier) best = job;
-		if (best) queue.splice(queue.indexOf(best), 1);
 		return best;
 	};
 
@@ -84,12 +91,26 @@ export function imageWarmer({ load, idle, busy, slow, wait = (ms) => new Promise
 				await whenIdle();
 				while (!stopped && busy()) await wait(250);
 				if (stopped) return;
-				if (slow() || full()) return stop();
-				const job = take();
+				if (slow()) return stop();
+				const job = first();
 				if (!job) break;
-				const url = await job.url().catch(() => null);
-				if (!url || stopped) continue;
-				const got = await load(url).catch(() => null);
+				if (full(job)) {
+					// a load under way may still fail and free its slot; then nothing more
+					if (reservedCount === 0) return stop();
+					await wait(250);
+					continue;
+				}
+				queue.splice(queue.indexOf(job), 1);
+				reservedCount += 1;
+				reservedBytes += job.estimate;
+				let got: number | null = null;
+				try {
+					const url = await job.url().catch(() => null);
+					if (url && !stopped) got = await load(url).catch(() => null);
+				} finally {
+					reservedCount -= 1;
+					reservedBytes -= job.estimate;
+				}
 				if (got === null) continue;
 				count += 1;
 				bytes += got > 0 ? got : job.estimate;
@@ -119,26 +140,34 @@ export function imageWarmer({ load, idle, busy, slow, wait = (ms) => new Promise
 			}),
 		spent: () => ({ count, bytes }),
 		open: () => !stopped,
+		reset: () => seen.clear(),
 	};
 }
 
-/** About a quarter of a byte per pixel (a photo as JPEG or WebP); 250 KB without a size. */
-export const estimateBytes = (row: { width?: number | null; height?: number | null }) =>
-	row.width && row.height ? Math.round(row.width * row.height * 0.25) : 250_000;
+/** A byte per pixel, on the safe side (a photo as JPEG is about a quarter of that); 500 KB without a size. */
+export const estimateBytes = (row: { width?: number | null; height?: number | null }) => (row.width && row.height ? Math.round(row.width * row.height) : 500_000);
 
 /**
- * Fetches and decodes one image at low priority, the way an <img> of the same URL in this document finds
- * it complete. Returns its bytes (0 when the browser does not say), or null when an image of this URL in
- * the document is complete already. Keeps the Image in `keep`, so the memory cache keeps the image.
+ * Fetches one image at low priority into the HTTP cache, where the view's <img> of the same URL finds it;
+ * the Image is let go once it has loaded or failed (no decode: the decoded pixels would stay in memory).
+ * Resolves to its bytes (0 when the browser does not say: a cross-origin answer without
+ * Timing-Allow-Origin), null when an image of this URL in the document is complete already. Rejects when
+ * it cannot load.
  */
-export async function loadImage(url: string, win: Window, keep: Set<HTMLImageElement>): Promise<number | null> {
-	if (Array.from(win.document.querySelectorAll('img')).some((img) => img.complete && img.naturalWidth > 0 && img.currentSrc === url)) return null;
-	const img = new (win as Window & typeof globalThis).Image();
-	img.decoding = 'async';
-	img.fetchPriority = 'low';
-	img.src = url;
-	await img.decode();
-	keep.add(img);
-	const entry = win.performance?.getEntriesByName?.(url).at(-1) as PerformanceResourceTiming | undefined;
-	return entry ? entry.encodedBodySize || entry.transferSize || 0 : 0;
+export function loadImage(url: string, win: Window): Promise<number | null> {
+	if (Array.from(win.document.querySelectorAll('img')).some((img) => img.complete && img.naturalWidth > 0 && img.currentSrc === url)) return Promise.resolve(null);
+	return new Promise((resolve, reject) => {
+		let img: HTMLImageElement | null = new (win as Window & typeof globalThis).Image();
+		const done = (ok: boolean) => {
+			if (img) img.onload = img.onerror = null;
+			img = null;
+			if (!ok) return reject(new Error('image did not load'));
+			const entry = win.performance?.getEntriesByName?.(url).at(-1) as PerformanceResourceTiming | undefined;
+			resolve(entry ? entry.encodedBodySize || entry.transferSize || 0 : 0);
+		};
+		img.onload = () => done(true);
+		img.onerror = () => done(false);
+		img.fetchPriority = 'low';
+		img.src = url;
+	});
 }

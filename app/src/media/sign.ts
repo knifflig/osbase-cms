@@ -41,6 +41,7 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 	// a clear() drops the answers of requests sent before it
 	let generation = 0;
 	const listeners = new Set<() => void>();
+	const clearListeners = new Set<() => void>();
 	let scheduled = false;
 	// a minute's margin, so a URL never expires between rendering and loading
 	const valid = (s: Signed | undefined) => !!s && s.until - 60_000 > now();
@@ -129,6 +130,18 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 			if (row && !valid(s)) request([row]);
 			return s ? s.url : undefined;
 		},
+		/**
+		 * The URL of a file only while it has more than a minute left: a string, null when it cannot be
+		 * loaded, undefined while it is (being) signed again. For loading ahead (src/app/warm-images.ts),
+		 * which must not fetch a URL that expires before the view would use it.
+		 */
+		fresh(key: string): string | null | undefined {
+			const s = signed.get(key);
+			if (s && valid(s)) return s.url;
+			const row = known.get(key);
+			if (row) request([row]);
+			return undefined;
+		},
 		/** Forgets every signed URL (the reader signed in or out): files are signed again for the new reader. */
 		clear(): void {
 			generation += 1;
@@ -136,6 +149,12 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 			queued.clear();
 			pending.clear();
 			notify();
+			for (const listener of clearListeners) listener();
+		},
+		/** Calls `listener` after every clear(). */
+		onClear(listener: () => void): () => void {
+			clearListeners.add(listener);
+			return () => clearListeners.delete(listener);
 		},
 		subscribe(listener: () => void): () => void {
 			listeners.add(listener);
