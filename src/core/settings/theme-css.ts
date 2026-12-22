@@ -92,7 +92,11 @@ const TOKEN_ORDER = [
 	'space-title',
 ];
 
-/** Postgres' [[:space:]]: the white space a URL parser drops. */
+/**
+ * Postgres' \s in the database: ASCII white space only, as a URL parser drops it. A no-break space or
+ * U+2028 is none there (supabase/fixtures/theme-css-cases.json pins it), and a URL keeps them as part
+ * of a path on the own site.
+ */
 const SPACE = /[ \t\n\v\f\r]/g;
 
 /** cms.css_url_ok: a data: URL, or a relative address on the site's own host. */
