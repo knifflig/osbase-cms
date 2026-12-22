@@ -16,8 +16,8 @@
  *
  * When the website can't show the note, a status page (./status.ts) takes the frame's place: the setup
  * helper while SupaBase Jump or the database is not set up (checked live: on open, on Check again, when
- * Jump's state changes and every SETUP_RECHECK_MS while the page is open; it loads the website by itself
- * once every step is done), "not on the website" for a note without an address, and "can't load" when
+ * Jump's state or the settings change and every SETUP_RECHECK_MS while the page is open; it loads the
+ * website by itself once every step is done), "not on the website" for a note without an address, and "can't load" when
  * the website could not be loaded or Supabase did not answer (the setup check or the address lookup).
  * A loaded frame stays loaded behind a page, hidden. A closed view starts nothing more. The pages live in
  * a shadow root with the website app's design and the theme of the settings (./status-shadow.ts): a
@@ -117,6 +117,7 @@ export class WebsiteView extends ItemView {
 	/** The status page's shadow root: the website's design and the theme. */
 	private shadow: StatusShadow | null = null;
 	private stopTheme: (() => void) | null = null;
+	private stopSettings: (() => void) | null = null;
 	/** The setup helper is shown: its watch runs, and a check that finds every step done loads the website. */
 	private setupShown = false;
 	private setupKey = '';
@@ -125,6 +126,10 @@ export class WebsiteView extends ItemView {
 	/** The steps done when the setup helper was drawn last (null: not drawn yet). */
 	private setupDone: SetupStepId[] | null = null;
 	private checking: Promise<void> | null = null;
+	/** The running check began as Check again: it checks the custom app anew. */
+	private checkingFresh = false;
+	/** Check again came while an automatic check ran: a check of its own follows that one. */
+	private freshNext: Promise<void> | null = null;
 	/** Check again was pressed while a check ran: its result is said and focused as a manual one. */
 	private manual = false;
 	private stopWatch: (() => void) | null = null;
@@ -176,6 +181,10 @@ export class WebsiteView extends ItemView {
 		this.addAction('pencil-line', 'Edit note', action('website', 'Edit note', () => this.edit(this)));
 		this.stopConfig = this.plugin.website.onConfig((config) => void this.renew(config));
 		this.stopTheme = this.plugin.website.onTheme((css) => this.shadow?.setTheme(css));
+		// a setting the steps read changed (Use custom app, its repository): the setup helper checks again
+		this.stopSettings = this.plugin.website.onSettings(() => {
+			if (this.setupShown) void this.recheck(false);
+		});
 		this.registerEvent(this.app.workspace.on('css-change', () => this.shadow?.setDark(this.dark())));
 		const win = hostWindow(this.contentEl);
 		const onMessage = (e: MessageEvent) => this.onMessage(e);
@@ -190,7 +199,11 @@ export class WebsiteView extends ItemView {
 		this.unwatchSetup();
 		this.setupShown = false;
 		this.checking = null;
+		this.checkingFresh = false;
+		this.freshNext = null;
 		this.manual = false;
+		this.stopSettings?.();
+		this.stopSettings = null;
 		this.stopConfig?.();
 		this.stopConfig = null;
 		this.stopTheme?.();
@@ -509,20 +522,32 @@ export class WebsiteView extends ItemView {
 	/**
 	 * Checks the steps again while the setup helper is shown: redraws it when something changed (always
 	 * after Check again, which says the result), loads the website when every step is done, and says it
-	 * can't load when Supabase did not answer. Check again while a check runs makes that one manual.
-	 * Never rejects (the watch calls it without waiting).
+	 * can't load when Supabase did not answer. An automatic check joins a running one; Check again
+	 * joins a running Check again, and after an automatic one (which took the custom app's last answer)
+	 * runs a check of its own, which checks the custom app anew. Never rejects (the watch calls it
+	 * without waiting).
 	 */
 	private recheck(manual: boolean): Promise<void> {
 		if (this.closed) return Promise.resolve();
 		if (manual) {
-			this.manual = true;
 			this.checkButton?.addClass('is-checking');
 			this.checkButton?.setAttr('aria-busy', 'true');
 		}
-		this.checking ??= this.checkNow()
+		if (this.checking !== null) {
+			if (!manual || this.checkingFresh) return this.checking;
+			this.freshNext ??= this.checking.then(() => {
+				this.freshNext = null;
+				return this.recheck(true);
+			});
+			return this.freshNext;
+		}
+		this.manual = manual;
+		this.checkingFresh = manual;
+		this.checking = this.checkNow()
 			.catch((e: unknown) => log.warning('Could not check the website setup again.', { error: e instanceof Error ? e.name : typeof e }))
 			.finally(() => {
 				this.checking = null;
+				this.checkingFresh = false;
 				this.manual = false;
 			});
 		return this.checking;

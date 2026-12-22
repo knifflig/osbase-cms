@@ -6,11 +6,13 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, vi } from 'vitest';
 import { enablePluginAndSave, openSettingsTab } from '../../src/adapters/internals';
 import { readShell } from '../../src/adapters/jump';
 import { WebsiteServerError } from '../../src/core/errors';
 import { SETUP_SQL } from '../../src/core/sql/bundle';
+import { checksumUrl, zipUrl } from '../../src/core/website/release';
 import { LOOKUP_FAILED, WebsitePreview } from '../../src/features/website/preview';
 import { REQUIRED_API } from '../../src/features/website/setup-steps';
 import { FindingsModal } from '../../src/features/check/findings-modal';
@@ -19,8 +21,8 @@ import { CopyModal } from '../../src/ui/modals/copy';
 import { formatDay } from '../../src/ui/views/status';
 import { SETUP_RECHECK_MS, SETUP_WATCH_MS, WEBSITE_VIEW, WebsiteView } from '../../src/ui/views/website';
 import { FakeStyleSheet, opened } from '../setup';
-import { expect, settle, test } from '../fixtures';
-import { type El, type MockApp, Modal, Notice, type TFile, type WorkspaceLeaf } from '../mocks/obsidian';
+import { expect, MANIFEST, settle, test } from '../fixtures';
+import { type El, gates, type MockApp, Modal, Notice, requested, responses, type TFile, type WorkspaceLeaf } from '../mocks/obsidian';
 
 let tmp: string;
 beforeEach(() => {
@@ -760,69 +762,161 @@ describe("the status pages in the website's design", () => {
 });
 
 describe('the setup helper: a custom app that does not work', () => {
-	/** Every step done; the custom app's check answers `answers` in turn (the last one again). */
-	function setup(app: MockApp, plugin: OsbaseCmsPlugin, answers: Array<{ ok: true } | { ok: false; reason: string }>) {
+	const REPO = 'someone/app';
+	const VERSION = MANIFEST.version;
+
+	/**
+	 * The custom app's release as its check (src/features/website/build.ts) downloads it: broken (no
+	 * .sha256 file, a download error) or working (a zip with an index.html and its hash).
+	 */
+	async function release(working: boolean, repo = REPO): Promise<void> {
+		responses.delete(checksumUrl(repo, VERSION));
+		responses.delete(zipUrl(repo, VERSION));
+		if (!working) return;
+		const zip = zipSync({ 'index.html': new TextEncoder().encode('<html></html>') }, { level: 1 });
+		const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', zip)), (b) => b.toString(16).padStart(2, '0')).join('');
+		responses.set(checksumUrl(repo, VERSION), { status: 200, body: `${hash}  website-${VERSION}.zip` });
+		responses.set(zipUrl(repo, VERSION), { status: 200, body: zip });
+	}
+
+	/** How often the release was checked: its .sha256 file asked for. */
+	function checks(repo = REPO): number {
+		return requested.filter((u) => u === checksumUrl(repo, VERSION)).length;
+	}
+
+	/** Every step done; a custom app (`repo`) in use, or none. */
+	function setup(app: MockApp, plugin: OsbaseCmsPlugin, repo: string | null = REPO) {
 		fakeServer(plugin);
 		const j = jump();
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
-		const calls: number[] = [];
-		vi.spyOn(plugin.website, 'checkCustomApp').mockImplementation(async () => {
-			const answer = answers[Math.min(calls.length, answers.length - 1)]!;
-			calls.push(1);
-			return answer.ok ? { repo: plugin.settings.website.app, state: 'done', ok: true } : { repo: plugin.settings.website.app, state: 'done', ok: false, code: 'website-download' as const, reason: answer.reason };
-		});
-		return calls;
+		if (repo !== null) {
+			plugin.settings.website.useCustomApp = true;
+			plugin.settings.website.app = repo;
+		}
+		return j;
 	}
 
+	const STEP = 'Next step:  Custom app works';
+
 	test('no step without a custom app, or with one that works', async ({ app, plugin }) => {
-		const calls = setup(app, plugin, [{ ok: false, reason: 'Broken.' }]);
+		setup(app, plugin, null);
 		const view = await openPreview(app, null);
 		expect(frame(view)).not.toBeNull();
-		expect(calls).toEqual([]);
+		expect(checks()).toBe(0);
 		await plugin.website.stop();
 
-		const app2 = setup(app, plugin, [{ ok: true }]);
-		plugin.settings.website.useCustomApp = true;
-		plugin.settings.website.app = 'someone/app';
+		await release(true);
+		setup(app, plugin);
 		const view2 = await openPreview(app, null);
 		expect(frame(view2)).not.toBeNull();
-		expect(app2).toEqual([1]);
+		expect(checks()).toBe(1);
 		await plugin.website.stop();
 	});
 
 	test("a broken custom app: an optional sixth step with the check's reason; Use the app osBase CMS delivers turns it off and loads the website", async ({ app, plugin }) => {
-		setup(app, plugin, [{ ok: false, reason: "Your custom app's release has no website for this version." }]);
-		plugin.settings.website.useCustomApp = true;
-		plugin.settings.website.app = 'someone/app';
+		await release(false);
+		setup(app, plugin);
 		const view = await openPreview(app, null);
 		expect(frame(view)).toBeNull();
 		expect(text(view)).toContain('5 of 6 done');
-		expect(currentStep(view)).toBe("Next step:  Custom app works Your custom app's release has no website for this version. Check again Use the app osBase CMS delivers");
+		expect(currentStep(view)).toMatch(/^Next step: {2}Custom app works .*Settings → osBase CMS → Publishing → Use custom app.* Check again Use the app osBase CMS delivers$/);
 		// the step's own Check again is the page's: no second one below
 		expect(button(view, 'Check again')?.cls).toBe(CTA);
 		expect(find(view, (e) => e.cls === 'osbase-cms-status-foot')?.find((e) => e.tag === 'button')).toBeNull();
 		await click(view, 'Use the app osBase CMS delivers');
 		expect(plugin.settings.website.useCustomApp).toBe(false);
-		expect(((await plugin.loadData()) as { website: { useCustomApp: boolean; app: string } }).website).toMatchObject({ useCustomApp: false, app: 'someone/app' });
+		expect(((await plugin.loadData()) as { website: { useCustomApp: boolean; app: string } }).website).toMatchObject({ useCustomApp: false, app: REPO });
 		expect(frame(view)).not.toBeNull();
 		await plugin.website.stop();
 	});
 
-	test('Check again checks the custom app anew; once it works the website loads', async ({ app, plugin }) => {
-		const calls = setup(app, plugin, [{ ok: false, reason: 'Broken.' }, { ok: false, reason: 'Still broken.' }, { ok: true }]);
-		plugin.settings.website.useCustomApp = true;
-		plugin.settings.website.app = 'someone/app';
+	test('automatic rechecks take the last answer; Check again checks anew, and once it works the website loads', async ({ app, plugin }) => {
+		await release(false);
+		setup(app, plugin);
 		const view = await openPreview(app, null);
-		expect(currentStep(view)).toContain('Broken.');
+		expect(currentStep(view)).toContain(STEP);
+		expect(checks()).toBe(1);
+		// the window gets the focus, a setting is saved: checks again, the custom app from its last check
+		window.dispatchEvent(new Event('focus'));
+		await settle();
+		await plugin.saveSettings();
+		await settle();
+		expect(checks()).toBe(1);
+		expect(currentStep(view)).toContain(STEP);
+		// Check again asks again
 		await click(view, 'Check again');
-		expect(currentStep(view)).toContain('Still broken.');
-		expect(find(view, (e) => e.attrs['aria-current'] === 'step')).not.toBeNull();
+		expect(checks()).toBe(2);
+		expect(currentStep(view)).toContain(STEP);
 		expect(find(view, (e) => e.tag === 'button' && e.focused)?.allText().join(' ')).toBe('Check again');
+		await release(true);
 		await click(view, 'Check again');
-		// the third answer: it works (the load checks once more, with the spy's answer)
-		expect(calls.length).toBeGreaterThanOrEqual(3);
+		expect(checks()).toBe(3);
 		expect(frame(view)).not.toBeNull();
 		expect(plugin.settings.website.useCustomApp).toBe(true);
+		await plugin.website.stop();
+	});
+
+	test('Check again while an automatic check runs: a check of its own follows, which asks the custom app anew', async ({ app, plugin }) => {
+		await release(false);
+		const j = setup(app, plugin);
+		const view = await openPreview(app, null);
+		expect(checks()).toBe(1);
+		let open: () => void = () => undefined;
+		j.state.shellGate = new Promise((r) => (open = r));
+		// an automatic check starts and waits for the database
+		window.dispatchEvent(new Event('focus'));
+		await settle();
+		await release(true);
+		const again = button(view, 'Check again')!;
+		again.click();
+		expect(again.hasClass('is-checking')).toBe(true);
+		j.state.shellGate = null;
+		open();
+		await settle();
+		// the automatic check took the last answer; Check again's own asked again: it works now
+		expect(checks()).toBe(2);
+		expect(frame(view)).not.toBeNull();
+		await plugin.website.stop();
+	});
+
+	test('the repository changes while its check runs: the new repository is waited for, not taken as no step', async ({ app, plugin }) => {
+		await release(false, 'someone/old');
+		await release(false, 'someone/new');
+		setup(app, plugin, 'someone/old');
+		let openOld: (v?: unknown) => void = () => undefined;
+		let openNew: (v?: unknown) => void = () => undefined;
+		gates.set(checksumUrl('someone/old', VERSION), new Promise((r) => (openOld = r)));
+		gates.set(checksumUrl('someone/new', VERSION), new Promise((r) => (openNew = r)));
+		const leaf: WorkspaceLeaf = app.workspace.getLeaf('tab');
+		const opening = leaf.setViewState({ type: WEBSITE_VIEW, state: { file: null, address: null, beside: false } });
+		await settle();
+		// the settings change the repository: Publishing checks the new one
+		plugin.settings.website.app = 'someone/new';
+		void plugin.website.checkCustomApp();
+		await settle();
+		// the old check ends first, while the new one still runs
+		openOld();
+		await settle();
+		const view = leaf.view as unknown as WebsiteView;
+		expect(frame(view)).toBeNull();
+		openNew();
+		await opening;
+		await settle();
+		expect(frame(view)).toBeNull();
+		expect(currentStep(view)).toContain(STEP);
+		expect(currentStep(view)).toContain('someone/new');
+		await plugin.website.stop();
+	});
+
+	test('Use custom app turned off in the settings: the step goes at once and the website loads', async ({ app, plugin }) => {
+		await release(false);
+		setup(app, plugin);
+		const view = await openPreview(app, null);
+		expect(currentStep(view)).toContain(STEP);
+		plugin.settings.website.useCustomApp = false;
+		await plugin.saveSettings();
+		await settle();
+		expect(frame(view)).not.toBeNull();
 		await plugin.website.stop();
 	});
 });

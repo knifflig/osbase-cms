@@ -98,6 +98,7 @@ export class WebsitePreview {
 	/** The setup helper's checks and fixes. */
 	readonly setup: WebsiteSetup;
 	private themeListeners = new Set<ThemeListener>();
+	private settingsListeners = new Set<() => void>();
 	/** The theme's CSS sent to the listeners last (null: none sent yet). */
 	private lastTheme: string | null = null;
 	/** The custom app's state (checkCustomApp); null until it was checked. */
@@ -262,12 +263,20 @@ export class WebsitePreview {
 		return () => this.themeListeners.delete(listener);
 	}
 
-	/** The settings were saved or reloaded: open status pages get the theme, if it changed. */
+	/** Calls `listener` whenever the settings were saved or changed on disk; returns the unsubscribe. */
+	onSettings(listener: () => void): () => void {
+		this.settingsListeners.add(listener);
+		return () => this.settingsListeners.delete(listener);
+	}
+
+	/** The settings were saved or reloaded: open status pages get the theme, if it changed, and hear of it. */
 	settingsChanged(): void {
 		const css = this.themeCss();
-		if (css === this.lastTheme) return;
-		this.lastTheme = css;
-		for (const l of this.themeListeners) l(css);
+		if (css !== this.lastTheme) {
+			this.lastTheme = css;
+			for (const l of this.themeListeners) l(css);
+		}
+		for (const l of this.settingsListeners) l();
 	}
 
 	// --- note ↔ address -------------------------------------------------------------------------

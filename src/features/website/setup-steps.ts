@@ -82,8 +82,12 @@ export class WebsiteSetup {
 	 */
 	private async customApp(fresh: boolean): Promise<AppCheck | null> {
 		const known = this.plugin.website.customApp;
-		const status = !fresh && known?.state === 'done' ? known : await this.plugin.website.checkCustomApp();
-		if (status === null || status.state !== 'done') return null;
+		// Not this round: on the first open the check downloads the release's zip, and the website's
+		// load (WebsitePreview.source) downloads it again to unpack it.
+		let status = !fresh && known?.state === 'done' ? known : await this.plugin.website.checkCustomApp();
+		// the repository changed while it was checked: that check ends with the new one still running; its answer counts
+		while (status?.state === 'checking') status = await this.plugin.website.checkCustomApp();
+		if (status === null) return null;
 		return status.ok ? { ok: true } : { ok: false, reason: status.reason };
 	}
 
