@@ -30,6 +30,7 @@ import { errorData } from '../../log/record';
 import type OsbaseCmsPlugin from '../../main';
 import type { BuildInfo } from './build-info';
 import { prepareBuild } from './build';
+import { WebsiteSetup } from './setup-steps';
 
 const log = logger('website');
 
@@ -75,6 +76,8 @@ export class WebsitePreview {
 	private timer: number | null = null;
 	private lookup: { site: string; paths: NotePaths; at: number } | null = null;
 	private loading: Promise<NotePaths | null> | null = null;
+	/** The setup helper's checks and fixes. */
+	readonly setup: WebsiteSetup;
 
 	constructor(
 		private readonly plugin: OsbaseCmsPlugin,
@@ -85,7 +88,9 @@ export class WebsitePreview {
 		private readonly now: () => number = () => Date.now(),
 		/** Whether an opaque frame runs the website on this device (src/adapters/website-host.ts). */
 		private readonly probe: (store: BuildStore, dir: string) => Promise<{ isolated: boolean; reason: string }> = (store, dir) => probeIsolation(store, dir),
-	) {}
+	) {
+		this.setup = new WebsiteSetup(plugin);
+	}
 
 	/** The probe's answer, asked once per plugin load on mobile, before the first preview. */
 	private isolation: Promise<boolean> | null = null;
@@ -219,15 +224,11 @@ export class WebsitePreview {
 		return id === null ? null : siteKey(id);
 	}
 
-	/** The address of a note (vault path); the site's home when it has none (logged at debug). */
-	async addressOf(file: string): Promise<string> {
+	/** The address of a note (vault path); null when it has none (the view says why: ./absent.ts). */
+	async addressOf(file: string): Promise<string | null> {
 		const site = this.site();
-		if (site !== null) {
-			const found = (await this.paths(site, false))?.addressOf(file) ?? (await this.paths(site, true))?.addressOf(file) ?? null;
-			if (found !== null) return found;
-		}
-		log.debug('{path} has no address on the website: the preview shows the home page.', { path: file });
-		return this.home();
+		if (site === null) return null;
+		return (await this.paths(site, false))?.addressOf(file) ?? (await this.paths(site, true))?.addressOf(file) ?? null;
 	}
 
 	/** The note (vault path) of an address; null when none is known. */

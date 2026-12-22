@@ -13,9 +13,12 @@
  *  - `app.plugins.disablePlugin(id)` / `enablePlugin(id)`: reload another plugin after its settings
  *    changed (its own public loadData/saveData write them), so it reads them again.
  *  - `leaf.updateHeader()`: redraws a tab title (updateLeafHeader).
+ *  - `app.plugins.enablePluginAndSave(id)`: turns a plugin on and keeps it on, as the switch in
+ *    Settings → Community plugins does (the setup helper's "Turn on").
+ *  - `app.setting.open()` / `app.setting.openTabById(id)`: opens the settings at a plugin's tab.
  */
 import type { App, WorkspaceLeaf } from 'obsidian';
-import { PluginSetupError } from '../core/errors';
+import { InternalApiError, PluginEnableError, PluginSetupError } from '../core/errors';
 
 interface PluginsRegistry {
 	manifests?: Record<string, { version?: string; name?: string }>;
@@ -23,6 +26,7 @@ interface PluginsRegistry {
 	plugins?: Record<string, unknown>;
 	disablePlugin?: (id: string) => Promise<unknown>;
 	enablePlugin?: (id: string) => Promise<unknown>;
+	enablePluginAndSave?: (id: string) => Promise<unknown>;
 }
 
 function registryOf(app: App): PluginsRegistry | undefined {
@@ -127,4 +131,28 @@ export async function configurePlugin(app: App, id: string, patch: Json, shownNa
 export function updateLeafHeader(leaf: WorkspaceLeaf): void {
 	const update = (leaf as unknown as { updateHeader?: unknown }).updateHeader;
 	if (typeof update === 'function') update.call(leaf);
+}
+
+/** Turns an installed plugin on and keeps it on (as its switch in the settings). Throws PluginEnableError. */
+export async function enablePluginAndSave(app: App, id: string, shownName?: string): Promise<void> {
+	const registry = registryOf(app);
+	const name = shownName ?? registry?.manifests?.[id]?.name ?? id;
+	if (typeof registry?.enablePluginAndSave !== 'function') throw new PluginEnableError(name);
+	let on: unknown;
+	try {
+		on = await registry.enablePluginAndSave.call(registry, id);
+	} catch (e) {
+		throw new PluginEnableError(name, e);
+	}
+	if (on === false) throw new PluginEnableError(name);
+}
+
+/** Opens Obsidian's settings at a plugin's tab. Throws InternalApiError when this Obsidian can't. */
+export function openSettingsTab(app: App, id: string): void {
+	const setting = (app as unknown as { setting?: { open?: () => void; openTabById?: (id: string) => unknown } }).setting;
+	if (typeof setting?.open !== 'function' || typeof setting.openTabById !== 'function') {
+		throw new InternalApiError('setting.openTabById', 'Open the settings yourself: Settings, then the plugin in the list on the left.');
+	}
+	setting.open.call(setting);
+	setting.openTabById.call(setting, id);
 }

@@ -1,0 +1,176 @@
+/**
+ * The website preview's status pages, their pure rules: the setup helper's steps and next step
+ * (src/core/website/setup.ts) and why a note is not on the website (src/core/website/absent.ts).
+ */
+import { describe, expect, it } from 'vitest';
+import { locate } from '../../../src/core/location/locate';
+import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
+import { SETUP_SQL } from '../../../src/core/sql/bundle';
+import { absentReason, BLOCKING_ISSUES } from '../../../src/core/website/absent';
+import { apiVersionOf, compareVersions, fixesOf, SETUP_STEPS, setupProgress, shellChecks, type StepCheck } from '../../../src/core/website/setup';
+
+describe('the setup helper: steps and the next step', () => {
+	it('runs in a fixed order', () => {
+		expect(SETUP_STEPS).toEqual(['installed', 'enabled', 'connected', 'database', 'site']);
+	});
+
+	it('nothing checked: the first step is current, the rest wait', () => {
+		const p = setupProgress([]);
+		expect(p).toMatchObject({ current: 'installed', done: 0, ready: false });
+		expect(p.steps.map((s) => s.status)).toEqual(['current', 'waiting', 'waiting', 'waiting', 'waiting']);
+	});
+
+	it('the first failed check is current with its hint; everything after it waits, even when it passed', () => {
+		const checks: StepCheck[] = [
+			{ id: 'installed', ok: true },
+			{ id: 'enabled', ok: true },
+			{ id: 'connected', ok: false, hint: 'signed-out' },
+			{ id: 'database', ok: true },
+		];
+		const p = setupProgress(checks);
+		expect(p.current).toBe('connected');
+		expect(p.done).toBe(2);
+		expect(p.steps).toEqual([
+			{ id: 'installed', status: 'done', hint: null },
+			{ id: 'enabled', status: 'done', hint: null },
+			{ id: 'connected', status: 'current', hint: 'signed-out' },
+			{ id: 'database', status: 'waiting', hint: null },
+			{ id: 'site', status: 'waiting', hint: null },
+		]);
+	});
+
+	it('every step done: ready', () => {
+		const p = setupProgress(SETUP_STEPS.map((id) => ({ id, ok: true })));
+		expect(p).toMatchObject({ current: null, done: 5, ready: true });
+	});
+
+	it('a failed check without a hint: current, hint null', () => {
+		expect(setupProgress([{ id: 'installed', ok: false }]).steps[0]).toEqual({ id: 'installed', status: 'current', hint: null });
+	});
+
+	it('the fixes of the current step, the main one first', () => {
+		const current = (id: (typeof SETUP_STEPS)[number], hint: Parameters<typeof fixesOf>[0]['hint'] = null) => fixesOf({ id, status: 'current', hint });
+		expect(current('installed')).toEqual(['install']);
+		expect(current('enabled')).toEqual(['enable']);
+		expect(current('connected', 'no-url')).toEqual(['jump-settings']);
+		expect(current('database', 'missing')).toEqual(['setup-sql']);
+		expect(current('database', 'older')).toEqual(['setup-sql']);
+		expect(current('database', 'unreachable')).toEqual([]);
+		expect(current('site', 'unregistered')).toEqual(['register-sql']);
+		expect(current('site', 'no-home')).toEqual(['autosetup']);
+		expect(fixesOf({ id: 'installed', status: 'done', hint: null })).toEqual([]);
+		expect(fixesOf({ id: 'site', status: 'waiting', hint: null })).toEqual([]);
+	});
+});
+
+describe('the setup helper: the database', () => {
+	const shell = (o: Record<string, unknown> = {}) => ({ data: { sites: [{ main: true, home_path: '/en/' }], menus: [], api_version: '2.2', ...o }, error: null });
+
+	it('reads the API version from the setup SQL the plugin ships', () => {
+		expect(apiVersionOf(SETUP_SQL)).toMatch(/^\d+\.\d+$/);
+		expect(apiVersionOf("create function public.cms_api_version() returns text\nlanguage sql immutable set search_path = '' as $$ select '3.10' $$;")).toBe('3.10');
+		expect(apiVersionOf('select 1')).toBeNull();
+	});
+
+	it('compares MAJOR.MINOR as numbers', () => {
+		expect(compareVersions('2.2', '2.10')).toBeLessThan(0);
+		expect(compareVersions('3.0', '2.9')).toBeGreaterThan(0);
+		expect(compareVersions('2.2', '2.2')).toBe(0);
+		expect(compareVersions('2', '2.0')).toBe(0);
+		expect(compareVersions('x.1', '0.1')).toBe(0);
+	});
+
+	it('set up with a home page: both steps done', () => {
+		expect(shellChecks(shell(), '2.2')).toEqual([{ id: 'database', ok: true }, { id: 'site', ok: true }]);
+		expect(shellChecks(shell({ api_version: '2.5' }), '2.2')).toEqual([{ id: 'database', ok: true }, { id: 'site', ok: true }]);
+		expect(shellChecks(shell(), null)[0]).toEqual({ id: 'database', ok: true });
+	});
+
+	it('no cms_shell (never set up, or a version before it): missing; an older API: older', () => {
+		expect(shellChecks({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }, '2.2')).toEqual([{ id: 'database', ok: false, hint: 'missing' }]);
+		expect(shellChecks({ data: null, error: { code: '42883' } }, '2.2')).toEqual([{ id: 'database', ok: false, hint: 'missing' }]);
+		expect(shellChecks(shell({ api_version: '2.1' }), '2.2')).toEqual([{ id: 'database', ok: false, hint: 'older' }]);
+		expect(shellChecks(shell({ api_version: 1 }), '2.2')).toEqual([{ id: 'database', ok: false, hint: 'missing' }]);
+		expect(shellChecks({ data: [], error: null }, '2.2')).toEqual([{ id: 'database', ok: false, hint: 'missing' }]);
+		expect(shellChecks({ data: null, error: null }, '2.2')).toEqual([{ id: 'database', ok: false, hint: 'missing' }]);
+	});
+
+	it('any other error (offline, a timeout): unreachable', () => {
+		expect(shellChecks({ data: null, error: new TypeError('Failed to fetch') }, '2.2')).toEqual([{ id: 'database', ok: false, hint: 'unreachable' }]);
+		expect(shellChecks({ data: null, error: 'down' }, '2.2')).toEqual([{ id: 'database', ok: false, hint: 'unreachable' }]);
+	});
+
+	it('no site rows: not registered; no home page: no-home', () => {
+		expect(shellChecks(shell({ sites: [] }), '2.2')[1]).toEqual({ id: 'site', ok: false, hint: 'unregistered' });
+		expect(shellChecks(shell({ sites: 'x' }), '2.2')[1]).toEqual({ id: 'site', ok: false, hint: 'unregistered' });
+		expect(shellChecks(shell({ sites: [{ main: true, home_path: null }] }), '2.2')[1]).toEqual({ id: 'site', ok: false, hint: 'no-home' });
+		expect(shellChecks(shell({ sites: [{ main: true, home_path: '' }] }), '2.2')[1]).toEqual({ id: 'site', ok: false, hint: 'no-home' });
+		expect(shellChecks(shell({ sites: [null] }), '2.2')[1]).toEqual({ id: 'site', ok: false, hint: 'no-home' });
+	});
+});
+
+describe('why a note is not on the website', () => {
+	const s = structuredClone(DEFAULT_SETTINGS);
+	const NOW = Date.parse('2026-12-22T12:00:00Z');
+	const why = (path: string, fm: Record<string, unknown> = {}, codes: string[] = []) => absentReason(path, locate(path, s), fm, s, () => codes, NOW);
+
+	it('outside the CMS folders, or in an attachments folder: outside', () => {
+		expect(why('Welcome.md').reason).toBe('outside');
+		expect(why('notes/idea.md').reason).toBe('outside');
+		expect(why('pages/_attachments/x.md').reason).toBe('outside');
+		expect(why('content/posts/_attachments/x.md').reason).toBe('outside');
+	});
+
+	it('in the content or collections folder, but not in a registered base or collection: unregistered', () => {
+		expect(why('content/recipes/bread.md').reason).toBe('unregistered');
+		expect(why('content/top.md').reason).toBe('unregistered');
+		expect(why('collections/places/rome.md').reason).toBe('unregistered');
+	});
+
+	it('a collection without pages, and the media collection: no page', () => {
+		const t = structuredClone(DEFAULT_SETTINGS);
+		t.collections.items.push({ ...t.collections.items[0]!, name: 'tools', folder: 'tools', public: false });
+		expect(absentReason('collections/tools/oven.md', locate('collections/tools/oven.md', t), {}, t, () => [], NOW).reason).toBe('no-page');
+		expect(why('collections/media/photo.md').reason).toBe('no-page');
+		// a public collection's entry is live without a draft property
+		expect(why('collections/authors/ann.md').reason).toBe('not-synced');
+	});
+
+	it('drafts: draft true or yes, and a page or content note without the property', () => {
+		expect(why('pages/about.md').reason).toBe('draft');
+		expect(why('pages/about.md', { draft: true }).reason).toBe('draft');
+		expect(why('pages/about.md', { draft: 'Yes' }).reason).toBe('draft');
+		expect(why('pages/about.md', { draft: null }).reason).toBe('draft');
+		expect(why('content/posts/a.md', { draft: false, date: '2026-01-01' }).reason).toBe('not-synced');
+		expect(why('pages/about.md', { draft: 'no' }).reason).toBe('not-synced');
+		expect(why('pages/about.md', { draft: 1 }).reason).toBe('not-synced');
+		expect(why('collections/authors/ann.md', { draft: true }).reason).toBe('draft');
+	});
+
+	it('a date in the future: scheduled; an expiry in the past: expired; with the date as written', () => {
+		expect(why('pages/a.md', { draft: false, date: '2027-01-05' })).toEqual({ reason: 'scheduled', date: '2027-01-05' });
+		expect(why('pages/a.md', { draft: false, date: '2026-12-22 13:00' })).toEqual({ reason: 'scheduled', date: '2026-12-22 13:00' });
+		expect(why('pages/a.md', { draft: false, expires: '2026-12-01' })).toEqual({ reason: 'expired', date: '2026-12-01' });
+		expect(why('pages/a.md', { draft: false, date: new Date('2027-02-01T00:00:00Z') }).reason).toBe('scheduled');
+		expect(why('pages/a.md', { draft: false, date: '2026-01-01', expires: '2027-01-01' }).reason).toBe('not-synced');
+		expect(why('pages/a.md', { draft: false, date: 'soon', expires: 3 }).reason).toBe('not-synced');
+	});
+
+	it('a problem that keeps it off: issues; other findings do not count', () => {
+		expect(BLOCKING_ISSUES).toContain('missing-date');
+		expect(why('content/posts/a.md', { draft: false }, ['missing-description', 'missing-date']).reason).toBe('issues');
+		expect(why('content/posts/a.md', { draft: false }, ['missing-description']).reason).toBe('not-synced');
+	});
+
+	it('asks for the check only when nothing before explains it', () => {
+		let asked = 0;
+		const codes = () => {
+			asked++;
+			return [];
+		};
+		absentReason('pages/a.md', locate('pages/a.md', s), {}, s, codes, NOW);
+		expect(asked).toBe(0);
+		absentReason('pages/a.md', locate('pages/a.md', s), { draft: false }, s, codes, NOW);
+		expect(asked).toBe(1);
+	});
+});

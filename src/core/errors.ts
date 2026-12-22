@@ -32,6 +32,7 @@ export type ErrorCode =
 	| 'feature-plugin'
 	| 'menu-discover'
 	| 'plugin-setup'
+	| 'plugin-enable'
 	| 'website-node-only'
 	| 'website-supabase'
 	| 'website-host'
@@ -145,6 +146,15 @@ export class PluginSetupError extends CmsError {
 
 	constructor(plugin: string, cause?: unknown) {
 		super(`Could not set up ${plugin}.`, `Could not change the settings of ${plugin}. Check that it is installed and enabled, then try again.`, { plugin }, cause);
+	}
+}
+
+/** Another plugin could not be turned on from here (the setup helper's "Turn on"). */
+export class PluginEnableError extends CmsError {
+	readonly code = 'plugin-enable';
+
+	constructor(plugin: string, cause?: unknown) {
+		super(`Could not turn on ${plugin}.`, `Could not turn on ${plugin}. Turn it on yourself in Settings → Community plugins.`, { plugin }, cause);
 	}
 }
 

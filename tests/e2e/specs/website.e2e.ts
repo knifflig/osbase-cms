@@ -3,8 +3,8 @@
  * the next note, the same tab switches between note and page, and "Edit note" opens the note of the page
  * shown. The frame loads the website build from the plugin's local server (this is a development build:
  * app/dist of the checkout, so build it first: `npm ci && npm run build` in app/). SupaBase Jump is not
- * installed in the test vault: its settings and its signed-in client (cms_note_paths) are stood in for in
- * memory; it lends no access token here.
+ * installed in the test vault: it is stood in for in memory, installed, turned on and signed in, with its
+ * settings and its client (cms_note_paths, and cms_shell for the setup helper's database check).
  */
 import * as fs from 'node:fs';
 import { $, browser, expect } from '@wdio/globals';
@@ -50,9 +50,18 @@ describe('Show on website', function () {
 				{ file_path: 'Welcome.md', path: '/en/welcome', lang: 'en' },
 				{ file_path: 'Second.md', path: '/en/second', lang: 'en' },
 			];
-			(app as unknown as { plugins: { plugins: Record<string, unknown> } }).plugins.plugins['supabase-jump'] = {
+			const shell = { sites: [{ site: 'e2e-vault', lang: 'en', main: true, home_path: '/en/' }], menus: [], theme_css: '', live: false, api_version: '99.0' };
+			const registry = (app as unknown as { plugins: { plugins: Record<string, unknown>; manifests: Record<string, unknown>; enabledPlugins: Set<string> } }).plugins;
+			registry.manifests['supabase-jump'] ??= { id: 'supabase-jump', name: 'SupaBase Jump', version: '1.2.5' };
+			registry.enabledPlugins.add('supabase-jump');
+			registry.plugins['supabase-jump'] = {
 				settings: { supabaseUrl: 'https://example.supabase.co', supabaseAnonKey: 'sb_publishable_e2e', vaultId: 'e2e-vault' },
-				connection: { client: { auth: { getSession: async () => ({ data: { session: null }, error: null }) }, rpc: async () => ({ data: rows, error: null }) } },
+				connection: {
+					client: {
+						auth: { getSession: async () => ({ data: { session: { access_token: 'e2e-token', expires_at: 4_000_000_000 } }, error: null }) },
+						rpc: async (fn: string) => ({ data: fn === 'cms_shell' ? shell : rows, error: null }),
+					},
+				},
 			};
 			plugins.osbaseCms.settings.website.place = 'beside';
 			if (app.vault.getFileByPath('Second.md') === null) await app.vault.create('Second.md', '# Second\n');
@@ -145,6 +154,24 @@ describe('Show on website', function () {
 		await browser.executeObsidianCommand('osbase-cms:switch-website-tab');
 		await browser.waitUntil(async () => (await activeNote()) === 'Welcome.md', { timeout: 10_000 });
 		expect(await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('osbase-cms-website').length)).toBe(0);
+	});
+
+	it('a note outside the CMS: a page that says so, with Open CMS settings and Home page', async function () {
+		await browser.executeObsidian(async ({ app }) => {
+			const loose = app.vault.getFileByPath('Loose.md') ?? (await app.vault.create('Loose.md', '# Loose\n'));
+			await app.workspace.getLeaf(false).openFile(loose);
+		});
+		await browser.executeObsidianCommand('osbase-cms:show-on-website');
+		const page = await $('.osbase-cms-status-absent');
+		await page.waitForDisplayed({ timeout: 20_000 });
+		expect(await page.$('h2').getText()).toBe('Loose');
+		expect(await page.getText()).toContain("This note isn't in one of your website's folders");
+		expect(await page.$('button.mod-cta').getText()).toBe('Open CMS settings');
+		expect(await preview()).toBeNull();
+		// Home page: the website at its home, in place of the page
+		await page.$('button=Home page').click();
+		await waitForPreview((x) => x.src.includes('#/en/&cms='));
+		expect(await $('.osbase-cms-status-absent').isExisting()).toBe(false);
 	});
 
 	it('Open website: the home page in a preview tab', async function () {

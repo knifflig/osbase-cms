@@ -5,19 +5,24 @@
  * ends in an unhandled promise rejection.
  */
 import { Notice } from 'obsidian';
-import { asCmsError } from '../core/errors';
+import { asCmsError, type CmsError } from '../core/errors';
 import type { LogArea } from '../core/settings/types';
 import { logger } from '../log/logger';
 import { errorData } from '../log/record';
 
-/** Runs `fn`; on failure logs it and shows its message. Resolves to the result, or undefined after a failure. */
-export async function runAction<T>(area: LogArea, action: string, fn: () => Promise<T> | T): Promise<T | undefined> {
+/**
+ * Runs `fn`; on failure logs it and shows its message: in a notice, or through `shown` when the caller
+ * shows it on a page of its own (the website preview's status page). Resolves to the result, or
+ * undefined after a failure.
+ */
+export async function runAction<T>(area: LogArea, action: string, fn: () => Promise<T> | T, shown?: (err: CmsError) => void): Promise<T | undefined> {
 	try {
 		return await fn();
 	} catch (e) {
 		const err = asCmsError(e, action);
 		logger(area).error('{action} failed: {reason}', { action, reason: err.message, code: err.code, ...err.context, error: errorData(err), notified: true });
-		new Notice(err.userMessage);
+		if (shown === undefined) new Notice(err.userMessage);
+		else shown(err);
 		return undefined;
 	}
 }

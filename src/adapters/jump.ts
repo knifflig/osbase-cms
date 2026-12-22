@@ -9,7 +9,7 @@
  *    `deviceName`, `lastSyncTime`;
  *  - `plugin.connection.client`: the supabase-js client Jump signs in with (null while signed out;
  *    autoRefreshToken on). Used: `auth.getSession()`, of whose session only `access_token` and
- *    `expires_at` are read, and `rpc('cms_note_paths')`.
+ *    `expires_at` are read, `rpc('cms_note_paths')` and `rpc('cms_shell')` (the setup helper's database check).
  * Never read: Jump's stored access token secret, its password and the session's refresh token. The
  * access token goes only into the preview frame's fragment and is never logged or stored; the email is
  * only shown in the settings, never logged.
@@ -17,6 +17,7 @@
 import type { App } from 'obsidian';
 import { NoteLookupError } from '../core/errors';
 import { type NotePathRow, noteRows } from '../core/website/lookup';
+import type { ShellAnswer } from '../core/website/setup';
 
 export const JUMP_ID = 'supabase-jump';
 
@@ -89,6 +90,11 @@ function jumpClient(app: App): JumpClient | null {
 	return typeof c.auth?.getSession === 'function' && typeof c.rpc === 'function' ? (client as JumpClient) : null;
 }
 
+/** Whether Jump has a client to call the database with (it has none while signed out). */
+export function hasJumpClient(app: App): boolean {
+	return jumpClient(app) !== null;
+}
+
 /** The access token of Jump's sign-in and when it expires (seconds since 1970, as Supabase has it). */
 export interface JumpToken {
 	accessToken: string;
@@ -131,4 +137,20 @@ export async function readNotePaths(app: App, site: string): Promise<NotePathRow
 	}
 	if (answer.error !== null && answer.error !== undefined) throw new NoteLookupError(site, answer.error);
 	return noteRows(answer.data);
+}
+
+/**
+ * The answer of `public.cms_shell(site)` through Jump's signed-in client, as it came (data or error, for
+ * src/core/website/setup.ts to read); null when Jump is not signed in. A call that throws (offline, a
+ * client being torn down) is an answer with that error: the setup helper says it could not reach the database.
+ */
+export async function readShell(app: App, site: string): Promise<ShellAnswer | null> {
+	const client = jumpClient(app);
+	if (client === null) return null;
+	try {
+		const answer = await client.rpc('cms_shell', { p_site: site });
+		return { data: answer.data ?? null, error: answer.error ?? null };
+	} catch (e) {
+		return { data: null, error: e };
+	}
 }

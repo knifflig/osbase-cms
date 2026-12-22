@@ -14,22 +14,40 @@
  * preview (WebsitePreview.isolated); a view never changes it, however slow its page. Desktop frames load
  * from the local server, an origin of their own, and keep it: the website's sign-in lives in its storage.
  *
+ * When the website can't show the note, a status page (./status.ts) takes the frame's place: the setup
+ * helper while SupaBase Jump or the database is not set up (checked live: on open, on Check again, when
+ * Jump's state changes and every SETUP_RECHECK_MS while the page is open; it loads the website by itself
+ * once every step is done), "not on the website" for a note without an address, and "can't load" when
+ * the website could not be loaded. A loaded frame stays loaded behind a page, hidden.
+ *
  * Built on Obsidian's ItemView with an iframe; checked and not used: the core plugin Web viewer (no way
  * to set only the fragment, a second tab per page, and not on every phone).
  */
 import { ItemView, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
-import { updateLeafHeader } from '../../adapters/internals';
+import { openSettingsTab, updateLeafHeader } from '../../adapters/internals';
+import { hasJumpClient, JUMP_ID } from '../../adapters/jump';
+import type { CmsError } from '../../core/errors';
+import type { AbsentReason } from '../../core/website/absent';
 import { FRAME_SANDBOX, OPAQUE_SANDBOX, pageTitle, routeMessage } from '../../core/website/preview';
+import type { SetupFix, SetupProgress, SetupStepId } from '../../core/website/setup';
 import { type AppConfig, configFragment, frameFragment } from '../../core/website/url';
+import { checkNote } from '../../features/check/check';
+import { FindingsModal } from '../../features/check/findings-modal';
+import { absenceOf } from '../../features/website/absent';
 import type { FrameSource } from '../../features/website/preview';
 import { logger } from '../../log/logger';
 import type OsbaseCmsPlugin from '../../main';
 import { action, runAction } from '../action';
+import { ABSENT_ICON, absentText, renderSetup, renderStatus, setupLiveText, type StatusButton } from './status';
 
 export const WEBSITE_VIEW = 'osbase-cms-website';
 
 const log = logger('website');
 
+/** How often the setup helper looks whether SupaBase Jump's state changed (no database call). */
+export const SETUP_WATCH_MS = 2000;
+/** How often the setup helper checks again while it is open, the database included. */
+export const SETUP_RECHECK_MS = 15_000;
 
 export interface WebsiteViewState {
 	/** The note (vault path) the preview was opened for, or last followed. */
@@ -67,6 +85,19 @@ export class WebsiteView extends ItemView {
 	/** A route message came from the current frame. */
 	private heard = false;
 	private stopMessages: (() => void) | null = null;
+	/** The note shown as "not on the website" (it has no address), or null. */
+	private absent: string | null = null;
+	/** The status page's element, while one is shown. */
+	private statusEl: HTMLElement | null = null;
+	/** The setup helper is shown: its watch runs, and a check that finds every step done loads the website. */
+	private setupShown = false;
+	private setupKey = '';
+	/** The setup helper's Check again: busy while a check runs. */
+	private checkButton: HTMLElement | null = null;
+	/** The steps done when the setup helper was drawn last (null: not drawn yet). */
+	private setupDone: SetupStepId[] | null = null;
+	private checking: Promise<void> | null = null;
+	private stopWatch: (() => void) | null = null;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -104,6 +135,7 @@ export class WebsiteView extends ItemView {
 
 	protected onClose(): Promise<void> {
 		this.run++;
+		this.unwatchSetup();
 		this.stopConfig?.();
 		this.stopConfig = null;
 		this.stopMessages?.();
@@ -120,35 +152,52 @@ export class WebsiteView extends ItemView {
 		const s = (typeof state === 'object' && state !== null ? state : {}) as Partial<WebsiteViewState>;
 		if (typeof s.file === 'string') this.file = s.file;
 		if (s.beside === true) this.beside = true;
-		const address = typeof s.address === 'string' && s.address !== '' ? s.address : this.file !== null ? await this.plugin.website.addressOf(this.file) : this.plugin.website.home();
-		await this.show(address);
+		if (typeof s.address === 'string' && s.address !== '') await this.show(s.address);
+		else if (this.file !== null) await this.follow(this.file);
+		else await this.show(this.plugin.website.home());
 		await super.setState(state, result);
 	}
 
-	/** Follows a note: its page, or the home page when it has none. */
+	/** Follows a note: its page, or a page that says why it has none. */
 	async follow(file: string): Promise<void> {
 		this.file = file;
 		const address = await this.plugin.website.addressOf(file);
 		// another note was opened while this one's address was looked up: that one wins
 		if (this.file !== file) return;
-		await this.show(address);
+		if (address === null) await this.showAbsent(file);
+		else await this.show(address);
 	}
 
 	/** Shows an address: moves the loaded frame, or loads one (a load in progress shows the latest address). */
 	async show(address: string): Promise<void> {
 		this.address = address;
+		this.absent = null;
 		if (this.loading !== null) return this.loading;
 		if (this.frame !== null) {
+			this.hideStatus();
 			this.go(address);
 			return;
 		}
 		await this.startLoad();
 	}
 
-	/** Loads the frame again from the start (new build, new configuration). */
+	/** A note without an address: the page that says why (after the setup helper, if setup is not done). */
+	private async showAbsent(file: string): Promise<void> {
+		this.absent = file;
+		this.address = null;
+		if (this.loading !== null) return this.loading;
+		if (this.frame !== null) {
+			this.renderAbsent(file);
+			return;
+		}
+		await this.startLoad();
+	}
+
+	/** Loads again from the start (new build, new configuration); a note without an address is looked up again. */
 	async reload(): Promise<void> {
 		this.release();
-		await this.startLoad();
+		if (this.absent !== null) await this.follow(this.absent);
+		else await this.startLoad();
 	}
 
 	private startLoad(): Promise<void> {
@@ -161,22 +210,37 @@ export class WebsiteView extends ItemView {
 
 	private async loadFrame(): Promise<void> {
 		const run = ++this.run;
-		const got = await runAction('website', 'Show on website', async () => ({ source: await this.plugin.website.source(), config: await this.plugin.website.config() }));
+		this.unwatchSetup();
+		const progress = await this.plugin.website.setup.check();
+		if (run !== this.run) return;
+		if (!progress.ready) {
+			this.renderSetupPage(progress);
+			this.watchSetup();
+			return;
+		}
+		if (this.absent !== null) {
+			this.renderAbsent(this.absent);
+			return;
+		}
+		let failure: CmsError | null = null;
+		const got = await runAction('website', 'Show on website', async () => ({ source: await this.plugin.website.source(), config: await this.plugin.website.config() }), (e) => (failure = e));
 		if (run !== this.run) {
 			got?.source?.release();
 			return;
 		}
-		this.contentEl.empty();
 		if (got === undefined || got.source === null) {
-			this.contentEl.createDiv({ cls: 'osbase-cms-website-empty', text: 'The website could not be shown. Reload to try again.' });
+			this.renderError(failure);
 			return;
 		}
+		this.contentEl.empty();
+		this.statusEl = null;
 		this.release();
 		this.source = got.source;
 		this.config = got.config;
 		const opaque = got.source.opaque;
 		const frame = this.contentEl.createEl('iframe', { attr: { sandbox: opaque ? OPAQUE_SANDBOX : FRAME_SANDBOX, title: 'Website preview' } });
 		const address = this.address ?? this.plugin.website.home();
+		this.address = address;
 		this.heard = false;
 		this.shown = address;
 		frame.src = `${got.source.base}${frameFragment(address, got.config)}`;
@@ -215,7 +279,11 @@ export class WebsiteView extends ItemView {
 	private async renew(config: AppConfig): Promise<void> {
 		const had = this.config?.accessToken !== undefined;
 		const has = config.accessToken !== undefined;
-		if (this.frame === null) return;
+		if (this.frame === null) {
+			// the setup helper waits for the sign-in
+			if (this.setupShown) await this.recheck(false);
+			return;
+		}
 		if (had !== has) {
 			log.debug('SupaBase Jump signed {how}: the website preview reloads.', { how: has ? 'in' : 'out' });
 			await this.reload();
@@ -254,5 +322,152 @@ export class WebsiteView extends ItemView {
 		if (title === this.title) return;
 		this.title = title;
 		updateLeafHeader(this.leaf);
+	}
+
+	// --- the status page ------------------------------------------------------------------------
+
+	/** The element a status page is drawn in: the frame, if loaded, is hidden behind it. */
+	private statusHost(): HTMLElement {
+		this.frame?.toggle(false);
+		// without a loaded frame the page is all there is (a frame given up by reload goes too)
+		if (this.frame === null) {
+			this.contentEl.empty();
+			this.statusEl = null;
+		}
+		this.statusEl ??= this.contentEl.createDiv({ cls: 'osbase-cms-website-status' });
+		this.setupShown = false;
+		return this.statusEl;
+	}
+
+	private hideStatus(): void {
+		this.unwatchSetup();
+		this.statusEl?.remove();
+		this.statusEl = null;
+		this.frame?.toggle(true);
+	}
+
+	private renderError(error: CmsError | null): void {
+		renderStatus(this.statusHost(), 'error', {
+			icon: 'cloud-off',
+			title: "The website can't load",
+			text: error?.userMessage ?? 'Try again in a moment.',
+			buttons: [{ text: 'Try again', icon: 'refresh-cw', cta: true, run: action('website', 'Reload website', () => this.reload()) }],
+		});
+	}
+
+	private renderAbsent(path: string): void {
+		const { app, settings } = this.plugin;
+		const { reason, date } = absenceOf(app, settings, path);
+		const signedIn = hasJumpClient(app);
+		const name = app.vault.getFileByPath(path)?.basename ?? path.replace(/^.*\//, '').replace(/\.md$/i, '');
+		const main = this.absentAction(reason, signedIn, path);
+		const home: StatusButton = { text: 'Home page', icon: 'home', run: action('website', 'Show home page', () => this.show(this.plugin.website.home())) };
+		renderStatus(this.statusHost(), 'absent', { icon: ABSENT_ICON[reason], title: name, text: absentText(reason, date, signedIn), buttons: main === null ? [{ ...home, cta: true }] : [main, home] });
+		this.setTitle();
+	}
+
+	/** The one action that helps with a reason, if there is one. */
+	private absentAction(reason: AbsentReason, signedIn: boolean, path: string): StatusButton | null {
+		const { app } = this.plugin;
+		const again = (text: string): StatusButton => ({ text, icon: 'refresh-cw', cta: true, run: action('website', 'Check again', () => this.follow(path)) });
+		switch (reason) {
+			case 'outside':
+			case 'unregistered':
+			case 'no-page':
+				return { text: 'Open CMS settings', icon: 'settings', cta: true, run: action('website', 'Open CMS settings', () => openSettingsTab(app, this.plugin.manifest.id)) };
+			case 'draft':
+				return signedIn ? again('Show the draft') : { text: 'Open SupaBase Jump settings', icon: 'log-in', cta: true, run: action('website', 'Open SupaBase Jump settings', () => openSettingsTab(app, JUMP_ID)) };
+			case 'issues':
+				return {
+					text: 'Show issues',
+					icon: 'list-checks',
+					cta: true,
+					run: action('website', 'Show issues', () => {
+						const file = app.vault.getFileByPath(path);
+						if (file !== null) new FindingsModal(app, `Check: ${file.basename}`, checkNote(app, file, this.plugin.settings)).open();
+					}),
+				};
+			case 'not-synced':
+				return again('Check again');
+			case 'scheduled':
+			case 'expired':
+				return null;
+		}
+	}
+
+	private renderSetupPage(progress: SetupProgress, live?: string, focus = false): void {
+		const before = this.setupDone;
+		const host = this.statusHost();
+		this.setupShown = true;
+		this.setupKey = JSON.stringify(progress.steps);
+		this.setupDone = progress.steps.filter((s) => s.status === 'done').map((s) => s.id);
+		const fresh = before === null ? [] : this.setupDone.filter((id) => !before.includes(id));
+		const { check } = renderSetup(host, progress, { fix: (f) => void this.fix(f), check: () => void this.recheck(true) }, { live, fresh });
+		this.checkButton = check;
+		if (focus) check.focus();
+	}
+
+	private async fix(fix: SetupFix): Promise<void> {
+		await runAction('website', 'Set up the website', () => this.plugin.website.setup.fix(fix));
+		await this.recheck(false);
+	}
+
+	/**
+	 * Checks the steps again while the setup helper is shown: redraws it when something changed (always
+	 * after Check again, which says the result), loads the website when every step is done.
+	 */
+	private recheck(manual: boolean): Promise<void> {
+		this.checking ??= this.checkNow(manual).finally(() => {
+			this.checking = null;
+		});
+		return this.checking;
+	}
+
+	private async checkNow(manual: boolean): Promise<void> {
+		if (!this.setupShown) return;
+		const run = this.run;
+		const busy = manual ? this.checkButton : null;
+		busy?.addClass('is-checking');
+		busy?.setAttr('aria-busy', 'true');
+		const progress = await this.plugin.website.setup.check();
+		busy?.removeClass('is-checking');
+		busy?.setAttr('aria-busy', 'false');
+		if (!this.setupShown || run !== this.run) return;
+		if (progress.ready) {
+			this.unwatchSetup();
+			this.setupShown = false;
+			log.debug('Every setup step is done: the website preview loads.');
+			if (this.absent !== null) await this.follow(this.absent);
+			else await this.startLoad();
+			return;
+		}
+		if (manual || JSON.stringify(progress.steps) !== this.setupKey) this.renderSetupPage(progress, setupLiveText(progress), manual);
+	}
+
+	/** While the setup helper is open: checks again when Jump's state changes, the window gets the focus, and now and then. */
+	private watchSetup(): void {
+		this.unwatchSetup();
+		const win = hostWindow(this.contentEl);
+		let key = this.plugin.website.setup.localKey();
+		let last = Date.now();
+		const timer = win.setInterval(() => {
+			const now = this.plugin.website.setup.localKey();
+			if (now !== key || Date.now() - last >= SETUP_RECHECK_MS) {
+				key = now;
+				last = Date.now();
+				void this.recheck(false);
+			}
+		}, SETUP_WATCH_MS);
+		const onFocus = () => void this.recheck(false);
+		win.addEventListener('focus', onFocus);
+		this.stopWatch = () => {
+			win.clearInterval(timer);
+			win.removeEventListener('focus', onFocus);
+		};
+	}
+
+	private unwatchSetup(): void {
+		this.stopWatch?.();
+		this.stopWatch = null;
 	}
 }

@@ -48,8 +48,11 @@ const ROWS = [
 ];
 
 /** A stand-in for SupaBase Jump: its settings and its signed-in client. */
-function jump(o: { token?: string | null; expires?: number; rows?: unknown; rpcError?: unknown; signedIn?: boolean } = {}) {
-	const state = { token: o.token === undefined ? 'tok-1' : o.token, expires: o.expires ?? 2_000_000_000, rows: o.rows ?? ROWS, rpcError: o.rpcError ?? null, rpcCalls: 0, sessionCalls: 0 };
+/** What cms_shell answers for a set-up site (supabase/versions/cms.vN.sql). */
+export const SHELL = { sites: [{ site: 'crumb-co', lang: 'en', main: true, home_path: '/en/' }], menus: [], theme_css: '', live: false, api_version: '2.2' };
+
+function jump(o: { token?: string | null; expires?: number; rows?: unknown; rpcError?: unknown; signedIn?: boolean; shell?: { data: unknown; error: unknown } } = {}) {
+	const state = { token: o.token === undefined ? 'tok-1' : o.token, expires: o.expires ?? 2_000_000_000, rows: o.rows ?? ROWS, rpcError: o.rpcError ?? null, rpcCalls: 0, sessionCalls: 0, shell: o.shell ?? { data: SHELL as unknown, error: null as unknown }, shellCalls: 0 };
 	const client = {
 		auth: {
 			getSession: async () => {
@@ -58,6 +61,11 @@ function jump(o: { token?: string | null; expires?: number; rows?: unknown; rpcE
 			},
 		},
 		rpc: async (fn: string, args: Record<string, unknown>) => {
+			if (fn === 'cms_shell') {
+				state.shellCalls++;
+				expect(args).toEqual({ p_site: 'crumb-co' });
+				return state.shell;
+			}
 			state.rpcCalls++;
 			expect(fn).toBe('cms_note_paths');
 			expect(args).toEqual({ p_site: 'crumb-co' });
@@ -130,6 +138,12 @@ function phoneStore(app: MockApp) {
 /** A message to the window, as the frame's window posts it (only source and data matter). */
 function post(frame: El | null, data: unknown): void {
 	window.dispatchEvent(Object.assign(new Event('message'), { source: frame?.contentWindow ?? {}, data }));
+}
+
+/** Every text of a preview's content (what is still in it: the mock keeps removed elements, flagged). */
+function text(view: WebsiteView): string {
+	const walk = (e: El): string[] => (e.removed ? [] : [e.text, ...e.children.flatMap(walk)].filter((t) => t !== ''));
+	return walk(view.contentEl as unknown as El).join(' ');
 }
 
 /** A header button of a preview. */
@@ -221,7 +235,7 @@ describe('the configuration comes from SupaBase Jump', () => {
 });
 
 describe('note ↔ address', () => {
-	test('is read once, refreshed on a miss at most every 15 s; unknown notes show the home page', async ({ app, plugin }) => {
+	test('is read once, refreshed on a miss at most every 15 s; unknown notes have none', async ({ app, plugin }) => {
 		const j = jump();
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
 		let clock = 1_000_000;
@@ -230,7 +244,7 @@ describe('note ↔ address', () => {
 		expect(await plugin.website.noteAt('/en/posts/bread/')).toBe('content/posts/bread.md');
 		expect(j.state.rpcCalls).toBe(1);
 		// a miss within 15 s: no second request
-		expect(await plugin.website.addressOf('content/posts/new.md')).toBe('/en/');
+		expect(await plugin.website.addressOf('content/posts/new.md')).toBeNull();
 		expect(j.state.rpcCalls).toBe(1);
 		clock += 15_000;
 		j.state.rows = [...ROWS, { file_path: 'content/posts/new.md', path: '/en/posts/new', lang: 'en' }];
@@ -240,7 +254,7 @@ describe('note ↔ address', () => {
 		expect(j.state.rpcCalls).toBe(2);
 	});
 
-	test('an error keeps what was known; not signed in or no Jump: the home page', async ({ app, plugin, fileLog }) => {
+	test('an error keeps what was known; not signed in or no Jump: no address', async ({ app, plugin, fileLog }) => {
 		const j = jump();
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
 		let clock = 0;
@@ -256,9 +270,9 @@ describe('note ↔ address', () => {
 		await expect(readNotePaths(app as never, 'crumb-co')).rejects.toMatchObject({ code: 'website-lookup' });
 		app.enablePlugin('supabase-jump', '1.2.5', jump({ signedIn: false }).instance);
 		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() });
-		expect(await plugin.website.addressOf('content/posts/pretzels.md')).toBe('/en/');
+		expect(await plugin.website.addressOf('content/posts/pretzels.md')).toBeNull();
 		app.plugins.plugins['supabase-jump'] = undefined;
-		expect(await plugin.website.addressOf('content/posts/pretzels.md')).toBe('/en/');
+		expect(await plugin.website.addressOf('content/posts/pretzels.md')).toBeNull();
 		expect(await plugin.website.noteAt('/en/')).toBeNull();
 	});
 });
@@ -554,15 +568,21 @@ describe('Show on website', () => {
 		expect(shown(frame)).toBe(`${first.base}#/en/posts/bread`);
 		expect(frame.src).toMatch(/#\/en\/posts\/pretzels&cms=/);
 		expect(view!.getDisplayText()).toBe('bread');
-		// a note without an address: the home page
+		// a note without an address: a page that says why, the frame kept behind it
 		await note.openFile(files.other);
 		await settle();
-		expect(shown(frame)).toBe(`${first.base}#/en/`);
-		// the command again: the same split, revealed
+		expect(frame.isShown()).toBe(false);
+		expect(text(view!)).toContain("This note is a draft and hasn't reached the website yet.");
+		expect(view!.getDisplayText()).toBe('unknown');
+		expect(view!.getState()).toEqual({ file: 'content/posts/unknown.md', address: null, beside: true });
+		// the command again: the same split, revealed, the frame shown again
 		await note.openFile(files.pretzels);
 		await run('show-website-beside');
 		expect(app.workspace.made).toEqual(['tab', 'split:vertical']);
 		expect(app.workspace.revealed).toContain(view!.leaf);
+		expect(frameOf(view!)).toBe(frame);
+		expect(frame.isShown()).toBe(true);
+		expect(text(view!)).not.toContain('draft');
 		expect(shown(frame)).toBe(`${first.base}#/en/posts/pretzels`);
 	});
 
@@ -656,24 +676,23 @@ describe('Show on website', () => {
 		await openNote(app, files.pretzels);
 		await run('show-on-website');
 		const view = previews(app)[0]!;
-		const first = frameOf(view);
-		expect(parse(first.src).config['accessToken']).toBeUndefined();
+		// signed out: the setup helper asks for the sign-in
+		expect(text(view)).toContain('Sign in to SupaBase Jump.');
 		app.enablePlugin('supabase-jump', '1.2.5', jump().instance);
 		await plugin.website.refreshToken();
 		await settle();
 		const second = frameOf(view);
-		expect(second).not.toBe(first);
 		expect(parse(second.src)).toMatchObject({ address: '/en/posts/pretzels', config: { accessToken: 'tok-1' } });
 		// a renewed token on desktop: the frame's src with the same origin and path, the configuration alone
 		app.enablePlugin('supabase-jump', '1.2.5', jump({ token: 'tok-2' }).instance);
 		await plugin.website.refreshToken();
 		expect(frameOf(view)).toBe(second);
 		expect(shown(second)).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/#cms=[\w-]+$/);
-		// signed out: reloaded without a token
+		// signed out: reloaded, which shows the setup helper again
 		app.enablePlugin('supabase-jump', '1.2.5', jump({ token: null }).instance);
 		await plugin.website.refreshToken();
 		await settle();
-		expect(parse(frameOf(view).src).config['accessToken']).toBeUndefined();
+		expect(text(view)).toContain('Sign in to SupaBase Jump.');
 	});
 
 	test('Open website: the home page in a preview tab, reused', async ({ app, plugin, run }) => {
@@ -703,19 +722,19 @@ describe('Show on website', () => {
 		actionOf(view, 'Reload').click();
 		await settle();
 		expect(parse(frameOf(view).src).address).toBe('/en/posts/pretzels');
-		// the plugin unloaded while a load was under way: the view stays empty
+		// the plugin unloaded while a load was under way: the view says the website can't load
 		await plugin.website.stop();
 		await view.reload();
-		expect(((view).contentEl as unknown as El).allText().join(' ')).toContain('The website could not be shown');
+		expect(text(view)).toContain("The website can't load");
 	});
 
-	test('without SupaBase Jump: a notice says what to set up, the view says it could not show', async ({ app, plugin, run }) => {
+	test('without SupaBase Jump: the setup helper, no notice', async ({ app, plugin, run }) => {
 		fakeServer(plugin);
 		const files = await notes(app);
 		await openNote(app, files.home);
 		await run('show-on-website');
-		expect(Notice.shown.at(-1)).toContain('Install SupaBase Jump and finish its setup');
-		expect(((previews(app)[0]!).contentEl as unknown as El).allText().join(' ')).toContain('The website could not be shown');
+		expect(Notice.shown).toEqual([]);
+		expect(text(previews(app)[0]!)).toContain('Install SupaBase Jump');
 		expect(app.workspace.leaves.length).toBeGreaterThan(0);
 		// no note open at all: the preview beside, at home
 		app.workspace.leaves = [];
