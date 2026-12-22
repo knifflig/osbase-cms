@@ -38,6 +38,7 @@ export type ErrorCode =
 	| 'website-host'
 	| 'website-lookup'
 	| 'website-no-note'
+	| 'website-previews-off'
 	| 'website-download'
 	| 'website-checksum'
 	| 'website-unpack'
@@ -306,6 +307,15 @@ export class WebsiteNoNoteError extends CmsError {
 
 	constructor(address: string) {
 		super(`No note has the address ${address}.`, 'This page has no note in this vault. If it should, check that SupaBase Jump is signed in and has synced, then try again.', { address });
+	}
+}
+
+/** Open in browser found no local preview server: Previews are off (or the plugin is unloading). */
+export class WebsitePreviewsOffError extends CmsError {
+	readonly code = 'website-previews-off';
+
+	constructor() {
+		super('There is no local preview server to open the page from.', 'Turn Previews on to open the page in your browser.');
 	}
 }
 

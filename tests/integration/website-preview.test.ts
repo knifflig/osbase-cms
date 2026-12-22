@@ -18,11 +18,11 @@ import { fromBase64url } from '../../src/core/website/url';
 import { prepareBuild } from '../../src/features/website/build';
 import { WebsitePreview } from '../../src/features/website/preview';
 import { FRAME_SANDBOX, OPAQUE_SANDBOX } from '../../src/core/website/preview';
-import { WEBSITE_VIEW, WebsiteView } from '../../src/ui/views/website';
+import { BESIDE_CLASS, WEBSITE_VIEW, WebsiteView } from '../../src/ui/views/website';
 import { WebsitePlaces } from '../../src/ui/website';
 import OsbaseCmsPlugin from '../../src/main';
 import { expect, MANIFEST, settle, test } from '../fixtures';
-import { opened } from '../setup';
+import { opened, openTargets } from '../setup';
 import { DeferredView, type El, MarkdownView, type MockApp, Notice, Platform, requested, responses, type TFile, type WorkspaceLeaf } from '../mocks/obsidian';
 
 let tmp: string;
@@ -818,8 +818,13 @@ describe('the preview beside stays a preview', () => {
 	test('a pinned note on the left: the note opens in a new tab beside it, not in the preview\'s split', async ({ app, plugin, run }) => {
 		const { files, note, view } = await besideActive(app, plugin, run);
 		note.setPinned(true);
+		const told: Array<string | null> = [];
+		app.workspace.on('file-open', (f) => told.push((f as TFile | null)?.path ?? null));
 		await app.workspace.clickInExplorer(files.bread);
 		await settle();
+		// the new tab is made beside the pinned note without selecting it: no file-open for the pinned note
+		expect(app.workspace.made).toContain('in-parent:1');
+		expect(told).not.toContain('content/posts/pretzels.md');
 		// Obsidian put a tab into the preview's group: it is gone again, the preview is shown
 		expect(app.workspace.made).toContain('unpinned');
 		const group = (view.leaf as unknown as WorkspaceLeaf).parent;
@@ -839,6 +844,107 @@ describe('the preview beside stays a preview', () => {
 		expect(view.getState()).toMatchObject({ file: 'pages/home.md', address: '/en/' });
 	});
 
+	test('a tab the user put into the preview\'s tab group stays when it is selected; the preview follows it', async ({ app, plugin, run }) => {
+		const { files, note, view } = await besideActive(app, plugin, run);
+		const group = (view.leaf as unknown as WorkspaceLeaf).parent;
+		// a note tab in the preview's group, there at the last layout change (dragged there, say)
+		app.workspace.setActiveLeaf(note);
+		const mine = await openNote(app, files.bread);
+		mine.moveTo(group);
+		app.workspace.setActiveLeaf(note);
+		app.workspace.trigger('layout-change');
+		const before = app.workspace.opened.length;
+		// a plain tab switch: file-open fires for it
+		app.workspace.setActiveLeaf(mine);
+		await settle();
+		expect(mine.detached).toBe(false);
+		expect(group.children).toEqual([view.leaf, mine]);
+		expect((note.view as MarkdownView).file?.path).toBe('content/posts/pretzels.md');
+		expect(app.workspace.opened).toHaveLength(before);
+		expect(view.getState()).toMatchObject({ file: 'content/posts/bread.md', address: '/en/posts/bread' });
+	});
+
+	test('the preview dragged into the notes\' tab group: no redirects, the preview follows', async ({ app, plugin, run }) => {
+		const { files, note, view } = await besideActive(app, plugin, run);
+		const leaf = view.leaf as unknown as WorkspaceLeaf;
+		leaf.moveTo(note.parent);
+		app.workspace.trigger('layout-change');
+		const leaves = app.workspace.leaves.length;
+		// a Cmd/Ctrl-click while the preview is active: a new tab in the group the preview and the note share
+		await app.workspace.clickInExplorer(files.bread, { newTab: true });
+		await settle();
+		const tab = app.workspace.leaves.at(-1)!;
+		expect(app.workspace.leaves).toHaveLength(leaves + 1);
+		expect(tab.detached).toBe(false);
+		expect(tab.parent).toBe(note.parent);
+		expect((note.view as MarkdownView).file?.path).toBe('content/posts/pretzels.md');
+		// tab switches between them: nothing moves
+		app.workspace.setActiveLeaf(note);
+		app.workspace.setActiveLeaf(tab);
+		await settle();
+		expect(app.workspace.leaves).toHaveLength(leaves + 1);
+		expect(leaf.view).toBe(view);
+		expect(view.getState()).toMatchObject({ file: 'content/posts/bread.md', address: '/en/posts/bread' });
+	});
+
+	test('Cmd/Ctrl-click with the preview active: the note opens in a new tab beside the note\'s, which keeps its note', async ({ app, plugin, run }) => {
+		const { files, note, view } = await besideActive(app, plugin, run);
+		await app.workspace.clickInExplorer(files.bread, { newTab: true });
+		await settle();
+		const group = (view.leaf as unknown as WorkspaceLeaf).parent;
+		expect(group.children).toEqual([view.leaf]);
+		const tab = app.workspace.active!;
+		expect(tab).not.toBe(note);
+		// right after the note's tab, made there directly
+		expect(tab.parent.children).toEqual([note, tab]);
+		expect(app.workspace.made.at(-1)).toBe('in-parent:1');
+		expect((tab.view as MarkdownView).file?.path).toBe('content/posts/bread.md');
+		expect((note.view as MarkdownView).file?.path).toBe('content/posts/pretzels.md');
+		expect(view.getState()).toMatchObject({ file: 'content/posts/bread.md', address: '/en/posts/bread' });
+	});
+
+	test('a note opened while a redirect still looks up its page is followed', async ({ app, plugin, run }) => {
+		const { files, view } = await besideActive(app, plugin, run);
+		const pending = new Map<string, (a: string) => void>();
+		vi.spyOn(plugin.website, 'addressOf').mockImplementation((file: string) => new Promise((r) => pending.set(file, r)));
+		await app.workspace.clickInExplorer(files.bread, { newTab: true });
+		await settle();
+		// the redirect waits for bread's address; the user opens home meanwhile
+		expect(pending.has(files.bread.path)).toBe(true);
+		app.workspace.trigger('file-open', files.home);
+		await settle();
+		expect(view.file).toBe('pages/home.md');
+		pending.get(files.home.path)!('/en/');
+		pending.get(files.bread.path)!('/en/posts/bread');
+		await settle();
+		expect(view.getState()).toMatchObject({ file: 'pages/home.md', address: '/en/' });
+	});
+
+	test('in a pop-out window: a note opened into the preview\'s leaf goes to the note there, not to the main window\'s', async ({ app, plugin }) => {
+		const { files } = await ready(app, plugin);
+		const main = await openNote(app, files.pretzels);
+		// a pop-out window with a note and the preview beside it
+		const note = app.workspace.openPopoutLeaf();
+		await note.openFile(files.home);
+		app.workspace.setActiveLeaf(note);
+		await plugin.places!.showBeside(note as never);
+		await settle();
+		const view = previews(app)[0]!;
+		const leaf = view.leaf as unknown as WorkspaceLeaf;
+		expect(leaf.getContainer()).toBe(note.getContainer());
+		expect(leaf.getContainer()).not.toBe(app.workspace.rootSplit);
+		app.workspace.setActiveLeaf(main);
+		app.workspace.trigger('layout-change');
+		app.workspace.setActiveLeaf(leaf);
+		await leaf.openFile(files.bread);
+		await settle();
+		expect(leaf.view).toBeInstanceOf(WebsiteView);
+		expect((leaf.view as unknown as WebsiteView).getState()).toMatchObject({ file: 'content/posts/bread.md', beside: true });
+		expect((note.view as MarkdownView).file?.path).toBe('content/posts/bread.md');
+		expect((main.view as MarkdownView).file?.path).toBe('content/posts/pretzels.md');
+		expect(app.workspace.active).toBe(note);
+	});
+
 	test('"In the same tab" is unchanged: the preview tab navigates like any tab', async ({ app, plugin, run }) => {
 		const { files } = await ready(app, plugin);
 		plugin.settings.website.place = 'tab';
@@ -847,6 +953,8 @@ describe('the preview beside stays a preview', () => {
 		const view = note.view as unknown as WebsiteView;
 		expect(view.beside).toBe(false);
 		expect(view.navigation).toBe(true);
+		// its header keeps back and forward (back to the note)
+		expect((view.containerEl as unknown as El).hasClass(BESIDE_CLASS)).toBe(false);
 		const leaves = app.workspace.leaves.length;
 		await app.workspace.clickInExplorer(files.bread);
 		await settle();
@@ -866,8 +974,11 @@ describe('the preview beside stays a preview', () => {
 		const port = plugin.website.port!;
 		actionOf(view, 'Open in browser').click();
 		await settle();
-		// the local server's page in the hash router's form, no configuration, no token
+		// the local server's page in the hash router's form, no configuration, no token; to the default browser, not the Web viewer
 		expect(opened).toEqual([`http://127.0.0.1:${port}/#/en/posts/pretzels`]);
+		expect(openTargets).toEqual(['_external']);
+		// beside: the header's back and forward buttons are hidden (styles.css)
+		expect((view.containerEl as unknown as El).hasClass(BESIDE_CLASS)).toBe(true);
 		// a status page: the home page
 		await view.follow('content/posts/unknown.md');
 		await settle();
@@ -875,6 +986,12 @@ describe('the preview beside stays a preview', () => {
 		await settle();
 		expect(opened.at(-1)).toBe(`http://127.0.0.1:${port}/#/en/`);
 		expect(opened.join(' ')).not.toContain('tok-1');
+		// no local server (Previews off, or the plugin unloading): a notice says what to do, nothing opens
+		await plugin.website.stop();
+		actionOf(view, 'Open in browser').click();
+		await settle();
+		expect(opened).toHaveLength(2);
+		expect(Notice.shown.at(-1)).toBe('Turn Previews on to open the page in your browser.');
 	});
 
 	test('on a phone: no Open in browser', async ({ app, plugin, run }) => {

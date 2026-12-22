@@ -34,8 +34,9 @@ export class FakeStyleSheet {
 	}
 }
 
-/** URLs the plugin opened with window.open (Obsidian's plugin pages). */
+/** URLs the plugin opened with window.open (Obsidian's plugin pages), and the target of each. */
 export const opened: string[] = [];
+export const openTargets: Array<string | undefined> = [];
 
 /** The window's events (the website preview listens for the frame's messages on it). */
 const windowEvents = new EventTarget();
@@ -50,8 +51,9 @@ Object.assign(globalThis, {
 	Image: FakeImage,
 	CSSStyleSheet: FakeStyleSheet,
 	createFragment,
-	open: (url: string) => {
+	open: (url: string, target?: string) => {
 		opened.push(url);
+		openTargets.push(target);
 		return null;
 	},
 });
@@ -67,6 +69,7 @@ beforeEach(() => {
 	Modal.opened = [];
 	images.clear();
 	opened.length = 0;
+	openTargets.length = 0;
 });
 
 afterEach(() => {

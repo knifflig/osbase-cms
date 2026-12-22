@@ -162,8 +162,11 @@
 	overflow: hidden;
 }
 
-/* The preview's header has no back and forward buttons: the page moves inside the frame, not in the tab's history. */
-.workspace-leaf-content[data-type='osbase-cms-website'] .view-header-nav-buttons {
+/*
+ * The preview beside has no back and forward buttons in its header: the page moves inside the frame,
+ * and the tab has no history. A preview in a note's tab keeps them (back to the note).
+ */
+.workspace-leaf-content.osbase-cms-beside[data-type='osbase-cms-website'] .view-header-nav-buttons {
 	display: none;
 }
 

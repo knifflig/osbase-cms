@@ -268,13 +268,22 @@ The plugin shows the same build in its own view (`osbase-cms-website`, an iframe
 no preview at all: no globes, no commands, no frame, no local server. There is no ribbon icon: the globe
 is in each note's header.
 
-- **Header**: the title **osBase CMS Preview** (the tab shows the page's title), no back and forward
-  buttons, then **Open in browser** (desktop only), **Edit note** and **Reload**. **Open in browser**
-  opens `http://127.0.0.1:<port>/#<address>` in the default browser (the local server's `/config.json`
-  form, no token: what a visitor sees); while a status page shows, the home page.
+- **Header**: the title **osBase CMS Preview** (the tab shows the page's title), then **Open in
+  browser** (desktop only), **Edit note** and **Reload**. Beside the note there are no back and forward
+  buttons (class `osbase-cms-beside` on the view); a preview in the note's tab keeps them. **Open in
+  browser** opens `http://127.0.0.1:<port>/#<address>` in the browser with `window.open(url,
+  '_external')` (Obsidian hands that target to the default browser, never the Web viewer): the local
+  preview server, whose `/config.json` is in preview mode, without the token; it works only while
+  Obsidian runs. While a status page shows, the home page; with Previews off (no local server) a notice
+  asks to turn them on.
 - **Beside stays beside**: the preview beside the note has `navigation` off, so Obsidian never opens a
   file into it; a note opened from the file explorer, a link or the quick switcher goes to the note's
-  tab on the left (a new tab next to it when that one is pinned) and the preview follows it.
+  tab on the left (a new tab next to it when that one is pinned) and the preview follows it. A note an
+  open still puts where the preview is moves left: from the preview's own leaf (another plugin's
+  `openFile`) into the note's tab; from a tab Obsidian just made in the preview's tab group (Cmd/Ctrl-click
+  while the preview is active, every note tab pinned) into a new tab next to the note's. Tabs the user
+  put into the preview's tab group are never moved, and with such tabs there (the preview dragged among
+  the notes) nothing is. All of it in the preview's own window, also a pop-out.
 
 - **Where the build comes from**: `website-<version>.zip` of the plugin's version from the release of
   `knifflig/osbase-cms` (the app osBase CMS delivers), or of the repository set as a custom app

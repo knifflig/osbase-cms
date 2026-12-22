@@ -355,21 +355,41 @@ export class Workspace {
 	made: string[] = [];
 	/** The leaf made active last (setActiveLeaf, or setViewState with active: true). */
 	active: WorkspaceLeaf | null = null;
+	/** The main window's container (Workspace.rootSplit); a pop-out window has one of its own. */
+	rootSplit = new WorkspaceContainer();
 	/** The main area's first tab group; a split makes a new one, a new tab joins the active leaf's. */
-	rootGroup = new TabGroup();
+	rootGroup = new TabGroup(this.rootSplit);
+	/** The file the last file-open told (Obsidian's lastActiveFile). */
+	private lastActiveFile: TFile | null = null;
 	/** Counts activations: a leaf's activeTime, as Obsidian's. */
 	private clock = 0;
 	getLeaf(where?: 'tab' | 'split' | boolean, direction?: string): WorkspaceLeaf {
 		this.made.push(where === 'split' ? `split:${direction ?? ''}` : String(where ?? 'tab'));
-		const group = where === 'split' ? new TabGroup() : (this.active?.parent ?? this.rootGroup);
+		const near = this.active?.parent ?? this.rootGroup;
+		const group = where === 'split' ? new TabGroup(near.container) : near;
 		const leaf = new WorkspaceLeaf(this, group);
 		this.leaves.push(leaf);
 		return leaf;
 	}
 	/** As Obsidian's createLeafBySplit: a new leaf in a new tab group beside `leaf`. */
-	createLeafBySplit(_leaf: WorkspaceLeaf, direction = 'vertical', before = false): WorkspaceLeaf {
+	createLeafBySplit(near: WorkspaceLeaf, direction = 'vertical', before = false): WorkspaceLeaf {
 		this.made.push(`split:${direction}${before ? ':before' : ''}`);
-		const leaf = new WorkspaceLeaf(this, new TabGroup());
+		const leaf = new WorkspaceLeaf(this, new TabGroup(near.parent.container));
+		this.leaves.push(leaf);
+		return leaf;
+	}
+	/** As Obsidian's createLeafInParent (1.15): a new leaf at `index` of a tab group (past the end: last), made active. */
+	createLeafInParent(parent: TabGroup, index: number): WorkspaceLeaf {
+		this.made.push(`in-parent:${index}`);
+		const leaf = new WorkspaceLeaf(this, parent, index);
+		this.leaves.push(leaf);
+		this.setActiveLeaf(leaf);
+		return leaf;
+	}
+	/** As Obsidian's openPopoutLeaf: a new leaf in a tab group of a new pop-out window. */
+	openPopoutLeaf(): WorkspaceLeaf {
+		this.made.push('window');
+		const leaf = new WorkspaceLeaf(this, new TabGroup(new WorkspaceContainer()));
 		this.leaves.push(leaf);
 		return leaf;
 	}
@@ -379,38 +399,76 @@ export class Workspace {
 	 */
 	getUnpinnedLeaf(): WorkspaceLeaf {
 		let leaf = this.active !== null && !this.active.detached && this.active.canNavigate() ? this.active : null;
+		// it looks in the active leaf's window only
+		const container = this.active?.getContainer() ?? this.rootSplit;
+		const inside = this.leaves.filter((l) => !l.detached && !l.side && l.getContainer() === container);
 		if (leaf === null) {
-			for (const l of this.rootLeaves()) {
+			for (const l of inside) {
 				if (!l.canNavigate() || l.parent.current() !== l) continue;
 				if (leaf === null || leaf.activeTime < l.activeTime) leaf = l;
 			}
 		}
 		if (leaf === null) {
 			this.made.push('unpinned');
-			leaf = new WorkspaceLeaf(this, this.getMostRecentLeaf()?.parent ?? this.rootGroup);
+			leaf = new WorkspaceLeaf(this, this.mostRecent(inside)?.parent ?? this.rootGroup);
 			this.leaves.push(leaf);
 		}
 		this.setActiveLeaf(leaf);
 		return leaf;
 	}
-	/** A click on a file in the file explorer, as Obsidian's (1.15): getLeaf(false), openFile, the most recent leaf focused. */
-	async clickInExplorer(file: TFile): Promise<void> {
-		await this.getUnpinnedLeaf().openFile(file);
+	/**
+	 * A click on a file in the file explorer, as Obsidian's (1.15): getLeaf(false), or with Cmd/Ctrl
+	 * getLeaf(true) (a new tab in the most recent leaf's tab group, made active as with "Focus new
+	 * tabs"), openFile, the most recent leaf focused.
+	 */
+	async clickInExplorer(file: TFile, o: { newTab?: boolean } = {}): Promise<void> {
+		let leaf: WorkspaceLeaf;
+		if (o.newTab === true) {
+			this.made.push('tab');
+			const group = this.getMostRecentLeaf()?.parent ?? this.rootGroup;
+			leaf = new WorkspaceLeaf(this, group);
+			this.leaves.push(leaf);
+			this.setActiveLeaf(leaf);
+		} else leaf = this.getUnpinnedLeaf();
+		await leaf.openFile(file);
 		const recent = this.getMostRecentLeaf();
 		if (recent !== null) this.setActiveLeaf(recent, { focus: true });
 	}
-	getMostRecentLeaf(): WorkspaceLeaf | null {
-		return this.active ?? this.leaves.find((l) => !l.detached) ?? null;
+	/** The visible leaf (its group's current tab) with the highest activeTime, else the first. */
+	private mostRecent(leaves: WorkspaceLeaf[]): WorkspaceLeaf | null {
+		let found: WorkspaceLeaf | null = null;
+		for (const l of leaves) if (l.parent.current() === l && (found === null || found.activeTime < l.activeTime)) found = l;
+		return found ?? leaves[0] ?? null;
 	}
+	/** As Obsidian's (1.15): of the main area and the pop-out windows (not the sidebars). */
+	getMostRecentLeaf(): WorkspaceLeaf | null {
+		return this.mostRecent(this.leaves.filter((l) => !l.detached && !l.side));
+	}
+	/**
+	 * As Obsidian's (1.15): makes a leaf active (again: nothing), then active-leaf-change and, when the
+	 * active file changed, file-open (Obsidian runs both on the next tick; here at once).
+	 */
 	setActiveLeaf(leaf: WorkspaceLeaf, _o?: { focus?: boolean }): void {
+		if (this.active === leaf) return;
 		this.active = leaf;
 		leaf.activeTime = ++this.clock;
+		this.activeLeafEvents();
+	}
+	/** As Obsidian's activeLeafEvents: the active file is the active leaf's, or, for a view without navigation, the most recent navigable leaf's. */
+	activeLeafEvents(): void {
+		this.trigger('active-leaf-change', this.active);
+		let from = this.active !== null && this.active.view?.navigation !== false ? this.active : null;
+		if (from === null) for (const l of this.leaves) if (!l.detached && (l.view?.navigation ?? true) && (from === null || from.activeTime < l.activeTime)) from = l;
+		const file = from?.view instanceof MarkdownView ? from.view.file : null;
+		if (file === this.lastActiveFile) return;
+		this.lastActiveFile = file;
+		this.trigger('file-open', file);
 	}
 	iterateAllLeaves(cb: (leaf: WorkspaceLeaf) => unknown): void {
 		for (const l of [...this.leaves]) if (!l.detached) cb(l);
 	}
 	private rootLeaves(): WorkspaceLeaf[] {
-		return this.leaves.filter((l) => !l.detached && !l.side);
+		return this.leaves.filter((l) => !l.detached && !l.side && l.getContainer() === this.rootSplit);
 	}
 	/** The leaves of the main area (not the sidebars). */
 	iterateRootLeaves(cb: (leaf: WorkspaceLeaf) => unknown): void {
@@ -453,8 +511,12 @@ export class Workspace {
 	}
 }
 
+/** A window's container: the main window's (rootSplit) or a pop-out window's. */
+export class WorkspaceContainer {}
+
 /** A tab group: its leaves; the current tab is the one made active last. */
 export class TabGroup {
+	constructor(readonly container: WorkspaceContainer = new WorkspaceContainer()) {}
 	get children(): WorkspaceLeaf[] {
 		return this.members.filter((l) => !l.detached);
 	}
@@ -476,12 +538,26 @@ export class WorkspaceLeaf {
 	/** Header redraws (updateHeader, internal). */
 	headerUpdates = 0;
 	parent: TabGroup;
+	/** As Obsidian's leaf.history: the states it went back from (a new leaf has none). */
+	history = { backHistory: [] as unknown[], forwardHistory: [] as unknown[] };
 	constructor(
 		private workspace?: Workspace,
 		parent?: TabGroup,
+		index = -1,
 	) {
 		this.parent = parent ?? workspace?.rootGroup ?? new TabGroup();
-		this.parent.members.push(this);
+		if (index < 0 || index >= this.parent.members.length) this.parent.members.push(this);
+		else this.parent.members.splice(index, 0, this);
+	}
+	/** As Obsidian's: the window (root or pop-out) the leaf is in. */
+	getContainer(): WorkspaceContainer {
+		return this.parent.container;
+	}
+	/** Moves the leaf into another tab group (a drag of its tab). */
+	moveTo(group: TabGroup): void {
+		this.parent.members = this.parent.members.filter((l) => l !== this);
+		this.parent = group;
+		group.members.push(this);
 	}
 	/** As Obsidian's: a view with navigation in a leaf not pinned. */
 	canNavigate(): boolean {
@@ -494,6 +570,8 @@ export class WorkspaceLeaf {
 	async setViewState(vs: { type: string; state?: Record<string, unknown>; active?: boolean }): Promise<void> {
 		const ws = this.workspace;
 		const same = this.view?.getViewType() === vs.type && vs.type !== 'markdown';
+		// a leaf that showed something keeps it in its history (back)
+		if (this.view !== null && !(this.view instanceof EmptyView)) this.history.backHistory.push(this.getViewState());
 		if (!same) {
 			const old = this.view;
 			if (old !== null) await (old as unknown as { onClose: () => Promise<void> }).onClose();
@@ -506,14 +584,15 @@ export class WorkspaceLeaf {
 			await (this.view as unknown as { onOpen: () => Promise<void> }).onOpen();
 		}
 		if (ws !== undefined && !ws.leaves.includes(this)) ws.leaves.push(this);
-		if (vs.active === true && ws !== undefined) ws.active = this;
 		await (this.view as unknown as { setState: (s: unknown, r: unknown) => Promise<void> }).setState(vs.state ?? {}, { history: false });
+		if (vs.active === true && ws !== undefined) ws.setActiveLeaf(this);
 	}
 	async openFile(f: TFile): Promise<void> {
 		if (this.workspace?.failOpen === true) throw new Error('No view for this file');
 		this.workspace?.opened.push(f.path);
 		await this.setViewState({ type: 'markdown', state: { file: f.path } });
-		this.workspace?.trigger('file-open', f);
+		// as Obsidian's: file-open only when the active file changed
+		if (this.workspace !== undefined && this.workspace.active === this) this.workspace.activeLeafEvents();
 	}
 	updateHeader(): void {
 		this.headerUpdates++;
@@ -673,6 +752,10 @@ export class El {
 	}
 	removeClass(...c: string[]): void {
 		for (const x of c) this.classes.delete(x);
+	}
+	toggleClass(c: string, on: boolean): void {
+		if (on) this.classes.add(c);
+		else this.classes.delete(c);
 	}
 	hasClass(c: string): boolean {
 		return this.classes.has(c);

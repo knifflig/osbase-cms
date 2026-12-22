@@ -18,6 +18,8 @@
  *  - `app.plugins.enablePluginAndSave(id)`: turns a plugin on and keeps it on, as the switch in
  *    Settings → Community plugins does (the setup helper's "Turn on").
  *  - `app.setting.open()` / `app.setting.openTabById(id)`: opens the settings at a plugin's tab.
+ *  - `leaf.history.backHistory`: the states a tab can go back to; a tab Obsidian has just made has none.
+ *  - `leaf.parent.children`: the tabs of a tab group, to put a new tab right after one of them.
  */
 import type { App, View, WorkspaceLeaf } from 'obsidian';
 import { InternalApiError, PluginEnableError, PluginSetupError } from '../core/errors';
@@ -133,6 +135,21 @@ export async function configurePlugin(app: App, id: string, patch: Json, shownNa
 export function updateLeafHeader(leaf: WorkspaceLeaf): void {
 	const update = (leaf as unknown as { updateHeader?: unknown }).updateHeader;
 	if (typeof update === 'function') update.call(leaf);
+}
+
+/**
+ * Whether a tab has nothing to go back to (`leaf.history.backHistory` empty, internal, checked in
+ * 1.15.1): a tab Obsidian has just made for a file has none. False when this Obsidian has no history.
+ */
+export function hasNoBackHistory(leaf: WorkspaceLeaf): boolean {
+	const back = (leaf as unknown as { history?: { backHistory?: unknown } }).history?.backHistory;
+	return Array.isArray(back) && back.length === 0;
+}
+
+/** A tab's place in its tab group (`leaf.parent.children`, internal, checked in 1.15.1); -1 when unknown. */
+export function tabIndex(leaf: WorkspaceLeaf): number {
+	const children = (leaf.parent as unknown as { children?: unknown }).children;
+	return Array.isArray(children) ? children.indexOf(leaf) : -1;
 }
 
 /** Sets the title in a view's header, not the tab's (nothing when this Obsidian has none). */

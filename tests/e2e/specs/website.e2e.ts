@@ -177,7 +177,7 @@ describe('Show on website', function () {
 		await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('markdown').forEach((l) => l.setPinned(false)));
 	});
 
-	it('the header: "osBase CMS Preview", no back and forward; Open in browser opens the page on the local server', async function () {
+	it('the header: "osBase CMS Preview", no back and forward beside (a preview in the tab keeps them); Open in browser opens the page on the local server', async function () {
 		await browser.executeObsidianCommand('osbase-cms:show-on-website');
 		const p = await waitForPreview((x) => x.src.includes('#/en/welcome'));
 		const header = await browser.executeObsidian(({ app }) => {
@@ -200,8 +200,8 @@ describe('Show on website', function () {
 		const url = await browser.executeObsidian(async ({ app }) => {
 			const urls: string[] = [];
 			const open = window.open;
-			window.open = (u?: string | URL) => {
-				urls.push(String(u));
+			window.open = (u?: string | URL, target?: string) => {
+				urls.push(`${target ?? ''} ${String(u)}`);
 				return null;
 			};
 			try {
@@ -212,7 +212,21 @@ describe('Show on website', function () {
 			}
 			return urls[0] ?? null;
 		});
-		expect(url).toBe(`${p.src.slice(0, p.src.indexOf('#'))}#/en/welcome`);
+		// the target _external: Obsidian hands it to the default browser, not to the core Web viewer
+		expect(url).toBe(`_external ${p.src.slice(0, p.src.indexOf('#'))}#/en/welcome`);
+		// a preview in the note's tab keeps back and forward: back is the note
+		await browser.executeObsidian(({ app }) => app.workspace.detachLeavesOfType('osbase-cms-website'));
+		await browser.executeObsidianCommand('osbase-cms:switch-website-tab');
+		const tab = await waitForPreview((x) => x.src.includes('#/en/welcome'));
+		expect(tab.beside).toBe(false);
+		const nav = await browser.executeObsidian(({ app }) => {
+			const el = app.workspace.getLeavesOfType('osbase-cms-website')[0]?.view.containerEl.querySelector<HTMLElement>('.view-header-nav-buttons');
+			return el === null || el === undefined ? 'none' : getComputedStyle(el).display;
+		});
+		expect(nav).not.toBe('none');
+		// back to the note, for the next test
+		await browser.executeObsidianCommand('osbase-cms:switch-website-tab');
+		await browser.waitUntil(async () => (await activeNote()) === 'Welcome.md', { timeout: 10_000 });
 	});
 
 	it('Edit note: opens the note of the page shown in the notes\' tab', async function () {

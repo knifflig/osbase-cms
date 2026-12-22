@@ -36,7 +36,7 @@
 import { ItemView, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { openSettingsTab, setViewHeaderTitle, updateLeafHeader } from '../../adapters/internals';
 import { usesLocalServer } from '../../adapters/website-host';
-import type { CmsError } from '../../core/errors';
+import { type CmsError, WebsitePreviewsOffError } from '../../core/errors';
 import { locate } from '../../core/location/locate';
 import type { AbsentReason } from '../../core/website/absent';
 import { FRAME_SANDBOX, OPAQUE_SANDBOX, pageTitle, routeMessage } from '../../core/website/preview';
@@ -56,6 +56,9 @@ export const WEBSITE_VIEW = 'osbase-cms-website';
 
 /** The title in the preview's header (the tab shows the page's title). */
 export const HEADER_TITLE = 'osBase CMS Preview';
+
+/** On the view's container of the preview beside (styles.css hides its back and forward buttons). */
+export const BESIDE_CLASS = 'osbase-cms-beside';
 
 const log = logger('website');
 
@@ -235,6 +238,8 @@ export class WebsiteView extends ItemView {
 		if (s.beside === true) this.beside = true;
 		// beside, the preview stays one: Obsidian opens no file into a view without navigation (src/ui/website.ts)
 		this.navigation = !this.beside;
+		// beside, its header has no back and forward buttons (styles.css): the page moves in the frame, and the tab has no history
+		this.containerEl.toggleClass(BESIDE_CLASS, this.beside);
 		if (this.revertIfOff()) {
 			await super.setState(state, result);
 			return;
@@ -291,17 +296,20 @@ export class WebsiteView extends ItemView {
 	}
 
 	/**
-	 * Opens the page shown in the system's browser (desktop): the local server's address in the hash
-	 * router's form, without the access token, so the browser shows what a visitor sees; the home page
-	 * while a status page is shown. Obsidian hands an http URL from window.open to the default browser.
+	 * Opens the page shown in the system's browser (desktop), from the local preview server: its
+	 * address in the hash router's form, without the access token; the home page while a status page is
+	 * shown. It works while Obsidian runs. The target `_external` makes Obsidian's window-open handler
+	 * hand the URL straight to shell.openExternal (checked in 1.15.1, as its own "Open in default
+	 * browser" does); without it the core Web viewer may open it in a tab. Throws
+	 * WebsitePreviewsOffError when there is no local server (Previews off).
 	 */
 	async openInBrowser(): Promise<void> {
 		const address = this.statusEl === null && this.address !== null ? this.address : this.plugin.website.home();
 		const origin = await this.plugin.website.localOrigin();
-		if (origin === null) return;
+		if (origin === null) throw new WebsitePreviewsOffError();
 		const url = browserUrl(origin, address);
 		log.debug('The website preview opens {address} in the browser.', { address });
-		window.open(url);
+		window.open(url, '_external');
 	}
 
 	/** Loads again from the start (new build, new configuration); a note without an address is looked up again. */
