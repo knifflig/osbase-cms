@@ -697,6 +697,30 @@ export class ButtonComponent {
 	}
 }
 
+/** An icon button (Setting.addExtraButton): its icon, tooltip and click. */
+export class ExtraButtonComponent {
+	icon = '';
+	tooltip = '';
+	extraSettingsEl = new El('div');
+	private cb: (() => unknown) | null = null;
+	setIcon(icon: string): this {
+		this.icon = icon;
+		this.extraSettingsEl.attrs['data-icon'] = icon;
+		return this;
+	}
+	setTooltip(t: string): this {
+		this.tooltip = t;
+		return this;
+	}
+	onClick(cb: () => unknown): this {
+		this.cb = cb;
+		return this;
+	}
+	click(): void {
+		this.cb?.();
+	}
+}
+
 export class DropdownComponent {
 	selectEl: El;
 	options: Record<string, string> = {};
@@ -813,6 +837,13 @@ export class Setting {
 		const c = new ColorComponent();
 		cb(c);
 		this.pickers.push(c);
+		return this;
+	}
+	extraButtons: ExtraButtonComponent[] = [];
+	addExtraButton(cb: (b: ExtraButtonComponent) => void): this {
+		const b = new ExtraButtonComponent();
+		cb(b);
+		this.extraButtons.push(b);
 		return this;
 	}
 	toggles: ToggleComponent[] = [];
@@ -1081,10 +1112,11 @@ export abstract class Plugin extends Component {
 		this.statusBar.push(e);
 		return e;
 	}
-	ribbon: Array<{ icon: string; title: string; cb: () => unknown }> = [];
+	ribbon: Array<{ icon: string; title: string; cb: () => unknown; el: El }> = [];
 	addRibbonIcon(icon: string, title: string, cb: () => unknown): El {
-		this.ribbon.push({ icon, title, cb });
-		return new El('div');
+		const el = new El('div');
+		this.ribbon.push({ icon, title, cb, el });
+		return el;
 	}
 	registerView(type: string, create: (leaf: WorkspaceLeaf) => ItemView): void {
 		(this.app.workspace as Workspace).viewCreators.set(type, create);

@@ -157,9 +157,19 @@ export type WebsitePlace = (typeof WEBSITE_PLACES)[number];
  */
 export interface WebsiteSettings {
 	/**
+	 * The website preview in Obsidian: the globe buttons, the preview commands and, on desktop, the
+	 * local server. Off: none of them, and open previews close.
+	 */
+	previews: boolean;
+	/**
+	 * Use the custom app of `app` instead of the app osBase CMS delivers. On with an empty `app`
+	 * counts as off (appRepo). Settings saved before this switch existed get it on when `app` is set.
+	 */
+	useCustomApp: boolean;
+	/**
 	 * A custom app: the GitHub repository (owner/name) whose release of this plugin's version has the
-	 * website build to use instead of the app osBase CMS delivers; '' = the delivered one
-	 * (DEFAULT_RELEASE_REPO). A custom app has its own design: the theme does not apply to it.
+	 * website build to use instead of the app osBase CMS delivers (DEFAULT_RELEASE_REPO); '' = none.
+	 * Kept while useCustomApp is off. A custom app has its own design.
 	 */
 	app: string;
 	/** The local server's port (desktop), chosen on first use and kept, as the website's sign-in lives in its origin. */

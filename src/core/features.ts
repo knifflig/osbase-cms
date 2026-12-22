@@ -1,5 +1,6 @@
 /**
- * What the CMS does, as the Features page lists it. A **mandatory** feature is always on and brings
+ * What the CMS does, as the settings page Other features lists it (publishing has a page of its own,
+ * Publishing: src/ui/settings/publishing.ts). A **mandatory** feature is always on and brings
  * a lean solution of its own; an **optional** one is off until the user turns it on (its value is
  * `settings.features[id]`). Each feature names its complementary community plugins: a **required**
  * plugin must be enabled to turn an optional feature on; any other one adds options. A mandatory
@@ -47,13 +48,6 @@ export const BASES_CMS = 'bases-cms';
 export const FOLDER_NOTES = 'folder-notes';
 
 export const FEATURES: readonly Feature[] = [
-	{
-		id: 'publishing',
-		name: 'Publishing',
-		mandatory: true,
-		desc: 'Decide which notes go online, when, and at which address.',
-		complements: [],
-	},
 	{
 		id: 'properties',
 		name: 'Properties',

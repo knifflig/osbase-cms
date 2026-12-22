@@ -18,8 +18,12 @@ export const HEADER_MENU = 'header';
 export const FOOTER_MENU = 'footer';
 /** The menus a fresh install has, in this order; they can't be deleted. */
 export const DEFAULT_MENUS = [HEADER_MENU, FOOTER_MENU] as const;
-/** The pages Autosetup creates for the footer menu (in the pages folder, as drafts). */
+/** The pages Autosetup creates for the footer menu (in FOOTER_FOLDER of the pages folder, as drafts). */
 export const FOOTER_PAGES = ['Contact', 'Imprint', 'Privacy policy'] as const;
+/** The subfolder of the pages folder for the footer's pages; it does not change their addresses (/contact). */
+export const FOOTER_FOLDER = 'footer';
+/** The pages Autosetup creates for the header menu (in the pages folder, as drafts), its last items. */
+export const HEADER_PAGES = ['About us'] as const;
 /** The home page of the main language: pages/home.md; of another language: pages/home.<code>.md. */
 export const HOME_NOTE = 'home';
 /** The attachments folder an area, base or collection gets, inside its own folder. */
@@ -43,11 +47,15 @@ export const DEBUG_OFF_LEVELS: LoggingSettings['levels'] = { file: 'warning', vi
 
 /** Where the website build is released: this plugin's own repository. */
 export const DEFAULT_RELEASE_REPO = 'knifflig/osbase-cms';
-/** The website preview: the app osBase CMS delivers, a port chosen on first use, beside the note. */
-export const DEFAULT_WEBSITE: WebsiteSettings = { app: '', port: null, place: 'beside' };
-/** The repository whose release has the website build: the custom app, else the delivered app's. */
+/** The website preview: on, the app osBase CMS delivers, a port chosen on first use, beside the note. */
+export const DEFAULT_WEBSITE: WebsiteSettings = { previews: true, useCustomApp: false, app: '', port: null, place: 'beside' };
+/** Whether a custom app is in use: Use custom app on and a repository set (on with none counts as off). */
+export function customAppActive(website: WebsiteSettings): boolean {
+	return website.useCustomApp && website.app !== '';
+}
+/** The repository whose release has the website build: the custom app while it is in use, else the delivered app's. */
 export function appRepo(website: WebsiteSettings): string {
-	return website.app === '' ? DEFAULT_RELEASE_REPO : website.app;
+	return customAppActive(website) ? website.app : DEFAULT_RELEASE_REPO;
 }
 /** Settings only the plugin reads; the database's copy of the defaults (cms.default_config) leaves them out. */
 export const PLUGIN_ONLY_SETTINGS = ['website'] as const;

@@ -1,7 +1,6 @@
 /**
- * Website → Preview in Obsidian: live updates beside the Theme entry, the Theme entry giving way to a
- * note while a custom app is set, the theme's Colours and Fonts sub-pages, and custom CSS read from a
- * file in the vault (src/features/website/custom-css.ts).
+ * Publishing → App settings → Theme: the theme's Colours and Fonts sub-pages, and custom CSS read from
+ * a file in the vault (src/features/website/custom-css.ts). The rest of Publishing: ./publishing.test.ts.
  */
 import type { SettingDefinitionItem } from 'obsidian';
 import { describe, vi } from 'vitest';
@@ -43,48 +42,13 @@ async function make(app: MockApp, path: string, body: string): Promise<TFile> {
 	return app.vault.create(path, body);
 }
 
-function preview(tab: Tab): Item {
-	return find(tab.getSettingDefinitions(), 'Preview in Obsidian');
+function appSettings(tab: Tab): Item {
+	return find(tab.getSettingDefinitions(), 'App settings');
 }
 
 function themePage(tab: Tab): Item {
-	return children(preview(tab)).find((i) => i['type'] === 'page' && i['name'] === 'Theme')!;
+	return children(appSettings(tab)).find((i) => i['type'] === 'page' && i['name'] === 'Theme')!;
 }
-
-describe('preview group', () => {
-	test('live updates sit in the group, no longer on the theme page', async ({ plugin }) => {
-		const tab = tabOf(plugin);
-		const live = children(preview(tab)).find((i) => i['name'] === 'Live updates')!;
-		expect((live['control'] as { key: string; type: string })).toMatchObject({ key: 'live', type: 'toggle' });
-		expect(all(children(themePage(tab))).some((i) => (i['control'] as { key?: string } | undefined)?.key === 'live')).toBe(false);
-		await tab.setControlValue('live', false);
-		expect(plugin.settings.live).toBe(false);
-		expect(value(themePage(tab)['displayValue'])).toBe('Default');
-	});
-
-	test('the order: place, custom app, address, live updates, theme', ({ plugin }) => {
-		expect(children(preview(tabOf(plugin))).map((i) => i['name'])).toEqual(['Show on website', 'Use custom app', 'Address on this computer', 'Live updates', 'Theme', 'Theme']);
-	});
-
-	test('a custom app hides the theme entry and shows why', async ({ plugin }) => {
-		const tab = tabOf(plugin);
-		const items = children(preview(tab));
-		const [page, note] = items.filter((i) => i['name'] === 'Theme');
-		expect(page!['type']).toBe('page');
-		expect(value(page!['visible'])).toBe(true);
-		expect(value(note!['visible'])).toBe(false);
-		const updates = tab.updates;
-		await tab.setControlValue('website.app', 'me/my-website');
-		expect(plugin.settings.website.app).toBe('me/my-website');
-		// redrawn, so the entry follows at once
-		expect(tab.updates).toBe(updates + 1);
-		expect(value(page!['visible'])).toBe(false);
-		expect(value(note!['visible'])).toBe(true);
-		expect(note!['desc']).toBe('A custom app has its own design; the theme applies only to the app osBase CMS delivers.');
-		await tab.setControlValue('website.app', '');
-		expect(value(page!['visible'])).toBe(true);
-	});
-});
 
 describe('theme page', () => {
 	test('the preset offers Default instead of the website\'s own; sub-pages Colours and Fonts', ({ plugin }) => {

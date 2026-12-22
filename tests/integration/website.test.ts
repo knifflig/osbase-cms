@@ -304,12 +304,13 @@ describe('getting the build', () => {
 	});
 });
 
-test('the settings show the website group', ({ plugin }) => {
+test('the settings show the Publishing page', ({ plugin }) => {
 	const tab = (plugin as unknown as { settingTabs: Array<{ getSettingDefinitions: () => unknown[] }> }).settingTabs[0]!;
 	const text = JSON.stringify(tab.getSettingDefinitions(), (_k, v: unknown) => (typeof v === 'function' ? undefined : v));
-	expect(text).toContain('Preview in Obsidian');
+	expect(text).toContain('"name":"Publishing"');
+	expect(text).not.toContain('Preview in Obsidian');
 	expect(text).toContain('Chosen when you first show the website.');
-	expect(text).toContain('Live updates');
+	expect(text).toContain('Live update');
 	expect(text).toContain('"name":"Theme"');
 	expect(text).not.toContain('publishable key');
 	// a fork's website runs as it is: its checksum shows the download is whole, not who made it

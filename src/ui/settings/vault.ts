@@ -3,7 +3,7 @@
  * the database steps. The CMS works without it; connecting a database is the step up to syncing with
  * other devices and putting a website on top, so the page shows the way there without blocking.
  *
- * Like the Features page, the entry shows the plugin's state only as a Lucide badge at the start of its
+ * Like the Other features page, the entry shows the plugin's state only as a Lucide badge at the start of its
  * description: the settings API has no icon on a sub-page's entry, and its displayValue takes text only
  * (checked 1.13–1.16 typings).
  */

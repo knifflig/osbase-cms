@@ -1,12 +1,15 @@
 /**
  * Where the website preview (./views/website.ts) opens, and its commands and buttons:
  *  - the globe in the ribbon and in the header of every note: "Show on website", in the default place
- *    (Settings → Website → Preview in Obsidian; a phone or tablet always uses the note's tab);
+ *    (Settings → Publishing → Preview; a phone or tablet always uses the note's tab);
  *  - beside (desktop): one split to the right, reused, that follows the note opened in the editor; the
  *    note keeps the focus;
  *  - in the tab: the note's tab turns into its page and back ("Edit note"), so back/forward step between them;
  *  - "Open website" (id open-website, kept from earlier versions): the home page in a preview tab.
- * Every action runs through runAction.
+ * Every action runs through runAction. With Previews off (website.previews) there is none of this: no
+ * globes, the commands are unavailable, open previews close and the local server stops; turned on
+ * again, it all comes back without a reload (apply). Obsidian has no call to take a ribbon icon away
+ * and give it back (checked 1.13–1.15 typings), so the ribbon's globe is hidden and shown.
  */
 import { MarkdownView, Platform, TFile, type WorkspaceLeaf } from 'obsidian';
 import { WebsiteNoNoteError } from '../core/errors';
@@ -23,6 +26,8 @@ export const SHOW_WEBSITE_BESIDE = 'show-website-beside';
 export class WebsitePlaces {
 	/** The header buttons added to note views, removed again on unload. */
 	private buttons = new Map<MarkdownView, HTMLElement>();
+	/** The ribbon's globe, hidden while previews are off. */
+	ribbon: HTMLElement | null = null;
 
 	constructor(private readonly plugin: OsbaseCmsPlugin) {}
 
@@ -118,8 +123,33 @@ export class WebsitePlaces {
 		void runAction('website', 'Show on website', () => preview.follow(file.path));
 	}
 
-	/** A globe in the header of every note view that has none yet. */
+	/** Whether previews are on (Settings → Publishing → Previews). */
+	get enabled(): boolean {
+		return this.plugin.settings.website.previews;
+	}
+
+	/**
+	 * Follows Previews: on, the globes are there; off, they go, open previews close (a preview that took a
+	 * note's tab turns back into the note) and the local server stops.
+	 */
+	async apply(): Promise<void> {
+		this.ribbon?.toggle(this.enabled);
+		if (this.enabled) {
+			this.decorate();
+			return;
+		}
+		this.undecorate();
+		for (const view of this.previews()) {
+			if (!view.beside && view.file !== null && this.plugin.app.vault.getFileByPath(view.file) !== null) {
+				await view.leaf.setViewState({ type: 'markdown', state: { file: view.file, mode: 'source' } });
+			} else view.leaf.detach();
+		}
+		await this.plugin.website.suspend();
+	}
+
+	/** A globe in the header of every note view that has none yet (none while previews are off). */
 	decorate(): void {
+		if (!this.enabled) return;
 		const open = new Set<MarkdownView>();
 		this.workspace.iterateAllLeaves((leaf) => {
 			const view = leaf.view;
@@ -143,25 +173,32 @@ export class WebsitePlaces {
 	}
 }
 
+/** A command that is there only while previews are on. */
+function previewCommand(places: WebsitePlaces, name: string, fn: () => Promise<void>, available: () => boolean = () => true): (checking: boolean) => boolean {
+	return (checking) => {
+		if (!places.enabled || !available()) return false;
+		if (!checking) void runAction('website', name, fn);
+		return true;
+	};
+}
+
 export function registerWebsite(plugin: OsbaseCmsPlugin): WebsitePlaces {
 	const places = new WebsitePlaces(plugin);
 	plugin.registerView(WEBSITE_VIEW, (leaf) => new WebsiteView(leaf, plugin, (view) => places.edit(view)));
-	plugin.addRibbonIcon('globe', 'Show on website', action('website', 'Show on website', () => places.show()));
-	plugin.addCommand({ id: SHOW_ON_WEBSITE, name: 'Show on website', callback: action('website', 'Show on website', () => places.show()) });
-	plugin.addCommand({ id: SWITCH_WEBSITE_TAB, name: 'Switch this tab between note and website', callback: action('website', 'Switch tab', () => places.switchTab()) });
+	places.ribbon = plugin.addRibbonIcon('globe', 'Show on website', action('website', 'Show on website', () => places.show()));
+	places.ribbon.toggle(places.enabled);
+	plugin.addCommand({ id: SHOW_ON_WEBSITE, name: 'Show on website', checkCallback: previewCommand(places, 'Show on website', () => places.show()) });
+	plugin.addCommand({ id: SWITCH_WEBSITE_TAB, name: 'Switch this tab between note and website', checkCallback: previewCommand(places, 'Switch tab', () => places.switchTab()) });
 	plugin.addCommand({
 		id: SHOW_WEBSITE_BESIDE,
 		name: 'Show on website beside the note',
-		checkCallback: (checking) => {
-			if (Platform.isMobile) return false;
-			if (!checking) void runAction('website', 'Show on website', () => places.showBeside(plugin.app.workspace.getMostRecentLeaf()));
-			return true;
-		},
+		checkCallback: previewCommand(places, 'Show on website', () => places.showBeside(plugin.app.workspace.getMostRecentLeaf()), () => !Platform.isMobile),
 	});
-	plugin.addCommand({ id: OPEN_WEBSITE, name: 'Open website', callback: action('website', 'Open website', () => places.openHome()) });
-	plugin.app.workspace.onLayoutReady(() => places.decorate());
+	plugin.addCommand({ id: OPEN_WEBSITE, name: 'Open website', checkCallback: previewCommand(places, 'Open website', () => places.openHome()) });
+	// previews saved in the layout while they were off close at once
+	plugin.app.workspace.onLayoutReady(() => void runAction('website', 'Apply previews', () => places.apply()));
 	plugin.registerEvent(plugin.app.workspace.on('layout-change', () => places.decorate()));
-	plugin.registerEvent(plugin.app.workspace.on('file-open', (file) => places.follow(file)));
+	plugin.registerEvent(plugin.app.workspace.on('file-open', (file) => places.enabled && places.follow(file)));
 	plugin.register(() => places.undecorate());
 	return places;
 }

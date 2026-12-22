@@ -48,12 +48,14 @@ describe('onload', () => {
 
 	test('first run: saves the defaults and creates the folders and default pages', async ({ app }) => {
 		const plugin = await load(app, null);
-		const footer = ['Contact', 'Imprint', 'Privacy policy'].map((t) => ({ label: '', target: `pages/${t}.md`, lang: '', items: [] }));
-		expect((plugin as unknown as { data: unknown }).data).toEqual({ ...DEFAULT_SETTINGS, menus: [{ key: 'header', items: [] }, { key: 'footer', items: footer }] });
+		const footer = ['Contact', 'Imprint', 'Privacy policy'].map((t) => ({ label: '', target: `pages/footer/${t}.md`, lang: '', items: [] }));
+		const header = [{ label: '', target: 'pages/About us.md', lang: '', items: [] }];
+		expect((plugin as unknown as { data: unknown }).data).toEqual({ ...DEFAULT_SETTINGS, menus: [{ key: 'header', items: header }, { key: 'footer', items: footer }] });
 		for (const f of ['pages', 'pages/_attachments', 'content/posts', 'content/posts/_attachments', 'collections/authors', 'collections/media/_attachments']) expect(app.vault.getFolderByPath(f)).not.toBeNull();
 		expect(app.vault.getFolderByPath('pages/main')).toBeNull();
 		expect(app.vault.getFileByPath('pages/home.md')).not.toBeNull();
-		expect(app.vault.getFileByPath('pages/Imprint.md')).not.toBeNull();
+		expect(app.vault.getFileByPath('pages/footer/Imprint.md')).not.toBeNull();
+		expect(app.vault.getFileByPath('pages/About us.md')).not.toBeNull();
 		plugin.unload();
 	});
 

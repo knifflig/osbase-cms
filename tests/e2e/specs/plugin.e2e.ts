@@ -50,20 +50,20 @@ async function inSettings(body: () => Promise<void>): Promise<void> {
 describe('osBase CMS, first start', function () {
 	it('first run: settings saved, folders and default pages created', async function () {
 		// the first run creates them one after another once the layout is ready: wait for the last step,
-		// the footer menu listing all three pages
-		await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.menus.find((m) => m.key === 'footer')?.items.length === 3));
+		// the header menu listing About us after the footer menu listed all three of its pages
+		await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.menus.find((m) => m.key === 'header')?.items.length === 1));
 		const folders = ['pages', 'pages/_attachments', 'content/posts', 'content/posts/_attachments', 'collections/authors', 'collections/authors/_attachments', 'collections/media', 'collections/media/_attachments'];
 		const state = await browser.executeObsidian(({ app, plugins }, want) => ({
 			folders: want.filter((f) => app.vault.getFolderByPath(f) !== null),
-			pages: ['pages/home.md', 'pages/Contact.md', 'pages/Imprint.md', 'pages/Privacy policy.md'].filter((f) => app.vault.getFileByPath(f) !== null),
+			pages: ['pages/home.md', 'pages/footer/Contact.md', 'pages/footer/Imprint.md', 'pages/footer/Privacy policy.md', 'pages/About us.md'].filter((f) => app.vault.getFileByPath(f) !== null),
 			menus: plugins.osbaseCms.settings.menus.map((m) => `${m.key}: ${m.items.map((i) => i.target).join(', ')}`),
 			debug: plugins.osbaseCms.settings.logging.debug,
 			foreign: plugins.osbaseCms.logs.foreign,
 		}), folders);
 		expect(state).toEqual({
 			folders,
-			pages: ['pages/home.md', 'pages/Contact.md', 'pages/Imprint.md', 'pages/Privacy policy.md'],
-			menus: ['header: ', 'footer: pages/Contact.md, pages/Imprint.md, pages/Privacy policy.md'],
+			pages: ['pages/home.md', 'pages/footer/Contact.md', 'pages/footer/Imprint.md', 'pages/footer/Privacy policy.md', 'pages/About us.md'],
+			menus: ['header: pages/About us.md', 'footer: pages/footer/Contact.md, pages/footer/Imprint.md, pages/footer/Privacy policy.md'],
 			debug: false,
 			foreign: false,
 		});
@@ -148,7 +148,7 @@ describe('osBase CMS', function () {
 	it('the settings tab shows its pages, Logging among them', async function () {
 		await inSettings(async () => {
 			const content = browser.$('.vertical-tab-content');
-			for (const name of ['Sync plugin', 'Website', 'Pages', 'Content bases', 'Collections', 'Features', 'Logging']) await expect(content).toHaveText(expect.stringContaining(name));
+			for (const name of ['Sync plugin', 'Website', 'Pages', 'Content bases', 'Collections', 'Other features', 'Publishing', 'Logging']) await expect(content).toHaveText(expect.stringContaining(name));
 			await browser.$('.setting-item-name=Logging').click();
 			await expect(browser.$('.vertical-tab-content')).toHaveText(expect.stringContaining('Open log'));
 		});
@@ -204,7 +204,7 @@ describe('osBase CMS', function () {
 		expect(subs).toEqual(['pages/Guide/Install.md', 'pages/Guide/Use.md']);
 	});
 
-	it('Features: Multipage content needs Folder notes; while off its commands are not offered', async function () {
+	it('Other features: Multipage content needs Folder notes; while off its commands are not offered', async function () {
 		const offered = await browser.executeObsidian(({ app }) => {
 			const cmd = (app as unknown as { commands: { findCommand: (id: string) => { checkCallback?: (c: boolean) => boolean } | undefined } }).commands.findCommand('osbase-cms:new-multipage-post');
 			return cmd?.checkCallback?.(true) ?? true;
@@ -222,7 +222,7 @@ describe('osBase CMS', function () {
 		const notices = async (): Promise<string[]> => browser.execute(() => Array.from(document.querySelectorAll('.notice'), (n) => n.textContent ?? ''));
 		try {
 			await browser.$('.vertical-tab-content').waitForExist();
-			await browser.$('.setting-item-name=Features').click();
+			await browser.$('.setting-item-name=Other features').click();
 			await expect(browser.$('.vertical-tab-content')).toHaveText(expect.stringContaining('Properties'));
 			await browser.$('.setting-item-name=Multipage content').click();
 			await browser.$('.setting-item-name=Folder notes').waitForExist();
@@ -288,7 +288,7 @@ describe('osBase CMS', function () {
 		expect(selected).toBe(true);
 		await browser.keys('Escape');
 	});
-	it('Website → Theme: colours with a picker for Custom, fonts with samples, CSS from a vault file; a custom app replaces the entry', async function () {
+	it('Publishing: Theme with colours, fonts and CSS from a vault file; Use custom app with its status badge; Previews off hides the globe', async function () {
 		// screenshots for the docs and reviews when OSBASE_E2E_SCREENSHOTS names a folder
 		const dir = process.env['OSBASE_E2E_SCREENSHOTS'];
 		const shot = async (name: string) => {
@@ -325,10 +325,10 @@ describe('osBase CMS', function () {
 		await inSettings(async () => {
 			// looked up afresh each time: a redraw replaces the page's elements
 			const content = () => browser.$('.vertical-tab-content');
-			await browser.$('.setting-item-name=Website').click();
-			await expect(content()).toHaveText(expect.stringContaining('Live updates'));
-			await browser.$('.setting-item-name=Live updates').scrollIntoView();
-			await shot('website-preview');
+			await browser.$('.setting-item-name=Publishing').click();
+			await expect(content()).toHaveText(expect.stringContaining('Live update'));
+			await browser.$('.setting-item-name=Live update').scrollIntoView();
+			await shot('publishing');
 			await browser.$('.setting-item-name=Theme').click();
 			await expect(content()).toHaveText(expect.stringContaining('Corner radius'));
 			await shot('theme');
@@ -370,17 +370,45 @@ describe('osBase CMS', function () {
 		expect(theme).toMatchObject({ customCss: '', customCssFileText: css, customCssSource: 'file', customCssFile: 'theme.css', fonts: { headings: 'slab' }, colors: { accent: '#0b5f8a' } });
 
 		await inSettings(async () => {
-			await browser.$('.setting-item-name=Website').click();
-			// typed as a user does: the redraw that swaps the Theme entry must not take the field's focus
-			await row('Use custom app').$('input').setValue('me/my-website');
+			await browser.$('.setting-item-name=Publishing').click();
 			await expect(browser.$('.vertical-tab-content')).toHaveText(expect.stringContaining('A custom app has its own design; the theme applies only to the app osBase CMS delivers.'));
-			await browser.$('.setting-item-name=Use custom app').scrollIntoView();
+			// off: no repository field yet
+			expect(await browser.$('.setting-item-name=Custom app repository').isDisplayed()).toBe(false);
+			await clickIn('Use custom app', '.checkbox-container');
+			await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.website.useCustomApp));
+			await browser.$('.setting-item-name=Custom app repository').waitForDisplayed();
+			// typed as a user does: the redraws must not take the field's focus
+			await row('Custom app repository').$('input').setValue('me/my-website');
+			// the badge of its state, with the button that checks again; the Theme entry stays
+			await row('Custom app status').$('.osbase-cms-lamp').waitForExist({ timeout: 15000 });
+			await row('Custom app status').$('.clickable-icon').waitForExist();
+			expect(await browser.$('.setting-item-name=Theme').isDisplayed()).toBe(true);
+			await browser.$('.setting-item-name=Custom app status').scrollIntoView();
 			await shot('custom-app');
 		});
 		expect(await browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.website.app)).toBe('me/my-website');
+		// Previews off: the rest of the section and the ribbon's globe go; on again: back
+		const globe = () => browser.execute(() => Array.from(document.querySelectorAll('.side-dock-ribbon-action[aria-label="Show on website"]')).some((e) => (e as HTMLElement).offsetParent !== null));
+		expect(await globe()).toBe(true);
+		await inSettings(async () => {
+			await browser.$('.setting-item-name=Publishing').click();
+			await clickIn('Previews', '.checkbox-container');
+			await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => !plugins.osbaseCms.settings.website.previews));
+			await browser.waitUntil(async () => !(await browser.$('.setting-item-name=Show on website').isDisplayed()));
+			await shot('previews-off');
+		});
+		expect(await globe()).toBe(false);
+		expect(await browser.executeObsidian(({ app }) => (app as unknown as { commands: { findCommand: (id: string) => { checkCallback?: (c: boolean) => boolean } | undefined } }).commands.findCommand('osbase-cms:open-website')?.checkCallback?.(true))).toBe(false);
+		await inSettings(async () => {
+			await browser.$('.setting-item-name=Publishing').click();
+			await clickIn('Previews', '.checkbox-container');
+			await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.website.previews));
+		});
+		expect(await globe()).toBe(true);
 		await browser.executeObsidian(async ({ plugins }) => {
 			const s = plugins.osbaseCms.settings;
 			s.website.app = '';
+			s.website.useCustomApp = false;
 			s.theme = { ...s.theme, customCssSource: 'text', customCssFile: '', customCss: '', customCssFileText: '', fonts: { ...s.theme.fonts, headings: 'default' }, colors: { ...s.theme.colors, accent: '' } };
 			await plugins.osbaseCms.saveSettings();
 		});

@@ -20,7 +20,7 @@ import { getJumpStatus, jumpAccessToken, readNotePaths } from '../../adapters/ju
 import { type BuildStore, buildStore, pageUrl, probeIsolation, readVaultFolder, revokePage, usesLocalServer } from '../../adapters/website-host';
 import { type ConfigSource, startWebsiteServer, type WebsiteServer } from '../../adapters/website-server';
 import { WebsiteHostError, WebsiteSetupError } from '../../core/errors';
-import { appRepo } from '../../core/settings/defaults';
+import { appRepo, customAppActive } from '../../core/settings/defaults';
 import { NotePaths } from '../../core/website/lookup';
 import { portCandidates } from '../../core/website/port';
 import { mayRefresh, tokenRefreshDelay, withBase } from '../../core/website/preview';
@@ -29,7 +29,7 @@ import { logger } from '../../log/logger';
 import { errorData } from '../../log/record';
 import type OsbaseCmsPlugin from '../../main';
 import type { BuildInfo } from './build-info';
-import { prepareBuild } from './build';
+import { checkCustomApp, type CustomAppCheck, prepareBuild } from './build';
 import { WebsiteSetup } from './setup-steps';
 
 const log = logger('website');
@@ -59,6 +59,12 @@ function pluginDir(plugin: OsbaseCmsPlugin): string {
 	return plugin.manifest.dir ?? `${plugin.app.vault.configDir}/plugins/${plugin.manifest.id}`;
 }
 
+/**
+ * The custom app's state as the Publishing settings show it: being checked, or the last check's answer,
+ * for the repository it was made for.
+ */
+export type CustomAppStatus = { repo: string; state: 'checking' } | ({ repo: string; state: 'done' } & CustomAppCheck);
+
 /** What addressOf answers when the addresses of the notes could not be read. */
 export const LOOKUP_FAILED: unique symbol = Symbol('lookup failed');
 
@@ -87,6 +93,9 @@ export class WebsitePreview {
 	private loading: Promise<PathsRead> | null = null;
 	/** The setup helper's checks and fixes. */
 	readonly setup: WebsiteSetup;
+	/** The custom app's state (checkCustomApp); null until it was checked. */
+	private appStatus: CustomAppStatus | null = null;
+	private appCheck: Promise<CustomAppStatus | null> | null = null;
 
 	constructor(
 		private readonly plugin: OsbaseCmsPlugin,
@@ -120,6 +129,38 @@ export class WebsitePreview {
 			return isolated;
 		});
 		return this.isolation;
+	}
+
+	// --- the custom app ---------------------------------------------------------------------
+
+	/** The custom app's state for the repository now in the settings; null when none is in use or it was not checked yet. */
+	get customApp(): CustomAppStatus | null {
+		const w = this.plugin.settings.website;
+		return customAppActive(w) && this.appStatus?.repo === w.app ? this.appStatus : null;
+	}
+
+	/**
+	 * Checks whether the custom app's release for this plugin version can be used (./build.ts,
+	 * checkCustomApp); `changed` is called when the check starts and when it ends. A check already
+	 * running for the same repository is joined. Null when no custom app is in use. Never throws.
+	 */
+	checkCustomApp(changed: () => void = () => undefined): Promise<CustomAppStatus | null> {
+		const w = this.plugin.settings.website;
+		if (!customAppActive(w)) return Promise.resolve(null);
+		const repo = w.app;
+		if (this.appCheck !== null && this.appStatus?.repo === repo && this.appStatus.state === 'checking') return this.appCheck;
+		this.appStatus = { repo, state: 'checking' };
+		changed();
+		const run = checkCustomApp({ repo, version: this.plugin.manifest.version }).then((check) => {
+			// a newer check (another repository) replaced this one meanwhile: keep its state
+			if (this.appStatus?.repo !== repo || this.appStatus.state !== 'checking') return this.appStatus;
+			this.appStatus = { repo, state: 'done', ...check };
+			if (this.appCheck === run) this.appCheck = null;
+			changed();
+			return this.appStatus;
+		});
+		this.appCheck = run;
+		return run;
 	}
 
 	/** The running server's port, if one runs. */
@@ -278,7 +319,7 @@ export class WebsitePreview {
 	 */
 	source(): Promise<FrameSource | null> {
 		return this.serial(async () => {
-			if (this.stopped) return null;
+			if (this.stopped || !this.plugin.settings.website.previews) return null;
 			if (usesLocalServer()) {
 				const origin = await this.serve();
 				return origin === null ? null : { base: `${origin}/`, opaque: false, release: () => undefined };
@@ -301,11 +342,11 @@ export class WebsitePreview {
 		const { settings } = this.plugin;
 		const seed = getJumpStatus(this.plugin.app).vaultId ?? this.plugin.app.vault.getName();
 		const { dir: root } = await this.prepareNow();
-		if (this.stopped) return null;
+		if (this.stopped || !this.plugin.settings.website.previews) return null;
 		if (this.server !== null && this.root !== root) await this.closeServer();
 		if (this.server === null) {
 			const server = await this.start(root, portCandidates(settings.website.port, seed), () => this.served);
-			if (this.stopped) {
+			if (this.stopped || !settings.website.previews) {
 				await server.close();
 				return null;
 			}
@@ -326,6 +367,21 @@ export class WebsitePreview {
 		this.server = null;
 		this.root = null;
 		if (s !== null) await s.close();
+	}
+
+	/**
+	 * Previews turned off: stops the local server and the token timer, after any prepare still running,
+	 * so a server that was starting is closed too. Turned on again, the next preview starts them anew.
+	 */
+	suspend(): Promise<void> {
+		return this.serial(async () => {
+			if (this.timer !== null) window.clearTimeout(this.timer);
+			this.timer = null;
+			this.listeners.clear();
+			const running = this.server !== null;
+			await this.closeServer();
+			if (running) log.info('Previews are off: the website on this computer stopped.');
+		});
 	}
 
 	/** Stops the server and the token timer for good (plugin unload), also a server still starting. */

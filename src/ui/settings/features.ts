@@ -1,5 +1,6 @@
 /**
- * Settings page "Features": what the CMS does (src/core/features.ts), a sub-page per feature. An
+ * Settings page "Other features": what the CMS does besides publishing (src/core/features.ts; publishing
+ * has its own page, ./publishing.ts), a sub-page per feature. An
  * optional feature's sub-page starts with its toggle; every sub-page ends with a row per
  * complementary plugin that opens Obsidian's page of the plugin.
  *
@@ -194,7 +195,7 @@ function featurePage(tab: OsbaseCmsSettingTab, f: Feature): SettingDefinitionPag
 export function featuresPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 	return {
 		type: 'page',
-		name: 'Features',
+		name: 'Other features',
 		desc: 'What you can do with the CMS. Some features are always on; others you turn on yourself, and they may need another plugin.',
 		displayValue: () => `${FEATURES.filter((f) => isOn(tab, f)).length} of ${FEATURES.length} on`,
 		status: () => (FEATURES.some((f) => !f.mandatory && tab.plugin.settings.features[f.id] && missingRequired(tab, f).length > 0) ? 'warning' : null),

@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(80);
+select plan(82);
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test');
 
@@ -74,6 +74,8 @@ select pg_temp.put('pages/Hidden/Hidden.md', '{"title": "Hidden", "draft": false
 select pg_temp.put('pages/Hidden/Child.md', '{"title": "Child", "draft": false}');
 select pg_temp.put('pages/Impressum.md', '{"title": "Impressum", "lang": "de", "draft": false}');
 select pg_temp.put('pages/Startseite.md', '{"title": "Startseite", "lang": "de", "order": 50, "draft": false}');
+-- a footer page as Autosetup makes it (src/features/structure/manage.ts): a draft in the pages folder's footer/
+select pg_temp.put('pages/footer/Contact.md', '{"title": "Contact", "description": null, "draft": true}');
 -- collections
 select pg_temp.put('collections/audience/Beginner.md', '{"title": "Beginner"}');
 select pg_temp.put('collections/audience/Intermediate.md', '{"title": "Intermediate"}');
@@ -97,6 +99,12 @@ select pg_temp.put('content/posts/Soon.md', '{"title": "Soon", "date": "2999-01-
 select pg_temp.put('content/posts/Over.md', '{"title": "Over", "date": "2020-01-01", "expires": "2020-06-01", "draft": false}');
 select pg_temp.put('content/posts/Undated.md', '{"title": "Undated", "draft": false}');
 select cms.register_site('v1', 'site');
+
+-- a subfolder without a folder note does not change a page's address: Autosetup's footer pages keep /contact
+select is((select route from cms.entries where file_path = 'pages/footer/Contact.md'), '/contact', 'a page in a subfolder without a folder note keeps its plain address');
+-- the website preview's settings (Previews, Use custom app) are the plugin's own: the database's copy leaves them out
+select ok(not (cms.normalize_config('{"website": {"previews": false, "useCustomApp": true, "app": "me/site"}}'::jsonb) ? 'website'),
+  'the plugin-only website settings are not in the database''s settings');
 
 set local role anon;
 select results_eq($$select path from public.cms_entries where area = 'page' order by path$$,

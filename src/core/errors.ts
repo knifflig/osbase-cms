@@ -41,6 +41,7 @@ export type ErrorCode =
 	| 'website-download'
 	| 'website-checksum'
 	| 'website-unpack'
+	| 'clipboard'
 	| 'website-server'
 	| 'unexpected';
 
@@ -304,6 +305,9 @@ export class WebsiteNoNoteError extends CmsError {
 	}
 }
 
+/** Where the user picks a custom app, as the messages name it. */
+export const CUSTOM_APP_SETTING = 'Settings → osBase CMS → Publishing → Use custom app';
+
 /** The website build could not be fetched, did not match its checksum, or could not be unpacked. */
 export class WebsiteBuildError extends CmsError {
 	readonly code: 'website-download' | 'website-checksum' | 'website-unpack';
@@ -313,16 +317,25 @@ export class WebsiteBuildError extends CmsError {
 		const messages = {
 			download: [
 				`Could not download ${context.url}.`,
-				`Could not download the website for version ${version} from ${repo}. Check your internet connection and Settings → osBase CMS → Website → Preview in Obsidian → Use custom app (empty uses the app osBase CMS delivers), then try again.`,
+				`Could not download the website for version ${version} from ${repo}. Check your internet connection and ${CUSTOM_APP_SETTING} (off uses the app osBase CMS delivers), then try again.`,
 			],
 			checksum: [
 				`${context.url} does not match its checksum.`,
-				`The website downloaded from ${repo} does not match its checksum, so it was not used. Try again; if it happens again, check Settings → osBase CMS → Website → Preview in Obsidian → Use custom app (empty uses the app osBase CMS delivers).`,
+				`The website downloaded from ${repo} does not match its checksum, so it was not used. Try again; if it happens again, check ${CUSTOM_APP_SETTING} (off uses the app osBase CMS delivers).`,
 			],
 			unpack: [`Could not unpack ${context.url}.`, `Could not unpack the website for version ${version}. Check that the plugin folder is writable, then try again.`],
 		} as const;
 		super(messages[op][0], messages[op][1], context, cause);
 		this.code = `website-${op}`;
+	}
+}
+
+/** A text could not be copied to the clipboard (the system refused it). */
+export class ClipboardError extends CmsError {
+	readonly code = 'clipboard';
+
+	constructor(what: string, cause?: unknown) {
+		super(`Could not copy the ${what} to the clipboard.`, `Could not copy the ${what}. Select it and copy it with Cmd/Ctrl+C instead.`, { what }, cause);
 	}
 }
 

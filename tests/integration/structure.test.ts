@@ -1,4 +1,5 @@
 /** Content bases, collections, folders and home pages. */
+import { locate } from '../../src/core/location/locate';
 import { describe } from 'vitest';
 import { ensureFolder, moveFolder } from '../../src/adapters/vault';
 import { autosetup, ensureLanguageHome, madeText } from '../../src/features/structure/manage';
@@ -41,14 +42,38 @@ describe('Create content base / collection', () => {
 });
 
 describe('Autosetup', () => {
-	test('creates every configured folder, the home page and the footer pages once, and lists them in the footer', async ({ app, plugin, run }) => {
+	test('creates every configured folder, the home page, the footer pages in footer/ and About us once, and lists them in the menus', async ({ app, plugin, run }) => {
 		await run('autosetup');
-		expect(Notice.shown[0]).toMatch(/^Created \d+ folders and the pages pages\/home\.md, pages\/Contact\.md, pages\/Imprint\.md, pages\/Privacy policy\.md\.$/);
-		expect(app.frontmatter('pages/Imprint.md')).toEqual({ title: 'Imprint', description: null, draft: true });
+		expect(Notice.shown[0]).toMatch(/^Created \d+ folders and the pages pages\/home\.md, pages\/footer\/Contact\.md, pages\/footer\/Imprint\.md, pages\/footer\/Privacy policy\.md, pages\/About us\.md\.$/);
+		expect(app.frontmatter('pages/footer/Imprint.md')).toEqual({ title: 'Imprint', description: null, draft: true });
+		expect(app.frontmatter('pages/About us.md')).toEqual({ title: 'About us', description: null, draft: true });
 		expect(app.vault.getFolderByPath('content/posts/_attachments')).not.toBeNull();
-		expect(plugin.settings.menus.find((m) => m.key === 'footer')?.items.map((i) => i.target)).toEqual(['pages/Contact.md', 'pages/Imprint.md', 'pages/Privacy policy.md']);
+		expect(plugin.settings.menus.find((m) => m.key === 'footer')?.items.map((i) => i.target)).toEqual(['pages/footer/Contact.md', 'pages/footer/Imprint.md', 'pages/footer/Privacy policy.md']);
+		expect(plugin.settings.menus.find((m) => m.key === 'header')?.items.map((i) => i.target)).toEqual(['pages/About us.md']);
+		// the footer folder is a plain subfolder of the pages folder: its pages are pages (their address stays /contact: cms.rebuild, supabase/tests/040_structure.sql)
+		expect(locate('pages/footer/Contact.md', plugin.settings)).toEqual({ area: 'page', name: 'pages', rel: 'footer/Contact.md', post: null });
 		await run('autosetup');
 		expect(Notice.shown[1]).toBe('Everything is set up.');
+	});
+
+	test('existing files are never overwritten; a menu the user changed gets nothing again', async ({ app, plugin }) => {
+		await app.note('pages/footer/Contact.md', { title: 'Write to us' });
+		await app.note('pages/About us.md', { title: 'Our story', draft: false });
+		const text = await autosetup(plugin);
+		expect(text).not.toContain('Contact');
+		expect(text).not.toContain('About us');
+		expect(app.frontmatter('pages/footer/Contact.md')).toEqual({ title: 'Write to us' });
+		expect(app.frontmatter('pages/About us.md')).toEqual({ title: 'Our story', draft: false });
+		// listed all the same
+		expect(plugin.settings.menus.find((m) => m.key === 'header')?.items.map((i) => i.target)).toEqual(['pages/About us.md']);
+		// the user replaced About us in the header with their own items: a later Autosetup leaves the menu as it is
+		plugin.settings.menus.find((m) => m.key === 'header')!.items = [{ label: 'Blog', target: 'posts', lang: '', items: [] }];
+		plugin.settings.menus.find((m) => m.key === 'footer')!.items = [];
+		await autosetup(plugin);
+		expect(plugin.settings.menus.find((m) => m.key === 'header')?.items.map((i) => i.target)).toEqual(['posts']);
+		// the emptied footer is filled again, the user's Contact kept
+		expect(plugin.settings.menus.find((m) => m.key === 'footer')?.items).toHaveLength(3);
+		expect(app.frontmatter('pages/footer/Contact.md')).toEqual({ title: 'Write to us' });
 	});
 
 	test('a footer menu with items gets no pages; a second language gets its home', async ({ app, plugin }) => {
@@ -57,8 +82,16 @@ describe('Autosetup', () => {
 		const text = await autosetup(plugin);
 		expect(text).toContain('pages/home.de.md');
 		expect(text).not.toContain('Imprint');
-		expect(app.vault.getFileByPath('pages/Imprint.md')).toBeNull();
+		expect(app.vault.getFileByPath('pages/footer/Imprint.md')).toBeNull();
+		expect(app.vault.getFolderByPath('pages/footer')).toBeNull();
 		expect(app.frontmatter('pages/home.de.md')).toEqual({ title: 'Home', description: null, lang: 'de', translationOf: '[[home]]', draft: true });
+	});
+
+	test('a vault root as pages folder: the starter pages sit in footer/ and at the top', async ({ app, plugin }) => {
+		plugin.settings.pages.folder = '';
+		await autosetup(plugin);
+		expect(app.vault.getFileByPath('footer/Imprint.md')).not.toBeNull();
+		expect(app.vault.getFileByPath('About us.md')).not.toBeNull();
 	});
 
 	test('with Multipage content and Store attachments in folder: every post folder gets its own', async ({ app, plugin }) => {

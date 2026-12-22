@@ -12,10 +12,13 @@
  * folder, the app's cache folder on mobile, or the plugin's folder). A stamp there says which release
  * it holds, so the next open needs no network; a new plugin version downloads again and removes the
  * builds no vault on this device used for 30 days.
+ *
+ * checkCustomApp tells the Publishing settings whether a custom app's release for this version can be
+ * used: the same download, checksum and unpacking as prepareBuild, without keeping anything.
  */
 import { requestUrl } from 'obsidian';
 import type { BuildStore } from '../../adapters/website-host';
-import { WebsiteBuildError } from '../../core/errors';
+import { asCmsError, type ErrorCode, WebsiteBuildError } from '../../core/errors';
 import { DEFAULT_RELEASE_REPO } from '../../core/settings/defaults';
 import { checksumUrl, parseChecksum, parseStamp, toHex, unpackZip, type WebsiteStamp, zipUrl } from '../../core/website/release';
 import { logger } from '../../log/logger';
@@ -93,7 +96,7 @@ async function download(url: string, ctx: { url: string; version: string; repo: 
 }
 
 /** The hash the zip must have: the one in main.js for the plugin's own repository, else the release's .sha256 file. */
-async function expectedHash(req: BuildRequest): Promise<string> {
+async function expectedHash(req: Pick<BuildRequest, 'repo' | 'version' | 'info'>): Promise<string> {
 	if (req.repo === DEFAULT_RELEASE_REPO && req.info.sha256 !== '') return req.info.sha256;
 	const url = checksumUrl(req.repo, req.version);
 	const ctx = { url, version: req.version, repo: req.repo };
@@ -134,6 +137,23 @@ export async function prepareBuild(req: BuildRequest): Promise<string> {
 		return dir;
 	}
 
+	const { files, sha256 } = await fetchRelease(req);
+	try {
+		await store.write(dir, files, { name: STAMP, text: JSON.stringify({ version: req.version, sha256, repo: req.repo } satisfies WebsiteStamp) });
+	} catch (e) {
+		throw new WebsiteBuildError('unpack', { url: zipUrl(req.repo, req.version), version: req.version, repo: req.repo }, e);
+	}
+	log.info('Unpacked the website {version} ({count} files) into {dir}.', { version: req.version, count: files.size, dir, where: store.where });
+	await markUsed(store, dir);
+	await prune(store, dir);
+	return dir;
+}
+
+/**
+ * The release's zip, downloaded, checked against its hash and unpacked in memory. Throws
+ * WebsiteBuildError (download, checksum, unpack).
+ */
+async function fetchRelease(req: Pick<BuildRequest, 'repo' | 'version' | 'info'>): Promise<{ files: Map<string, Uint8Array>; sha256: string }> {
 	const url = zipUrl(req.repo, req.version);
 	const ctx = { url, version: req.version, repo: req.repo };
 	const sha256 = await expectedHash(req);
@@ -144,17 +164,33 @@ export async function prepareBuild(req: BuildRequest): Promise<string> {
 		log.warning('The website {url} has SHA-256 {got}, expected {sha256}.', { url, got, sha256 });
 		throw new WebsiteBuildError('checksum', ctx);
 	}
-	let files;
 	try {
-		files = unpackZip(new Uint8Array(zip));
-		await store.write(dir, files, { name: STAMP, text: JSON.stringify({ version: req.version, sha256, repo: req.repo } satisfies WebsiteStamp) });
+		return { files: unpackZip(new Uint8Array(zip)), sha256 };
 	} catch (e) {
 		throw new WebsiteBuildError('unpack', ctx, e);
 	}
-	log.info('Unpacked the website {version} ({count} files) into {dir}.', { version: req.version, count: files.size, dir, where: store.where });
-	await markUsed(store, dir);
-	await prune(store, dir);
-	return dir;
+}
+
+/** What checkCustomApp found: the release can be used, or why not (the error's code and user message). */
+export type CustomAppCheck = { ok: true } | { ok: false; code: ErrorCode; reason: string };
+
+/**
+ * Whether the custom app's release for this version can be used: its `website-<version>.zip.sha256`
+ * names a hash, the zip matches it, unpacks, and has an index.html. Nothing is kept. Never throws: a
+ * failure is the answer, logged as a warning.
+ */
+export async function checkCustomApp(req: { repo: string; version: string }): Promise<CustomAppCheck> {
+	try {
+		// a custom app is never checked against the hash in main.js: that is the delivered app's
+		// unpacking also checks for an index.html at the zip's root
+		await fetchRelease({ ...req, info: { sha256: '', devDist: '' } });
+		log.info('The custom app {repo} has a website for version {version}.', { repo: req.repo, version: req.version });
+		return { ok: true };
+	} catch (e) {
+		const err = asCmsError(e, 'Check custom app');
+		log.warning('The custom app {repo} can not be used: {reason}', { repo: req.repo, version: req.version, reason: err.message, code: err.code });
+		return { ok: false, code: err.code, reason: err.userMessage };
+	}
 }
 
 /** Notes the build's use, so another vault's pruning keeps it; a failure only risks a download later (logged). */

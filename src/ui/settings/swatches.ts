@@ -1,5 +1,5 @@
 /**
- * The named colours of Website → Preview in Obsidian → Theme → Colours, and which choice of the
+ * The named colours of Publishing → Theme → Colours, and which choice of the
  * dropdown a stored colour shows. The stored value stays a CSS colour (theme.colors.<token>, '' = the
  * preset's); the choice is derived from it: '' is Default, a named colour's code is that name, anything
  * else is Custom. Pure, so the unit tests check the mapping without Obsidian.

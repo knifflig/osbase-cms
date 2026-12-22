@@ -70,7 +70,7 @@
 	color: var(--text-warning);
 }
 
-/* Features page: the state of a feature's complementary plugins (src/ui/settings/features.ts) */
+/* Other features page (and the custom app on Publishing): the state of a feature's complementary plugins (src/ui/settings/features.ts) */
 .osbase-cms-lamp {
 	display: inline-flex;
 	vertical-align: text-bottom;
@@ -107,6 +107,13 @@
 
 .osbase-cms-lamp.mod-badge-minus {
 	color: var(--color-yellow);
+}
+
+/* Publishing → Address on this computer (src/ui/settings/publishing.ts): the address can be selected and copied. */
+.osbase-cms-selectable {
+	user-select: text;
+	-webkit-user-select: text;
+	cursor: text;
 }
 
 /* Autodiscover (src/ui/settings/pages.ts): the folder-search icon turns while it works. */

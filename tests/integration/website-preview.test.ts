@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, vi } from 'vitest';
 import { getJumpStatus, jumpAccessToken, readNotePaths } from '../../src/adapters/jump';
 import { buildStore, capacitorStore, diskStore, probeIsolation, type ProbeHost, readVaultFolder, toBase64, vaultStore } from '../../src/adapters/website-host';
 import { startWebsiteServer, type WebsiteServer } from '../../src/adapters/website-server';
-import { DEFAULT_RELEASE_REPO } from '../../src/core/settings/defaults';
+import { DEFAULT_RELEASE_REPO, DEFAULT_SETTINGS } from '../../src/core/settings/defaults';
 import { zipUrl } from '../../src/core/website/release';
 import { fromBase64url } from '../../src/core/website/url';
 import { prepareBuild } from '../../src/features/website/build';
@@ -20,7 +20,7 @@ import { WebsitePreview } from '../../src/features/website/preview';
 import { FRAME_SANDBOX, OPAQUE_SANDBOX } from '../../src/core/website/preview';
 import { WEBSITE_VIEW, WebsiteView } from '../../src/ui/views/website';
 import { WebsitePlaces } from '../../src/ui/website';
-import type OsbaseCmsPlugin from '../../src/main';
+import OsbaseCmsPlugin from '../../src/main';
 import { expect, MANIFEST, settle, test } from '../fixtures';
 import { type El, MarkdownView, type MockApp, Notice, Platform, requested, responses, type TFile, type WorkspaceLeaf } from '../mocks/obsidian';
 
@@ -952,6 +952,86 @@ describe('the frame tells its route; the plugin never reads it', () => {
 		expect(j.state.sessionCalls).toBe(asked + 1);
 		stop();
 		await plugin.website.stop();
+	});
+
+	test('Previews off: no globes, no commands, open previews close, the server stops; on again: all back without a reload', async ({ app, plugin, run }) => {
+		const { files } = await ready(app, plugin);
+		const closed: string[] = [];
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, async (root, ports) => ({ port: ports[0]!, root, close: async () => void closed.push(root) }));
+		const p = plugin as unknown as { ribbon: Array<{ el: El }>; commands: Map<string, { checkCallback?: (checking: boolean) => boolean }> };
+		const tabNote = await openNote(app, files.bread);
+		const note = await openNote(app, files.pretzels);
+		app.workspace.trigger('layout-change');
+		await run('show-on-website');
+		await run('switch-website-tab');
+		await settle();
+		expect(previews(app).map((v) => v.beside).sort()).toEqual([false, true]);
+		expect(plugin.website.port).not.toBeNull();
+		expect(note.view).toBeInstanceOf(WebsiteView);
+		const view = tabNote.view as MarkdownView;
+		expect(view.actions.filter((a) => !a.removed).map((a) => a.attrs['icon'])).toEqual(['globe']);
+		expect(p.ribbon[0]!.el.isShown()).toBe(true);
+
+		const tab = (plugin as unknown as { settingTabs: Array<{ setControlValue: (k: string, v: unknown) => Promise<void> }> }).settingTabs[0]!;
+		await tab.setControlValue('website.previews', false);
+		await settle();
+		expect(plugin.settings.website.previews).toBe(false);
+		expect(p.ribbon[0]!.el.isShown()).toBe(false);
+		expect(view.actions.every((a) => a.removed)).toBe(true);
+		for (const id of ['show-on-website', 'switch-website-tab', 'show-website-beside', 'open-website']) expect(p.commands.get(id)?.checkCallback?.(true)).toBe(false);
+		// the preview that took a note's tab is the note again; the one beside is gone
+		expect(previews(app)).toHaveLength(0);
+		expect((note.view as MarkdownView).file?.path).toBe('content/posts/pretzels.md');
+		expect(closed).toHaveLength(1);
+		expect(plugin.website.port).toBeNull();
+		// a new layout does not bring the globe back, nor does a frame get a source
+		app.workspace.trigger('layout-change');
+		expect((note.view as MarkdownView).actions.filter((a) => !a.removed)).toHaveLength(0);
+		expect(view.actions.filter((a) => !a.removed)).toHaveLength(0);
+		expect(await plugin.website.source()).toBeNull();
+		expect(plugin.website.port).toBeNull();
+
+		await tab.setControlValue('website.previews', true);
+		await settle();
+		expect(p.ribbon[0]!.el.isShown()).toBe(true);
+		expect((note.view as MarkdownView).actions.filter((a) => !a.removed).map((a) => a.attrs['icon'])).toEqual(['globe']);
+		expect((tabNote.view as MarkdownView).actions.filter((a) => !a.removed)).toHaveLength(1);
+		for (const id of ['show-on-website', 'switch-website-tab', 'show-website-beside', 'open-website']) expect(p.commands.get(id)?.checkCallback?.(true)).toBe(true);
+		await run('show-on-website');
+		await settle();
+		expect(previews(app)).toHaveLength(1);
+		expect(plugin.website.port).not.toBeNull();
+	});
+
+	test('Previews turned off on another device: the synced settings take the globe away here too', async ({ plugin }) => {
+		const ribbon = (plugin as unknown as { ribbon: Array<{ el: El }> }).ribbon[0]!.el;
+		expect(ribbon.isShown()).toBe(true);
+		(plugin as unknown as { data: { website: { previews: boolean } } }).data.website.previews = false;
+		await plugin.onExternalSettingsChange();
+		expect(ribbon.isShown()).toBe(false);
+		(plugin as unknown as { data: { website: { previews: boolean } } }).data.website.previews = true;
+		await plugin.onExternalSettingsChange();
+		expect(ribbon.isShown()).toBe(true);
+	});
+
+	test('Previews off when Obsidian starts: the ribbon globe is hidden and a preview restored from the layout closes', async ({ app }) => {
+		const stored = structuredClone(DEFAULT_SETTINGS);
+		stored.website.previews = false;
+		const restored = app.workspace.getLeaf('tab');
+		const plugin = new OsbaseCmsPlugin(app as never, MANIFEST as never);
+		(plugin as unknown as { data: unknown }).data = stored;
+		// the layout's preview leaf, as Obsidian restores it once the view is registered
+		const origReady = app.workspace.onLayoutReady.bind(app.workspace);
+		app.workspace.onLayoutReady = (cb: () => void) => origReady(async () => {
+			if (restored.view?.getViewType() !== WEBSITE_VIEW) await restored.setViewState({ type: WEBSITE_VIEW, state: { file: null, address: '/en/', beside: true } });
+			cb();
+		});
+		await plugin.onload();
+		await settle();
+		expect((plugin as unknown as { ribbon: Array<{ el: El }> }).ribbon[0]!.el.isShown()).toBe(false);
+		expect(restored.detached).toBe(true);
+		expect(previews(app)).toHaveLength(0);
+		plugin.unload();
 	});
 
 	test('closed note views lose their globe entry', async ({ app, plugin }) => {

@@ -31,6 +31,7 @@ import { featuresPage, missingRequired } from './features';
 import { folderOf, getAt, isFolderKey, parentOf, renameCollection, renameLanguage, setAt } from './keys';
 import { loggingPage } from './logging';
 import { pagesPage } from './pages';
+import { publishingPage } from './publishing';
 import { capital } from './shared';
 import { colorChoice, colorValue } from './swatches';
 import { CSS_FROM_FILE_KEY } from './theme';
@@ -55,6 +56,10 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 	private flushMoves = debounce(() => void this.applyMoves(), 1200, true);
 	/** Colour tokens set to Custom in this session: they show the colour code even when it is a named colour's. */
 	private customColors = new Set<ThemeColor>();
+	/** The custom app was checked since the settings opened (checkCustomAppOnOpen). */
+	private customAppChecked = false;
+	/** A typed repository is checked once typing stops. */
+	private checkSoon = debounce(() => void this.checkCustomApp(), 1200, true);
 
 	constructor(app: App, plugin: OsbaseCmsPlugin) {
 		super(app, plugin);
@@ -73,7 +78,7 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * Obsidian keeps the definitions from the last update(), so the Features page would show the plugin
+	 * Obsidian keeps the definitions from the last update(), so the Other features page would show the plugin
 	 * states of then: redraw once they change.
 	 */
 	refreshPlugins(): void {
@@ -164,10 +169,31 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 		await this.plugin.saveSettings();
 		log.debug('Changed the setting {key}.', { key });
 		// list labels and visible rows follow these
-		if (/^site\.languages\.\d+\.name$|^logging\.debug$|^features\.|^website\.app$|^theme\.(preset|fonts\.|colorChoice\.|customCssFromFile$)/.test(key)) this.update();
+		if (/^site\.languages\.\d+\.name$|^logging\.debug$|^features\.|^website\.(app|useCustomApp|previews)$|^theme\.(preset|fonts\.|colorChoice\.|customCssFromFile$)/.test(key)) this.update();
+		// the globes, commands, open previews and the local server follow Previews at once
+		if (key === 'website.previews') await this.plugin.places?.apply();
+		if (key === 'website.useCustomApp') await this.checkCustomApp();
+		if (key === 'website.app') this.checkSoon();
 		// the file picker writes once per choice, so the file is read at once: a debounce timer of the main
 		// window can wait long while the settings window has the focus
 		if (key === CSS_FROM_FILE_KEY || key === 'theme.customCssFile') await this.plugin.customCss.sync();
+	}
+
+	/** Checks the custom app again (Publishing → Custom app status); the page follows its state. Never throws. */
+	async checkCustomApp(): Promise<void> {
+		this.customAppChecked = true;
+		await this.plugin.website.checkCustomApp(() => this.update());
+	}
+
+	/** The custom app's check, once each time the settings open (the status row calls it when drawn). */
+	checkCustomAppOnOpen(): void {
+		if (this.customAppChecked) return;
+		void this.checkCustomApp();
+	}
+
+	hide(): void {
+		this.customAppChecked = false;
+		super.hide();
 	}
 
 	/** Whether a colour token shows its colour code: Custom chosen, or a value that is no named colour. */
@@ -270,6 +296,6 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 			heading: 'osBase CMS',
 			items: [{ name: versionText(this.plugin.manifest.version, PLUGIN_COMMIT) }],
 		};
-		return [about, syncPage(this), sitePage(this), pagesPage(this), contentPage(this), collectionsPage(this), featuresPage(this), loggingPage(this)];
+		return [about, syncPage(this), sitePage(this), pagesPage(this), contentPage(this), collectionsPage(this), featuresPage(this), publishingPage(this), loggingPage(this)];
 	}
 }

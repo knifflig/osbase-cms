@@ -1,5 +1,5 @@
 /**
- * The sub-page Theme of Website → Preview in Obsidian (src/core/settings/theme.ts; the database builds
+ * The sub-page Theme of Publishing → App settings (src/core/settings/theme.ts; the database builds
  * the CSS): a preset, density and corner radius, the sub-pages Colours (./colors.ts) and Fonts
  * (./fonts.ts), and custom CSS, written here or read from a CSS file in the vault
  * (src/features/website/custom-css.ts copies it into the settings).

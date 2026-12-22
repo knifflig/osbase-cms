@@ -6,7 +6,8 @@
 import { normalizePath, TFolder } from 'obsidian';
 import { createFile, ensureFolder, linkedNote } from '../../adapters/vault';
 import { attachmentsFolder, configuredFolders, homeFolder, postAttachmentsFolder } from '../../core/location/folders';
-import { defaultHome, FOOTER_MENU, FOOTER_PAGES, HOME_NOTE, newBase, newCollection, newMenuItem } from '../../core/settings/defaults';
+import { defaultHome, FOOTER_FOLDER, FOOTER_MENU, FOOTER_PAGES, HEADER_MENU, HEADER_PAGES, HOME_NOTE, newBase, newCollection, newMenuItem } from '../../core/settings/defaults';
+import { join } from '../../core/location/paths';
 import { mainLanguage } from '../../core/settings/names';
 import type { Collection, ContentBase } from '../../core/settings/types';
 import { logger } from '../../log/logger';
@@ -35,9 +36,12 @@ function postAttachmentFolders(plugin: OsbaseCmsPlugin): string[] {
 
 /**
  * Autosetup: creates every folder the settings name that is missing (attachments folders included,
- * and each multipage post's own one while that option is on), the default home pages, and, while the
- * footer menu is empty, the draft footer pages in the pages folder, listed in the footer menu. Says
- * what it made.
+ * and each multipage post's own one while that option is on), the default home pages, and the starter
+ * pages of the menus: while the footer menu is empty, the draft footer pages (Contact, Imprint, Privacy
+ * policy) in the pages folder's footer/ subfolder, listed in the footer menu; while the header menu is
+ * empty, the draft page About us in the pages folder, listed last in the header menu. A subfolder
+ * without a folder note does not change a page's address (cms.rebuild), so they keep /contact etc.
+ * Existing files are never overwritten, and a menu the user changed gets nothing again. Says what it made.
  */
 export async function autosetup(plugin: OsbaseCmsPlugin): Promise<string> {
 	const { app, settings } = plugin;
@@ -53,16 +57,19 @@ export async function autosetup(plugin: OsbaseCmsPlugin): Promise<string> {
 		const home = await ensureLanguageHome(plugin, l.code);
 		if (home !== null) pages.push(home);
 	}
-	// the footer's pages only while the footer menu is empty: never again once the user listed or removed them
-	const footer = settings.menus.find((m) => m.key === FOOTER_MENU);
-	if (footer !== undefined && footer.items.length === 0) {
-		for (const title of FOOTER_PAGES) {
-			const path = normalizePath(`${settings.pages.folder}/${title}.md`);
+	// the menus' pages only while a menu is empty: never again once the user listed or removed them
+	for (const [key, folder, titles] of [[FOOTER_MENU, FOOTER_FOLDER, FOOTER_PAGES], [HEADER_MENU, '', HEADER_PAGES]] as const) {
+		const menu = settings.menus.find((m) => m.key === key);
+		if (menu === undefined || menu.items.length > 0) continue;
+		const dir = join(settings.pages.folder, folder);
+		await ensureFolder(app, dir);
+		for (const title of titles) {
+			const path = normalizePath(join(dir, `${title}.md`));
 			if (app.vault.getAbstractFileByPath(path) === null) {
 				await createFile(app, path, `---\ntitle: ${title}\ndescription: \ndraft: true\n---\n`);
 				pages.push(path);
 			}
-			footer.items.push(newMenuItem(path));
+			menu.items.push(newMenuItem(path));
 		}
 		await plugin.saveSettings();
 	}

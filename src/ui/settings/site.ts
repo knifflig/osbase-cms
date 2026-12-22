@@ -6,7 +6,6 @@ import { codeProblem } from '../../core/rules/names';
 import { ensureLanguageHome } from '../../features/structure/manage';
 import { runAction } from '../action';
 import { NameModal } from '../modals/name';
-import { previewGroup } from './preview';
 import { namesList } from './shared';
 import { isImage, isNote, withPathSuggest } from './suggest';
 import type { OsbaseCmsSettingTab } from './tab';
@@ -140,7 +139,6 @@ export function sitePage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 						}, [], (v) => codeProblem(v, plugin.settings.site.languages.map((l) => l.code)), 'Code').open(),
 				},
 			},
-			previewGroup(tab),
 		],
 	};
 }

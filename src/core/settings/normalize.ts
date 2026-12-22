@@ -287,19 +287,24 @@ export function isRepo(text: string): boolean {
 }
 
 /**
- * The website preview: a custom app as owner/name or '' (the app osBase CMS delivers), a port of
- * 1024–65535 or none, a known place. Earlier versions kept the repository in `releaseRepo`, with
- * the delivered app's repository as the default: it is read when `app` is missing, the delivered
- * app's repository becoming ''. A publishable key stored by an earlier version is dropped: the key
- * now comes from SupaBase Jump.
+ * The website preview: previews on or off (default on), Use custom app, a custom app as owner/name or
+ * '' (none), a port of 1024–65535 or none, a known place. Earlier versions kept the repository in
+ * `releaseRepo`, with the delivered app's repository as the default: it is read when `app` is missing,
+ * the delivered app's repository becoming ''. Settings saved before Use custom app existed get it on
+ * once when they name a custom app; from then on the stored switch counts. A publishable key stored by
+ * an earlier version is dropped: the key now comes from SupaBase Jump. Plugin only: the database does
+ * not read these (PLUGIN_ONLY_SETTINGS), so cms.normalize_config has no twin of this.
  */
 export function normalizeWebsite(raw: unknown): WebsiteSettings {
 	const r = obj(raw);
 	const d = DEFAULT_WEBSITE;
 	const repo = name('app' in r ? r['app'] : r['releaseRepo']);
+	const app = isRepo(repo) && repo !== DEFAULT_RELEASE_REPO ? repo : d.app;
 	const port = r['port'];
 	return {
-		app: isRepo(repo) && repo !== DEFAULT_RELEASE_REPO ? repo : d.app,
+		previews: bool(r['previews'], d.previews),
+		useCustomApp: bool(r['useCustomApp'], app !== ''),
+		app,
 		port: typeof port === 'number' && Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : d.port,
 		place: (WEBSITE_PLACES as readonly unknown[]).includes(r['place']) ? (r['place'] as WebsitePlace) : d.place,
 	};

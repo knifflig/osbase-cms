@@ -6,7 +6,7 @@ import { cleanFolder, isFolderNote } from '../../../src/core/location/paths';
 import { noteTargets } from '../../../src/core/location/targets';
 import { codeProblem, nameProblem } from '../../../src/core/rules/names';
 import { valueFits } from '../../../src/core/rules/values';
-import { appRepo, DEFAULT_RELEASE_REPO, DEFAULT_SETTINGS, DEFAULT_WEBSITE, isDefault, PLUGIN_ONLY_SETTINGS, newBase, newCollection, newLanguage, newMenu } from '../../../src/core/settings/defaults';
+import { appRepo, customAppActive, DEFAULT_RELEASE_REPO, DEFAULT_SETTINGS, DEFAULT_WEBSITE, isDefault, PLUGIN_ONLY_SETTINGS, newBase, newCollection, newLanguage, newMenu } from '../../../src/core/settings/defaults';
 import { languageName, listTitle, mainLanguage } from '../../../src/core/settings/names';
 import { normalizeFeatures, normalizeLogging, normalizeSettings, normalizeWebsite } from '../../../src/core/settings/normalize';
 import { DEFAULT_THEME, normalizeTheme, THEME_COLORS, THEME_CSS_SOURCES, THEME_DENSITIES, THEME_FONT_STACKS, THEME_FONT_TOKENS, THEME_FONT_TYPES, THEME_FONTS, THEME_PRESETS, themeColor, themeLength } from '../../../src/core/settings/theme';
@@ -27,10 +27,10 @@ describe('normalizeWebsite', () => {
 	it('gives the defaults for nothing or nonsense', () => {
 		expect(normalizeWebsite(undefined)).toEqual(DEFAULT_WEBSITE);
 		expect(normalizeWebsite({ app: 'not a repo', port: 'x', place: 'left' })).toEqual(DEFAULT_WEBSITE);
-		expect(normalizeSettings({}).website).toEqual({ app: '', port: null, place: 'beside' });
+		expect(normalizeSettings({}).website).toEqual({ previews: true, useCustomApp: false, app: '', port: null, place: 'beside' });
 	});
 	it('keeps a custom app as owner/name, a port of 1024–65535 and a known place', () => {
-		expect(normalizeWebsite({ app: ' me/my-fork.cms ', port: 47123, place: 'tab' })).toEqual({ app: 'me/my-fork.cms', port: 47123, place: 'tab' });
+		expect(normalizeWebsite({ previews: false, useCustomApp: true, app: ' me/my-fork.cms ', port: 47123, place: 'tab' })).toEqual({ previews: false, useCustomApp: true, app: 'me/my-fork.cms', port: 47123, place: 'tab' });
 		expect(normalizeWebsite({ place: 'beside' }).place).toBe('beside');
 	});
 	it('drops a publishable key stored by an earlier version: the key comes from SupaBase Jump', () => {
@@ -48,14 +48,36 @@ describe('normalizeWebsite', () => {
 	});
 	it('reads an earlier version\'s releaseRepo once: the delivered app\'s becomes \'\', another becomes the custom app', () => {
 		expect(normalizeWebsite({ releaseRepo: 'knifflig/osbase-cms' })).toEqual(DEFAULT_WEBSITE);
-		expect(normalizeWebsite({ releaseRepo: ' me/fork ' })).toEqual({ ...DEFAULT_WEBSITE, app: 'me/fork' });
+		expect(normalizeWebsite({ releaseRepo: ' me/fork ' })).toEqual({ ...DEFAULT_WEBSITE, useCustomApp: true, app: 'me/fork' });
 		expect(normalizeWebsite({ releaseRepo: 'not a repo' }).app).toBe('');
 		expect(normalizeWebsite({ app: '', releaseRepo: 'me/fork' }).app).toBe('');
 		expect(Object.keys(normalizeSettings({ website: { releaseRepo: 'me/fork' } }).website)).not.toContain('releaseRepo');
 	});
-	it('downloads from the custom app, else from the delivered app', () => {
+	it('downloads from the custom app while Use custom app is on and a repository is set, else from the delivered app', () => {
 		expect(appRepo(DEFAULT_WEBSITE)).toBe(DEFAULT_RELEASE_REPO);
-		expect(appRepo({ ...DEFAULT_WEBSITE, app: 'me/fork' })).toBe('me/fork');
+		expect(appRepo({ ...DEFAULT_WEBSITE, useCustomApp: true, app: 'me/fork' })).toBe('me/fork');
+		// the repository is kept while the switch is off
+		expect(appRepo({ ...DEFAULT_WEBSITE, useCustomApp: false, app: 'me/fork' })).toBe(DEFAULT_RELEASE_REPO);
+		// on with an empty repository counts as off
+		expect(appRepo({ ...DEFAULT_WEBSITE, useCustomApp: true, app: '' })).toBe(DEFAULT_RELEASE_REPO);
+		expect(customAppActive({ ...DEFAULT_WEBSITE, useCustomApp: true, app: '' })).toBe(false);
+		expect(customAppActive({ ...DEFAULT_WEBSITE, useCustomApp: true, app: 'me/fork' })).toBe(true);
+	});
+	it('previews are on by default; a stored choice is kept', () => {
+		expect(normalizeWebsite({}).previews).toBe(true);
+		expect(normalizeWebsite({ previews: 'no' }).previews).toBe(true);
+		expect(normalizeWebsite({ previews: false }).previews).toBe(false);
+	});
+	it('migration: a custom app saved before Use custom app existed turns it on once; the stored switch counts after', () => {
+		expect(normalizeWebsite({ app: 'me/fork' })).toEqual({ ...DEFAULT_WEBSITE, useCustomApp: true, app: 'me/fork' });
+		expect(normalizeWebsite({ app: '' }).useCustomApp).toBe(false);
+		expect(normalizeWebsite({ app: DEFAULT_RELEASE_REPO }).useCustomApp).toBe(false);
+		// turned off later: stays off, the repository stays
+		const off = normalizeWebsite({ ...normalizeWebsite({ app: 'me/fork' }), useCustomApp: false });
+		expect(off).toEqual({ ...DEFAULT_WEBSITE, useCustomApp: false, app: 'me/fork' });
+		expect(normalizeWebsite(off)).toEqual(off);
+		// on without a repository is kept as it is (and counts as off)
+		expect(normalizeWebsite({ useCustomApp: true, app: '' })).toEqual({ ...DEFAULT_WEBSITE, useCustomApp: true });
 	});
 });
 

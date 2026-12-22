@@ -31,7 +31,7 @@ import { LogRuntime } from './log/runtime';
 import { FileSink, FLUSH_MS } from './log/sinks/file';
 import { runAction } from './ui/action';
 import { PLUGIN_POLL_MS, OsbaseCmsSettingTab } from './ui/settings/tab';
-import { registerWebsite } from './ui/website';
+import { registerWebsite, type WebsitePlaces } from './ui/website';
 
 const log = logger('settings');
 const PRUNE_MS = 6 * 60 * 60 * 1000;
@@ -45,6 +45,8 @@ export default class OsbaseCmsPlugin extends Plugin {
 	website = new WebsitePreview(this, BUILD_INFO);
 	/** Copies the custom CSS file into the settings (theme.customCssSource `file`); stops on unload. */
 	customCss = new CustomCssWatcher(this, () => this.tab?.update());
+	/** The preview's globes and commands; they follow Settings → Publishing → Previews (apply). */
+	places: WebsitePlaces | null = null;
 	private tab: OsbaseCmsSettingTab | null = null;
 
 	async onload(): Promise<void> {
@@ -80,12 +82,12 @@ export default class OsbaseCmsPlugin extends Plugin {
 			registerStructureCommands(this);
 			registerCheckCommands(this);
 			registerDashboardCommands(this);
-			registerWebsite(this);
+			this.places = registerWebsite(this);
 			this.register(() => void this.website.stop());
 			this.register(() => this.customCss.stop());
 			this.tab = new OsbaseCmsSettingTab(this.app, this);
 			this.addSettingTab(this.tab);
-			// the Features page shows other plugins' state; Obsidian has no event when a plugin is turned on or off
+			// the Other features page shows other plugins' state; Obsidian has no event when a plugin is turned on or off
 			const tab = this.tab;
 			this.registerInterval(window.setInterval(() => tab.refreshPlugins(), PLUGIN_POLL_MS));
 			log.debug('Loaded {version} (session {session}).', { version: this.manifest.version, session });
@@ -129,6 +131,7 @@ export default class OsbaseCmsPlugin extends Plugin {
 			this.settings = normalizeSettings(await this.loadData());
 			this.logs.apply(this.settings.logging);
 			// no copy of the custom CSS file here: the other device made it, and copying back would send the settings to and fro
+			await this.places?.apply();
 			log.debug('Settings changed on disk; reloaded.');
 			this.tab?.update();
 		});
