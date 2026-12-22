@@ -147,8 +147,15 @@
     },
     "radius": "",
     "density": "comfortable",
-    "fonts": "default",
-    "customCss": ""
+    "fonts": {
+      "headings": "default",
+      "text": "default",
+      "code": "default",
+      "ui": "default"
+    },
+    "customCss": "",
+    "customCssSource": "text",
+    "customCssFile": ""
   },
   "live": true
 }

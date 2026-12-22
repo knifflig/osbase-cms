@@ -296,17 +296,17 @@ test('the settings show the website group', ({ plugin }) => {
 	expect(text).toContain('Theme and live updates');
 	expect(text).not.toContain('publishable key');
 	// a fork's website runs as it is: its checksum shows the download is whole, not who made it
-	expect(text).toContain('Change it only for a fork you trust');
+	expect(text).toContain('Use only an app you trust');
 	expect(text).toContain('not who made it');
 	plugin.settings.website.port = 47123;
 	expect(JSON.stringify(tab.getSettingDefinitions(), (_k, v: unknown) => (typeof v === 'function' ? undefined : v))).toContain('http://127.0.0.1:47123');
 });
 
-test('the release repository must be owner/name', ({ plugin }) => {
+test('a custom app is owner/name or empty', ({ plugin }) => {
 	const tab = (plugin as unknown as { settingTabs: Array<{ getSettingDefinitions: () => unknown[] }> }).settingTabs[0]!;
 	const find = (items: unknown[]): { control?: { key?: string; validate?: (v: string) => string | undefined } } | undefined => {
 		for (const i of items as Array<{ items?: unknown[]; control?: { key?: string } }>) {
-			if (i.control?.key === 'website.releaseRepo') return i;
+			if (i.control?.key === 'website.app') return i;
 			const inner = i.items === undefined ? undefined : find(i.items);
 			if (inner !== undefined) return inner;
 		}
@@ -314,6 +314,7 @@ test('the release repository must be owner/name', ({ plugin }) => {
 	};
 	const validate = find(tab.getSettingDefinitions())!.control!.validate!;
 	expect(validate('me/fork')).toBeUndefined();
+	expect(validate('')).toBeUndefined();
 	expect(validate('just-a-name')).toContain('owner/name');
 });
 

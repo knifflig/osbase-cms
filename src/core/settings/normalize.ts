@@ -5,7 +5,7 @@
 import { DEFAULT_FEATURES, OPTIONAL_FEATURES } from '../features';
 import { cleanFolder } from '../location/paths';
 import { normalizeTheme } from './theme';
-import { DEFAULT_BASE_PROPERTIES, DEFAULT_COLLECTION_PROPERTIES, DEFAULT_LOGGING, ATTACHMENTS, DEFAULT_SETTINGS, DEFAULT_WEBSITE, defaultHome, HEADER_MENU } from './defaults';
+import { DEFAULT_BASE_PROPERTIES, DEFAULT_COLLECTION_PROPERTIES, DEFAULT_LOGGING, ATTACHMENTS, DEFAULT_RELEASE_REPO, DEFAULT_SETTINGS, DEFAULT_WEBSITE, defaultHome, HEADER_MENU } from './defaults';
 import {
 	type CmsSettings,
 	type Collection,
@@ -287,16 +287,19 @@ export function isRepo(text: string): boolean {
 }
 
 /**
- * The website preview: a repository as owner/name, a port of 1024–65535 or none, a known place.
- * A publishable key stored by an earlier version is dropped: the key now comes from SupaBase Jump.
+ * The website preview: a custom app as owner/name or '' (the app osBase CMS delivers), a port of
+ * 1024–65535 or none, a known place. Earlier versions kept the repository in `releaseRepo`, with
+ * the delivered app's repository as the default: it is read when `app` is missing, the delivered
+ * app's repository becoming ''. A publishable key stored by an earlier version is dropped: the key
+ * now comes from SupaBase Jump.
  */
 export function normalizeWebsite(raw: unknown): WebsiteSettings {
 	const r = obj(raw);
 	const d = DEFAULT_WEBSITE;
-	const repo = name(r['releaseRepo']);
+	const repo = name('app' in r ? r['app'] : r['releaseRepo']);
 	const port = r['port'];
 	return {
-		releaseRepo: isRepo(repo) ? repo : d.releaseRepo,
+		app: isRepo(repo) && repo !== DEFAULT_RELEASE_REPO ? repo : d.app,
 		port: typeof port === 'number' && Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : d.port,
 		place: (WEBSITE_PLACES as readonly unknown[]).includes(r['place']) ? (r['place'] as WebsitePlace) : d.place,
 	};

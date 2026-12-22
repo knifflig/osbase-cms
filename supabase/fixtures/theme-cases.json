@@ -16,8 +16,15 @@
       },
       "radius": "",
       "density": "comfortable",
-      "fonts": "default",
-      "customCss": ""
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": ""
     }
   },
   {
@@ -30,7 +37,11 @@
       "fonts": null,
       "customCss": {
         "a": 1
-      }
+      },
+      "customCssSource": 1,
+      "customCssFile": [
+        "a.css"
+      ]
     },
     "out": {
       "preset": "default",
@@ -46,8 +57,15 @@
       },
       "radius": "",
       "density": "comfortable",
-      "fonts": "default",
-      "customCss": ""
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": ""
     }
   },
   {
@@ -55,7 +73,8 @@
     "in": {
       "preset": "neon",
       "density": "tight",
-      "fonts": "comic"
+      "fonts": "comic",
+      "customCssSource": "url"
     },
     "out": {
       "preset": "default",
@@ -71,12 +90,19 @@
       },
       "radius": "",
       "density": "comfortable",
-      "fonts": "default",
-      "customCss": ""
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": ""
     }
   },
   {
-    "why": "valid values are kept, colours and the radius trimmed",
+    "why": "valid values are kept, colours, the radius and the file path trimmed; an earlier version's font pair classic: serif headings, sans-serif text",
     "in": {
       "preset": "forest",
       "colors": {
@@ -89,7 +115,9 @@
       "radius": "\t0.5rem\n",
       "density": "compact",
       "fonts": "classic",
-      "customCss": "h1 { letter-spacing: -0.02em; }"
+      "customCss": "h1 { letter-spacing: -0.02em; }",
+      "customCssSource": "file",
+      "customCssFile": " snippets/site.css\n"
     },
     "out": {
       "preset": "forest",
@@ -105,8 +133,15 @@
       },
       "radius": "0.5rem",
       "density": "compact",
-      "fonts": "classic",
-      "customCss": "h1 { letter-spacing: -0.02em; }"
+      "fonts": {
+        "headings": "system-serif",
+        "text": "system-sans",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "h1 { letter-spacing: -0.02em; }",
+      "customCssSource": "file",
+      "customCssFile": "snippets/site.css"
     }
   },
   {
@@ -137,8 +172,15 @@
       },
       "radius": "",
       "density": "comfortable",
-      "fonts": "default",
-      "customCss": ""
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": ""
     }
   },
   {
@@ -160,8 +202,15 @@
       },
       "radius": "0",
       "density": "comfortable",
-      "fonts": "default",
-      "customCss": ""
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": ""
     }
   },
   {
@@ -183,8 +232,15 @@
       },
       "radius": "",
       "density": "comfortable",
-      "fonts": "default",
-      "customCss": ""
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": ""
     }
   },
   {
@@ -206,8 +262,300 @@
       },
       "radius": "",
       "density": "comfortable",
-      "fonts": "default",
-      "customCss": "@import url(https://example.com/a.css);"
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "@import url(https://example.com/a.css);",
+      "customCssSource": "text",
+      "customCssFile": ""
+    }
+  },
+  {
+    "why": "a font per kind of text; unknown names, wrong types and unknown kinds fall back",
+    "in": {
+      "fonts": {
+        "headings": "slab",
+        "text": "humanist",
+        "code": "comic",
+        "ui": 3,
+        "quote": "mono"
+      }
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "slab",
+        "text": "humanist",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": ""
+    }
+  },
+  {
+    "why": "every font of the list",
+    "in": {
+      "fonts": {
+        "headings": "rounded",
+        "text": "system-serif",
+        "code": "mono",
+        "ui": "system-sans"
+      }
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "rounded",
+        "text": "system-serif",
+        "code": "mono",
+        "ui": "system-sans"
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": ""
+    }
+  },
+  {
+    "why": "an earlier version's font pair sans: sans-serif headings and text",
+    "in": {
+      "fonts": "sans"
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "system-sans",
+        "text": "system-sans",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": ""
+    }
+  },
+  {
+    "why": "an earlier version's font pair serif: serif headings and text",
+    "in": {
+      "fonts": "serif"
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "system-serif",
+        "text": "system-serif",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": ""
+    }
+  },
+  {
+    "why": "an earlier version's font pair mono: monospace headings, sans-serif text",
+    "in": {
+      "fonts": "mono"
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "mono",
+        "text": "system-sans",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": ""
+    }
+  },
+  {
+    "why": "an earlier version's default, an unknown pair name and a list are the defaults",
+    "in": {
+      "fonts": "default"
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": ""
+    }
+  },
+  {
+    "why": "an unknown font pair name is the default",
+    "in": {
+      "fonts": "constructor"
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": ""
+    }
+  },
+  {
+    "why": "a list of fonts is the default",
+    "in": {
+      "fonts": [
+        "slab"
+      ]
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "",
+      "customCssSource": "text",
+      "customCssFile": ""
+    }
+  },
+  {
+    "why": "the custom CSS file is a vault path, kept while the source is text",
+    "in": {
+      "customCssSource": "text",
+      "customCssFile": "a/b.css",
+      "customCss": "p{}"
+    },
+    "out": {
+      "preset": "default",
+      "colors": {
+        "background": "",
+        "foreground": "",
+        "muted": "",
+        "accent": "",
+        "border": "",
+        "surface": "",
+        "primary": "",
+        "primaryForeground": ""
+      },
+      "radius": "",
+      "density": "comfortable",
+      "fonts": {
+        "headings": "default",
+        "text": "default",
+        "code": "default",
+        "ui": "default"
+      },
+      "customCss": "p{}",
+      "customCssSource": "text",
+      "customCssFile": "a/b.css"
     }
   }
 ]

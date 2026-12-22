@@ -6,10 +6,10 @@ import { cleanFolder, isFolderNote } from '../../../src/core/location/paths';
 import { noteTargets } from '../../../src/core/location/targets';
 import { codeProblem, nameProblem } from '../../../src/core/rules/names';
 import { valueFits } from '../../../src/core/rules/values';
-import { DEFAULT_SETTINGS, DEFAULT_WEBSITE, isDefault, PLUGIN_ONLY_SETTINGS, newBase, newCollection, newLanguage, newMenu } from '../../../src/core/settings/defaults';
+import { appRepo, DEFAULT_RELEASE_REPO, DEFAULT_SETTINGS, DEFAULT_WEBSITE, isDefault, PLUGIN_ONLY_SETTINGS, newBase, newCollection, newLanguage, newMenu } from '../../../src/core/settings/defaults';
 import { languageName, listTitle, mainLanguage } from '../../../src/core/settings/names';
 import { normalizeFeatures, normalizeLogging, normalizeSettings, normalizeWebsite } from '../../../src/core/settings/normalize';
-import { DEFAULT_THEME, normalizeTheme, THEME_COLORS, THEME_DENSITIES, THEME_FONTS, THEME_PRESETS, themeColor, themeLength } from '../../../src/core/settings/theme';
+import { DEFAULT_THEME, normalizeTheme, THEME_COLORS, THEME_CSS_SOURCES, THEME_DENSITIES, THEME_FONT_STACKS, THEME_FONT_TOKENS, THEME_FONT_TYPES, THEME_FONTS, THEME_PRESETS, themeColor, themeLength } from '../../../src/core/settings/theme';
 import { FEATURES, featureById, isOptionalFeature, OPTIONAL_FEATURES } from '../../../src/core/features';
 import { validateNote } from '../../../src/core/schema/validate';
 
@@ -26,11 +26,11 @@ describe('normalizeLogging', () => {
 describe('normalizeWebsite', () => {
 	it('gives the defaults for nothing or nonsense', () => {
 		expect(normalizeWebsite(undefined)).toEqual(DEFAULT_WEBSITE);
-		expect(normalizeWebsite({ releaseRepo: 'not a repo', port: 'x', place: 'left' })).toEqual(DEFAULT_WEBSITE);
-		expect(normalizeSettings({}).website).toEqual({ releaseRepo: 'knifflig/osbase-cms', port: null, place: 'beside' });
+		expect(normalizeWebsite({ app: 'not a repo', port: 'x', place: 'left' })).toEqual(DEFAULT_WEBSITE);
+		expect(normalizeSettings({}).website).toEqual({ app: '', port: null, place: 'beside' });
 	});
-	it('keeps an owner/name repository, a port of 1024–65535 and a known place', () => {
-		expect(normalizeWebsite({ releaseRepo: ' me/my-fork.cms ', port: 47123, place: 'tab' })).toEqual({ releaseRepo: 'me/my-fork.cms', port: 47123, place: 'tab' });
+	it('keeps a custom app as owner/name, a port of 1024–65535 and a known place', () => {
+		expect(normalizeWebsite({ app: ' me/my-fork.cms ', port: 47123, place: 'tab' })).toEqual({ app: 'me/my-fork.cms', port: 47123, place: 'tab' });
 		expect(normalizeWebsite({ place: 'beside' }).place).toBe('beside');
 	});
 	it('drops a publishable key stored by an earlier version: the key comes from SupaBase Jump', () => {
@@ -40,8 +40,22 @@ describe('normalizeWebsite', () => {
 	it.each([[80], [65536], [47000.5], [-1]])('drops the port %s', (port) => {
 		expect(normalizeWebsite({ port }).port).toBeNull();
 	});
-	it.each([['owner'], ['a/b/c'], ['https://github.com/a/b'], ['/b']])('drops the repository %s', (releaseRepo) => {
-		expect(normalizeWebsite({ releaseRepo }).releaseRepo).toBe('knifflig/osbase-cms');
+	it.each([['owner'], ['a/b/c'], ['https://github.com/a/b'], ['/b'], [3]])('drops the custom app %s', (app) => {
+		expect(normalizeWebsite({ app }).app).toBe('');
+	});
+	it('the delivered app\'s repository is no custom app', () => {
+		expect(normalizeWebsite({ app: DEFAULT_RELEASE_REPO }).app).toBe('');
+	});
+	it('reads an earlier version\'s releaseRepo once: the delivered app\'s becomes \'\', another becomes the custom app', () => {
+		expect(normalizeWebsite({ releaseRepo: 'knifflig/osbase-cms' })).toEqual(DEFAULT_WEBSITE);
+		expect(normalizeWebsite({ releaseRepo: ' me/fork ' })).toEqual({ ...DEFAULT_WEBSITE, app: 'me/fork' });
+		expect(normalizeWebsite({ releaseRepo: 'not a repo' }).app).toBe('');
+		expect(normalizeWebsite({ app: '', releaseRepo: 'me/fork' }).app).toBe('');
+		expect(Object.keys(normalizeSettings({ website: { releaseRepo: 'me/fork' } }).website)).not.toContain('releaseRepo');
+	});
+	it('downloads from the custom app, else from the delivered app', () => {
+		expect(appRepo(DEFAULT_WEBSITE)).toBe(DEFAULT_RELEASE_REPO);
+		expect(appRepo({ ...DEFAULT_WEBSITE, app: 'me/fork' })).toBe('me/fork');
 	});
 });
 
@@ -53,7 +67,19 @@ describe('normalizeTheme', () => {
 	});
 	it('has the names of supabase/fixtures/theme.json, which the database tests use', () => {
 		const names = JSON.parse(readFileSync(new URL('../../../supabase/fixtures/theme.json', import.meta.url), 'utf8')) as unknown;
-		expect(names).toEqual({ presets: [...THEME_PRESETS], densities: [...THEME_DENSITIES], fonts: [...THEME_FONTS], colors: [...THEME_COLORS] });
+		expect(names).toEqual({
+			presets: [...THEME_PRESETS],
+			densities: [...THEME_DENSITIES],
+			fonts: [...THEME_FONTS],
+			fontTypes: THEME_FONT_TYPES.map((t) => ({ type: t, token: THEME_FONT_TOKENS[t] })),
+			fontStacks: THEME_FONT_STACKS,
+			cssSources: [...THEME_CSS_SOURCES],
+			colors: [...THEME_COLORS],
+		});
+	});
+	it('has a system font stack for every font but default, loading nothing from elsewhere', () => {
+		expect(Object.keys(THEME_FONT_STACKS).sort()).toEqual(THEME_FONTS.filter((f) => f !== 'default').sort());
+		for (const stack of Object.values(THEME_FONT_STACKS)) expect(stack).toMatch(/^[A-Za-z0-9 ,"-]+$/);
 	});
 	it('starts with the website\'s own look and live updates on', () => {
 		expect(normalizeTheme(undefined)).toEqual(DEFAULT_THEME);

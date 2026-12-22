@@ -779,7 +779,9 @@ language sql immutable set search_path = '' as $$
        "attachments": "_attachments", "properties": [{"name": "links", "type": "multitext"}]}]},
     "theme": {"preset": "default", "colors": {"background": "", "foreground": "", "muted": "", "accent": "", "border": "",
                                               "surface": "", "primary": "", "primaryForeground": ""},
-              "radius": "", "density": "comfortable", "fonts": "default", "customCss": ""},
+              "radius": "", "density": "comfortable",
+              "fonts": {"headings": "default", "text": "default", "code": "default", "ui": "default"},
+              "customCss": "", "customCssSource": "text", "customCssFile": ""},
     "live": true
   }'::jsonb;
 $$;
@@ -875,7 +877,10 @@ $$;
 -- The website's theme (normalizeTheme in src/core/settings/theme.ts; the names are
 -- supabase/fixtures/theme.json): unknown names fall back, a colour or radius that is no safe CSS value
 -- is '' (the preset's). A colour: hex, a name or a colour function, nothing that could end its
--- declaration or load a file; a radius: 0 or a number of px, rem or em.
+-- declaration or load a file; a radius: 0 or a number of px, rem or em. The fonts: a known name per
+-- kind of text (headings, text, code, ui), or an earlier version's pair name (sans, serif, classic,
+-- mono) read as the new shape (cms.theme_fonts). The custom CSS file is a vault path (the plugin puts
+-- its content into customCss).
 create function cms.theme_color(v jsonb) returns text
 language sql immutable set search_path = '' as $$
   select case when jsonb_typeof(v) = 'string'
@@ -890,6 +895,20 @@ language sql immutable set search_path = '' as $$
               then btrim(v #>> '{}', E' \t\r\n') else '' end;
 $$;
 
+create function cms.theme_fonts(v jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  with x as (
+    select case when jsonb_typeof(v) = 'string'
+                then coalesce('{"sans":    {"headings": "system-sans",  "text": "system-sans"},
+                                "serif":   {"headings": "system-serif", "text": "system-serif"},
+                                "classic": {"headings": "system-serif", "text": "system-sans"},
+                                "mono":    {"headings": "mono",         "text": "system-sans"}}'::jsonb -> (v #>> '{}'), '{}')
+                else cms.j_obj(v) end as r)
+  select jsonb_object_agg(k, case when cms.j_str(r -> k, '') in ('default', 'system-sans', 'system-serif', 'rounded', 'humanist', 'slab', 'mono')
+                                  then r ->> k else 'default' end)
+  from x, unnest(array['headings', 'text', 'code', 'ui']) k;
+$$;
+
 create function cms.normalize_theme(v jsonb) returns jsonb
 language sql immutable set search_path = '' as $$
   with x as (select cms.j_obj(v) as r)
@@ -899,14 +918,19 @@ language sql immutable set search_path = '' as $$
                from unnest(array['background', 'foreground', 'muted', 'accent', 'border', 'surface', 'primary', 'primaryForeground']) c),
     'radius', cms.theme_length(r -> 'radius'),
     'density', case when cms.j_str(r -> 'density', '') in ('compact', 'comfortable', 'spacious') then r ->> 'density' else 'comfortable' end,
-    'fonts', case when cms.j_str(r -> 'fonts', '') in ('default', 'sans', 'serif', 'classic', 'mono') then r ->> 'fonts' else 'default' end,
-    'customCss', cms.j_str(r -> 'customCss', ''))
+    'fonts', cms.theme_fonts(r -> 'fonts'),
+    'customCss', cms.j_str(r -> 'customCss', ''),
+    'customCssSource', case when cms.j_str(r -> 'customCssSource', '') in ('text', 'file') then r ->> 'customCssSource' else 'text' end,
+    'customCssFile', btrim(cms.j_str(r -> 'customCssFile', ''), E' \t\r\n'))
   from x;
 $$;
 
 -- The CSS custom properties of the theme's choices, by name (without --): the website's tokens
 -- (docs/app/globals.css). The palette tokens (ground, ink, ...) feed the component tokens
 -- (--background, --card, --link, ...), so a preset sets only those. default, comfortable: nothing.
+-- font: the CSS font-family stack of a font name, a JSON string (THEME_FONT_STACKS in
+-- src/core/settings/theme.ts, fontStacks in supabase/fixtures/theme.json): fonts of the reader's own
+-- system only, so nothing is loaded from elsewhere; default has none.
 create function cms.theme_tokens(p_kind text, p_name text) returns jsonb
 language sql immutable set search_path = '' as $$
   select coalesce(('{
@@ -924,11 +948,13 @@ language sql immutable set search_path = '' as $$
                    "space-section": "clamp(2rem, 1.5rem + 2.2vw, 3.5rem)", "space-title": "1.5rem"},
       "spacious": {"gutter": "clamp(1.25rem, 0.6rem + 3.2vw, 4rem)", "grid-gap": "clamp(1.25rem, 1rem + 1.1vw, 2rem)",
                    "space-section": "clamp(4rem, 2.8rem + 5.6vw, 8rem)", "space-title": "3.5rem"}},
-    "fonts": {
-      "sans":    {"font-body": "ui-sans-serif, system-ui, sans-serif", "font-display": "ui-sans-serif, system-ui, sans-serif"},
-      "serif":   {"font-body": "ui-serif, Georgia, serif", "font-display": "ui-serif, Georgia, serif"},
-      "classic": {"font-body": "ui-sans-serif, system-ui, sans-serif", "font-display": "ui-serif, Georgia, serif"},
-      "mono":    {"font-body": "ui-sans-serif, system-ui, sans-serif", "font-display": "ui-monospace, SFMono-Regular, Menlo, monospace"}}
+    "font": {
+      "system-sans":  "ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+      "system-serif": "ui-serif, Charter, \"Bitstream Charter\", \"Sitka Text\", Cambria, Georgia, serif",
+      "rounded":      "ui-rounded, \"Hiragino Maru Gothic ProN\", Quicksand, Comfortaa, Manjari, \"Arial Rounded MT\", \"Arial Rounded MT Bold\", Calibri, sans-serif",
+      "humanist":     "Seravek, \"Gill Sans Nova\", Ubuntu, Calibri, \"DejaVu Sans\", sans-serif",
+      "slab":         "Rockwell, \"Rockwell Nova\", \"Roboto Slab\", \"DejaVu Serif\", \"Sitka Small\", serif",
+      "mono":         "ui-monospace, \"Cascadia Code\", \"Source Code Pro\", Menlo, Consolas, \"DejaVu Sans Mono\", monospace"}
   }'::jsonb) -> p_kind -> p_name, '{}');
 $$;
 
@@ -975,13 +1001,16 @@ begin
   return v;
 end $$;
 
--- The theme as CSS: :root{<the tokens of the preset, density and fonts, then the colours and the radius
--- set over them>} and the cleaned custom CSS. '' when nothing is set. t: a normalised theme.
+-- The theme as CSS: :root{<the tokens of the preset and density, the font stacks (headings
+-- --font-display, text --font-body, code --font-code, menus and buttons --font-ui), then the colours
+-- and the radius set over them>} and the cleaned custom CSS. '' when nothing is set. t: a normalised theme.
 create function cms.theme_css(t jsonb) returns text
 language sql immutable set search_path = '' as $$
   with m as (
     select cms.theme_tokens('preset', t ->> 'preset') || cms.theme_tokens('density', t ->> 'density')
-           || cms.theme_tokens('fonts', t ->> 'fonts')
+           || coalesce((select jsonb_object_agg(f.token, cms.theme_tokens('font', t #>> array['fonts', f.type]))
+                        from (values ('headings', 'font-display'), ('text', 'font-body'), ('code', 'font-code'), ('ui', 'font-ui')) f(type, token)
+                        where jsonb_typeof(cms.theme_tokens('font', t #>> array['fonts', f.type])) = 'string'), '{}')
            || coalesce((select jsonb_object_agg(k.token, t #> array['colors', k.name])
                         from (values ('background', 'ground'), ('foreground', 'ink'), ('muted', 'ink-muted'), ('accent', 'signal'),
                                      ('border', 'rule'), ('surface', 'raised'), ('primary', 'primary'),
@@ -991,7 +1020,7 @@ language sql immutable set search_path = '' as $$
   ), parts as (
     select (select ':root{' || string_agg('--' || k || ':' || (m.tokens ->> k), ';' order by o) || '}'
             from unnest(array['ground', 'ink', 'ink-muted', 'signal', 'rule', 'raised', 'primary', 'primary-foreground', 'radius',
-                              'font-body', 'font-display', 'gutter', 'grid-gap', 'space-section', 'space-title']) with ordinality u(k, o)
+                              'font-body', 'font-display', 'font-code', 'font-ui', 'gutter', 'grid-gap', 'space-section', 'space-title']) with ordinality u(k, o)
             where m.tokens ? k) as vars,
            nullif(btrim(cms.clean_css(t ->> 'customCss'), E' \t\r\n'), '') as custom
     from m

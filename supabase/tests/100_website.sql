@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(74);
+select plan(79);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -90,10 +90,33 @@ select is((select array_agg(p order by p) from jsonb_array_elements_text(pg_read
           (select array_agg(p order by p) from jsonb_array_elements_text(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'densities') p),
   'so is every density');
 select is((select array_agg(p order by p) from jsonb_array_elements_text(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'fonts') p
-           where cms.normalize_theme(jsonb_build_object('fonts', p)) ->> 'fonts' = p
-             and (p = 'default') = (cms.theme_tokens('fonts', p) = '{}')),
+           where cms.normalize_theme(jsonb_build_object('fonts', jsonb_build_object('headings', p, 'text', p, 'code', p, 'ui', p))) -> 'fonts'
+                 = jsonb_build_object('headings', p, 'text', p, 'code', p, 'ui', p)
+             and (p = 'default' or cms.theme_tokens('font', p) = pg_read_file('/work/fixtures/theme.json')::jsonb -> 'fontStacks' -> p)
+             and (p = 'default') = (jsonb_typeof(cms.theme_tokens('font', p)) <> 'string')),
           (select array_agg(p order by p) from jsonb_array_elements_text(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'fonts') p),
-  'and every font pair');
+  'and every font, for every kind of text, with the stack of supabase/fixtures/theme.json (default has none)');
+select is((select array_agg(f ->> 'type' order by f ->> 'type') from jsonb_array_elements(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'fontTypes') f),
+          (select array_agg(k order by k) from jsonb_object_keys(cms.normalize_theme(null) -> 'fonts') k),
+  'the kinds of text are those of supabase/fixtures/theme.json');
+select is((select count(*) from jsonb_array_elements(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'fontTypes') f
+           where cms.theme_css(cms.normalize_theme(jsonb_build_object('fonts', jsonb_build_object(f ->> 'type', 'slab'))))
+                 <> ':root{--' || (f ->> 'token') || ':' || (pg_read_file('/work/fixtures/theme.json')::jsonb #>> '{fontStacks,slab}') || '}'), 0::bigint,
+  'each kind of text sets its own token of supabase/fixtures/theme.json, and only it');
+select is(cms.theme_css(cms.normalize_theme('{"fonts": {"headings": "system-serif", "text": "humanist", "code": "mono", "ui": "rounded"}}')),
+  ':root{--font-body:' || (pg_read_file('/work/fixtures/theme.json')::jsonb #>> '{fontStacks,humanist}')
+  || ';--font-display:' || (pg_read_file('/work/fixtures/theme.json')::jsonb #>> '{fontStacks,system-serif}')
+  || ';--font-code:' || (pg_read_file('/work/fixtures/theme.json')::jsonb #>> '{fontStacks,mono}')
+  || ';--font-ui:' || (pg_read_file('/work/fixtures/theme.json')::jsonb #>> '{fontStacks,rounded}') || '}',
+  'the fonts become --font-display, --font-body, --font-code and --font-ui');
+select is(cms.theme_css(cms.normalize_theme('{"fonts": "classic"}')),
+  ':root{--font-body:' || (pg_read_file('/work/fixtures/theme.json')::jsonb #>> '{fontStacks,system-sans}')
+  || ';--font-display:' || (pg_read_file('/work/fixtures/theme.json')::jsonb #>> '{fontStacks,system-serif}') || '}',
+  'an earlier version''s font pair still sets headings and text');
+select is((select array_agg(p order by p) from jsonb_array_elements_text(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'cssSources') p
+           where cms.normalize_theme(jsonb_build_object('customCssSource', p)) ->> 'customCssSource' = p),
+          (select array_agg(p order by p) from jsonb_array_elements_text(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'cssSources') p),
+  'every source of the custom CSS is known');
 select is((select array_agg(c order by c) from jsonb_object_keys(cms.normalize_theme(null) -> 'colors') c),
           (select array_agg(c order by c) from jsonb_array_elements_text(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'colors') c),
   'the colours are those of supabase/fixtures/theme.json');

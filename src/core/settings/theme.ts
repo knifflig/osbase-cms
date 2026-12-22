@@ -15,9 +15,53 @@ export type ThemePreset = (typeof THEME_PRESETS)[number];
 export const THEME_DENSITIES = ['compact', 'comfortable', 'spacious'] as const;
 export type ThemeDensity = (typeof THEME_DENSITIES)[number];
 
-/** Font pairs (headings / text), from the reader's system fonts; `default` is the website's own. */
-export const THEME_FONTS = ['default', 'sans', 'serif', 'classic', 'mono'] as const;
-export type ThemeFonts = (typeof THEME_FONTS)[number];
+/**
+ * The kinds of text one can give a font: headings (--font-display), text (--font-body), code
+ * (--font-code), and menus and buttons (--font-ui).
+ */
+export const THEME_FONT_TYPES = ['headings', 'text', 'code', 'ui'] as const;
+export type ThemeFontType = (typeof THEME_FONT_TYPES)[number];
+
+/** The website's token each kind of text sets (docs/app/globals.css). */
+export const THEME_FONT_TOKENS: Record<ThemeFontType, string> = { headings: 'font-display', text: 'font-body', code: 'font-code', ui: 'font-ui' };
+
+/** The fonts one can pick for each kind of text; `default` is the website's own (no token is written). */
+export const THEME_FONTS = ['default', 'system-sans', 'system-serif', 'rounded', 'humanist', 'slab', 'mono'] as const;
+export type ThemeFont = (typeof THEME_FONTS)[number];
+
+/**
+ * The CSS font-family stack of each font: only fonts already on the reader's system, so a website
+ * loads nothing from elsewhere for them (the privacy rule). After the stacks of Modern Font Stacks
+ * (modernfontstacks.com, CC0), with double quotes only, as the database writes them into its CSS.
+ * The same stacks are cms.theme_tokens('font', …) in the latest supabase/versions/cms.vN.sql and
+ * `fontStacks` in supabase/fixtures/theme.json.
+ */
+export const THEME_FONT_STACKS: Record<Exclude<ThemeFont, 'default'>, string> = {
+	'system-sans': 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+	'system-serif': 'ui-serif, Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif',
+	rounded: 'ui-rounded, "Hiragino Maru Gothic ProN", Quicksand, Comfortaa, Manjari, "Arial Rounded MT", "Arial Rounded MT Bold", Calibri, sans-serif',
+	humanist: 'Seravek, "Gill Sans Nova", Ubuntu, Calibri, "DejaVu Sans", sans-serif',
+	slab: 'Rockwell, "Rockwell Nova", "Roboto Slab", "DejaVu Serif", "Sitka Small", serif',
+	mono: 'ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, "DejaVu Sans Mono", monospace',
+};
+
+export type ThemeFonts = Record<ThemeFontType, ThemeFont>;
+
+/**
+ * The font pairs of earlier versions (one name for headings and text), as the new shape: sans and
+ * serif set both, classic serif headings over sans-serif text, mono monospace headings over
+ * sans-serif text (what each wrote before).
+ */
+const OLD_FONTS: Record<string, Partial<ThemeFonts>> = {
+	sans: { headings: 'system-sans', text: 'system-sans' },
+	serif: { headings: 'system-serif', text: 'system-serif' },
+	classic: { headings: 'system-serif', text: 'system-sans' },
+	mono: { headings: 'mono', text: 'system-sans' },
+};
+
+/** Where the custom CSS comes from: written in the settings, or a CSS file in the vault. */
+export const THEME_CSS_SOURCES = ['text', 'file'] as const;
+export type ThemeCssSource = (typeof THEME_CSS_SOURCES)[number];
 
 /**
  * The colours one can set over the preset, each a CSS token of the website (docs/app/globals.css):
@@ -34,9 +78,14 @@ export interface ThemeSettings {
 	/** Corner radius, a CSS length (0, 6px, 0.375rem); '' = the preset's. */
 	radius: string;
 	density: ThemeDensity;
+	/** A font per kind of text; `default` = the website's own. */
 	fonts: ThemeFonts;
 	/** Own CSS after the tokens. The database removes @import, url() and strings to other hosts, backslashes and `<`. */
 	customCss: string;
+	/** Whether customCss is written in the settings (`text`) or the content of customCssFile (`file`). */
+	customCssSource: ThemeCssSource;
+	/** The vault path of the CSS file, for customCssSource `file`; '' = none. */
+	customCssFile: string;
 }
 
 export const DEFAULT_THEME: ThemeSettings = {
@@ -44,8 +93,10 @@ export const DEFAULT_THEME: ThemeSettings = {
 	colors: Object.fromEntries(THEME_COLORS.map((c) => [c, ''])) as Record<ThemeColor, string>,
 	radius: '',
 	density: 'comfortable',
-	fonts: 'default',
+	fonts: Object.fromEntries(THEME_FONT_TYPES.map((t) => [t, 'default'])) as ThemeFonts,
 	customCss: '',
+	customCssSource: 'text',
+	customCssFile: '',
 };
 
 /** Change broadcasts to the website (Realtime) are on by default. */
@@ -85,7 +136,13 @@ function obj(v: unknown): Record<string, unknown> {
 	return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 }
 
-/** The theme block: unknown names fall back, colours and the radius that are no safe CSS value are ''. */
+/** The fonts: an object of known names per kind of text, or an earlier version's pair name (OLD_FONTS). */
+export function normalizeFonts(raw: unknown): ThemeFonts {
+	const r: Record<string, unknown> = typeof raw === 'string' ? (Object.prototype.hasOwnProperty.call(OLD_FONTS, raw) ? { ...OLD_FONTS[raw] } : {}) : obj(raw);
+	return Object.fromEntries(THEME_FONT_TYPES.map((t) => [t, oneOf(THEME_FONTS, r[t], 'default')])) as ThemeFonts;
+}
+
+/** The theme block: unknown names fall back, a vault path is trimmed, colours and the radius that are no safe CSS value are ''. */
 export function normalizeTheme(raw: unknown): ThemeSettings {
 	const r = obj(raw);
 	const colors = obj(r['colors']);
@@ -94,7 +151,9 @@ export function normalizeTheme(raw: unknown): ThemeSettings {
 		colors: Object.fromEntries(THEME_COLORS.map((c) => [c, themeColor(colors[c])])) as Record<ThemeColor, string>,
 		radius: themeLength(r['radius']),
 		density: oneOf(THEME_DENSITIES, r['density'], DEFAULT_THEME.density),
-		fonts: oneOf(THEME_FONTS, r['fonts'], DEFAULT_THEME.fonts),
+		fonts: normalizeFonts(r['fonts']),
 		customCss: typeof r['customCss'] === 'string' ? r['customCss'] : '',
+		customCssSource: oneOf(THEME_CSS_SOURCES, r['customCssSource'], DEFAULT_THEME.customCssSource),
+		customCssFile: typeof r['customCssFile'] === 'string' ? trim(r['customCssFile']) : '',
 	};
 }

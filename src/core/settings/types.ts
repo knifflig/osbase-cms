@@ -156,8 +156,12 @@ export type WebsitePlace = (typeof WEBSITE_PLACES)[number];
  * URL and publishable key come from SupaBase Jump (src/adapters/jump.ts), not from here.
  */
 export interface WebsiteSettings {
-	/** The GitHub repository (owner/name) whose release of this plugin's version has the website build. */
-	releaseRepo: string;
+	/**
+	 * A custom app: the GitHub repository (owner/name) whose release of this plugin's version has the
+	 * website build to use instead of the app osBase CMS delivers; '' = the delivered one
+	 * (DEFAULT_RELEASE_REPO). A custom app has its own design: the theme does not apply to it.
+	 */
+	app: string;
 	/** The local server's port (desktop), chosen on first use and kept, as the website's sign-in lives in its origin. */
 	port: number | null;
 	/** Where the preview opens by default on desktop; on mobile it always takes the note's tab. */

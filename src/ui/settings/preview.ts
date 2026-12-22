@@ -5,9 +5,8 @@
  * The Supabase URL and the publishable key are SupaBase Jump's (src/adapters/jump.ts).
  */
 import type { SettingDefinitionItem, SettingDefinitionPage } from 'obsidian';
-import { DEFAULT_RELEASE_REPO } from '../../core/settings/defaults';
 import { isRepo } from '../../core/settings/normalize';
-import { THEME_COLORS, THEME_DENSITIES, THEME_FONTS, THEME_PRESETS, type ThemeColor, themeColor, type ThemeFonts, themeLength } from '../../core/settings/theme';
+import { THEME_COLORS, THEME_DENSITIES, THEME_FONT_TYPES, THEME_FONTS, THEME_PRESETS, type ThemeColor, themeColor, type ThemeFont, type ThemeFontType, themeLength } from '../../core/settings/theme';
 import { localOrigin } from '../../core/website/url';
 import { capital } from './shared';
 import type { OsbaseCmsSettingTab } from './tab';
@@ -23,7 +22,9 @@ const COLOR_NAMES: Record<ThemeColor, [string, string]> = {
 	primaryForeground: ['Button text', 'The text on main buttons.'],
 };
 
-const FONT_NAMES: Record<ThemeFonts, string> = { default: "The website's own", sans: 'Sans-serif', serif: 'Serif', classic: 'Serif headings, sans-serif text', mono: 'Monospace headings' };
+const FONT_NAMES: Record<ThemeFont, string> = { default: 'Default', 'system-sans': 'System sans-serif', 'system-serif': 'System serif', rounded: 'Rounded', humanist: 'Humanist', slab: 'Slab serif', mono: 'Monospace' };
+
+const FONT_TYPE_NAMES: Record<ThemeFontType, string> = { headings: 'Headings font', text: 'Text font', code: 'Code font', ui: 'Menus and buttons font' };
 
 const PRESET_NAMES: Record<(typeof THEME_PRESETS)[number], string> = { default: "The website's own", mono: 'Mono', forest: 'Forest', ocean: 'Ocean', plum: 'Plum' };
 
@@ -46,11 +47,11 @@ export function themePage(tab: OsbaseCmsSettingTab): SettingDefinitionPage {
 						control: { type: 'dropdown', key: 'theme.preset', options: Object.fromEntries(THEME_PRESETS.map((p) => [p, PRESET_NAMES[p]])) },
 					},
 					{ name: 'Density', desc: 'The spacing of the layout.', control: { type: 'dropdown', key: 'theme.density', options: Object.fromEntries(THEME_DENSITIES.map((d) => [d, capital(d)])) } },
-					{
-						name: 'Fonts',
-						desc: "Headings and text, from the reader's own fonts.",
-						control: { type: 'dropdown', key: 'theme.fonts', options: Object.fromEntries(THEME_FONTS.map((f) => [f, FONT_NAMES[f]])) },
-					},
+					...THEME_FONT_TYPES.map((t) => ({
+						name: FONT_TYPE_NAMES[t],
+						desc: "From the reader's own fonts.",
+						control: { type: 'dropdown' as const, key: `theme.fonts.${t}`, options: Object.fromEntries(THEME_FONTS.map((f) => [f, FONT_NAMES[f]])) },
+					})),
 					{
 						name: 'Corner radius',
 						desc: "A length like 6px or 0.5rem; empty keeps the preset's.",
@@ -95,9 +96,9 @@ export function previewGroup(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 			},
 			themePage(tab),
 			{
-				name: 'Release repository',
-				desc: "The GitHub repository whose release of this plugin version has the website. Change it only for a fork you trust: its website runs as it is. Its release needs a .sha256 file next to the zip, which only shows the download arrived whole, not who made it.",
-				control: { type: 'text', key: 'website.releaseRepo', placeholder: DEFAULT_RELEASE_REPO, validate: (v: string) => (isRepo(v) ? undefined : 'Enter the repository as owner/name, e.g. knifflig/osbase-cms.') },
+				name: 'Use custom app',
+				desc: "A GitHub repository (owner/name) whose release of this plugin version has your own website app, used instead of the one osBase CMS delivers; the theme does not apply to it. Use only an app you trust: it runs as it is. Its release needs a .sha256 file next to the zip, which only shows the download arrived whole, not who made it.",
+				control: { type: 'text', key: 'website.app', placeholder: 'Empty: the app osBase CMS delivers', validate: (v: string) => (v.trim() === '' || isRepo(v) ? undefined : 'Enter the repository as owner/name, e.g. me/my-website, or leave it empty.') },
 			},
 			{
 				name: 'Address on this computer',

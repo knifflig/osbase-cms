@@ -20,6 +20,7 @@ import { getJumpStatus, jumpAccessToken, readNotePaths } from '../../adapters/ju
 import { type BuildStore, buildStore, pageUrl, probeIsolation, readVaultFolder, revokePage, usesLocalServer } from '../../adapters/website-host';
 import { type ConfigSource, startWebsiteServer, type WebsiteServer } from '../../adapters/website-server';
 import { WebsiteHostError, WebsiteSetupError } from '../../core/errors';
+import { appRepo } from '../../core/settings/defaults';
 import { NotePaths } from '../../core/website/lookup';
 import { portCandidates } from '../../core/website/port';
 import { mayRefresh, tokenRefreshDelay, withBase } from '../../core/website/preview';
@@ -249,7 +250,7 @@ export class WebsitePreview {
 		// only a development build reads website-dev/ (its website for phones)
 		const devFolder = `${pluginDir(this.plugin)}/website-dev`;
 		const dev = this.info.devDist === '' ? undefined : { folder: devFolder, read: () => readVaultFolder(this.plugin.app, devFolder) };
-		const dir = await prepareBuild({ store, version: manifest.version, repo: settings.website.releaseRepo, info: this.info, dev });
+		const dir = await prepareBuild({ store, version: manifest.version, repo: appRepo(settings.website), info: this.info, dev });
 		return { dir, store };
 	}
 
