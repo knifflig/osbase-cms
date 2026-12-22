@@ -50,4 +50,36 @@ describe('hostCss: CSS for a shadow root', () => {
 	it('leaves everything else', () => {
 		expect(hostCss('h1 { color: red } .root{x:y} :rooted{}')).toBe('h1 { color: red } .root{x:y} :rooted{}');
 	});
+
+	it('matches :root in any case', () => {
+		expect(hostCss(':ROOT{--a:1} :Root[data-theme=dark]{--b:2}')).toBe(':host{--a:1} :host([data-theme=dark]){--b:2}');
+	});
+
+	it('keeps class, id and pseudo-class conditions on the host; a pseudo-element stays after it', () => {
+		expect(hostCss(':root.x{--a:1}')).toBe(':host(.x){--a:1}');
+		expect(hostCss(':root:hover{--a:1}')).toBe(':host(:hover){--a:1}');
+		expect(hostCss(':root.x:not(.y)#z:focus-within h2{x:y}')).toBe(':host(.x:not(.y)#z:focus-within) h2{x:y}');
+		expect(hostCss(':root::before{x:y} :root.x::after{x:y}')).toBe(':host::before{x:y} :host(.x)::after{x:y}');
+	});
+
+	it('never touches :root inside a string or a comment', () => {
+		const css = `h2::before { content: ":root" } h2::after { content: ':root.x' } /* :root{} */ a[title=":root"]{x:y}`;
+		expect(hostCss(css)).toBe(css);
+		expect(hostCss(`:root[data-x=":root"]{x:y}`)).toBe(`:host([data-x=":root"]){x:y}`);
+	});
+
+	it('in the theme: a leading html becomes the host and body the page\'s surface', () => {
+		const theme = (css: string) => hostCss(css, { theme: true });
+		expect(theme('html{--a:1}')).toBe(':host{--a:1}');
+		expect(theme('html[data-theme=dark] h2{x:y}')).toBe(':host([data-theme=dark]) h2{x:y}');
+		expect(theme('body{background:red}')).toBe('.osbase-cms-status-scope{background:red}');
+		expect(theme('body.x p, h1 {x:y}')).toBe('.osbase-cms-status-scope.x p, h1 {x:y}');
+		expect(theme('html body h2{x:y} html > body{x:y}')).toBe(':host .osbase-cms-status-scope h2{x:y} :host > .osbase-cms-status-scope{x:y}');
+		expect(theme('@media (width < 40rem) { BODY { x: y } }')).toBe('@media (width < 40rem) { .osbase-cms-status-scope { x: y } }');
+		// not inside a selector, a value, a string, or another word
+		const untouched = 'a body{x:y} .html{x:y} htmlx{x:y} a{font-family: Foo, body; grid-area: html} b::before{content:"body"}';
+		expect(theme(untouched)).toBe(untouched);
+		// the website's own sheet: html and body as they are
+		expect(hostCss('html{x:y} body{x:y}')).toBe('html{x:y} body{x:y}');
+	});
 });
