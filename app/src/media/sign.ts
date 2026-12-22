@@ -8,21 +8,29 @@
 // SVG files: Storage answers them as text/plain (SupaBase Jump uploads them so), which no browser draws in
 // an <img> or as a favicon. They are fetched once signed and handed out as a data: URL of type
 // image/svg+xml instead (not a blob: URL: that would be a document of this site's origin if opened in a
-// tab, with the SVG's scripts; a data: URL never is). Up to SVG_MAX bytes; larger ones keep their URL.
+// tab, with the SVG's scripts; a data: URL never is). Up to SVG_MAX bytes (by Content-Length before the
+// body is read, then by the bytes read); larger ones keep their URL. A batch hands out its other files
+// first: an SVG fills in on its own when it has been read, so a slow one never holds back a photo.
 import type { MediaRow } from '@/cms/schemas';
 
 export type Signable = Pick<MediaRow, 'key' | 'download'> & { mime?: string | null };
 
-const SVG_MAX = 256 * 1024;
+export const SVG_MAX = 256 * 1024;
 const isSvg = (row: { key: string; mime?: string | null }) => row.mime === 'image/svg+xml' || /\.svg$/i.test(row.key);
 
 /** An SVG file at `url` as a data: URL of type image/svg+xml; `url` itself when it cannot be read or is too large. */
-export async function svgDataUrl(url: string, fetchFn: typeof fetch): Promise<string> {
+export async function svgDataUrl(url: string, fetchFn: typeof fetch, max = SVG_MAX): Promise<string> {
 	try {
 		const response = await fetchFn(url);
 		if (!response.ok) return url;
-		const text = await response.text();
-		if (text.length > SVG_MAX || !/<svg[\s>]/i.test(text)) return url;
+		if (Number(response.headers.get('Content-Length') ?? 0) > max) {
+			void response.body?.cancel().catch(() => undefined);
+			return url;
+		}
+		const bytes = await response.arrayBuffer();
+		if (bytes.byteLength > max) return url;
+		const text = new TextDecoder().decode(bytes);
+		if (!/<svg[\s>]/i.test(text)) return url;
 		return `data:image/svg+xml,${encodeURIComponent(text)}`;
 	} catch {
 		// no answer: the browser tries the URL itself
@@ -94,17 +102,27 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 				if (typeof item.path === 'string') byPath.set(item.path, typeof item.signedURL === 'string' ? `${base}/storage/v1${item.signedURL.startsWith('/') ? '' : '/'}${item.signedURL}` : null);
 			}
 		}
-		const urls = await Promise.all(rows.map(async (row) => {
-			const url = byPath.get(row.path) ?? null;
-			return url && row.svg ? svgDataUrl(url, fetchFn) : url;
-		}));
-		if (asked !== generation) return;
-		for (const [i, row] of rows.entries()) {
-			pending.delete(row.key);
-			const url = urls[i] ?? null;
+		const keep = (key: string, url: string | null) => {
+			pending.delete(key);
 			// a failure is kept for a minute only, so a later page tries again
-			signed.set(row.key, { url, until: url ? until : now() + 61_000 });
+			signed.set(key, { url, until: url ? until : now() + 61_000 });
+		};
+		// every file but the SVGs at once (an SVG that was not signed too); then each SVG once it is read
+		const svgs: { key: string; url: string }[] = [];
+		for (const row of rows) {
+			const url = byPath.get(row.path) ?? null;
+			if (url && row.svg) svgs.push({ key: row.key, url });
+			else keep(row.key, url);
 		}
+		notify();
+		await Promise.all(
+			svgs.map(async ({ key, url }) => {
+				const shown = await svgDataUrl(url, fetchFn);
+				if (asked !== generation) return;
+				keep(key, shown);
+				notify();
+			}),
+		);
 	}
 
 	async function flush(): Promise<void> {
@@ -123,10 +141,15 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 			}
 			pending.add(row.key);
 			if (object.public) {
-				publics.push(svgDataUrl(`${base}/storage/v1/object/public/${object.bucket}/${object.path}`, fetchFn).then((url) => {
-					pending.delete(row.key);
-					signed.set(row.key, { url, until: Number.POSITIVE_INFINITY });
-				}));
+				const asked = generation;
+				publics.push(
+					svgDataUrl(`${base}/storage/v1/object/public/${object.bucket}/${object.path}`, fetchFn).then((url) => {
+						if (asked !== generation) return;
+						pending.delete(row.key);
+						signed.set(row.key, { url, until: Number.POSITIVE_INFINITY });
+						notify();
+					}),
+				);
 				continue;
 			}
 			byBucket.set(object.bucket, [...(byBucket.get(object.bucket) ?? []), { key: row.key, path: object.path, svg: isSvg(row) }]);

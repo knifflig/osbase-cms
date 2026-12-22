@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createSigner, storageObject } from './sign';
+import { createSigner, storageObject, SVG_MAX, svgDataUrl } from './sign';
 
 const row = (name: string, bucket = 'vault-attachments', mode = 'authenticated') => ({ key: `u/site/${name}`, download: `storage/v1/object/${mode}/${bucket}/u/site/${name}` });
 
@@ -165,5 +165,38 @@ describe('media signing', () => {
 		expect(signer.get('u/site/photo.jpg')).toBe('https://cms.example/storage/v1/object/sign/b/u/site/photo.jpg?token=t');
 		// an SVG that cannot be read keeps its signed URL
 		expect(signer.get('u/site/broken.svg')).toBe('https://cms.example/storage/v1/object/sign/b/u/site/broken.svg?token=t');
+	});
+
+	it('hands out the other files of a batch before a slow SVG is read', async () => {
+		let release: (() => void) | undefined;
+		const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+			if (init?.method === 'POST') {
+				const body = JSON.parse(String(init.body)) as { paths: string[] };
+				return new Response(JSON.stringify(body.paths.map((path) => ({ path, error: null, signedURL: `/object/sign/b/${path}?token=t` }))));
+			}
+			await new Promise<void>((r) => (release = r));
+			return new Response('<svg xmlns="http://www.w3.org/2000/svg"/>');
+		});
+		const signer = createSigner({ supabaseUrl: 'https://cms.example', key: 'k', fetch: fetchFn as unknown as typeof fetch });
+		const listener = vi.fn();
+		signer.subscribe(listener);
+		signer.request([{ ...row('slow.svg'), mime: 'image/svg+xml' }, row('photo.jpg')]);
+		await vi.waitFor(() => expect(signer.get('u/site/photo.jpg')).toContain('photo.jpg?token=t'));
+		expect(listener).toHaveBeenCalled();
+		expect(signer.get('u/site/slow.svg')).toBeUndefined();
+		release?.();
+		await vi.waitFor(() => expect(signer.get('u/site/slow.svg')).toMatch(/^data:image\/svg\+xml,/));
+	});
+
+	it('keeps the URL of an SVG that is too large, by Content-Length before reading and by its bytes after', async () => {
+		const read = vi.fn();
+		const announced = { ok: true, headers: new Headers({ 'Content-Length': String(SVG_MAX + 1) }), body: null, arrayBuffer: read, text: read } as unknown as Response;
+		expect(await svgDataUrl('https://cms.example/big.svg', (async () => announced) as typeof fetch)).toBe('https://cms.example/big.svg');
+		expect(read).not.toHaveBeenCalled();
+		// fewer characters than the limit, more bytes (é is two bytes in UTF-8)
+		const wide = `<svg xmlns="http://www.w3.org/2000/svg"><text>${'é'.repeat(SVG_MAX / 2 + 1)}</text></svg>`;
+		expect(wide.length).toBeLessThan(SVG_MAX);
+		expect(await svgDataUrl('https://cms.example/wide.svg', (async () => new Response(wide)) as typeof fetch)).toBe('https://cms.example/wide.svg');
+		expect(await svgDataUrl('https://cms.example/ok.svg', (async () => new Response('<svg viewBox="0 0 1 1"/>')) as typeof fetch)).toBe(`data:image/svg+xml,${encodeURIComponent('<svg viewBox="0 0 1 1"/>')}`);
 	});
 });
