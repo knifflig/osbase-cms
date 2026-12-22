@@ -11,6 +11,8 @@ tags:
   - guide
   - oven
 ---
+# Ovens
+
 ## Heat from below
 
 Our wood-fired oven stores its heat in a thick stone floor. A loaf set on it gets a strong push from below and rises fast in the first ten minutes. You can read how we built it in [[Our new wood-fired oven]].

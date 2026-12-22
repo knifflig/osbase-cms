@@ -9,6 +9,8 @@ coverAlt: "Two hands kneading a ball of dough next to a white bowl"
 tags:
   - bakery
 ---
+# About us
+
 ## Two people and a jar of starter
 
 Crumb & Co began in 2019 in a rented kitchen behind a café. [[Mia Baker]] had been keeping the same sourdough starter for six years and wanted to bake more than four loaves at a time. [[Tom Weber]] joined a year later, after his croissants sold out three Saturdays in a row at the market.

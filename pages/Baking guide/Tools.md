@@ -10,6 +10,8 @@ coverAlt: "A ball of dough in a lined proofing basket, with a rolling pin, a jug
 tags:
   - guide
 ---
+# Tools
+
 ## What you need
 
 - A digital scale. Cups are not precise enough for bread, and a cheap scale weighs to the gram just like ours.

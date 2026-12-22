@@ -9,6 +9,8 @@ coverAlt: "A rolling pin over a round of pastry dough on a floured table"
 tags:
   - guide
 ---
+# Baking guide
+
 ## Bake the way we do
 
 Most of our recipes need nothing special. A scale, a bowl and a hot oven get you a long way. This guide explains what we use in the bakery and what works just as well in a home kitchen.

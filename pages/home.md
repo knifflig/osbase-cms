@@ -9,6 +9,8 @@ coverAlt: "Loaves of white bread on the wooden shelves of an old bakery"
 banner: "[[home-bakery.jpg]]"
 bannerAlt: The counter of Crumb & Co with shelves full of fresh loaves
 ---
+# Crumb & Co
+
 ## Fresh from the oven at seven
 
 We are a small bakery on the corner of Mill Street. Mia bakes the bread, Tom makes the pastry, and the first loaves come out of the wood-fired oven a little before seven.

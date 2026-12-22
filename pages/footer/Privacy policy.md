@@ -7,6 +7,8 @@ noindex: true
 cover: "[[privacy-jars.jpg]]"
 coverAlt: "Glass jars of flour, grains and seeds on a white shelf"
 ---
+# Privacy policy
+
 ## Placeholder
 
 This text stands in for a real privacy policy. Crumb & Co is a fictional bakery, and this demo site sets no cookies and keeps no data about its readers.

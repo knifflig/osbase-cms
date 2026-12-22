@@ -11,6 +11,8 @@ coverAlt: "Loaves of white bread on the wooden shelves of an old bakery"
 banner: "[[home-bakery.jpg]]"
 bannerAlt: Die Theke von Crumb & Co mit Regalen voller frischer Brote
 ---
+# Crumb & Co
+
 ## Um sieben frisch aus dem Ofen
 
 Wir sind eine kleine Bäckerei an der Ecke Mühlenstraße. Mia backt das Brot, Tom macht das Gebäck, und kurz vor sieben kommen die ersten Laibe aus dem Holzofen.

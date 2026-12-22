@@ -7,6 +7,8 @@ noindex: true
 cover: "[[imprint-notebook.jpg]]"
 coverAlt: "A leather notebook, a pen and a cup of coffee on a white wooden table"
 ---
+# Imprint
+
 ## Placeholder
 
 Crumb & Co is a fictional bakery. This page stands in for a real legal notice and contains no real names or addresses.

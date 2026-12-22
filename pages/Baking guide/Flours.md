@@ -11,6 +11,8 @@ coverAlt: "A bowl of wheat grains, a bowl of flour and a bread roll"
 tags:
   - guide
 ---
+# Flours
+
 ## Wheat
 
 Most of our loaves use a strong white bread flour with about 12 % protein. It builds the gluten that gives a sourdough its open crumb. Our country loaf mixes in 10 % wholemeal for flavour.

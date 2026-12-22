@@ -7,6 +7,8 @@ icon: mail
 cover: "[[contact-shopfront.jpg]]"
 coverAlt: "A small bakery with a wooden door, a big window and a chair outside on the pavement"
 ---
+# Contact
+
 ## The shop
 
 Crumb & Co, Mill Street 12, 12345 Sampletown (a fictional address for this demo site).
