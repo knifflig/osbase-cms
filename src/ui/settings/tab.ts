@@ -76,12 +76,13 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 	private pluginSignature(): string {
 		const ids = [...new Set([JUMP_ID, ...FEATURES.flatMap((f) => f.complements.map((c) => c.id))])];
 		const jump = getJumpStatus(this.app);
-		return JSON.stringify([ids.map((id) => pluginState(this.app, id)), folderNotesMismatch(this.app), jump.vaultId, jump.syncConfig, dashboardNeedsRepair(this.plugin)]);
+		// the local server's port too: it is chosen at the first preview, after the definitions were made
+		return JSON.stringify([ids.map((id) => pluginState(this.app, id)), folderNotesMismatch(this.app), jump.vaultId, jump.syncConfig, dashboardNeedsRepair(this.plugin), this.plugin.settings.website.port]);
 	}
 
 	/**
 	 * Obsidian keeps the definitions from the last update(), so the Other features page would show the plugin
-	 * states of then: redraw once they change.
+	 * states of then, and Publishing the address of then: redraw once they change.
 	 */
 	refreshPlugins(): void {
 		const now = this.pluginSignature();

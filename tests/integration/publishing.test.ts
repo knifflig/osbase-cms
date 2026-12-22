@@ -161,6 +161,18 @@ describe('Address on this computer', () => {
 		expect(row(tab, 'Address on this computer')['render']).toBeUndefined();
 	});
 
+	test('chosen while the settings were open: the page shows it after the next check', ({ plugin }) => {
+		const tab = tabOf(plugin) as Tab & { refreshPlugins(): void };
+		expect(row(tab, 'Address on this computer')['desc']).toBe('Chosen when you first show the website.');
+		const before = tab.updates;
+		tab.refreshPlugins();
+		expect(tab.updates).toBe(before);
+		plugin.settings.website.port = 47123;
+		tab.refreshPlugins();
+		expect(tab.updates).toBe(before + 1);
+		expect(row(tab, 'Address on this computer')['aliases']).toEqual(['http://127.0.0.1:47123']);
+	});
+
 	test('selectable, and a button copies it with a notice', async ({ plugin }) => {
 		const writes: string[] = [];
 		vi.stubGlobal('navigator', { clipboard: { writeText: async (t: string) => void writes.push(t) } });
