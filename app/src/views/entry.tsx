@@ -4,7 +4,8 @@
 // needs more reads (authors, related posts, a book's contents, sub-pages) follows in its own Suspense.
 // The markdown chunk starts loading with this view's chunk (in parallel with the page's data, see
 // src/views/registry.ts) and is the only place a body is parsed.
-import { use, type ReactNode } from 'react';
+import { Suspense, use, type ReactNode } from 'react';
+import { BodySkeleton } from '@/app/skeletons';
 import { useLocale, useTranslations } from 'use-intl';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 import { CategoryTabs } from '@/components/site/category-tabs';
@@ -28,12 +29,14 @@ import { homePath } from '@/cms/site';
 import type { Heading } from '@/markdown/headings';
 import { useSignAll } from '@/media/signer';
 import { useRouter } from '@/router/context';
+import type { Person } from './cards';
 import { useCards, usePeople } from './cards-hook';
-import { categoryTabs } from './categories';
-import { derived, entries, entriesAt, paths, postsLinkingTo, useQuery } from './data';
+import { useQuery } from './data';
 import { formatDate, shownUpdate } from './dates';
 import { LatestPosts } from './language-home';
-import { CATEGORY, linkedPaths, postTree, relatedPosts, sentenceCase, type TreeNode } from './queries';
+import { GridSkeleton } from './listing';
+import { CATEGORY, sentenceCase, type TreeNode } from './queries';
+import { bookTree, categoryTabs, linking, mayBeBook, pagerTitles, relatedOf, subPages } from './reads';
 import { Extra } from './extra';
 import type { ViewProps } from './types';
 
@@ -56,9 +59,6 @@ export default function EntryView({ page, shell }: ViewProps<'entry'>) {
 	else view = <Page {...props} />;
 	return <div data-view="entry">{view}</div>;
 }
-
-/** Whether a content entry may belong to a multipage post: a chapter, or a start page with chapters. */
-const mayBeBook = (entry: EntryRow) => (!!entry.post && entry.post !== entry.path) || !!entry.next || !!entry.prev;
 
 /** The body's tree and its h2 and h3, from the markdown chunk (suspends until it has loaded). */
 function useBody(entry: EntryRow, links: LinkRow[]) {
@@ -137,7 +137,7 @@ function PostMeta({ entry }: { entry: EntryRow }) {
 			{updated && item(t('dateUpdated'), date(updated))}
 			{entry.reading_time ? item(t('readingTimeLabel'), t('minutes', { minutes: entry.reading_time })) : null}
 			{(entry.relations?.authors?.length ?? 0) > 0 && (
-				<Extra fallback={item(t('authorsLabel'), <span className="block h-5" />)}>
+				<Extra fallback={item(t('authorsLabel'), <People people={namedPeople(entry, 'authors')} className="flex-col gap-2" />)}>
 					<Authors entry={entry} />
 				</Extra>
 			)}
@@ -162,6 +162,9 @@ function PostMeta({ entry }: { entry: EntryRow }) {
 	);
 }
 
+/** The people a link property names, before their entries are read: the names, no pictures yet. */
+const namedPeople = (entry: EntryRow, property: string): Person[] => (entry.relations?.[property] ?? []).map((i) => ({ title: i.title, path: i.path, image: undefined, description: null }));
+
 function Authors({ entry }: { entry: EntryRow }) {
 	const t = useTranslations('Entry');
 	const authors = usePeople(entry, 'authors');
@@ -185,14 +188,14 @@ function Pager({ entry }: { entry: EntryRow }) {
 }
 
 function PagerTitles({ entry }: { entry: EntryRow }) {
-	const rows = useQuery(() => entriesAt([entry.prev, entry.next].filter((p): p is string => !!p)));
+	const rows = useQuery(() => pagerTitles(entry));
 	return <PrevNext prev={entry.prev} next={entry.next} titles={new Map(rows.map((r) => [r.path, r.title]))} />;
 }
 
 /** A content entry that may be a page of a multipage post: the book layout when its post has pages. */
 function BookOrPost(props: Props) {
 	const post = props.entry.post ?? props.entry.path;
-	const tree = useQuery(() => derived(`tree?${post}`, async () => postTree(post, await entries({ post }))));
+	const tree = useQuery(() => bookTree(post));
 	return tree ? <BookPage {...props} tree={tree} /> : <Post {...props} />;
 }
 
@@ -222,7 +225,7 @@ function Post({ entry, links, media }: Props) {
 					<Body parsed={parsed} media={media} />
 					<TagList tags={entry.tags ?? []} label={t('tags')} />
 					{(entry.relations?.authors?.length ?? 0) > 0 && (
-						<Extra>
+						<Extra fallback={namedPeople(entry, 'authors').map((a) => <AuthorBox key={a.path ?? a.title} person={a} label={t('writtenBy')} />)}>
 							<AuthorBoxes entry={entry} />
 						</Extra>
 					)}
@@ -239,7 +242,7 @@ function Post({ entry, links, media }: Props) {
 /** "Keep reading": three related posts below a post. */
 function KeepReading({ entry }: { entry: EntryRow }) {
 	const t = useTranslations('Entry');
-	const related = useQuery(() => derived(`related?${entry.path}`, async () => relatedPosts(entry, await entries({ area: 'content', base: entry.base, lang: entry.lang }), 3)));
+	const related = useQuery(() => relatedOf(entry));
 	const cards = useCards(related);
 	if (!cards.length) return null;
 	return (
@@ -377,7 +380,7 @@ function Page({ entry, links, media, shell }: Props) {
 
 function SubPages({ entry }: { entry: EntryRow }) {
 	const t = useTranslations('Entry');
-	const items = useQuery(() => entries({ area: 'page', parent: entry.path, lang: entry.lang }));
+	const items = useQuery(() => subPages(entry));
 	if (!items.length) return null;
 	return (
 		<nav aria-labelledby="subpages" className="space-y-4">
@@ -411,29 +414,19 @@ function CollectionEntry({ entry, links, media }: Props) {
 					</div>
 				)}
 			</PageHeader>
-			<ContentColumn className="space-y-10">
-				<Extra>
+			{/* the tabs (when it is a blog's category) and the body together, so the body never moves down */}
+			<Suspense fallback={<ContentColumn><BodySkeleton /></ContentColumn>}>
+				<ContentColumn className="space-y-10">
 					<CollectionTabs entry={entry} />
-				</Extra>
-				<Properties data={entry.data} />
-				<Body parsed={parsed} media={media} />
-				<Extra>
-					<LinkingPosts entry={entry} />
-				</Extra>
-			</ContentColumn>
+					<Properties data={entry.data} />
+					<Body parsed={parsed} media={media} />
+					<Extra fallback={<GridSkeleton />}>
+						<LinkingPosts entry={entry} />
+					</Extra>
+				</ContentColumn>
+			</Suspense>
 		</article>
 	);
-}
-
-/** What a collection entry's page shows of the posts linking to it: are they a blog's category? */
-function linking(entry: EntryRow) {
-	return derived(`linking?${entry.lang}\n${entry.path}`, async () => {
-		const posts = await postsLinkingTo(entry.path, entry.lang);
-		const base = posts[0]?.base;
-		const overview = base ? (await paths()).find((p) => p.kind === 'listing' && p.area === 'content' && p.base === base && p.lang === entry.lang) : undefined;
-		const isCategory = !!overview && posts.some((p) => linkedPaths(p, CATEGORY).includes(entry.path));
-		return { posts, base, overview: overview?.path ?? null, isCategory };
-	});
 }
 
 /** A category of a blog lays out like the blog's overview: tabs, then the cards. */

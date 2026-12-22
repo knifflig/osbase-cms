@@ -10,6 +10,7 @@ import { DesktopNavLazy } from '@/components/site/desktop-nav-lazy';
 import { HeaderBar } from '@/components/site/header-bar';
 import { MobileNav } from '@/components/site/mobile-nav';
 import { ThemeToggle } from '@/components/site/theme-toggle';
+import { borrowing } from '@/auth/borrowed';
 import type { Shell } from '@/cms/contract';
 import { HEADER_MENU, menuTree } from '@/cms/menu';
 import { homePath, siteFor } from '@/cms/site';
@@ -23,6 +24,7 @@ const AccountButton = lazy(() => import('@/auth/account-button'));
 
 export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lang: string; path: string; languages: ReactNode }) {
 	const t = useTranslations('Shell');
+	const auth = useTranslations('Auth');
 	const router = useRouter();
 	const site = siteFor(shell, lang);
 	const items = menuTree(shell.menus, lang, HEADER_MENU, router.href);
@@ -63,9 +65,13 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 						</div>
 					</MobileNav>
 				</div>
-				<Suspense>
-					<AccountButton />
-				</Suspense>
+				{/* its place is kept while its chunk loads, so the controls beside it do not move; the
+				    preview (a lent sign-in) has no button */}
+				{!borrowing() && (
+					<Suspense fallback={<span aria-hidden="true" className="invisible inline-flex h-7 shrink-0 items-center border border-transparent px-2.5 text-[0.8rem] font-medium whitespace-nowrap">{auth('signIn')}</span>}>
+						<AccountButton />
+					</Suspense>
+				)}
 			</HeaderBar>
 		</header>
 	);

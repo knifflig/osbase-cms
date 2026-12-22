@@ -10,9 +10,9 @@ import { ContentColumn } from '@/components/site/content-column';
 import { PageHeader } from '@/components/site/page-header';
 import { PostGrid } from '@/components/site/post-grid';
 import { useCards } from './cards-hook';
-import { categoryTabs } from './categories';
-import { derived, entries, useQuery } from './data';
-import { listingTitle, newestFirst } from './queries';
+import { useQuery } from './data';
+import { listingTitle } from './queries';
+import { categoryTabs, collectionItems, listingPosts } from './reads';
 import type { ViewProps } from './types';
 
 export default function ListingView({ page, location }: ViewProps<'listing'>) {
@@ -26,7 +26,7 @@ export default function ListingView({ page, location }: ViewProps<'listing'>) {
 
 function Posts({ base, lang, path }: { base: string; lang: string; path: string }) {
 	const t = useTranslations('Listing');
-	const posts = useQuery(() => derived(`posts?${lang}\n${base}`, async () => (await entries({ area: 'content', base, lang, depth: 0 })).sort(newestFirst)));
+	const posts = useQuery(() => listingPosts(base, lang));
 	const tabs = useQuery(() => categoryTabs(base, lang));
 	const cards = useCards(posts);
 	return (
@@ -39,7 +39,7 @@ function Posts({ base, lang, path }: { base: string; lang: string; path: string 
 
 function Collection({ name, lang }: { name: string; lang: string }) {
 	const t = useTranslations('Listing');
-	const items = useQuery(() => derived(`collection?${lang}\n${name}`, async () => (await entries({ area: 'collection', base: name, lang })).sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.title.localeCompare(b.title))));
+	const items = useQuery(() => collectionItems(name, lang));
 	const cards = useCards(items);
 	return <ContentColumn>{cards.length ? <PostGrid cards={cards} step={24} /> : <p className="text-muted-foreground">{t('empty')}</p>}</ContentColumn>;
 }

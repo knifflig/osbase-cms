@@ -11,8 +11,9 @@ import type { Shell } from '@/cms/contract';
 import { siteFor } from '@/cms/site';
 import { useCards } from './cards-hook';
 import { Extra } from './extra';
-import { derived, entries, NO_ENTRIES, paths, useQuery } from './data';
-import { listingTitle, newestFirst } from './queries';
+import { useQuery } from './data';
+import { listingTitle } from './queries';
+import { latest } from './reads';
 
 export function LanguageHome({ shell, lang }: { shell: Shell; lang: string }) {
 	const site = siteFor(shell, lang);
@@ -24,16 +25,6 @@ export function LanguageHome({ shell, lang }: { shell: Shell; lang: string }) {
 			</Extra>
 		</div>
 	);
-}
-
-/** The language's lists and its first content base's newest six posts. */
-function latest(lang: string) {
-	return derived(`latest?${lang}`, async () => {
-		const listings = (await paths()).filter((p) => p.lang === lang && p.kind === 'listing');
-		const blog = listings.find((l) => l.area === 'content');
-		const posts = blog ? (await entries({ area: 'content', base: blog.base, lang, depth: 0 })).sort(newestFirst).slice(0, 6) : await NO_ENTRIES;
-		return { listings, blog, posts };
-	});
 }
 
 // The newest six posts of the language's first content base as equal cards, a link to the overview;

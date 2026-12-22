@@ -12,6 +12,7 @@ import { IntlProvider, useTranslations } from 'use-intl';
 import { injectTheme } from '@/boot/start';
 import type { Cms } from '@/cms/client';
 import type { Resolved } from '@/cms/schemas';
+import { shapeOf } from '@/cms/shapes';
 import { homeRedirect, langOf } from '@/cms/site';
 import { textDirection } from '@/i18n/direction';
 import { loadMessages, useMessages } from '@/i18n/messages';
@@ -27,6 +28,7 @@ import { RedirectLoopError } from './init';
 import { LanguageSwitcher } from './shell/language-switcher';
 import { SiteFooter } from './shell/site-footer';
 import { SiteHeader } from './shell/site-header';
+import { PageSkeleton } from './skeletons';
 
 // the component gallery (/_ui) exists only in development: production builds drop it and all it imports
 // what a page shows when it cannot be shown: only loaded when that happens
@@ -35,6 +37,8 @@ const PreviewBanner = lazy(() => import('@/auth/preview-banner'));
 const Problem = lazy(() => import('./fatal').then((m) => ({ default: m.Problem })));
 
 const MAX_REDIRECTS = 10;
+/** How long the last page stays while the next one loads before a skeleton takes its place. */
+const SLOW_MS = 300;
 
 const Gallery = import.meta.env.DEV ? lazy(() => import('@/gallery/gallery')) : null;
 
@@ -83,8 +87,19 @@ function Site({ cms, prefetcher }: { cms: Cms; prefetcher: Prefetcher }) {
 	// the last page that was ready stays on screen while the next one loads
 	const [shown, setShown] = useState<{ path: string; page: Resolved } | null>(null);
 	if (state.status === 'ready' && (shown?.page !== state.page || shown.path !== path)) setShown({ path, page: state.page });
-	const page = state.status === 'ready' ? state.page : (shown?.page ?? null);
 	const busy = state.status === 'loading' || !!redirect;
+	// a page that takes a moment: the last one gives way to a skeleton of the coming page's shape
+	const [slowAt, setSlowAt] = useState<string | null>(null);
+	useEffect(() => {
+		if (state.status !== 'loading' || !shown || shown.path === path) return;
+		const timer = window.setTimeout(() => setSlowAt(path), SLOW_MS);
+		return () => window.clearTimeout(timer);
+	}, [state.status, shown, path]);
+	const waiting = busy && slowAt === path;
+	const page = state.status === 'ready' ? state.page : waiting ? null : (shown?.page ?? null);
+	useLayoutEffect(() => {
+		if (waiting) router.restoreScroll(location);
+	}, [waiting, router, location]);
 
 	// redirects follow each other at most MAX_REDIRECTS times before the page says they go round in a circle
 	const hops = useRef(0);
@@ -110,7 +125,7 @@ function Site({ cms, prefetcher }: { cms: Cms; prefetcher: Prefetcher }) {
 		<IntlProvider locale={lang} messages={messages}>
 			<SkipLink />
 			<SiteHeader shell={shell} lang={lang} path={path} languages={languages} />
-			<main id="main" tabIndex={-1} aria-busy={busy || undefined} className="min-h-[60vh] outline-none">
+			<main id="main" tabIndex={-1} aria-busy={busy || undefined} className="min-h-[calc(100svh-var(--header-height))] outline-none">
 				{busy && <Progress />}
 				{page?.kind === 'entry' && (!page.entry.published || 'shared' in page) && (
 					<Suspense>
@@ -135,13 +150,13 @@ function Site({ cms, prefetcher }: { cms: Cms; prefetcher: Prefetcher }) {
 								<Problem error={error} />
 							</Suspense>
 						)}>
-						<Suspense fallback={<Skeleton />}>
+						<Suspense fallback={<PageSkeleton shape={shapeOf(path, page)} />}>
 							<View page={page} shell={shell} lang={lang} location={location} />
 							<Rendered location={location} ready={state.status === 'ready'} prefetcher={prefetcher} />
 						</Suspense>
 					</ErrorBoundary>
 				) : (
-					<Skeleton />
+					<PageSkeleton shape={shapeOf(path)} />
 				)}
 			</main>
 			<SiteFooter shell={shell} lang={lang} />
@@ -180,17 +195,6 @@ function Progress() {
 	return (
 		<div role="progressbar" aria-label={t('loading')} className="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden">
 			<div className="h-full w-1/3 animate-[cms-progress_1s_ease-in-out_infinite] bg-signal motion-reduce:animate-none" />
-		</div>
-	);
-}
-
-function Skeleton() {
-	return (
-		<div className="page-width py-(--space-title)" aria-hidden="true">
-			<div className="h-4 w-24 rounded bg-muted" />
-			<div className="mt-4 h-10 w-2/3 rounded bg-muted" />
-			<div className="mt-6 h-4 w-full max-w-(--measure) rounded bg-muted" />
-			<div className="mt-2 h-4 w-5/6 max-w-(--measure) rounded bg-muted" />
 		</div>
 	);
 }
