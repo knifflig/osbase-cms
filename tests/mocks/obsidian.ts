@@ -355,20 +355,66 @@ export class Workspace {
 	made: string[] = [];
 	/** The leaf made active last (setActiveLeaf, or setViewState with active: true). */
 	active: WorkspaceLeaf | null = null;
+	/** The main area's first tab group; a split makes a new one, a new tab joins the active leaf's. */
+	rootGroup = new TabGroup();
+	/** Counts activations: a leaf's activeTime, as Obsidian's. */
+	private clock = 0;
 	getLeaf(where?: 'tab' | 'split' | boolean, direction?: string): WorkspaceLeaf {
 		this.made.push(where === 'split' ? `split:${direction ?? ''}` : String(where ?? 'tab'));
-		const leaf = new WorkspaceLeaf(this);
+		const group = where === 'split' ? new TabGroup() : (this.active?.parent ?? this.rootGroup);
+		const leaf = new WorkspaceLeaf(this, group);
 		this.leaves.push(leaf);
 		return leaf;
+	}
+	/** As Obsidian's createLeafBySplit: a new leaf in a new tab group beside `leaf`. */
+	createLeafBySplit(_leaf: WorkspaceLeaf, direction = 'vertical', before = false): WorkspaceLeaf {
+		this.made.push(`split:${direction}${before ? ':before' : ''}`);
+		const leaf = new WorkspaceLeaf(this, new TabGroup());
+		this.leaves.push(leaf);
+		return leaf;
+	}
+	/**
+	 * As Obsidian's getUnpinnedLeaf (1.15): the active leaf if it can navigate, else the most recent leaf
+	 * that can and is its group's current tab, else a new leaf in the most recent leaf's group; made active.
+	 */
+	getUnpinnedLeaf(): WorkspaceLeaf {
+		let leaf = this.active !== null && !this.active.detached && this.active.canNavigate() ? this.active : null;
+		if (leaf === null) {
+			for (const l of this.rootLeaves()) {
+				if (!l.canNavigate() || l.parent.current() !== l) continue;
+				if (leaf === null || leaf.activeTime < l.activeTime) leaf = l;
+			}
+		}
+		if (leaf === null) {
+			this.made.push('unpinned');
+			leaf = new WorkspaceLeaf(this, this.getMostRecentLeaf()?.parent ?? this.rootGroup);
+			this.leaves.push(leaf);
+		}
+		this.setActiveLeaf(leaf);
+		return leaf;
+	}
+	/** A click on a file in the file explorer, as Obsidian's (1.15): getLeaf(false), openFile, the most recent leaf focused. */
+	async clickInExplorer(file: TFile): Promise<void> {
+		await this.getUnpinnedLeaf().openFile(file);
+		const recent = this.getMostRecentLeaf();
+		if (recent !== null) this.setActiveLeaf(recent, { focus: true });
 	}
 	getMostRecentLeaf(): WorkspaceLeaf | null {
 		return this.active ?? this.leaves.find((l) => !l.detached) ?? null;
 	}
 	setActiveLeaf(leaf: WorkspaceLeaf, _o?: { focus?: boolean }): void {
 		this.active = leaf;
+		leaf.activeTime = ++this.clock;
 	}
 	iterateAllLeaves(cb: (leaf: WorkspaceLeaf) => unknown): void {
 		for (const l of [...this.leaves]) if (!l.detached) cb(l);
+	}
+	private rootLeaves(): WorkspaceLeaf[] {
+		return this.leaves.filter((l) => !l.detached && !l.side);
+	}
+	/** The leaves of the main area (not the sidebars). */
+	iterateRootLeaves(cb: (leaf: WorkspaceLeaf) => unknown): void {
+		for (const l of this.rootLeaves()) cb(l);
 	}
 	async revealLeaf(leaf: WorkspaceLeaf): Promise<void> {
 		this.revealed.push(leaf);
@@ -393,6 +439,7 @@ export class Workspace {
 		const create = this.viewCreators.get(type);
 		if (create === undefined) throw new Error(`No view registered for ${type}`);
 		const leaf = new WorkspaceLeaf();
+		leaf.side = true;
 		leaf.view = create(leaf);
 		this.leaves.push(leaf);
 		await (leaf.view as unknown as { onOpen: () => Promise<void> }).onOpen();
@@ -406,12 +453,43 @@ export class Workspace {
 	}
 }
 
+/** A tab group: its leaves; the current tab is the one made active last. */
+export class TabGroup {
+	get children(): WorkspaceLeaf[] {
+		return this.members.filter((l) => !l.detached);
+	}
+	members: WorkspaceLeaf[] = [];
+	current(): WorkspaceLeaf | null {
+		let found: WorkspaceLeaf | null = null;
+		for (const l of this.children) if (found === null || found.activeTime < l.activeTime) found = l;
+		return found;
+	}
+}
+
 export class WorkspaceLeaf {
 	view: ItemView | null = null;
 	detached = false;
+	pinned = false;
+	/** A sidebar leaf (ensureSideLeaf), not in the main area. */
+	side = false;
+	activeTime = 0;
 	/** Header redraws (updateHeader, internal). */
 	headerUpdates = 0;
-	constructor(private workspace?: Workspace) {}
+	parent: TabGroup;
+	constructor(
+		private workspace?: Workspace,
+		parent?: TabGroup,
+	) {
+		this.parent = parent ?? workspace?.rootGroup ?? new TabGroup();
+		this.parent.members.push(this);
+	}
+	/** As Obsidian's: a view with navigation in a leaf not pinned. */
+	canNavigate(): boolean {
+		return this.view === null ? true : this.view.navigation && !this.pinned;
+	}
+	setPinned(pinned: boolean): void {
+		this.pinned = pinned;
+	}
 	/** As Obsidian's: a registered view, a note (markdown) or an empty view; the old view is closed. */
 	async setViewState(vs: { type: string; state?: Record<string, unknown>; active?: boolean }): Promise<void> {
 		const ws = this.workspace;
@@ -441,8 +519,8 @@ export class WorkspaceLeaf {
 		this.headerUpdates++;
 	}
 	/** As Obsidian's: the view's type and state (a deferred view's state is the one saved in the layout). */
-	getViewState(): { type: string; state: Record<string, unknown> } {
-		return { type: this.view?.getViewType() ?? 'empty', state: this.view?.getState() ?? {} };
+	getViewState(): { type: string; state: Record<string, unknown>; pinned?: boolean } {
+		return { type: this.view?.getViewType() ?? 'empty', state: this.view?.getState() ?? {}, ...(this.pinned ? { pinned: true } : {}) };
 	}
 	detach(): void {
 		this.detached = true;
@@ -1032,6 +1110,8 @@ export abstract class ItemView extends Component {
 	app: App;
 	containerEl = new El('div');
 	contentEl = new El('div');
+	/** The title in the view's header (internal; Obsidian sets it to getDisplayText() on load). */
+	titleEl = new El('div');
 	navigation = false;
 	/** Header buttons (addAction). */
 	actions: El[] = [];
@@ -1069,6 +1149,7 @@ export class MarkdownView extends ItemView {
 		public file: TFile | null = null,
 	) {
 		super(leaf);
+		this.navigation = true;
 	}
 	getViewType(): string {
 		return 'markdown';
@@ -1106,6 +1187,7 @@ export class DeferredView extends ItemView {
 }
 
 export class EmptyView extends ItemView {
+	navigation = true;
 	getViewType(): string {
 		return 'empty';
 	}

@@ -13,11 +13,13 @@
  *  - `app.plugins.disablePlugin(id)` / `enablePlugin(id)`: reload another plugin after its settings
  *    changed (its own public loadData/saveData write them), so it reads them again.
  *  - `leaf.updateHeader()`: redraws a tab title (updateLeafHeader).
+ *  - `view.titleEl`: the title in a view's header (ItemView sets it to getDisplayText() once, on load);
+ *    setViewHeaderTitle gives it a text of its own, apart from the tab's.
  *  - `app.plugins.enablePluginAndSave(id)`: turns a plugin on and keeps it on, as the switch in
  *    Settings → Community plugins does (the setup helper's "Turn on").
  *  - `app.setting.open()` / `app.setting.openTabById(id)`: opens the settings at a plugin's tab.
  */
-import type { App, WorkspaceLeaf } from 'obsidian';
+import type { App, View, WorkspaceLeaf } from 'obsidian';
 import { InternalApiError, PluginEnableError, PluginSetupError } from '../core/errors';
 
 interface PluginsRegistry {
@@ -131,6 +133,13 @@ export async function configurePlugin(app: App, id: string, patch: Json, shownNa
 export function updateLeafHeader(leaf: WorkspaceLeaf): void {
 	const update = (leaf as unknown as { updateHeader?: unknown }).updateHeader;
 	if (typeof update === 'function') update.call(leaf);
+}
+
+/** Sets the title in a view's header, not the tab's (nothing when this Obsidian has none). */
+export function setViewHeaderTitle(view: View, text: string): void {
+	const el = (view as unknown as { titleEl?: unknown }).titleEl;
+	const set = (el as { setText?: unknown } | null | undefined)?.setText;
+	if (typeof set === 'function') (set as (text: string) => void).call(el, text);
 }
 
 /** Turns an installed plugin on and keeps it on (as its switch in the settings). Throws PluginEnableError. */

@@ -387,9 +387,11 @@ describe('osBase CMS', function () {
 			await shot('custom-app');
 		});
 		expect(await browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.website.app)).toBe('me/my-website');
-		// Previews off: the rest of the section and the ribbon's globe go; on again: back
-		const globe = () => browser.execute(() => Array.from(document.querySelectorAll('.side-dock-ribbon-action[aria-label="Show on website"]')).some((e) => (e as HTMLElement).offsetParent !== null));
-		expect(await globe()).toBe(true);
+		// Previews off: the rest of the section and the commands go; on again: back. The ribbon never has a globe (each note's header has it)
+		const globe = () => browser.execute(() => document.querySelectorAll('.side-dock-ribbon-action[aria-label="Show on website"]').length > 0);
+		const command = () => browser.executeObsidian(({ app }) => (app as unknown as { commands: { findCommand: (id: string) => { checkCallback?: (c: boolean) => boolean } | undefined } }).commands.findCommand('osbase-cms:open-website')?.checkCallback?.(true));
+		expect(await globe()).toBe(false);
+		expect(await command()).toBe(true);
 		await inSettings(async () => {
 			await browser.$('.setting-item-name=Publishing').click();
 			await clickIn('Previews', '.checkbox-container');
@@ -397,14 +399,14 @@ describe('osBase CMS', function () {
 			await browser.waitUntil(async () => !(await browser.$('.setting-item-name=Show on website').isDisplayed()));
 			await shot('previews-off');
 		});
-		expect(await globe()).toBe(false);
-		expect(await browser.executeObsidian(({ app }) => (app as unknown as { commands: { findCommand: (id: string) => { checkCallback?: (c: boolean) => boolean } | undefined } }).commands.findCommand('osbase-cms:open-website')?.checkCallback?.(true))).toBe(false);
+		expect(await command()).toBe(false);
 		await inSettings(async () => {
 			await browser.$('.setting-item-name=Publishing').click();
 			await clickIn('Previews', '.checkbox-container');
 			await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.website.previews));
 		});
-		expect(await globe()).toBe(true);
+		expect(await command()).toBe(true);
+		expect(await globe()).toBe(false);
 		await browser.executeObsidian(async ({ plugins }) => {
 			const s = plugins.osbaseCms.settings;
 			s.website.app = '';

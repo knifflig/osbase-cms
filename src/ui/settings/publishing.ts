@@ -102,7 +102,7 @@ export function publishingPage(tab: OsbaseCmsSettingTab): SettingDefinitionPage 
 				items: [
 					{
 						name: 'Previews',
-						desc: "Show your notes as your website shows them, in Obsidian: the globe in the ribbon and in each note's header, and the preview commands. Off: none of them, open previews close, and the website on this computer stops.",
+						desc: "Show your notes as your website shows them, in Obsidian: the globe in each note's header and the preview commands. Off: none of them, open previews close, and the website on this computer stops.",
 						control: { type: 'toggle', key: 'website.previews' },
 					},
 					{

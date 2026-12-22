@@ -59,6 +59,14 @@ export function localOrigin(port: number): string {
 	return `http://${LOCAL_HOST}:${port}`;
 }
 
+/**
+ * A page of the local server as a browser opens it: the hash router's form the local server's
+ * /config.json asks for (`router: "hash"`), `<origin>/#<address>`, with no configuration and no token.
+ */
+export function browserUrl(origin: string, address: string): string {
+	return `${origin}/#${address.startsWith('/') ? address : `/${address}`}`;
+}
+
 /** The fragment that shows `address` with `config`: `#<address>&cms=<base64url JSON>`. */
 export function frameFragment(address: string, config: AppConfig): string {
 	return `#${address}&cms=${base64url(JSON.stringify(config))}`;

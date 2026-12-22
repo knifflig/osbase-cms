@@ -92,17 +92,18 @@ Under **Website**, give your site a title and sync again. If **Sync plugin** sho
 - **Check this note** and **Check all content** list problems and how to fix them.
 - **Create dashboard** and **Repair dashboard**.
 - **Autosetup** creates the folders, home page and starter pages you are missing: Contact, Imprint and Privacy policy in `pages/footer` for an empty footer menu, and About us for an empty header menu.
-- **Show on website** (also the globe in the ribbon and in every note's header) shows the note's page of your website beside it or in its tab; **Switch this tab between note and website**, **Show on website beside the note** and **Open website** (the home page) go with it.
+- **Show on website** (also the globe in every note's header) shows the note's page of your website beside it or in its tab; **Switch this tab between note and website**, **Show on website beside the note** and **Open website** (the home page) go with it.
 - **Show setup SQL**, **Show removal SQL** and **Show debug report** open a box to copy from.
 - **Open log**.
 
 ### Website preview
 
-**Show on website** shows the page of the note you are writing, the way your visitors see it. The globe in the ribbon and in the header of every note does the same.
+**Show on website** shows the page of the note you are writing, the way your visitors see it. The globe in the header of every note does the same.
 
-- **On a computer** the page opens beside the note, in a split on the right. The split stays open and follows the note you open next, and the note keeps the focus. To show the page in the note's own tab instead, set **Settings → osBase CMS → Publishing → Show on website** to **In the same tab**; the globe then switches the tab between the note and its page. **Show on website beside the note** and **Switch this tab between note and website** do one or the other, whatever the setting says.
+- **On a computer** the page opens beside the note, in a split on the right. The split stays open and follows the note you open next, and the note keeps the focus. A note you open from the file explorer, a link or the quick switcher, also while the page is selected, opens on the left, in the note's tab or in a new tab next to it when that tab is pinned, and the page beside it shows it. To show the page in the note's own tab instead, set **Settings → osBase CMS → Publishing → Show on website** to **In the same tab**; the globe then switches the tab between the note and its page. **Show on website beside the note** and **Switch this tab between note and website** do one or the other, whatever the setting says.
 - **On a phone or tablet** the page always takes the note's tab, and the globe switches back and forth.
-- **Edit note**, in the page's header, opens the note of the page you are looking at, also after you followed a link on the website. With the page beside the note, the note opens in its tab. **Reload** loads the page again.
+- The page's header says **osBase CMS Preview**; its tab shows the page's title.
+- **Edit note**, in the page's header, opens the note of the page you are looking at, also after you followed a link on the website. With the page beside the note, the note opens in its tab. **Reload** loads the page again. On a computer, **Open in browser** (left of the two) opens the page in your default browser, as a visitor sees it, from the website on your computer; on a status page it opens the home page.
 - **Open website** shows the home page in a tab of its own.
 
 While SupaBase Jump is signed in, the page also shows your drafts, scheduled notes and notes for members: the plugin lends the website Jump's sign-in, so you don't sign in twice. While Jump is signed out, the page shows what a visitor sees, a note opens on the home page, and **Edit note** knows only the note you started from.

@@ -23,6 +23,10 @@
  * a shadow root with the website app's design and the theme of the settings (./status-shadow.ts): a
  * saved theme restyles an open page, and light or dark follows Obsidian's (css-change).
  *
+ * The header: the title "osBase CMS Preview" (HEADER_TITLE; the tab shows the page's title), no back and
+ * forward buttons (styles.css), and the buttons Reload, Edit note and, on desktop, Open in browser (the page
+ * shown, on the local server, in the system's browser).
+ *
  * With Previews off (Settings → Publishing) a preview does not open: a tab restored from the layout or
  * from history turns back into its note, or closes (closePreviewLeaf).
  *
@@ -30,13 +34,14 @@
  * to set only the fragment, a second tab per page, and not on every phone).
  */
 import { ItemView, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
-import { openSettingsTab, updateLeafHeader } from '../../adapters/internals';
+import { openSettingsTab, setViewHeaderTitle, updateLeafHeader } from '../../adapters/internals';
+import { usesLocalServer } from '../../adapters/website-host';
 import type { CmsError } from '../../core/errors';
 import { locate } from '../../core/location/locate';
 import type { AbsentReason } from '../../core/website/absent';
 import { FRAME_SANDBOX, OPAQUE_SANDBOX, pageTitle, routeMessage } from '../../core/website/preview';
 import { isUnreachable, type SetupFix, type SetupProgress, type SetupStepId } from '../../core/website/setup';
-import { type AppConfig, configFragment, frameFragment } from '../../core/website/url';
+import { type AppConfig, browserUrl, configFragment, frameFragment } from '../../core/website/url';
 import { checkNote } from '../../features/check/check';
 import { FindingsModal } from '../../features/check/findings-modal';
 import { absenceOf } from '../../features/website/absent';
@@ -48,6 +53,9 @@ import { ABSENT_ICON, absentText, renderSetup, renderStatus, setupLiveText, type
 import { StatusShadow } from './status-shadow';
 
 export const WEBSITE_VIEW = 'osbase-cms-website';
+
+/** The title in the preview's header (the tab shows the page's title). */
+export const HEADER_TITLE = 'osBase CMS Preview';
 
 const log = logger('website');
 
@@ -179,6 +187,9 @@ export class WebsiteView extends ItemView {
 		this.contentEl.addClass('osbase-cms-website');
 		this.addAction('refresh-ccw', 'Reload', action('website', 'Reload website', () => this.reload()));
 		this.addAction('pencil-line', 'Edit note', action('website', 'Edit note', () => this.edit(this)));
+		// added last: Obsidian puts each new header button first, so this one is left of Edit note and Reload
+		if (usesLocalServer()) this.addAction('external-link', 'Open in browser', action('website', 'Open in browser', () => this.openInBrowser()));
+		setViewHeaderTitle(this, HEADER_TITLE);
 		this.stopConfig = this.plugin.website.onConfig((config) => void this.renew(config));
 		this.stopTheme = this.plugin.website.onTheme((css) => this.shadow?.setTheme(css));
 		// a setting the steps read changed (Use custom app, its repository): the setup helper checks again
@@ -222,6 +233,8 @@ export class WebsiteView extends ItemView {
 		const s = (typeof state === 'object' && state !== null ? state : {}) as Partial<WebsiteViewState>;
 		if (typeof s.file === 'string') this.file = s.file;
 		if (s.beside === true) this.beside = true;
+		// beside, the preview stays one: Obsidian opens no file into a view without navigation (src/ui/website.ts)
+		this.navigation = !this.beside;
 		if (this.revertIfOff()) {
 			await super.setState(state, result);
 			return;
@@ -275,6 +288,20 @@ export class WebsiteView extends ItemView {
 		// a load still running would draw over this page
 		this.run++;
 		this.renderError(null, UNREACHABLE_TEXT);
+	}
+
+	/**
+	 * Opens the page shown in the system's browser (desktop): the local server's address in the hash
+	 * router's form, without the access token, so the browser shows what a visitor sees; the home page
+	 * while a status page is shown. Obsidian hands an http URL from window.open to the default browser.
+	 */
+	async openInBrowser(): Promise<void> {
+		const address = this.statusEl === null && this.address !== null ? this.address : this.plugin.website.home();
+		const origin = await this.plugin.website.localOrigin();
+		if (origin === null) return;
+		const url = browserUrl(origin, address);
+		log.debug('The website preview opens {address} in the browser.', { address });
+		window.open(url);
 	}
 
 	/** Loads again from the start (new build, new configuration); a note without an address is looked up again. */

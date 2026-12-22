@@ -1,28 +1,31 @@
 /**
  * Where the website preview (./views/website.ts) opens, and its commands and buttons:
- *  - the globe in the ribbon and in the header of every note: "Show on website", in the default place
- *    (Settings → Publishing → Preview; a phone or tablet always uses the note's tab);
+ *  - the globe in the header of every note: "Show on website", in the default place (Settings →
+ *    Publishing → Preview; a phone or tablet always uses the note's tab);
  *  - beside (desktop): one split to the right, reused, that follows the note opened in the editor; the
- *    note keeps the focus;
+ *    note keeps the focus. It stays a preview: its view has `navigation` off, so Obsidian never opens a
+ *    file into it (the file explorer, the quick switcher and links take another tab: the
+ *    note's, through Workspace.getUnpinnedLeaf, which skips views without navigation, as it does for
+ *    Obsidian's own linked panes; checked in 1.13–1.15). A note that still lands in the preview's tab
+ *    group (Obsidian adds a tab there when every note tab on the left is pinned) or in its leaf (another
+ *    plugin's openFile) moves to the left: into the note's tab, or a new tab beside it when that one is
+ *    pinned (redirect); the preview shows it and the note gets the focus;
  *  - in the tab: the note's tab turns into its page and back ("Edit note"), so back/forward step between them;
  *  - "Open website" (id open-website, kept from earlier versions): the home page in a preview tab.
  * Every action runs through runAction. With Previews off (website.previews) there is none of this: no
  * globes, the commands are unavailable, open previews close and the local server stops; turned on
- * again, it all comes back without a reload (apply). Obsidian has no call to take a ribbon icon away
- * and give it back (checked 1.13–1.15 typings), so the ribbon's globe is hidden and shown with the
- * plugin's own class HIDDEN_CLASS (styles.css), never with toggle(): the ribbon's own hiding (the user's
- * choice in its context menu) stays untouched. Previews off also closes preview tabs Obsidian has not
- * loaded yet (deferred views restored from the layout): apply goes through every leaf of the type.
+ * again, it all comes back without a reload (apply). Previews off also closes preview tabs Obsidian has
+ * not loaded yet (deferred views restored from the layout): apply goes through every leaf of the type.
  */
 import { MarkdownView, Platform, TFile, type WorkspaceLeaf } from 'obsidian';
 import { WebsiteNoNoteError } from '../core/errors';
 import { effectivePlace } from '../core/website/preview';
+import { logger } from '../log/logger';
 import type OsbaseCmsPlugin from '../main';
 import { action, runAction } from './action';
 import { closePreviewLeaf, WEBSITE_VIEW, WebsiteView, type WebsiteViewState } from './views/website';
 
-/** The plugin's class that hides an element it added (styles.css). */
-export const HIDDEN_CLASS = 'osbase-cms-hidden';
+const log = logger('website');
 
 export const OPEN_WEBSITE = 'open-website';
 export const SHOW_ON_WEBSITE = 'show-on-website';
@@ -32,8 +35,12 @@ export const SHOW_WEBSITE_BESIDE = 'show-website-beside';
 export class WebsitePlaces {
 	/** The header buttons added to note views, removed again on unload. */
 	private buttons = new Map<MarkdownView, HTMLElement>();
-	/** The ribbon's globe, hidden while previews are off. */
-	ribbon: HTMLElement | null = null;
+	/** The tab on the left the preview beside belongs to: the note shown last outside the preview's tab group. */
+	private noteTab: WorkspaceLeaf | null = null;
+	/** The preview beside's leaf, kept to notice a note opened into it. */
+	private besideLeaf: WorkspaceLeaf | null = null;
+	/** A redirect runs: the file-open events of its own moves are not followed. */
+	private redirecting = false;
 
 	constructor(private readonly plugin: OsbaseCmsPlugin) {}
 
@@ -47,7 +54,9 @@ export class WebsitePlaces {
 
 	/** The preview beside the notes, if one is open. */
 	besideView(): WebsiteView | null {
-		return this.previews().find((v) => v.beside) ?? null;
+		const view = this.previews().find((v) => v.beside) ?? null;
+		if (view !== null) this.besideLeaf = view.leaf;
+		return view;
 	}
 
 	private place(): 'beside' | 'tab' {
@@ -73,7 +82,10 @@ export class WebsitePlaces {
 			if (file !== null) await preview.follow(file.path);
 			await this.workspace.revealLeaf(preview.leaf);
 		}
-		if (leaf !== null) this.workspace.setActiveLeaf(leaf, { focus: true });
+		if (leaf !== null) {
+			if (leaf.view instanceof MarkdownView) this.noteTab = leaf;
+			this.workspace.setActiveLeaf(leaf, { focus: true });
+		}
 	}
 
 	/** This tab: a note becomes its page, a page its note. */
@@ -106,27 +118,113 @@ export class WebsitePlaces {
 		const file = path === null ? null : this.plugin.app.vault.getFileByPath(path);
 		if (!(file instanceof TFile)) throw new WebsiteNoNoteError(address ?? '');
 		if (view.beside) {
-			const leaf = this.noteLeaf() ?? this.workspace.getLeaf('tab');
-			await leaf.openFile(file);
-			this.workspace.setActiveLeaf(leaf, { focus: true });
+			await this.openLeft(view, file);
 			return;
 		}
 		await view.leaf.setViewState({ type: 'markdown', state: { file: file.path, mode: 'source' }, active: true });
 	}
 
-	/** The tab of the most recent note in the main area. */
-	private noteLeaf(): WorkspaceLeaf | null {
-		const recent = this.workspace.getMostRecentLeaf();
-		if (recent?.view instanceof MarkdownView) return recent;
-		return this.workspace.getLeavesOfType('markdown')[0] ?? null;
+	/** Whether a leaf is still in the main area (Obsidian has no call that says a leaf was closed). */
+	private isOpen(leaf: WorkspaceLeaf): boolean {
+		let found = false;
+		this.workspace.iterateRootLeaves((l) => {
+			if (l === leaf) found = true;
+		});
+		return found;
 	}
 
-	/** Beside: the preview follows a note opened elsewhere. */
+	/** A leaf in the preview's tab group (the split on the right), the preview's own leaf included. */
+	private besidePreview(leaf: WorkspaceLeaf, preview: WebsiteView): boolean {
+		return leaf === preview.leaf || leaf.parent === preview.leaf.parent;
+	}
+
+	/** The note's tab on the left that the preview beside belongs to: the one shown last, else the first note outside the preview's split. */
+	private leftNoteTab(preview: WebsiteView): WorkspaceLeaf | null {
+		const kept = this.noteTab;
+		if (kept !== null && kept.view instanceof MarkdownView && !this.besidePreview(kept, preview) && this.isOpen(kept)) return kept;
+		let first: WorkspaceLeaf | null = null;
+		this.workspace.iterateRootLeaves((l) => {
+			if (first === null && l.view instanceof MarkdownView && !this.besidePreview(l, preview)) first = l;
+		});
+		return first;
+	}
+
+	/**
+	 * Opens a note on the left of the preview beside: in the note's tab, or in a new tab of its tab group
+	 * when that one is pinned, or in a new split left of the preview when there is no note; the note
+	 * gets the focus.
+	 */
+	private async openLeft(preview: WebsiteView, file: TFile): Promise<WorkspaceLeaf> {
+		const left = this.leftNoteTab(preview);
+		let leaf: WorkspaceLeaf;
+		if (left === null) leaf = this.workspace.createLeafBySplit(preview.leaf, 'vertical', true);
+		else if (left.getViewState().pinned === true) {
+			// Obsidian's "new tab" goes into the tab group of the leaf made active last
+			this.workspace.setActiveLeaf(left, { focus: false });
+			leaf = this.workspace.getLeaf('tab');
+		} else leaf = left;
+		await leaf.openFile(file);
+		this.noteTab = leaf;
+		this.workspace.setActiveLeaf(leaf, { focus: true });
+		return leaf;
+	}
+
+	/**
+	 * Beside: the preview follows a note opened elsewhere. A note opened into the preview's leaf or its
+	 * tab group moves to the left first (redirect).
+	 */
 	follow(file: TFile | null): void {
-		if (file === null || file.extension !== 'md') return;
+		if (this.redirecting || file === null || file.extension !== 'md') return;
+		const stray = this.strayNote(file);
+		if (stray !== null) {
+			void runAction('website', 'Show on website', () => this.redirect(stray, file));
+			return;
+		}
 		const preview = this.besideView();
-		if (preview === null || preview.file === file.path) return;
+		if (preview === null) return;
+		const active = this.workspace.getMostRecentLeaf();
+		if (active?.view instanceof MarkdownView && !this.besidePreview(active, preview)) this.noteTab = active;
+		if (preview.file === file.path) return;
 		void runAction('website', 'Show on website', () => preview.follow(file.path));
+	}
+
+	/** A note tab showing `file` where the preview beside is (its leaf, or its tab group); desktop only. */
+	private strayNote(file: TFile): WorkspaceLeaf | null {
+		if (Platform.isMobile) return null;
+		const preview = this.besideView();
+		const own = this.besideLeaf;
+		// the preview's own leaf became the note: no preview beside is left, but its leaf is still open
+		if (preview === null) return own !== null && own.view instanceof MarkdownView && own.view.file === file && this.isOpen(own) ? own : null;
+		let stray: WorkspaceLeaf | null = null;
+		this.workspace.iterateRootLeaves((l) => {
+			if (stray === null && l !== preview.leaf && l.view instanceof MarkdownView && l.view.file === file && this.besidePreview(l, preview)) stray = l;
+		});
+		return stray;
+	}
+
+	/**
+	 * Moves a note opened where the preview beside is to the left: the preview's own leaf turns back
+	 * into the preview, an extra tab in its group closes; the note opens on the left and has the focus,
+	 * and the preview shows it. Its own file-open events are not followed (no loop).
+	 */
+	private async redirect(stray: WorkspaceLeaf, file: TFile): Promise<void> {
+		this.redirecting = true;
+		try {
+			let preview = this.besideView();
+			if (preview === null) {
+				await stray.setViewState({ type: WEBSITE_VIEW, state: { file: file.path, address: null, beside: true } satisfies WebsiteViewState, active: false });
+				preview = stray.view instanceof WebsiteView ? stray.view : null;
+				if (preview === null) return;
+			} else {
+				stray.detach();
+				await this.workspace.revealLeaf(preview.leaf);
+			}
+			log.debug('A note opened beside the preview moves to the left.');
+			await this.openLeft(preview, file);
+			if (preview.file !== file.path) await preview.follow(file.path);
+		} finally {
+			this.redirecting = false;
+		}
 	}
 
 	/** Whether previews are on (Settings → Publishing → Previews). */
@@ -139,7 +237,6 @@ export class WebsitePlaces {
 	 * note's tab turns back into the note) and the local server stops.
 	 */
 	async apply(): Promise<void> {
-		this.showRibbon();
 		if (this.enabled) {
 			this.decorate();
 			return;
@@ -148,12 +245,6 @@ export class WebsitePlaces {
 		// every preview tab, also one Obsidian has not loaded yet (its view is a placeholder, not a WebsiteView)
 		for (const leaf of this.workspace.getLeavesOfType(WEBSITE_VIEW)) await closePreviewLeaf(this.plugin, leaf);
 		await this.plugin.website.suspend();
-	}
-
-	/** The ribbon's globe follows Previews through the plugin's own class. */
-	showRibbon(): void {
-		if (this.enabled) this.ribbon?.removeClass(HIDDEN_CLASS);
-		else this.ribbon?.addClass(HIDDEN_CLASS);
 	}
 
 	/** A globe in the header of every note view that has none yet (none while previews are off). */
@@ -194,8 +285,6 @@ function previewCommand(places: WebsitePlaces, name: string, fn: () => Promise<v
 export function registerWebsite(plugin: OsbaseCmsPlugin): WebsitePlaces {
 	const places = new WebsitePlaces(plugin);
 	plugin.registerView(WEBSITE_VIEW, (leaf) => new WebsiteView(leaf, plugin, (view) => places.edit(view)));
-	places.ribbon = plugin.addRibbonIcon('globe', 'Show on website', action('website', 'Show on website', () => places.show()));
-	places.showRibbon();
 	plugin.addCommand({ id: SHOW_ON_WEBSITE, name: 'Show on website', checkCallback: previewCommand(places, 'Show on website', () => places.show()) });
 	plugin.addCommand({ id: SWITCH_WEBSITE_TAB, name: 'Switch this tab between note and website', checkCallback: previewCommand(places, 'Switch tab', () => places.switchTab()) });
 	plugin.addCommand({
@@ -206,7 +295,13 @@ export function registerWebsite(plugin: OsbaseCmsPlugin): WebsitePlaces {
 	plugin.addCommand({ id: OPEN_WEBSITE, name: 'Open website', checkCallback: previewCommand(places, 'Open website', () => places.openHome()) });
 	// previews saved in the layout while they were off close at once
 	plugin.app.workspace.onLayoutReady(() => void runAction('website', 'Apply previews', () => places.apply()));
-	plugin.registerEvent(plugin.app.workspace.on('layout-change', () => places.decorate()));
+	plugin.registerEvent(
+		plugin.app.workspace.on('layout-change', () => {
+			places.decorate();
+			// remembers the preview beside's leaf, to notice a note opened into it
+			places.besideView();
+		}),
+	);
 	plugin.registerEvent(plugin.app.workspace.on('file-open', (file) => places.enabled && places.follow(file)));
 	plugin.register(() => places.undecorate());
 	return places;

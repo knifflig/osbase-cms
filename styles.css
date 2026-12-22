@@ -162,6 +162,11 @@
 	overflow: hidden;
 }
 
+/* The preview's header has no back and forward buttons: the page moves inside the frame, not in the tab's history. */
+.workspace-leaf-content[data-type='osbase-cms-website'] .view-header-nav-buttons {
+	display: none;
+}
+
 .osbase-cms-website iframe {
 	display: block;
 	width: 100%;
@@ -193,9 +198,4 @@
 	color: var(--text-normal);
 	font-family: var(--osbase-cms-sample-font);
 	font-size: var(--font-ui-medium);
-}
-
-/* osBase CMS: an element the plugin hides for now (the ribbon's globe while Previews are off, src/ui/website.ts). */
-.osbase-cms-hidden {
-	display: none !important;
 }

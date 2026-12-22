@@ -115,6 +115,106 @@ describe('Show on website', function () {
 		expect(await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('osbase-cms-website').length)).toBe(1);
 	});
 
+	it('beside: a click in the file explorer while the preview is selected opens the note on the left; the preview shows it', async function () {
+		await browser.executeObsidianCommand('osbase-cms:show-on-website');
+		await waitForPreview((x) => x.src.includes('#/en/welcome'));
+		// the preview is the selected tab, the file explorer shown
+		await browser.executeObsidian(async ({ app }) => {
+			const leaf = app.workspace.getLeavesOfType('osbase-cms-website')[0];
+			if (leaf !== undefined) app.workspace.setActiveLeaf(leaf, { focus: true });
+			const explorer = app.workspace.getLeavesOfType('file-explorer')[0];
+			if (explorer !== undefined) await app.workspace.revealLeaf(explorer);
+		});
+		const item = await $('.nav-file-title[data-path="Second.md"]');
+		await item.waitForClickable({ timeout: 10_000 });
+		await item.click();
+		const p = await waitForPreview((x) => x.address === '/en/second');
+		expect(p.beside).toBe(true);
+		const layout = await browser.executeObsidian(({ app }) => {
+			const preview = app.workspace.getLeavesOfType('osbase-cms-website')[0];
+			const notes = app.workspace.getLeavesOfType('markdown');
+			return {
+				previews: app.workspace.getLeavesOfType('osbase-cms-website').length,
+				notes: notes.map((l) => (l.view as unknown as { file?: { path: string } }).file?.path ?? null),
+				besidePreview: notes.some((l) => l.parent === preview?.parent),
+				active: app.workspace.getActiveFile()?.path ?? null,
+			};
+		});
+		expect(layout).toEqual({ previews: 1, notes: ['Second.md'], besidePreview: false, active: 'Second.md' });
+	});
+
+	it('beside, the note\'s tab pinned: the explorer\'s note opens in a new tab on the left, not over the preview', async function () {
+		await browser.executeObsidianCommand('osbase-cms:show-on-website');
+		await waitForPreview((x) => x.src.includes('#/en/welcome'));
+		await browser.executeObsidian(async ({ app }) => {
+			app.workspace.getLeavesOfType('markdown')[0]?.setPinned(true);
+			const leaf = app.workspace.getLeavesOfType('osbase-cms-website')[0];
+			if (leaf !== undefined) app.workspace.setActiveLeaf(leaf, { focus: true });
+			const explorer = app.workspace.getLeavesOfType('file-explorer')[0];
+			if (explorer !== undefined) await app.workspace.revealLeaf(explorer);
+		});
+		const item = await $('.nav-file-title[data-path="Second.md"]');
+		await item.waitForClickable({ timeout: 10_000 });
+		await item.click();
+		await waitForPreview((x) => x.address === '/en/second');
+		const layout = await browser.waitUntil(
+			async () => {
+				const l = await browser.executeObsidian(({ app }) => {
+					const preview = app.workspace.getLeavesOfType('osbase-cms-website')[0];
+					const notes = app.workspace.getLeavesOfType('markdown');
+					return {
+						notes: notes.map((n) => (n.view as unknown as { file?: { path: string } }).file?.path ?? null).sort(),
+						besidePreview: notes.some((n) => n.parent === preview?.parent),
+						sameGroup: notes.length === 2 && notes[0]?.parent === notes[1]?.parent,
+						previewShown: preview?.view.containerEl.isShown() ?? false,
+					};
+				});
+				return l.notes.length === 2 && !l.besidePreview ? l : false;
+			},
+			{ timeout: 10_000 },
+		);
+		expect(layout).toEqual({ notes: ['Second.md', 'Welcome.md'], besidePreview: false, sameGroup: true, previewShown: true });
+		await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('markdown').forEach((l) => l.setPinned(false)));
+	});
+
+	it('the header: "osBase CMS Preview", no back and forward; Open in browser opens the page on the local server', async function () {
+		await browser.executeObsidianCommand('osbase-cms:show-on-website');
+		const p = await waitForPreview((x) => x.src.includes('#/en/welcome'));
+		const header = await browser.executeObsidian(({ app }) => {
+			const view = app.workspace.getLeavesOfType('osbase-cms-website')[0]?.view;
+			const el = view?.containerEl;
+			const nav = el?.querySelector<HTMLElement>('.view-header-nav-buttons');
+			return {
+				title: el?.querySelector('.view-header-title')?.textContent ?? null,
+				tab: view?.getDisplayText() ?? null,
+				nav: nav === null || nav === undefined ? 'none' : getComputedStyle(nav).display,
+				actions: Array.from(el?.querySelectorAll('.view-actions .view-action') ?? []).map((a) => a.getAttribute('aria-label')),
+			};
+		});
+		expect(header.title).toBe('osBase CMS Preview');
+		expect(header.tab).not.toBe('osBase CMS Preview');
+		expect(header.nav).toBe('none');
+		// in this order, left to right (other plugins, Bookmarks among them, add their own)
+		expect(header.actions.filter((a) => a === 'Open in browser' || a === 'Edit note' || a === 'Reload')).toEqual(['Open in browser', 'Edit note', 'Reload']);
+		// window.open is caught here: the test must not start a browser
+		const url = await browser.executeObsidian(async ({ app }) => {
+			const urls: string[] = [];
+			const open = window.open;
+			window.open = (u?: string | URL) => {
+				urls.push(String(u));
+				return null;
+			};
+			try {
+				app.workspace.getLeavesOfType('osbase-cms-website')[0]?.view.containerEl.querySelector<HTMLElement>('.view-action[aria-label="Open in browser"]')?.click();
+				for (let i = 0; i < 50 && urls.length === 0; i++) await new Promise((r) => window.setTimeout(r, 100));
+			} finally {
+				window.open = open;
+			}
+			return urls[0] ?? null;
+		});
+		expect(url).toBe(`${p.src.slice(0, p.src.indexOf('#'))}#/en/welcome`);
+	});
+
 	it('Edit note: opens the note of the page shown in the notes\' tab', async function () {
 		await browser.executeObsidianCommand('osbase-cms:show-on-website');
 		await waitForPreview((x) => x.src.includes('#/en/welcome'));

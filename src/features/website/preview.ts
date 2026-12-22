@@ -372,6 +372,17 @@ export class WebsitePreview {
 	}
 
 	/**
+	 * The website's origin on this computer, for a browser (desktop): starts the local server when none
+	 * runs; null on mobile, with Previews off or after unload. Throws as source().
+	 */
+	localOrigin(): Promise<string | null> {
+		return this.serial(async () => {
+			if (this.stopped || !this.plugin.settings.website.previews || !usesLocalServer()) return null;
+			return this.serve();
+		});
+	}
+
+	/**
 	 * Serves the build on this computer (started once, kept until unload); returns its origin, or null
 	 * when the plugin was unloaded while it started (the new server is closed again).
 	 */

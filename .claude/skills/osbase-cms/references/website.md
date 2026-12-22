@@ -265,7 +265,16 @@ browser (`app/README.md` for building, testing and deploying). What it does with
 The plugin shows the same build in its own view (`osbase-cms-website`, an iframe; `src/ui/views/website.ts`,
 `src/features/website/preview.ts`). Commands and the settings (Publishing: `website.previews`,
 `website.place`, `website.useCustomApp`, `website.app`) are in `settings.md`. With Previews off there is
-no preview at all: no globes, no commands, no frame, no local server.
+no preview at all: no globes, no commands, no frame, no local server. There is no ribbon icon: the globe
+is in each note's header.
+
+- **Header**: the title **osBase CMS Preview** (the tab shows the page's title), no back and forward
+  buttons, then **Open in browser** (desktop only), **Edit note** and **Reload**. **Open in browser**
+  opens `http://127.0.0.1:<port>/#<address>` in the default browser (the local server's `/config.json`
+  form, no token: what a visitor sees); while a status page shows, the home page.
+- **Beside stays beside**: the preview beside the note has `navigation` off, so Obsidian never opens a
+  file into it; a note opened from the file explorer, a link or the quick switcher goes to the note's
+  tab on the left (a new tab next to it when that one is pinned) and the preview follows it.
 
 - **Where the build comes from**: `website-<version>.zip` of the plugin's version from the release of
   `knifflig/osbase-cms` (the app osBase CMS delivers), or of the repository set as a custom app

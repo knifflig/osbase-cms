@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
 import { answerFor, extensionOf, mimeOf, safeRelative } from '../../../src/core/website/files';
 import { defaultPort, PORT_RANGE, portCandidates } from '../../../src/core/website/port';
 import { checksumUrl, checkZip, parseChecksum, parseStamp, safeEntry, toHex, unpackZip, ZipContentError, zipName, zipUrl } from '../../../src/core/website/release';
-import { base64url, configFragment, frameFragment, fromBase64url, homePath, localOrigin, servedConfig, siteKey } from '../../../src/core/website/url';
+import { base64url, browserUrl, configFragment, frameFragment, fromBase64url, homePath, localOrigin, servedConfig, siteKey } from '../../../src/core/website/url';
 import { addressKey, NotePaths, noteRows } from '../../../src/core/website/lookup';
 import { BUILD_KEEP_MS, effectivePlace, folderOf, LOOKUP_REFRESH_MS, mayRefresh, pageTitle, parseLastUsed, routeMessage, staleVersions, tokenRefreshDelay, withBase } from '../../../src/core/website/preview';
 
@@ -26,6 +26,10 @@ describe('the preview URL', () => {
 		// a renewed configuration alone: the app keeps its route
 		expect(JSON.parse(fromBase64url(configFragment(config).slice('#cms='.length)))).toEqual(config);
 		expect(localOrigin(5)).toBe('http://127.0.0.1:5');
+	});
+	it('opens a page in a browser in the hash router\'s form, with nothing else in the fragment', () => {
+		expect(browserUrl(localOrigin(47001), '/en/recipes/pretzels')).toBe('http://127.0.0.1:47001/#/en/recipes/pretzels');
+		expect(browserUrl(localOrigin(47001), 'en/')).toBe('http://127.0.0.1:47001/#/en/');
 	});
 	it('never serves the access token at /config.json', () => {
 		const config = { supabaseUrl: 'https://x.supabase.co', key: 'k', site: 'crumb', preview: true, router: 'hash' as const, accessToken: 'secret-token' };

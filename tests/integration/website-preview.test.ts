@@ -19,9 +19,10 @@ import { prepareBuild } from '../../src/features/website/build';
 import { WebsitePreview } from '../../src/features/website/preview';
 import { FRAME_SANDBOX, OPAQUE_SANDBOX } from '../../src/core/website/preview';
 import { WEBSITE_VIEW, WebsiteView } from '../../src/ui/views/website';
-import { HIDDEN_CLASS, WebsitePlaces } from '../../src/ui/website';
+import { WebsitePlaces } from '../../src/ui/website';
 import OsbaseCmsPlugin from '../../src/main';
 import { expect, MANIFEST, settle, test } from '../fixtures';
+import { opened } from '../setup';
 import { DeferredView, type El, MarkdownView, type MockApp, Notice, Platform, requested, responses, type TFile, type WorkspaceLeaf } from '../mocks/obsidian';
 
 let tmp: string;
@@ -119,12 +120,6 @@ function frameOf(view: WebsiteView): El {
 }
 
 /** Where the frame was sent last with location.replace (no history entry); its first src before that. */
-/** Whether the ribbon's globe shows: the plugin hides it with its own class only, never with toggle() (the user's own ribbon choice). */
-function globeShown(el: El): boolean {
-	expect(el.isShown()).toBe(true);
-	return !el.hasClass(HIDDEN_CLASS);
-}
-
 function shown(frame: El): string {
 	const replaced = (frame.contentWindow as { location: { replaced: string[] } }).location.replaced;
 	return replaced.at(-1) ?? frame.src;
@@ -527,9 +522,9 @@ async function ready(app: MockApp, plugin: OsbaseCmsPlugin, o: Parameters<typeof
 }
 
 describe('Show on website', () => {
-	test('commands, the ribbon and a globe in every note header', async ({ app, plugin }) => {
+	test('commands and a globe in every note header; none in the ribbon', async ({ app, plugin }) => {
 		const p = plugin as unknown as { ribbon: Array<{ icon: string; title: string }>; commands: Map<string, { name: string }> };
-		expect(p.ribbon).toEqual([expect.objectContaining({ icon: 'globe', title: 'Show on website' })]);
+		expect(p.ribbon).toEqual([]);
 		expect(['show-on-website', 'switch-website-tab', 'show-website-beside', 'open-website'].map((id) => p.commands.get(id)?.name)).toEqual([
 			'Show on website',
 			'Switch this tab between note and website',
@@ -767,6 +762,136 @@ describe('Show on website', () => {
 	});
 });
 
+describe('the preview beside stays a preview', () => {
+	/** A note on the left, the preview beside it, and the preview clicked (the active leaf). */
+	async function besideActive(app: MockApp, plugin: OsbaseCmsPlugin, run: (id: string) => Promise<void>) {
+		const { files, server } = await ready(app, plugin);
+		const note = await openNote(app, files.pretzels);
+		await run('show-website-beside');
+		await settle();
+		const view = previews(app)[0]!;
+		expect(view.beside).toBe(true);
+		app.workspace.trigger('layout-change');
+		app.workspace.setActiveLeaf(view.leaf as unknown as WorkspaceLeaf);
+		return { files, server, note, view, frame: frameOf(view) };
+	}
+
+	test('a click in the file explorer while the preview is active opens the note on the left; the preview shows it', async ({ app, plugin, run }) => {
+		const { files, note, view, frame } = await besideActive(app, plugin, run);
+		const leaves = app.workspace.leaves.length;
+		// Obsidian opens no file into a view without navigation (Workspace.getUnpinnedLeaf)
+		expect(view.navigation).toBe(false);
+		await app.workspace.clickInExplorer(files.bread);
+		await settle();
+		expect(view.leaf.view).toBe(view);
+		expect((note.view as MarkdownView).file?.path).toBe('content/posts/bread.md');
+		expect(app.workspace.active).toBe(note);
+		expect(app.workspace.leaves).toHaveLength(leaves);
+		expect(view.getState()).toEqual({ file: 'content/posts/bread.md', address: '/en/posts/bread', beside: true });
+		expect(shown(frame)).toMatch(/#\/en\/posts\/bread$/);
+	});
+
+	test('a note opened into the preview\'s own leaf goes left; the leaf is the preview again and shows it; no loop', async ({ app, plugin, run }) => {
+		const { files, note, view } = await besideActive(app, plugin, run);
+		const leaf = view.leaf as unknown as WorkspaceLeaf;
+		const before = app.workspace.opened.length;
+		// what another plugin's openFile on the active leaf does
+		await leaf.openFile(files.bread);
+		await settle();
+		expect(leaf.view).toBeInstanceOf(WebsiteView);
+		const back = leaf.view as unknown as WebsiteView;
+		expect(back.beside).toBe(true);
+		expect(back.navigation).toBe(false);
+		expect(back.getState()).toEqual({ file: 'content/posts/bread.md', address: '/en/posts/bread', beside: true });
+		expect((note.view as MarkdownView).file?.path).toBe('content/posts/bread.md');
+		expect(app.workspace.active).toBe(note);
+		// one open into the preview's leaf, one on the left; nothing more
+		expect(app.workspace.opened.slice(before)).toEqual(['content/posts/bread.md', 'content/posts/bread.md']);
+		expect(previews(app)).toHaveLength(1);
+		// the redirect's own events changed nothing more
+		app.workspace.trigger('file-open', files.bread);
+		await settle();
+		expect(app.workspace.opened.slice(before)).toHaveLength(2);
+		expect(leaf.view).toBe(back);
+	});
+
+	test('a pinned note on the left: the note opens in a new tab beside it, not in the preview\'s split', async ({ app, plugin, run }) => {
+		const { files, note, view } = await besideActive(app, plugin, run);
+		note.setPinned(true);
+		await app.workspace.clickInExplorer(files.bread);
+		await settle();
+		// Obsidian put a tab into the preview's group: it is gone again, the preview is shown
+		expect(app.workspace.made).toContain('unpinned');
+		const group = (view.leaf as unknown as WorkspaceLeaf).parent;
+		expect(group.children).toEqual([view.leaf]);
+		expect(app.workspace.revealed.at(-1)).toBe(view.leaf);
+		const tab = app.workspace.active!;
+		expect(tab).not.toBe(note);
+		expect(tab.parent).toBe(note.parent);
+		expect((tab.view as MarkdownView).file?.path).toBe('content/posts/bread.md');
+		expect((note.view as MarkdownView).file?.path).toBe('content/posts/pretzels.md');
+		expect(view.leaf.view).toBe(view);
+		expect(view.getState()).toMatchObject({ file: 'content/posts/bread.md', address: '/en/posts/bread' });
+		// the next file goes into that new tab, which is not pinned
+		await app.workspace.clickInExplorer(files.home);
+		await settle();
+		expect((tab.view as MarkdownView).file?.path).toBe('pages/home.md');
+		expect(view.getState()).toMatchObject({ file: 'pages/home.md', address: '/en/' });
+	});
+
+	test('"In the same tab" is unchanged: the preview tab navigates like any tab', async ({ app, plugin, run }) => {
+		const { files } = await ready(app, plugin);
+		plugin.settings.website.place = 'tab';
+		const note = await openNote(app, files.pretzels);
+		await run('show-on-website');
+		const view = note.view as unknown as WebsiteView;
+		expect(view.beside).toBe(false);
+		expect(view.navigation).toBe(true);
+		const leaves = app.workspace.leaves.length;
+		await app.workspace.clickInExplorer(files.bread);
+		await settle();
+		expect(note.view).toBeInstanceOf(MarkdownView);
+		expect((note.view as MarkdownView).file?.path).toBe('content/posts/bread.md');
+		expect(app.workspace.leaves).toHaveLength(leaves);
+		expect(previews(app)).toHaveLength(0);
+	});
+
+	test('the header: "osBase CMS Preview", the tab keeps the page\'s title; Open in browser left of Edit note and Reload', async ({ app, plugin, run }) => {
+		const { view, server } = await besideActive(app, plugin, run);
+		expect((view as unknown as { titleEl: El }).titleEl.text).toBe('osBase CMS Preview');
+		expect(view.getDisplayText()).toBe('pretzels');
+		// Obsidian puts each new header button first: the last one added is the leftmost
+		expect((view as unknown as { actions: El[] }).actions.map((a) => a.attrs['icon'])).toEqual(['refresh-ccw', 'pencil-line', 'external-link']);
+		expect(server.started).toHaveLength(1);
+		const port = plugin.website.port!;
+		actionOf(view, 'Open in browser').click();
+		await settle();
+		// the local server's page in the hash router's form, no configuration, no token
+		expect(opened).toEqual([`http://127.0.0.1:${port}/#/en/posts/pretzels`]);
+		// a status page: the home page
+		await view.follow('content/posts/unknown.md');
+		await settle();
+		actionOf(view, 'Open in browser').click();
+		await settle();
+		expect(opened.at(-1)).toBe(`http://127.0.0.1:${port}/#/en/`);
+		expect(opened.join(' ')).not.toContain('tok-1');
+	});
+
+	test('on a phone: no Open in browser', async ({ app, plugin, run }) => {
+		const { files } = await ready(app, plugin);
+		mobile();
+		(globalThis as { Capacitor?: unknown }).Capacitor = undefined;
+		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '' }, undefined, () => ({ ...vaultStore(app as never, MANIFEST.dir), folder: () => 'b', readText: async (f: string) => (f.endsWith('.release.json') ? JSON.stringify({ version: MANIFEST.version, sha256: '', repo: DEFAULT_RELEASE_REPO }) : '<head><title>W</title></head>'), hasIndex: async () => true, folderUrl: async () => 'app://b/' }), undefined, probeOk);
+		const note = await openNote(app, files.pretzels);
+		await run('show-on-website');
+		const view = note.view as unknown as WebsiteView;
+		expect((view as unknown as { actions: El[] }).actions.map((a) => a.attrs['icon'])).toEqual(['refresh-ccw', 'pencil-line']);
+		expect((view as unknown as { titleEl: El }).titleEl.text).toBe('osBase CMS Preview');
+		expect(await plugin.website.localOrigin()).toBeNull();
+		await (note.view as unknown as { onClose: () => Promise<void> }).onClose();
+	});
+});
+
 describe('the edges of the places and the server', () => {
 	test('nothing open, a tab of another kind, a note opened again or not markdown', async ({ app, plugin, run }) => {
 		const { files } = await ready(app, plugin);
@@ -796,15 +921,17 @@ describe('the edges of the places and the server', () => {
 		expect(shown(frameOf(beside))).toBe(moved);
 	});
 
-	test('Edit note beside with no note tab open: a new tab', async ({ app, plugin }) => {
+	test('Edit note beside with no note tab open: a new split left of the preview, not a tab beside it', async ({ app, plugin }) => {
 		const { files } = await ready(app, plugin);
 		const leaf = app.workspace.getLeaf('split', 'vertical');
 		await leaf.setViewState({ type: WEBSITE_VIEW, state: { file: files.bread.path, address: null, beside: true } });
 		app.workspace.setActiveLeaf(leaf);
 		actionOf(leaf.view as unknown as WebsiteView, 'Edit note').click();
 		await settle();
-		expect(app.workspace.made.at(-1)).toBe('tab');
+		expect(app.workspace.made.at(-1)).toBe('split:vertical:before');
 		expect(app.workspace.opened).toEqual(['content/posts/bread.md']);
+		expect(leaf.view).toBeInstanceOf(WebsiteView);
+		expect(app.workspace.active?.parent).not.toBe(leaf.parent);
 	});
 
 	test('a new build folder restarts the server on the same port; unload while it starts closes it', async ({ app, plugin }) => {
@@ -964,7 +1091,7 @@ describe('the frame tells its route; the plugin never reads it', () => {
 		const { files } = await ready(app, plugin);
 		const closed: string[] = [];
 		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, async (root, ports) => ({ port: ports[0]!, root, close: async () => void closed.push(root) }));
-		const p = plugin as unknown as { ribbon: Array<{ el: El }>; commands: Map<string, { checkCallback?: (checking: boolean) => boolean }> };
+		const p = plugin as unknown as { commands: Map<string, { checkCallback?: (checking: boolean) => boolean }> };
 		const tabNote = await openNote(app, files.bread);
 		const note = await openNote(app, files.pretzels);
 		app.workspace.trigger('layout-change');
@@ -976,13 +1103,11 @@ describe('the frame tells its route; the plugin never reads it', () => {
 		expect(note.view).toBeInstanceOf(WebsiteView);
 		const view = tabNote.view as MarkdownView;
 		expect(view.actions.filter((a) => !a.removed).map((a) => a.attrs['icon'])).toEqual(['globe']);
-		expect(globeShown(p.ribbon[0]!.el)).toBe(true);
 
 		const tab = (plugin as unknown as { settingTabs: Array<{ setControlValue: (k: string, v: unknown) => Promise<void> }> }).settingTabs[0]!;
 		await tab.setControlValue('website.previews', false);
 		await settle();
 		expect(plugin.settings.website.previews).toBe(false);
-		expect(globeShown(p.ribbon[0]!.el)).toBe(false);
 		expect(view.actions.every((a) => a.removed)).toBe(true);
 		for (const id of ['show-on-website', 'switch-website-tab', 'show-website-beside', 'open-website']) expect(p.commands.get(id)?.checkCallback?.(true)).toBe(false);
 		// the preview that took a note's tab is the note again; the one beside is gone
@@ -999,7 +1124,6 @@ describe('the frame tells its route; the plugin never reads it', () => {
 
 		await tab.setControlValue('website.previews', true);
 		await settle();
-		expect(globeShown(p.ribbon[0]!.el)).toBe(true);
 		expect((note.view as MarkdownView).actions.filter((a) => !a.removed).map((a) => a.attrs['icon'])).toEqual(['globe']);
 		expect((tabNote.view as MarkdownView).actions.filter((a) => !a.removed)).toHaveLength(1);
 		for (const id of ['show-on-website', 'switch-website-tab', 'show-website-beside', 'open-website']) expect(p.commands.get(id)?.checkCallback?.(true)).toBe(true);
@@ -1009,18 +1133,20 @@ describe('the frame tells its route; the plugin never reads it', () => {
 		expect(plugin.website.port).not.toBeNull();
 	});
 
-	test('Previews turned off on another device: the synced settings take the globe away here too', async ({ plugin }) => {
-		const ribbon = (plugin as unknown as { ribbon: Array<{ el: El }> }).ribbon[0]!.el;
-		expect(globeShown(ribbon)).toBe(true);
+	test('Previews turned off on another device: the synced settings take the globe away here too', async ({ app, plugin }) => {
+		const note = await openNote(app, await app.note('content/posts/bread.md'));
+		app.workspace.trigger('layout-change');
+		const globes = () => (note.view as MarkdownView).actions.filter((a) => !a.removed).map((a) => a.attrs['icon']);
+		expect(globes()).toEqual(['globe']);
 		(plugin as unknown as { data: { website: { previews: boolean } } }).data.website.previews = false;
 		await plugin.onExternalSettingsChange();
-		expect(globeShown(ribbon)).toBe(false);
+		expect(globes()).toEqual([]);
 		(plugin as unknown as { data: { website: { previews: boolean } } }).data.website.previews = true;
 		await plugin.onExternalSettingsChange();
-		expect(globeShown(ribbon)).toBe(true);
+		expect(globes()).toEqual(['globe']);
 	});
 
-	test('Previews off when Obsidian starts: the ribbon globe is hidden and a preview restored from the layout closes', async ({ app }) => {
+	test('Previews off when Obsidian starts: a preview restored from the layout closes', async ({ app }) => {
 		const stored = structuredClone(DEFAULT_SETTINGS);
 		stored.website.previews = false;
 		const restored = app.workspace.getLeaf('tab');
@@ -1034,7 +1160,7 @@ describe('the frame tells its route; the plugin never reads it', () => {
 		});
 		await plugin.onload();
 		await settle();
-		expect(globeShown((plugin as unknown as { ribbon: Array<{ el: El }> }).ribbon[0]!.el)).toBe(false);
+		expect((plugin as unknown as { ribbon: unknown[] }).ribbon).toEqual([]);
 		expect(restored.detached).toBe(true);
 		expect(previews(app)).toHaveLength(0);
 		plugin.unload();
