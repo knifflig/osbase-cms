@@ -18,7 +18,8 @@ type Slot = { promise: Promise<unknown>; at: number; nav: unknown; refreshing?: 
 type Tracked<T> = Promise<T> & { status?: 'pending' | 'fulfilled' | 'rejected'; value?: T; reason?: unknown };
 
 const FRESH = 60_000;
-const MAX = 200;
+// room for the reads of the pages the background warm-up reads ahead (src/app/warm-up.ts)
+const MAX = 1000;
 const cache = new Map<string, Slot>();
 const listeners = new Set<() => void>();
 let version = 0;

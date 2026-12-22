@@ -46,16 +46,27 @@ const Gallery = import.meta.env.DEV ? lazy(() => import('@/gallery/gallery')) : 
 export function App({ cms, router, prefetcher }: { cms: Cms; router: Router; prefetcher: Prefetcher }) {
 	useEffect(() => {
 		let stopLive: () => void = () => undefined;
-		// live updates and the other languages' strings wait until the first page has painted
+		let stopWarmUp = false;
+		let warmUp: { stop(): void } | undefined;
+		// live updates, the other languages' strings and the warm-up (its own chunk: reads the pages a
+		// reader may open next into memory, in idle time) wait until the first page has painted
 		const idle = window.setTimeout(() => {
 			stopLive = startLive(cms);
 			for (const site of cms.shell().sites) void loadMessages(site.lang);
+			import('./warm-up').then(
+				(m) => {
+					if (!stopWarmUp) warmUp = m.warmUpSite(cms, router);
+				},
+				() => undefined,
+			);
 		}, 0);
 		return () => {
 			window.clearTimeout(idle);
 			stopLive();
+			stopWarmUp = true;
+			warmUp?.stop();
 		};
-	}, [cms]);
+	}, [cms, router]);
 	return (
 		<RouterContext value={router}>
 			{/* a language whose strings are not loaded yet suspends the site for that moment */}

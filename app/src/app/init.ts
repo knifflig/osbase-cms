@@ -25,6 +25,12 @@ export class RedirectLoopError extends Error {
 	override name = 'RedirectLoopError';
 }
 
+/**
+ * Pages kept in memory: the preview warms the whole site (up to 300 pages, src/app/warm-up.ts), a public
+ * site its menus' targets (up to 48); a few more for the pages the reader opens.
+ */
+export const pageCacheSize = (preview: boolean | undefined) => (preview ? 320 : 64);
+
 export type App = { cms: Cms; router: Router; prefetcher: Prefetcher };
 
 /** The language the address seems to be in before the shell is known (its first segment). */
@@ -58,7 +64,7 @@ export async function init(boot: Boot, win: Window = window): Promise<App> {
 	const shell = await (await validate).loadShell(config, boot.shell);
 	if (!shell.sites.length) throw new UnknownSiteError(config.site);
 	injectTheme(shell.theme_css, win.document);
-	const pages = createPages(config, share ?? {});
+	const pages = createPages(config, { ...share, max: pageCacheSize(config.preview) });
 	if (boot.path && !share) pages.seed(boot.path, boot.resolve);
 	const cms = initCms(config, shell, pages);
 	await Promise.all([messages, loadMessages(langOf(shell, path))]);

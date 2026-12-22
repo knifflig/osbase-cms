@@ -41,6 +41,7 @@ The end-to-end tests (Playwright) read a real CMS site, such as your session's. 
 | `E2E_PORT` | the preview's port, default 4191; the sub path uses the next one. A server already on them is never reused |
 | `E2E_MEMBER_EMAIL`, `E2E_MEMBER_PASSWORD` | a member's account, for the members-only test; skipped without them |
 | `E2E_LIVE` | `1` runs the live update test, which waits for a broadcast you send from the database |
+| `E2E_CLS_REPORT` | `1` prints each page's layout shift and what moved (`e2e/cls.spec.ts`, which fails a page at 0.05) |
 
 Without a URL and a key, the tests use `public/config.json`.
 
@@ -109,7 +110,7 @@ An anonymous visitor gets no cookies and nothing in web storage, and the app mak
 | The inline boot script in `index.html` | 2,400 bytes, 1,536 gzipped | `npm run build` (`vite/boot-inline.ts`) |
 | supabase-js | not in the first page | `npm run check:bundle` |
 
-Supabase's client, sign-in, live updates and the component gallery load in their own chunks, after the first page. The views, the validation of the CMS's answers (zod) and the markdown chunk with its stylesheet load in parallel with the first page's data; Shiki loads only for a page with code.
+Supabase's client, sign-in, live updates and the component gallery load in their own chunks, after the first page. So does the warm-up: once the first page has painted, in idle time and one or two at a time, it reads the pages a reader is likely to open next (their CMS answer, their view's chunk and the view's other reads, never images) into memory, so they open complete and without layout shift. In the preview that is every page of the site (up to 300), on a public site the menus' targets. It waits while a navigation loads and does nothing with Save-Data or on 2G. The views, the validation of the CMS's answers (zod) and the markdown chunk with its stylesheet load in parallel with the first page's data; Shiki loads only for a page with code.
 
 ## Components
 
