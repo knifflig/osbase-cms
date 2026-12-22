@@ -274,7 +274,8 @@ The plugin shows the same build in its own view (`osbase-cms-website`, an iframe
   (`osbase-cms/website/...` in `CACHE`), loaded from a `blob:` page whose `<base href>` is that folder;
   without Capacitor's Filesystem the plugin's own folder (synced by SupaBase Jump). After a new download,
   builds that no vault on the device used for 30 days are removed.
-- **Development build**: desktop serves the checkout's `app/dist`; a phone takes `<plugin folder>/website-dev/` (copied there by `scripts/session.sh` / `node scripts/dev-vault.mjs website-dev`, synced by SupaBase Jump) into the app's cache under a content-hash stamp, never downloading; a release build never reads `website-dev/`.
+- **Development build**: takes the first that exists: the checkout's `app/dist` (desktop, on the computer it was built on), `<plugin folder>/website-dev/` (copied there by `scripts/session.sh` / `node scripts/dev-vault.mjs website-dev`, synced by SupaBase Jump) into the store under a content-hash stamp, else the release download of its version, like a release build. A release build never reads `website-dev/`. No message ever asks the user to build anything: users get the default build with the plugin, and a rebuild a customisation needs is done by the plugin in the background.
+- **Version**: the settings start with an **osBase CMS** group, `Version: <version> <commit>`. esbuild writes the short commit (`__PLUGIN_COMMIT__`) and leaves it out for the release tag's own commit, so a test build is told apart from the release.
 - **Configuration**: the frame's URL is `#<address>&cms=<base64url JSON>` with `{supabaseUrl, key, site,
   preview: true, router: "hash"}` from SupaBase Jump (its Supabase URL, `supabaseAnonKey`, and the site key: its vault
   ID slugified), plus `accessToken` while Jump is signed in. The app keeps the token in memory, hides its own
@@ -282,8 +283,11 @@ The plugin shows the same build in its own view (`osbase-cms-website`, an iframe
   plugin sets a new fragment with the renewed one; while Jump is signed out it asks again every minute.
   When Jump signs in or out, open previews reload. `/config.json` on the local server never has the token.
 - **Following notes**: the plugin reads `cms_note_paths` through Jump's signed-in client to map a note
-  to its address and back (loaded once, refreshed on a miss at most every 15 s). A note without an
-  address, or any note while Jump is signed out, shows the home page.
+  to its address and back (loaded once, refreshed on a miss at most every 15 s).
+- **Status pages** (`src/ui/views/status.ts`, in place of the frame):
+  - **Set up your website**: a checklist (SupaBase Jump installed, turned on, connected and signed in, database set up, site ready). It is checked live, only the current step is open, and each step has a fix button: Install, Turn on, Open SupaBase Jump's settings, Copy setup SQL, Run Autosetup. When every step is done, the website loads by itself.
+  - **Not on the website**, for a note without an address. It gives one reason (outside the CMS folders, unregistered folder, no page of its own, issues, or not synced yet) and one action, logged at info.
+  - **The website can't load**: the download, the database or the address lookup failed (e.g. offline), with Try again.
 - **Route message**: in preview mode the app posts `{type: 'osbase-cms:route', path, title}` to its
   parent after each navigation; the view takes it only from its own frame and uses it for the tab title
   and **Edit note**. The plugin never reads the frame's document; going to another note changes only

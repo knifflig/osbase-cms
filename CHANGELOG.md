@@ -21,6 +21,9 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - Your own CSS for the website, written in the settings or taken from a `.css` file in your vault (at most 256 KB). The plugin copies the file into the settings each time it changes and follows it when you rename it. The database cleans the CSS so it loads nothing from another host
 - Live updates: after a sync the database tells open pages what changed, on private Realtime channels. Turn this off with Settings → Website → Preview in Obsidian → Live updates
 - Use custom app: a GitHub repository whose release replaces the website app osBase CMS delivers, in the preview. Empty by default. A custom app has its own design, so the theme doesn't apply to it and the Theme entry is hidden while one is set
+- The settings start with the plugin's version; a test version also shows its commit
+- **Set up your website** in the preview: a checklist that checks SupaBase Jump, its sign-in, the database and the site as you go, shows only the current step and has a button for each fix. The website appears by itself once every step is done
+- A page in the preview for a note that isn't on your website, saying why and what to do, and one for a website that can't load (for example offline), with **Try again**
 - A sitemap (`cms_sitemap`) and an RSS feed per language (`cms_feed`), served as XML by your Supabase project
 
 ### Changed

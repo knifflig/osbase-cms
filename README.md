@@ -107,7 +107,11 @@ Under **Website**, give your site a title and sync again. If **Sync plugin** sho
 
 While SupaBase Jump is signed in, the page also shows your drafts, scheduled notes and notes for members: the plugin lends the website Jump's sign-in, so you don't sign in twice. While Jump is signed out, the page shows what a visitor sees, a note opens on the home page, and **Edit note** knows only the note you started from.
 
-The preview needs SupaBase Jump, set up and connected. It reads from the Supabase project Jump syncs with, with the address and publishable key Jump already has, so there is nothing to enter. The core plugin Web viewer isn't needed.
+The preview needs SupaBase Jump, set up, connected and signed in, and the setup SQL run in your Supabase project. It reads from the Supabase project Jump syncs with, with the address and publishable key Jump already has, so there is nothing to enter. The core plugin Web viewer isn't needed.
+
+Until all of that is in place, the preview shows **Set up your website**: a short checklist that checks each step as you go, shows only the step you're on, and has a button to do or open what it needs (install or turn on SupaBase Jump, open its settings, copy the setup SQL, run Autosetup). When every step is done, the website appears by itself. A note that isn't on your website, for example one outside the CMS folders or not synced yet, gets a page that says why and what to do. If the website can't load, for example while you're offline, the page says so and offers **Try again**.
+
+The settings start with the plugin's version. A test version also shows its commit, such as `Version: 1.0.3 50ebbf7`.
 
 **Preview in Obsidian** holds the rest of the preview's settings:
 
