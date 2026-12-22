@@ -30,3 +30,6 @@ export function preloadView(kind: unknown): void {
 
 /** The site's logo for the header (src/components/site/site-logo.tsx), from the views' chunk. */
 export const SiteLogo = lazyView(() => chunk.then((m) => ({ default: m.SiteLogo })));
+
+/** The site's favicon (src/components/site/site-favicon.tsx), from the views' chunk. */
+export const SiteFavicon = lazyView(() => chunk.then((m) => ({ default: m.SiteFavicon })));

@@ -32,7 +32,7 @@ import { PageSkeleton } from './skeletons';
 
 // the component gallery (/_ui) exists only in development: production builds drop it and all it imports
 // what a page shows when it cannot be shown: only loaded when that happens
-// the banner over an editor's draft or a shared draft (src/auth/preview-banner.tsx)
+// the banner over a shared draft (src/auth/preview-banner.tsx)
 const PreviewBanner = lazy(() => import('@/auth/preview-banner'));
 const Problem = lazy(() => import('./fatal').then((m) => ({ default: m.Problem })));
 
@@ -148,7 +148,7 @@ function Site({ cms, prefetcher, onShown }: { cms: Cms; prefetcher: Prefetcher; 
 			<SiteHeader shell={shell} lang={lang} path={path} languages={languages} />
 			<main id="main" tabIndex={-1} aria-busy={busy || undefined} className="min-h-[calc(100svh-var(--header-height))] outline-none">
 				{busy && <Progress />}
-				{page?.kind === 'entry' && (!page.entry.published || 'shared' in page) && (
+				{page?.kind === 'entry' && 'shared' in page && (
 					<Suspense>
 						<PreviewBanner page={page} />
 					</Suspense>

@@ -102,6 +102,8 @@ The site's theme (the plugin's theme settings, sent as `theme_css` by `cms_shell
 | `--radius` | corners |
 | `--font-display`, `--font-body`, `--font-code`, `--font-ui` | headings, running text, code, and menus, buttons and labels (`--font-ui` is `--font-body` unless set) |
 
+A page that can have a cover (a blog's overview, a category, an author, a post) shows it in a fixed square slot left of its title and description, so the title stays at the same height with and without one; between such pages the slot fades in and the text slides aside (not with reduced motion). A post's wide image is its `banner`. A page only editors see has its status after the title: **Draft**, **Scheduled** (its date is still to come) or **Expired**. The header shows the site's logo and sets the favicon from the CMS settings (an image, a URL or an emoji; a Lucide icon name gives none yet). SVG files come from Storage as `text/plain`, which browsers don't draw, so the app reads them and hands them to the page as `data:` URLs.
+
 Every surface reads these, also the skeleton in `index.html` before the app has mounted. `e2e/theme.spec.ts` checks it with a theme that sets them all.
 
 ## Search engines and link previews

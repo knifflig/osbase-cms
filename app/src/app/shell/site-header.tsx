@@ -3,7 +3,7 @@
 // per language) linking the language's home, the header menu, the languages and the colour
 // scheme. From lg up everything sits in the bar; below, and whenever the menu does not fit the bar, a menu
 // button opens the whole menu in a sheet. The logo (a URL or a cms_media key, signed like every CMS image)
-// comes with the views' chunk (src/components/site/site-logo.tsx).
+// comes with the views' chunk (src/components/site/site-logo.tsx), and so does the favicon.
 import { lazy, Suspense, type ReactNode } from 'react';
 import { useTranslations } from 'use-intl';
 import { DesktopNavLazy } from '@/components/site/desktop-nav-lazy';
@@ -17,7 +17,7 @@ import { homePath, siteFor } from '@/cms/site';
 import { textDirection } from '@/i18n/direction';
 import { useRouter } from '@/router/context';
 import { ErrorBoundary } from '../error-boundary';
-import { SiteLogo } from '@/views/registry';
+import { SiteFavicon, SiteLogo } from '@/views/registry';
 
 // sign-in: its own chunk, so the first page's JavaScript stays within its budget
 const AccountButton = lazy(() => import('@/auth/account-button'));
@@ -44,6 +44,13 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 					)}
 					{!wordmark && <span>{title}</span>}
 				</a>
+				{site?.favicon && (
+					<ErrorBoundary fallback={() => null}>
+						<Suspense>
+							<SiteFavicon site={site} />
+						</Suspense>
+					</ErrorBoundary>
+				)}
 				<div className="hidden min-w-0 flex-1 items-center justify-between gap-6 lg:flex">
 					{/* room for the focus outline at the edges; hidden (and out of the tab order) when it overflows */}
 					<div data-nav-slot className="-mx-1 -my-1 min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto px-1 py-1 group-data-collapsed/bar:invisible">

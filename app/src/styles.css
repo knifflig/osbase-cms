@@ -361,3 +361,56 @@
     translate: 300% 0;
   }
 }
+
+/* The cover slot left of a page's title (src/components/site/page-header.tsx): a fixed square, no taller
+   than the title and description boxes, so the title's top is the same with and without a cover. Between
+   a page with a cover and one without, the slot fades and grows in and the text slides by the slot's
+   width; transforms only, so the change is no layout shift. */
+.cover-block {
+  --slot: 4.5rem;
+  --slot-gap: 1rem;
+  --slot-dir: 1;
+}
+.cover-block:dir(rtl) {
+  --slot-dir: -1;
+}
+@media (width >= 64rem) {
+  .cover-block {
+    --slot: 6.5rem;
+    --slot-gap: 1.5rem;
+  }
+}
+.cover-slot {
+  flex: none;
+  width: var(--slot);
+  height: var(--slot);
+  margin-inline-end: var(--slot-gap);
+  transform-origin: 0 50%;
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    scale var(--duration-base) var(--ease-out);
+}
+.cover-text {
+  transition: translate var(--duration-base) var(--ease-out);
+}
+@starting-style {
+  .cover-block[data-from="empty"] > .cover-slot {
+    opacity: 0;
+    scale: 0 1;
+  }
+  .cover-block[data-from="empty"] > .cover-text {
+    translate: calc(-1 * var(--slot-dir) * (var(--slot) + var(--slot-gap))) 0;
+  }
+  .cover-block[data-from="cover"] > .cover-text {
+    translate: calc(var(--slot-dir) * (var(--slot) + var(--slot-gap))) 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cover-slot,
+  .cover-text {
+    transition: none;
+  }
+}
+.cover-block:dir(rtl) > .cover-slot {
+  transform-origin: 100% 50%;
+}

@@ -3,7 +3,7 @@
 // ported from the starter's components/site/fit-text.tsx. The title's box holds two rows of its
 // smallest size (a longer title takes more room, it is never cut); the description's holds three rows of
 // small text, past them it is cut with an ellipsis.
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { cx } from '@/lib/cx';
 
 const chars = (text: string) => ({ '--chars': Math.max([...text].length, 1) }) as CSSProperties;
@@ -15,11 +15,13 @@ const titles = {
 	page: '[--fit-box:calc(2*var(--fit-leading)*var(--text-lg))] [--fit-leading:1.15] [--fit-min:var(--text-lg)] [--fit-size:var(--text-2xl)] tracking-tight',
 };
 
-export function FitTitle({ text, size = 'page', className }: { text: string; size?: keyof typeof titles; className?: string }) {
+/** `after`: shown at the end of the title's last line (a page's publishing status). */
+export function FitTitle({ text, size = 'page', className, after }: { text: string; size?: keyof typeof titles; className?: string; after?: ReactNode }) {
 	return (
 		<div className={cx('@container', className)}>
 			<h1 className={cx('fit-rows font-semibold text-balance', titles[size])} style={chars(text)}>
 				{text}
+				{after}
 			</h1>
 		</div>
 	);

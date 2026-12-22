@@ -20,7 +20,8 @@ export default function ListingView({ page, shell, location }: ViewProps<'listin
 	const prefix = shell.sites.find((s) => s.lang === page.lang)?.prefix ?? '';
 	return (
 		<div data-view="listing">
-			<PageHeader title={listingTitle(page)} description={page.description} />
+			{/* a blog's overview has the cover slot of its categories' pages (empty), so "All" and a category line up */}
+			<PageHeader title={listingTitle(page)} description={page.description} cover={page.area === 'content' ? null : undefined} />
 			<Suspense fallback={<GridSkeleton />}>{page.area === 'content' ? <Posts base={page.base} lang={page.lang} path={location.path} prefix={prefix} /> : <Collection name={page.base} lang={page.lang} />}</Suspense>
 		</div>
 	);

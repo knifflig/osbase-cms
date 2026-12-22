@@ -49,6 +49,9 @@ export const entryRow = z.looseObject({
 	created: z.optional(text),
 	updated: text,
 	published: z.boolean(),
+	// what makes an entry unpublished (src/views/status.ts); not read in lists
+	draft: z.optional(z.nullable(z.boolean())),
+	expires: z.optional(text),
 	featured: z.nullable(z.boolean()),
 	noindex: z.nullable(z.boolean()),
 	canonical: text,

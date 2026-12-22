@@ -17,7 +17,8 @@ import { Disclosure } from '@/components/site/disclosure';
 import { DocsSidebar } from '@/components/site/docs-sidebar';
 import { FitDescription, FitTitle } from '@/components/site/fit-text';
 import { OnThisPage } from '@/components/site/on-this-page';
-import { PageHeader } from '@/components/site/page-header';
+import { PageHeader, TitleBlock, type HeaderCover } from '@/components/site/page-header';
+import { StatusBadge } from '@/components/site/status-badge';
 import { AuthorBox, People } from '@/components/site/people';
 import { PostGrid } from '@/components/site/post-grid';
 import { PrevNext } from '@/components/site/prev-next';
@@ -81,11 +82,18 @@ function Body({ parsed, media }: { parsed: Parsed; media: ReadonlyMap<string, Me
 	return <MarkdownBody tree={tree} media={media} />;
 }
 
-function LeadImage({ entry, media, className }: { entry: EntryRow; media: ReadonlyMap<string, MediaRow>; className?: string }) {
-	const key = entry.banner ?? entry.cover;
+/** The wide image at the top of a page: its banner, else its cover (`bannerOnly`: posts, whose cover sits beside the title). */
+function LeadImage({ entry, media, className, bannerOnly = false }: { entry: EntryRow; media: ReadonlyMap<string, MediaRow>; className?: string; bannerOnly?: boolean }) {
+	const key = entry.banner ?? (bannerOnly ? null : entry.cover);
 	const row = key ? media.get(key) : undefined;
 	if (!row) return null;
 	return <Cover row={row} alt={(entry.banner ? entry.banner_alt : entry.cover_alt) ?? ''} lead className={className ?? 'aspect-[16/9] lg:aspect-[2/1]'} />;
+}
+
+/** An entry's cover for the slot beside its title (null: none, or not an image). */
+function coverOf(entry: EntryRow, media: ReadonlyMap<string, MediaRow>): HeaderCover {
+	const row = entry.cover ? media.get(entry.cover) : undefined;
+	return row?.kind === 'image' ? { row, alt: entry.cover_alt ?? '' } : null;
 }
 
 function Dates({ entry }: { entry: EntryRow }) {
@@ -209,9 +217,9 @@ function Post({ entry, links, media }: Props) {
 	const headings = parsed?.headings ?? [];
 	return (
 		<article>
-			<div className="page-grid gap-y-2 pt-(--space-title) lg:grid-rows-[auto_auto_auto_1fr]">
-				<FitTitle text={entry.title} className="lg:col-start-3 lg:col-end-12" />
-				<aside className="order-3 mt-2 text-sm text-muted-foreground lg:order-none lg:col-span-2 lg:row-span-4 lg:row-start-1 lg:mt-0 lg:pt-2">
+			<div className="page-grid gap-y-2 pt-(--space-title) lg:grid-rows-[auto_auto_1fr]">
+				<TitleBlock title={entry.title} description={entry.description} badge={<StatusBadge entry={entry} />} cover={coverOf(entry, media)} className="lg:col-start-3 lg:col-end-13" />
+				<aside className="order-3 mt-2 text-sm text-muted-foreground lg:order-none lg:col-span-2 lg:row-span-3 lg:row-start-1 lg:mt-0 lg:pt-2">
 					<div className={`space-y-8 ${sticky}`}>
 						<PostMeta entry={entry} />
 						{headings.length > 1 && (
@@ -221,9 +229,8 @@ function Post({ entry, links, media }: Props) {
 						)}
 					</div>
 				</aside>
-				<FitDescription text={entry.description} className="lg:col-start-3 lg:col-end-10" />
-				<LeadImage entry={entry} media={media} className="order-4 mt-4 aspect-[16/9] lg:order-none lg:col-start-3 lg:col-end-13 lg:row-start-3 lg:aspect-[2/1]" />
-				<div className="order-5 min-w-0 space-y-10 pt-4 lg:order-none lg:col-start-3 lg:col-end-10 lg:row-start-4">
+				<LeadImage entry={entry} media={media} bannerOnly className="order-4 mt-4 aspect-[16/9] lg:order-none lg:col-start-3 lg:col-end-13 lg:row-start-2 lg:aspect-[2/1]" />
+				<div className="order-5 min-w-0 space-y-10 pt-4 lg:order-none lg:col-start-3 lg:col-end-10 lg:row-start-3">
 					<OnThisPageDisclosure headings={headings} className="lg:hidden" />
 					<Body parsed={parsed} media={media} />
 					<TagList tags={entry.tags ?? []} label={t('tags')} />
@@ -306,7 +313,7 @@ function BookPage({ entry, links, media, tree }: Props & { tree: TreeNode[] }) {
 						)}
 					</div>
 					<div className="space-y-2">
-						<FitTitle text={entry.title} />
+						<FitTitle text={entry.title} after={<StatusBadge entry={entry} />} />
 						<FitDescription text={entry.description} />
 						<div className="flex flex-wrap gap-x-4 text-sm text-muted-foreground [&>*]:inline">
 							<Dates entry={entry} />
@@ -343,7 +350,7 @@ function Page({ entry, links, media, shell }: Props) {
 	const contents = !isHome && headings.filter((h) => h.depth === 2).length >= 3 ? headings : [];
 	return (
 		<article>
-			<PageHeader title={entry.title} description={entry.description} size={isHome ? 'display' : 'page'} />
+			<PageHeader title={entry.title} description={entry.description} size={isHome ? 'display' : 'page'} badge={<StatusBadge entry={entry} />} />
 			{/* the image (if any) and its gap to the body; without one the body follows the title block */}
 			<div className="page-grid [&:has(*)]:pb-8">
 				<LeadImage entry={entry} media={media} className={`aspect-[16/9] lg:col-start-3 lg:col-end-13 ${isHome ? 'lg:aspect-[3/1]' : 'lg:aspect-[5/2]'}`} />
@@ -399,16 +406,10 @@ function SubPages({ entry }: { entry: EntryRow }) {
 /** A collection entry: an author, a category, or an entry of a collection of the site's own. */
 function CollectionEntry({ entry, links, media, shell, scope }: Props) {
 	const parsed = useBody(entry, links);
-	const picture = entry.cover ? media.get(entry.cover) : undefined;
+	const cover = coverOf(entry, media);
 	return (
 		<article>
-			<PageHeader title={entry.title} description={entry.description}>
-				{picture && (
-					<div>
-						<Cover row={picture} alt={entry.cover_alt ?? ''} lead className="aspect-square size-24 rounded-full" />
-					</div>
-				)}
-			</PageHeader>
+			<PageHeader title={entry.title} description={entry.description} badge={<StatusBadge entry={entry} />} cover={cover && { ...cover, round: true }} />
 			{/* the tabs (when it is a blog's category) and the body together, so the body never moves down */}
 			<Suspense fallback={<ContentColumn><BodySkeleton /></ContentColumn>}>
 				<ContentColumn className="space-y-10">

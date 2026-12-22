@@ -144,4 +144,26 @@ describe('media signing', () => {
 		signer.clear();
 		expect(listener).toHaveBeenCalledTimes(1);
 	});
+
+	it('hands out an SVG, which Storage serves as text/plain, as an image/svg+xml data: URL', async () => {
+		const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><path d="M0 0h2v2z"/></svg>';
+		const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url = String(input);
+			if (init?.method === 'POST') {
+				const body = JSON.parse(String(init.body)) as { paths: string[] };
+				return new Response(JSON.stringify(body.paths.map((path) => ({ path, error: null, signedURL: `/object/sign/b/${path}?token=t` }))));
+			}
+			if (url.includes('broken')) return new Response('nope', { status: 500 });
+			return new Response(url.includes('.svg') ? svg : 'x', { headers: { 'Content-Type': 'text/plain' } });
+		});
+		const signer = createSigner({ supabaseUrl: 'https://cms.example', key: 'k', fetch: fetchFn as unknown as typeof fetch });
+		signer.request([{ ...row('logo.svg'), mime: 'image/svg+xml' }, row('photo.jpg'), { ...row('broken.svg'), mime: 'image/svg+xml' }, { ...row('pub.svg', 'pub', 'public'), mime: 'image/svg+xml' }]);
+		await vi.waitFor(() => expect(signer.get('u/site/pub.svg')).toBeDefined());
+		await vi.waitFor(() => expect(signer.get('u/site/logo.svg')).toBeDefined());
+		expect(signer.get('u/site/logo.svg')).toBe(`data:image/svg+xml,${encodeURIComponent(svg)}`);
+		expect(signer.get('u/site/pub.svg')).toBe(`data:image/svg+xml,${encodeURIComponent(svg)}`);
+		expect(signer.get('u/site/photo.jpg')).toBe('https://cms.example/storage/v1/object/sign/b/u/site/photo.jpg?token=t');
+		// an SVG that cannot be read keeps its signed URL
+		expect(signer.get('u/site/broken.svg')).toBe('https://cms.example/storage/v1/object/sign/b/u/site/broken.svg?token=t');
+	});
 });

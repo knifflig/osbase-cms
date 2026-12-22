@@ -23,6 +23,7 @@ export function SiteLogo({ site }: { site: Site }) {
 
 function MediaLogo({ logo, alt, className }: { logo: string; alt: string; className: string }) {
 	const row = useQuery(() => mediaFor([logo])).get(logo);
+	// an SVG logo comes as a data: URL: Storage serves SVG as text/plain (src/media/sign.ts)
 	const url = useMediaUrl(row);
 	if (!url) return null;
 	return <img src={url} alt={alt} {...(row?.width && row.height ? { width: row.width, height: row.height } : {})} className={className} />;

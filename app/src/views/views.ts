@@ -10,6 +10,7 @@ export { default as entry } from './entry';
 export { default as listing } from './listing';
 export { default as notFound } from './not-found';
 export { SiteLogo } from '@/components/site/site-logo';
+export { SiteFavicon } from '@/components/site/site-favicon';
 // for the background warm-up (src/app/warm-up.ts)
 export { warmPage } from './warm';
 export { paths, quiet } from './data';

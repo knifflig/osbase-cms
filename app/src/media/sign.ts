@@ -5,9 +5,30 @@
 // the dev stack). Signed URLs are kept in memory for this visit only (privacy: nothing is stored) and
 // signed again shortly before they expire (also when only read again after expiring), and forgotten when
 // the reader changes (clear()). A file in a public bucket needs no signature.
+// SVG files: Storage answers them as text/plain (SupaBase Jump uploads them so), which no browser draws in
+// an <img> or as a favicon. They are fetched once signed and handed out as a data: URL of type
+// image/svg+xml instead (not a blob: URL: that would be a document of this site's origin if opened in a
+// tab, with the SVG's scripts; a data: URL never is). Up to SVG_MAX bytes; larger ones keep their URL.
 import type { MediaRow } from '@/cms/schemas';
 
-export type Signable = Pick<MediaRow, 'key' | 'download'>;
+export type Signable = Pick<MediaRow, 'key' | 'download'> & { mime?: string | null };
+
+const SVG_MAX = 256 * 1024;
+const isSvg = (row: { key: string; mime?: string | null }) => row.mime === 'image/svg+xml' || /\.svg$/i.test(row.key);
+
+/** An SVG file at `url` as a data: URL of type image/svg+xml; `url` itself when it cannot be read or is too large. */
+export async function svgDataUrl(url: string, fetchFn: typeof fetch): Promise<string> {
+	try {
+		const response = await fetchFn(url);
+		if (!response.ok) return url;
+		const text = await response.text();
+		if (text.length > SVG_MAX || !/<svg[\s>]/i.test(text)) return url;
+		return `data:image/svg+xml,${encodeURIComponent(text)}`;
+	} catch {
+		// no answer: the browser tries the URL itself
+		return url;
+	}
+}
 
 /** The bucket and object path of a cms_media row, from its `download` path; null when it has none. */
 export function storageObject(row: Signable): { bucket: string; path: string; public: boolean } | null {
@@ -50,7 +71,7 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 		for (const listener of listeners) listener();
 	};
 
-	async function signBucket(bucket: string, rows: { key: string; path: string }[]): Promise<void> {
+	async function signBucket(bucket: string, rows: { key: string; path: string; svg: boolean }[]): Promise<void> {
 		const asked = generation;
 		const until = now() + expiresIn * 1000;
 		const auth = token() ?? key;
@@ -73,9 +94,14 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 				if (typeof item.path === 'string') byPath.set(item.path, typeof item.signedURL === 'string' ? `${base}/storage/v1${item.signedURL.startsWith('/') ? '' : '/'}${item.signedURL}` : null);
 			}
 		}
-		for (const row of rows) {
-			pending.delete(row.key);
+		const urls = await Promise.all(rows.map(async (row) => {
 			const url = byPath.get(row.path) ?? null;
+			return url && row.svg ? svgDataUrl(url, fetchFn) : url;
+		}));
+		if (asked !== generation) return;
+		for (const [i, row] of rows.entries()) {
+			pending.delete(row.key);
+			const url = urls[i] ?? null;
 			// a failure is kept for a minute only, so a later page tries again
 			signed.set(row.key, { url, until: url ? until : now() + 61_000 });
 		}
@@ -83,23 +109,31 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 
 	async function flush(): Promise<void> {
 		scheduled = false;
-		const byBucket = new Map<string, { key: string; path: string }[]>();
+		const publics: Promise<void>[] = [];
+		const byBucket = new Map<string, { key: string; path: string; svg: boolean }[]>();
 		for (const row of queued.values()) {
 			const object = storageObject(row);
 			if (!object) {
 				signed.set(row.key, { url: null, until: Number.POSITIVE_INFINITY });
 				continue;
 			}
-			if (object.public) {
+			if (object.public && !isSvg(row)) {
 				signed.set(row.key, { url: `${base}/storage/v1/object/public/${object.bucket}/${object.path}`, until: Number.POSITIVE_INFINITY });
 				continue;
 			}
 			pending.add(row.key);
-			byBucket.set(object.bucket, [...(byBucket.get(object.bucket) ?? []), { key: row.key, path: object.path }]);
+			if (object.public) {
+				publics.push(svgDataUrl(`${base}/storage/v1/object/public/${object.bucket}/${object.path}`, fetchFn).then((url) => {
+					pending.delete(row.key);
+					signed.set(row.key, { url, until: Number.POSITIVE_INFINITY });
+				}));
+				continue;
+			}
+			byBucket.set(object.bucket, [...(byBucket.get(object.bucket) ?? []), { key: row.key, path: object.path, svg: isSvg(row) }]);
 		}
 		queued.clear();
 		notify();
-		await Promise.all([...byBucket].map(([bucket, rows]) => signBucket(bucket, rows)));
+		await Promise.all([...publics, ...[...byBucket].map(([bucket, rows]) => signBucket(bucket, rows))]);
 		notify();
 	}
 

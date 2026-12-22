@@ -124,7 +124,11 @@
     "otherBrowser": "Open the sign-in link in the browser where you asked for it: it works only there."
   },
   "Preview": {
-    "unpublished": "Not published: only editors see this page (a draft, scheduled or expired).",
     "shared": "Preview of a shared draft: not published, and only people with the link see it."
+  },
+  "Status": {
+    "draft": "Draft",
+    "scheduled": "Scheduled",
+    "expired": "Expired"
   }
 }
