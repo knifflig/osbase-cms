@@ -21,6 +21,7 @@ import { type BuildStore, buildStore, pageUrl, probeIsolation, readVaultFolder, 
 import { type ConfigSource, startWebsiteServer, type WebsiteServer } from '../../adapters/website-server';
 import { WebsiteHostError, WebsiteSetupError } from '../../core/errors';
 import { appRepo, customAppActive } from '../../core/settings/defaults';
+import { themeCss } from '../../core/settings/theme-css';
 import { NotePaths } from '../../core/website/lookup';
 import { portCandidates } from '../../core/website/port';
 import { mayRefresh, tokenRefreshDelay, withBase } from '../../core/website/preview';
@@ -53,6 +54,9 @@ export interface FrameSource {
 
 /** A listener for new configurations (a new access token). */
 type ConfigListener = (config: AppConfig) => void;
+
+/** A listener for a new theme (its CSS). */
+type ThemeListener = (css: string) => void;
 
 /** The plugin's folder in the vault's config folder. */
 function pluginDir(plugin: OsbaseCmsPlugin): string {
@@ -93,6 +97,9 @@ export class WebsitePreview {
 	private loading: Promise<PathsRead> | null = null;
 	/** The setup helper's checks and fixes. */
 	readonly setup: WebsiteSetup;
+	private themeListeners = new Set<ThemeListener>();
+	/** The theme's CSS sent to the listeners last (null: none sent yet). */
+	private lastTheme: string | null = null;
 	/** The custom app's state (checkCustomApp); null until it was checked. */
 	private appStatus: CustomAppStatus | null = null;
 	private appCheck: Promise<CustomAppStatus | null> | null = null;
@@ -240,6 +247,27 @@ export class WebsitePreview {
 		if (this.lastToken === before) return;
 		log.debug('The website preview gets a renewed sign-in.', { signedIn: this.lastToken !== null });
 		for (const l of this.listeners) l(config);
+	}
+
+	// --- the theme ----------------------------------------------------------------------------
+
+	/** The status pages' theme CSS (themeCss of the settings' theme), as the settings have it now. */
+	themeCss(): string {
+		return themeCss(this.plugin.settings.theme);
+	}
+
+	/** Calls `listener` with the theme's CSS whenever the settings were saved or changed on disk with another theme; returns the unsubscribe. */
+	onTheme(listener: ThemeListener): () => void {
+		this.themeListeners.add(listener);
+		return () => this.themeListeners.delete(listener);
+	}
+
+	/** The settings were saved or reloaded: open status pages get the theme, if it changed. */
+	settingsChanged(): void {
+		const css = this.themeCss();
+		if (css === this.lastTheme) return;
+		this.lastTheme = css;
+		for (const l of this.themeListeners) l(css);
 	}
 
 	// --- note ↔ address -------------------------------------------------------------------------

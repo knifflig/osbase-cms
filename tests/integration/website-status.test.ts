@@ -18,7 +18,7 @@ import type OsbaseCmsPlugin from '../../src/main';
 import { CopyModal } from '../../src/ui/modals/copy';
 import { formatDay } from '../../src/ui/views/status';
 import { SETUP_RECHECK_MS, SETUP_WATCH_MS, WEBSITE_VIEW, WebsiteView } from '../../src/ui/views/website';
-import { opened } from '../setup';
+import { FakeStyleSheet, opened } from '../setup';
 import { expect, settle, test } from '../fixtures';
 import { type El, type MockApp, Modal, Notice, type TFile, type WorkspaceLeaf } from '../mocks/obsidian';
 
@@ -35,6 +35,8 @@ const ROWS = [
 	{ file_path: 'pages/home.md', path: '/en/', lang: 'en' },
 	{ file_path: 'content/posts/pretzels.md', path: '/en/posts/pretzels', lang: 'en' },
 ];
+/** The class of a page's main button: the app's primary Button (app/src/status/status.css). */
+const CTA = 'osbase-cms-status-button is-cta';
 const SHELL = { sites: [{ site: 'crumb-co', lang: 'en', main: true, home_path: '/en/' }], menus: [], theme_css: '', live: false, api_version: REQUIRED_API };
 
 /** A stand-in for SupaBase Jump whose settings, sign-in and cms_shell answer a test changes. */
@@ -156,7 +158,7 @@ describe('the setup helper', () => {
 			'osbase-cms-status-step is-waiting',
 			'osbase-cms-status-step is-waiting',
 		]);
-		expect(button(view, 'Install')?.cls).toBe('mod-cta');
+		expect(button(view, 'Install')?.cls).toBe(CTA);
 		await click(view, 'Install');
 		expect(opened).toEqual(['obsidian://show-plugin?id=supabase-jump']);
 
@@ -377,7 +379,7 @@ describe('not on the website', () => {
 			await settle();
 			expect(text(view)).toContain(says);
 			expect(frame(view)?.isShown()).toBe(false);
-			if (act !== null) expect(button(view, act)?.cls).toBe('mod-cta');
+			if (act !== null) expect(button(view, act)?.cls).toBe(CTA);
 			// media entries never get a page: only Home page
 			else expect(find(view, (e) => e.tag === 'button')?.allText().join(' ')).toBe('Home page');
 			expect(button(view, 'Home page')).not.toBeNull();
@@ -440,7 +442,7 @@ describe('the status pages stay right when things go wrong', () => {
 		await view.follow((await app.note('pages/new.md', { draft: true })).path);
 		expect(frame(view)?.isShown()).toBe(false);
 		expect(text(view)).toContain("This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only editors see it.");
-		expect(button(view, 'Check again')?.cls).toBe('mod-cta');
+		expect(button(view, 'Check again')?.cls).toBe(CTA);
 		expect(button(view, 'Show the draft')).toBeNull();
 		// synced meanwhile
 		j.state.rows = [...j.state.rows, { file_path: 'pages/new.md', path: '/en/new', lang: 'en' }];
@@ -460,7 +462,7 @@ describe('the status pages stay right when things go wrong', () => {
 		expect(find(view, (e) => e.tag === 'h2')?.text).toBe("The website can't load");
 		expect(text(view)).toContain("Your Supabase project didn't answer. Check your connection, then try again.");
 		expect(text(view)).not.toContain('Set up your website');
-		expect(button(view, 'Try again')?.cls).toBe('mod-cta');
+		expect(button(view, 'Try again')?.cls).toBe(CTA);
 		const calls = j.state.shellCalls;
 		j.state.shellThrows = false;
 		await click(view, 'Try again');
@@ -584,7 +586,7 @@ describe('the status pages stay right when things go wrong', () => {
 		});
 		await view.follow(note.path);
 		expect(text(view)).toContain("This note hasn't reached the website yet.");
-		expect(button(view, 'Check again')?.cls).toBe('mod-cta');
+		expect(button(view, 'Check again')?.cls).toBe(CTA);
 		expect((await fileLog()).some((r) => r.level === 'warning' && r.message.startsWith('Could not tell why'))).toBe(true);
 		await plugin.website.stop();
 	});
@@ -629,6 +631,7 @@ describe('the status pages stay right when things go wrong', () => {
 			},
 			setInterval: (fn: () => void, ms: number) => window.setInterval(fn, ms),
 			clearInterval: (id: number) => window.clearInterval(id),
+			CSSStyleSheet: FakeStyleSheet,
 			addEventListener: () => undefined,
 			removeEventListener: () => undefined,
 		};
@@ -637,6 +640,146 @@ describe('the status pages stay right when things go wrong', () => {
 		expect(timers).toEqual([50]);
 		expect(liveRegion(view)?.text).toBe('3 of 5 done. Next: Set up the database.');
 		await (view as unknown as { onClose: () => Promise<void> }).onClose();
+		await plugin.website.stop();
+	});
+});
+
+describe("the status pages in the website's design", () => {
+	/** The host of the status page's shadow root and its stylesheets' text (the app's design, the theme). */
+	function sheets(view: WebsiteView): { host: El; app: string; theme: string } {
+		const host = find(view, (e) => e.cls === 'osbase-cms-website-status')!;
+		const [app, theme] = host.shadowRoot!.adoptedStyleSheets as FakeStyleSheet[];
+		return { host, app: app!.text, theme: theme!.text };
+	}
+
+	test("a shadow root with the website app's design and the theme of the settings", async ({ app, plugin }) => {
+		fakeServer(plugin);
+		plugin.settings.theme.preset = 'forest';
+		const view = await openPreview(app, null);
+		const { host, app: design, theme } = sheets(view);
+		// the page itself is drawn inside the shadow root, in the app's classes
+		expect(host.shadowRoot?.children[0]?.cls).toBe('osbase-cms-status-scope');
+		expect(host.shadowRoot?.find((e) => e.tag === 'h2')?.text).toBe('Set up your website');
+		// the app's stylesheet (app/dist-status/status.css), its :root tokens on the shadow root's host
+		expect(design).toContain('.osbase-cms-status-step');
+		expect(design).toContain('Schibsted Grotesk Variable');
+		expect(design).toMatch(/:host\{[^}]*--ground:/);
+		expect(design).not.toMatch(/:root\b/);
+		// the theme as the database makes it, on the host too
+		expect(theme).toBe(':host{--ground:light-dark(#f7f8f3, #141c17);--ink:light-dark(#1b2a21, #eef2ea);--ink-muted:light-dark(#4f5e54, #a9b8ad);--signal:light-dark(#2f6b3a, #8fd19e);--rule:light-dark(#dfe5d8, #33443a);--raised:light-dark(#eef1e8, #1d2820)}');
+		expect(host.attrs['data-theme']).toBe('light');
+		await plugin.website.stop();
+	});
+
+	test('a saved theme restyles the open page; settings changed on disk too; a custom app changes nothing', async ({ app, plugin }) => {
+		fakeServer(plugin);
+		const view = await openPreview(app, null);
+		expect(sheets(view).theme).toBe('');
+		const host = sheets(view).host;
+		plugin.settings.theme.colors.accent = '#a63d12';
+		plugin.settings.theme.customCss = 'h2 { letter-spacing: 0 } :root { --radius: 0 }';
+		await plugin.saveSettings();
+		// the same page, restyled in place
+		expect(sheets(view).host).toBe(host);
+		expect(sheets(view).theme).toBe(':host{--signal:#a63d12}\nh2 { letter-spacing: 0 } :host { --radius: 0 }');
+		// a custom app: the same design and theme
+		plugin.settings.website.useCustomApp = true;
+		plugin.settings.website.app = 'someone/app';
+		await plugin.saveSettings();
+		expect(sheets(view).theme).toBe(':host{--signal:#a63d12}\nh2 { letter-spacing: 0 } :host { --radius: 0 }');
+		// data.json changed on disk (another device)
+		await plugin.saveData({ ...plugin.settings, theme: { ...plugin.settings.theme, preset: 'plum', colors: { ...plugin.settings.theme.colors, accent: '' }, customCss: '' } });
+		await plugin.onExternalSettingsChange();
+		expect(sheets(view).theme).toContain(':host{--ground:light-dark(#fbf8fb, #1c1420)');
+		// a closed view hears no more
+		await (view as unknown as { onClose: () => Promise<void> }).onClose();
+		plugin.settings.theme.preset = 'ocean';
+		await plugin.saveSettings();
+		expect(sheets(view).theme).toContain('#fbf8fb');
+		await plugin.website.stop();
+	});
+
+	test("light or dark follows Obsidian's theme", async ({ app, plugin }) => {
+		fakeServer(plugin);
+		const view = await openPreview(app, null);
+		const { host } = sheets(view);
+		const scope = host.shadowRoot!.children[0]!;
+		expect([host.attrs['data-theme'], scope.attrs['data-theme']]).toEqual(['light', 'light']);
+		const body = { classList: { contains: (c: string) => c === 'theme-dark' } };
+		(root(view).ownerDocument as unknown as { body: unknown }).body = body;
+		app.workspace.trigger('css-change');
+		expect([host.attrs['data-theme'], scope.attrs['data-theme']]).toEqual(['dark', 'dark']);
+		// a page drawn later starts dark
+		await click(view, 'Check again');
+		expect(sheets(view).host.attrs['data-theme']).toBe('dark');
+		await plugin.website.stop();
+	});
+});
+
+describe('the setup helper: a custom app that does not work', () => {
+	/** Every step done; the custom app's check answers `answers` in turn (the last one again). */
+	function setup(app: MockApp, plugin: OsbaseCmsPlugin, answers: Array<{ ok: true } | { ok: false; reason: string }>) {
+		fakeServer(plugin);
+		const j = jump();
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		const calls: number[] = [];
+		vi.spyOn(plugin.website, 'checkCustomApp').mockImplementation(async () => {
+			const answer = answers[Math.min(calls.length, answers.length - 1)]!;
+			calls.push(1);
+			return answer.ok ? { repo: plugin.settings.website.app, state: 'done', ok: true } : { repo: plugin.settings.website.app, state: 'done', ok: false, code: 'website-download' as const, reason: answer.reason };
+		});
+		return calls;
+	}
+
+	test('no step without a custom app, or with one that works', async ({ app, plugin }) => {
+		const calls = setup(app, plugin, [{ ok: false, reason: 'Broken.' }]);
+		const view = await openPreview(app, null);
+		expect(frame(view)).not.toBeNull();
+		expect(calls).toEqual([]);
+		await plugin.website.stop();
+
+		const app2 = setup(app, plugin, [{ ok: true }]);
+		plugin.settings.website.useCustomApp = true;
+		plugin.settings.website.app = 'someone/app';
+		const view2 = await openPreview(app, null);
+		expect(frame(view2)).not.toBeNull();
+		expect(app2).toEqual([1]);
+		await plugin.website.stop();
+	});
+
+	test("a broken custom app: an optional sixth step with the check's reason; Use the app osBase CMS delivers turns it off and loads the website", async ({ app, plugin }) => {
+		setup(app, plugin, [{ ok: false, reason: "Your custom app's release has no website for this version." }]);
+		plugin.settings.website.useCustomApp = true;
+		plugin.settings.website.app = 'someone/app';
+		const view = await openPreview(app, null);
+		expect(frame(view)).toBeNull();
+		expect(text(view)).toContain('5 of 6 done');
+		expect(currentStep(view)).toBe("Next step:  Custom app works Your custom app's release has no website for this version. Check again Use the app osBase CMS delivers");
+		// the step's own Check again is the page's: no second one below
+		expect(button(view, 'Check again')?.cls).toBe(CTA);
+		expect(find(view, (e) => e.cls === 'osbase-cms-status-foot')?.find((e) => e.tag === 'button')).toBeNull();
+		await click(view, 'Use the app osBase CMS delivers');
+		expect(plugin.settings.website.useCustomApp).toBe(false);
+		expect(((await plugin.loadData()) as { website: { useCustomApp: boolean; app: string } }).website).toMatchObject({ useCustomApp: false, app: 'someone/app' });
+		expect(frame(view)).not.toBeNull();
+		await plugin.website.stop();
+	});
+
+	test('Check again checks the custom app anew; once it works the website loads', async ({ app, plugin }) => {
+		const calls = setup(app, plugin, [{ ok: false, reason: 'Broken.' }, { ok: false, reason: 'Still broken.' }, { ok: true }]);
+		plugin.settings.website.useCustomApp = true;
+		plugin.settings.website.app = 'someone/app';
+		const view = await openPreview(app, null);
+		expect(currentStep(view)).toContain('Broken.');
+		await click(view, 'Check again');
+		expect(currentStep(view)).toContain('Still broken.');
+		expect(find(view, (e) => e.attrs['aria-current'] === 'step')).not.toBeNull();
+		expect(find(view, (e) => e.tag === 'button' && e.focused)?.allText().join(' ')).toBe('Check again');
+		await click(view, 'Check again');
+		// the third answer: it works (the load checks once more, with the spy's answer)
+		expect(calls.length).toBeGreaterThanOrEqual(3);
+		expect(frame(view)).not.toBeNull();
+		expect(plugin.settings.website.useCustomApp).toBe(true);
 		await plugin.website.stop();
 	});
 });

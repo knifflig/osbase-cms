@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(81);
+select plan(82);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -121,6 +121,9 @@ select is((select array_agg(c order by c) from jsonb_object_keys(cms.normalize_t
           (select array_agg(c order by c) from jsonb_array_elements_text(pg_read_file('/work/fixtures/theme.json')::jsonb -> 'colors') c),
   'the colours are those of supabase/fixtures/theme.json');
 select is(cms.theme_css(cms.normalize_theme(null)), '', 'the default theme is no CSS: the website''s own look');
+select is((select array_agg(c ->> 'why') from jsonb_array_elements(pg_read_file('/work/fixtures/theme-css-cases.json')::jsonb) c
+           where cms.theme_css(cms.normalize_theme(c -> 'in')) is distinct from c ->> 'out'), null,
+  'the theme becomes CSS case by case as src/core/settings/theme-css.ts (supabase/fixtures/theme-css-cases.json)');
 select is(cms.theme_css(cms.normalize_theme('{"radius": "0", "colors": {"background": "#fff", "primaryForeground": "white"}}')),
   ':root{--ground:#fff;--primary-foreground:white;--radius:0}', 'colours and the radius become the website''s tokens');
 select is(cms.theme_css(cms.normalize_theme('{"customCss": "h1 { color: red }", "customCssSource": "file", "customCssFile": "site.css", "customCssFileText": "h2 { url(https://x.example/a.png) }"}')),

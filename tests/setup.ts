@@ -1,5 +1,5 @@
 /**
- * Globals the plugin finds in Obsidian's window: window timers and the image decoder.
+ * Globals the plugin finds in Obsidian's window: window timers, the image decoder and constructed stylesheets.
  * Reset before every integration test, with the mock's UI records and LogTape's configuration.
  */
 import { resetSync } from '@logtape/logtape';
@@ -21,6 +21,14 @@ class FakeImage {
 	}
 }
 
+/** A constructed stylesheet (the status pages' shadow root, src/ui/views/status-shadow.ts): keeps its text. */
+export class FakeStyleSheet {
+	text = '';
+	replaceSync(text: string): void {
+		this.text = text;
+	}
+}
+
 /** URLs the plugin opened with window.open (Obsidian's plugin pages). */
 export const opened: string[] = [];
 
@@ -35,6 +43,7 @@ Object.assign(globalThis, {
 	// Obsidian's desktop renderer has Node's require (src/adapters/website-server.ts loads http with it)
 	require: createRequire(import.meta.url),
 	Image: FakeImage,
+	CSSStyleSheet: FakeStyleSheet,
 	createFragment,
 	open: (url: string) => {
 		opened.push(url);

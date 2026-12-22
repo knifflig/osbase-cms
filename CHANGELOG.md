@@ -27,6 +27,7 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - The settings start with the plugin's version; a test version also shows its commit
 - **Set up your website** in the preview: a checklist that checks SupaBase Jump, its sign-in, the database and the site as you go, shows only the current step and has a button for each fix. The website appears by itself once every step is done
 - A page in the preview for a note that isn't on your website, saying why and what to do, and one for a website that can't load (for example offline), with **Try again**
+- The preview's pages (Set up your website, not on the website, can't load) have the website app's design and follow the theme settings and Obsidian's light or dark mode, also with a custom app. A custom app that can't be used adds the step **Custom app works** to the checklist, with **Check again** and **Use the app osBase CMS delivers**
 - A sitemap (`cms_sitemap`) and an RSS feed per language (`cms_feed`), served as XML by your Supabase project
 
 ### Changed

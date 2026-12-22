@@ -64,8 +64,9 @@ const context = await esbuild.context({
 	sourcemap: prod ? false : 'inline',
 	treeShaking: true,
 	outfile: 'main.js',
-	// the setup SQL (supabase/versions/cms.vN.sql) and cms.down.sql are bundled as text: one source for the plugin and the tests
-	loader: { '.sql': 'text' },
+	// the setup SQL (supabase/versions/cms.vN.sql) and cms.down.sql are bundled as text: one source for the plugin and the tests;
+	// so is the status pages' stylesheet, built from the website app's design (app/dist-status/status.css, src/ui/views/status.ts)
+	loader: { '.sql': 'text', '.css': 'text' },
 	define: {
 		__WEBSITE_SHA256__: JSON.stringify(websiteSha256),
 		__WEBSITE_DEV_DIST__: JSON.stringify(websiteDevDist),

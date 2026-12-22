@@ -1,0 +1,227 @@
+[
+  {
+    "why": "the default theme is no CSS: the website's own look",
+    "in": null,
+    "out": ""
+  },
+  {
+    "why": "a preset writes its palette",
+    "in": {
+      "preset": "forest"
+    },
+    "out": ":root{--ground:light-dark(#f7f8f3, #141c17);--ink:light-dark(#1b2a21, #eef2ea);--ink-muted:light-dark(#4f5e54, #a9b8ad);--signal:light-dark(#2f6b3a, #8fd19e);--rule:light-dark(#dfe5d8, #33443a);--raised:light-dark(#eef1e8, #1d2820)}"
+  },
+  {
+    "why": "every other preset",
+    "in": {
+      "preset": "mono",
+      "density": "spacious"
+    },
+    "out": ":root{--ground:light-dark(#ffffff, #0a0a0a);--ink:light-dark(#0a0a0a, #fafafa);--ink-muted:light-dark(#525252, #a3a3a3);--signal:light-dark(#0a0a0a, #fafafa);--rule:light-dark(#e5e5e5, #262626);--raised:light-dark(#f5f5f5, #171717);--gutter:clamp(1.25rem, 0.6rem + 3.2vw, 4rem);--grid-gap:clamp(1.25rem, 1rem + 1.1vw, 2rem);--space-section:clamp(4rem, 2.8rem + 5.6vw, 8rem);--space-title:3.5rem}"
+  },
+  {
+    "why": "ocean, compact",
+    "in": {
+      "preset": "ocean",
+      "density": "compact"
+    },
+    "out": ":root{--ground:light-dark(#f6f9fb, #0f1a24);--ink:light-dark(#102030, #e8f0f6);--ink-muted:light-dark(#4b5d6e, #a6b6c4);--signal:light-dark(#0b5f8a, #7cc4ec);--rule:light-dark(#d6e2ea, #2b3d4d);--raised:light-dark(#ecf2f6, #172533);--gutter:clamp(0.75rem, 0.4rem + 1.6vw, 2rem);--grid-gap:clamp(0.75rem, 0.6rem + 0.6vw, 1rem);--space-section:clamp(2rem, 1.5rem + 2.2vw, 3.5rem);--space-title:1.5rem}"
+  },
+  {
+    "why": "plum",
+    "in": {
+      "preset": "plum"
+    },
+    "out": ":root{--ground:light-dark(#fbf8fb, #1c1420);--ink:light-dark(#2a1830, #f4ecf6);--ink-muted:light-dark(#64516b, #bfaec5);--signal:light-dark(#7a2e8c, #d9a1e8);--rule:light-dark(#eadcef, #45334c);--raised:light-dark(#f4edf6, #261c2b)}"
+  },
+  {
+    "why": "colours and the radius become the website's tokens, over the preset's",
+    "in": {
+      "preset": "forest",
+      "radius": "4px",
+      "colors": {
+        "accent": "#a63d12",
+        "background": "#fff",
+        "primaryForeground": "white"
+      }
+    },
+    "out": ":root{--ground:#fff;--ink:light-dark(#1b2a21, #eef2ea);--ink-muted:light-dark(#4f5e54, #a9b8ad);--signal:#a63d12;--rule:light-dark(#dfe5d8, #33443a);--raised:light-dark(#eef1e8, #1d2820);--primary-foreground:white;--radius:4px}"
+  },
+  {
+    "why": "colours and the radius alone",
+    "in": {
+      "radius": "0",
+      "colors": {
+        "background": "#fff",
+        "primaryForeground": "white"
+      }
+    },
+    "out": ":root{--ground:#fff;--primary-foreground:white;--radius:0}"
+  },
+  {
+    "why": "the fonts become --font-display, --font-body, --font-code and --font-ui",
+    "in": {
+      "fonts": {
+        "headings": "system-serif",
+        "text": "humanist",
+        "code": "mono",
+        "ui": "rounded"
+      }
+    },
+    "out": ":root{--font-body:Seravek, \"Gill Sans Nova\", Ubuntu, Calibri, \"DejaVu Sans\", sans-serif;--font-display:ui-serif, Charter, \"Bitstream Charter\", \"Sitka Text\", Cambria, Georgia, serif;--font-code:ui-monospace, \"Cascadia Code\", \"Source Code Pro\", Menlo, Consolas, \"DejaVu Sans Mono\", monospace;--font-ui:ui-rounded, \"Hiragino Maru Gothic ProN\", Quicksand, Comfortaa, Manjari, \"Arial Rounded MT\", \"Arial Rounded MT Bold\", Calibri, sans-serif}"
+  },
+  {
+    "why": "an earlier version's font pair still sets headings and text",
+    "in": {
+      "fonts": "classic"
+    },
+    "out": ":root{--font-body:ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;--font-display:ui-serif, Charter, \"Bitstream Charter\", \"Sitka Text\", Cambria, Georgia, serif}"
+  },
+  {
+    "why": "everything at once, the custom CSS on its own line",
+    "in": {
+      "preset": "plum",
+      "density": "compact",
+      "radius": "0.5rem",
+      "fonts": {
+        "headings": "slab"
+      },
+      "colors": {
+        "surface": "oklch(0.97 0 0)"
+      },
+      "customCss": "  h1 { letter-spacing: -0.02em; }\n"
+    },
+    "out": ":root{--ground:light-dark(#fbf8fb, #1c1420);--ink:light-dark(#2a1830, #f4ecf6);--ink-muted:light-dark(#64516b, #bfaec5);--signal:light-dark(#7a2e8c, #d9a1e8);--rule:light-dark(#eadcef, #45334c);--raised:oklch(0.97 0 0);--radius:0.5rem;--font-display:Rockwell, \"Rockwell Nova\", \"Roboto Slab\", \"DejaVu Serif\", \"Sitka Small\", serif;--gutter:clamp(0.75rem, 0.4rem + 1.6vw, 2rem);--grid-gap:clamp(0.75rem, 0.6rem + 0.6vw, 1rem);--space-section:clamp(2rem, 1.5rem + 2.2vw, 3.5rem);--space-title:1.5rem}\nh1 { letter-spacing: -0.02em; }"
+  },
+  {
+    "why": "from a file, the copied file's text is the custom CSS, cleaned; the CSS written by hand is kept for later",
+    "in": {
+      "customCss": "h1 { color: red }",
+      "customCssSource": "file",
+      "customCssFile": "site.css",
+      "customCssFileText": "h2 { url(https://x.example/a.png) }"
+    },
+    "out": "h2 {  }"
+  },
+  {
+    "why": "written in the settings, the custom CSS is customCss, whatever text a file left",
+    "in": {
+      "customCss": "h1 { color: red }",
+      "customCssSource": "text",
+      "customCssFileText": "h2 { margin: 0 }"
+    },
+    "out": "h1 { color: red }"
+  },
+  {
+    "why": "custom CSS loses @import, url() and quoted addresses to other hosts, comments, backslashes, < and line breaks",
+    "in": {
+      "customCss": "@import \"https://a.example/x.css\";\na { background: url( 'https://b.example/i.png' ); mask: URL(//c.example/m.svg); list-style: url(data:image/png;base64,AA); cursor: url(/own.png) }\nb { background: image-set(\"https://d.example/i.png\" 1x); content: \"\\2014\" } /* note */ i { color: red }\nc { background: u\\72 l(https://e.example/i.png) } </style><script>\n@IMPORT url(https://f.example/y.css)"
+    },
+    "out": "a { background: ; mask: ; list-style: url(data:image/png;base64,AA); cursor: url(/own.png) } b { background: image-set(\"\" 1x); content: \"2014\" }   i { color: red } c { background: u72 l(https://e.example/i.png) } /style>script>"
+  },
+  {
+    "why": "addresses on the same site and data: are kept",
+    "in": {
+      "customCss": "a { background: url(\"/img/a.png\"), url('data:image/svg+xml;utf8,<svg/>'), url(i.png) } b::before { content: \"x\" }"
+    },
+    "out": "a { background: url(\"/img/a.png\"), url('data:image/svg+xml;utf8,svg/>'), url(i.png) } b::before { content: \"x\" }"
+  },
+  {
+    "why": "control characters inside a string do not hide another host",
+    "in": {
+      "customCss": "a { background: url(\"ht\ttps://evil.example/x\") }"
+    },
+    "out": "a { background:  }"
+  },
+  {
+    "why": "nor a tab between the slashes",
+    "in": {
+      "customCss": "a { background: url(\"/\t/evil.example/x\") }"
+    },
+    "out": "a { background:  }"
+  },
+  {
+    "why": "nor a line break before them",
+    "in": {
+      "customCss": "a { background: url(\n//evil.example/x) }"
+    },
+    "out": "a { background:  }"
+  },
+  {
+    "why": "the other quote inside a string",
+    "in": {
+      "customCss": "a { background: image-set('https://evil.example/a\"b.png' 1x) }"
+    },
+    "out": "a { background: image-set('' 1x) }"
+  },
+  {
+    "why": "a removal that joins the pieces of a new @import",
+    "in": {
+      "customCss": "@impurl(//x)ort 'https://evil.example/a\"c.css';"
+    },
+    "out": ""
+  },
+  {
+    "why": "a removal that joins the pieces of a new url()",
+    "in": {
+      "customCss": "a { background: ur@import x;l(//evil.example/x) }"
+    },
+    "out": "a { background:  }"
+  },
+  {
+    "why": "a scheme in capitals",
+    "in": {
+      "customCss": "a { background: url(HTTPS://evil.example/x) }"
+    },
+    "out": "a { background:  }"
+  },
+  {
+    "why": "a backslash after the slash",
+    "in": {
+      "customCss": "a { background: url(/\\/evil.example/x) }"
+    },
+    "out": "a { background:  }"
+  },
+  {
+    "why": "a quoted address to another host",
+    "in": {
+      "customCss": "a { background: \"//evil.example/x\" }"
+    },
+    "out": "a { background: \"\" }"
+  },
+  {
+    "why": "an @import of the own site goes too",
+    "in": {
+      "customCss": "@import url(/own.css);"
+    },
+    "out": ""
+  },
+  {
+    "why": "an unterminated comment ends the CSS",
+    "in": {
+      "customCss": "a { color: red } /* b { color: blue }"
+    },
+    "out": "a { color: red }"
+  },
+  {
+    "why": "removals that make a new @import again and again: each goes",
+    "in": {
+      "customCss": "@imp@imp@imp@imp@imp@import;ort;ort;ort;ort;ort;a{}"
+    },
+    "out": "a{}"
+  },
+  {
+    "why": "and after 20 rounds the CSS is given up",
+    "in": {
+      "customCss": "@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@imp@import;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;ort;a{}"
+    },
+    "out": ""
+  },
+  {
+    "why": "custom CSS of only white space is none",
+    "in": {
+      "customCss": " \n\t "
+    },
+    "out": ""
+  }
+]

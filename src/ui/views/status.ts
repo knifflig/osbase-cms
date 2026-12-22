@@ -6,7 +6,9 @@
  *    check line, only the current one is open with its sentence and its fix, later ones wait;
  *  - not on the website: the note's name, the reason (src/core/website/absent.ts) and what to do;
  *  - the website can't load: the error's own message and Try again.
- * Styled in styles.css (`osbase-cms-status-*`) with Obsidian's variables only, so it fits every theme.
+ * Drawn inside a shadow root (./status-shadow.ts) and styled by the website app's design
+ * (app/src/status/status.css: the `osbase-cms-status-*` classes with the app's tokens and components,
+ * the Button, the Badge, the Icon tile) and the site's theme, so the pages look like the website.
  * The text is the user's: short, plain, no build steps.
  */
 import { setIcon } from 'obsidian';
@@ -18,7 +20,7 @@ import { fixesOf } from '../../core/website/setup';
 export interface StatusButton {
 	text: string;
 	icon: string;
-	/** The page's main action (Obsidian's accent button). */
+	/** The page's main action (the app's primary Button; the others are outline Buttons). */
 	cta?: boolean;
 	run: () => void;
 }
@@ -46,7 +48,7 @@ function buttons(el: HTMLElement, list: readonly StatusButton[]): HTMLElement[] 
 	const made: HTMLElement[] = [];
 	const row = el.createDiv({ cls: `${ROOT}-actions` });
 	for (const b of list) {
-		const button = row.createEl('button', { cls: b.cta === true ? 'mod-cta' : '', attr: { type: 'button' } });
+		const button = row.createEl('button', { cls: b.cta === true ? `${ROOT}-button is-cta` : `${ROOT}-button`, attr: { type: 'button' } });
 		const icon = button.createSpan({ cls: `${ROOT}-button-icon`, attr: { 'aria-hidden': 'true' } });
 		setIcon(icon, b.icon);
 		button.createSpan({ text: b.text });
@@ -88,6 +90,7 @@ const STEP_TEXT: Record<SetupStepId, { todo: string; done: string; text: string 
 	connected: { todo: 'Connect your Supabase project', done: 'Connected to Supabase', text: 'Finish the setup in SupaBase Jump.' },
 	database: { todo: 'Set up the database', done: 'The database is ready', text: "Copy the setup SQL, run it in your project's SQL editor, then check again." },
 	site: { todo: 'Create your website', done: 'Your website is ready', text: 'Autosetup creates its home page.' },
+	app: { todo: 'Custom app works', done: 'Your custom app works', text: "Your custom app can't be used." },
 };
 
 /** The can't-load page's sentence when Supabase did not answer (the setup check or the address lookup). */
@@ -113,6 +116,8 @@ const FIX: Record<SetupFix, { text: string; icon: string }> = {
 	'setup-sql': { text: 'Copy setup SQL', icon: 'copy' },
 	'register-sql': { text: 'Copy registration SQL', icon: 'copy' },
 	autosetup: { text: 'Run Autosetup', icon: 'wand-sparkles' },
+	'app-check': { text: 'Check again', icon: 'refresh-cw' },
+	'delivered-app': { text: 'Use the app osBase CMS delivers', icon: 'globe' },
 };
 
 /** The label of a step as the checklist shows it. */
@@ -120,8 +125,9 @@ export function stepLabel(step: Pick<SetupStep, 'id' | 'status'>): string {
 	return step.status === 'done' ? STEP_TEXT[step.id].done : STEP_TEXT[step.id].todo;
 }
 
-/** The sentence of the current step. */
-export function stepText(step: Pick<SetupStep, 'id' | 'hint'>): string {
+/** The sentence of the current step: the check's own reason (the custom app's), its hint's, or the step's. */
+export function stepText(step: Pick<SetupStep, 'id' | 'hint'> & { reason?: string | null }): string {
+	if (step.reason !== undefined && step.reason !== null && step.reason !== '') return step.reason;
 	return step.hint === null ? STEP_TEXT[step.id].text : HINT_TEXT[step.hint];
 }
 
@@ -150,6 +156,7 @@ export function renderSetup(el: HTMLElement, progress: SetupProgress, on: SetupH
 	for (const s of progress.steps) track.createSpan({ cls: `${ROOT}-segment is-${s.status}` });
 
 	const list = inner.createEl('ol', { cls: `${ROOT}-steps` });
+	let ownCheck: HTMLElement | undefined;
 	for (const step of progress.steps) {
 		const fresh = step.status === 'done' && view.fresh?.includes(step.id) === true;
 		const item = list.createEl('li', { cls: `${ROOT}-step is-${step.status}${fresh ? ' is-fresh' : ''}` });
@@ -162,15 +169,19 @@ export function renderSetup(el: HTMLElement, progress: SetupProgress, on: SetupH
 		label.createSpan({ text: stepLabel(step) });
 		if (step.status !== 'current') continue;
 		body.createEl('p', { cls: `${ROOT}-step-text`, text: stepText(step) });
-		buttons(
+		const fixes = fixesOf(step);
+		const made = buttons(
 			body,
-			fixesOf(step).map((f, i) => ({ ...FIX[f], cta: i === 0, run: () => on.fix(f) })),
+			// the step's own Check again is Check again itself
+			fixes.map((f, i) => ({ ...FIX[f], cta: i === 0, run: f === 'app-check' ? on.check : () => on.fix(f) })),
 		);
+		const at = fixes.indexOf('app-check');
+		if (at >= 0) ownCheck = made[at];
 	}
 	const foot = inner.createDiv({ cls: `${ROOT}-foot` });
 	const current = progress.steps.find((s) => s.status === 'current');
-	// the main button when the current step has no fix of its own
-	const [check] = buttons(foot, [{ text: 'Check again', icon: 'refresh-cw', cta: current !== undefined && fixesOf(current).length === 0, run: on.check }]);
+	// the main button when the current step has no fix of its own; none when the step has its own Check again
+	const [check] = ownCheck === undefined ? buttons(foot, [{ text: 'Check again', icon: 'refresh-cw', cta: current !== undefined && fixesOf(current).length === 0, run: on.check }]) : [ownCheck];
 	// the checklist itself shows what changed; the sentence is for screen readers
 	live(foot, view.live, false);
 	return { check: check! };

@@ -19,7 +19,9 @@
  * Jump's state changes and every SETUP_RECHECK_MS while the page is open; it loads the website by itself
  * once every step is done), "not on the website" for a note without an address, and "can't load" when
  * the website could not be loaded or Supabase did not answer (the setup check or the address lookup).
- * A loaded frame stays loaded behind a page, hidden. A closed view starts nothing more.
+ * A loaded frame stays loaded behind a page, hidden. A closed view starts nothing more. The pages live in
+ * a shadow root with the website app's design and the theme of the settings (./status-shadow.ts): a
+ * saved theme restyles an open page, and light or dark follows Obsidian's (css-change).
  *
  * With Previews off (Settings → Publishing) a preview does not open: a tab restored from the layout or
  * from history turns back into its note, or closes (closePreviewLeaf).
@@ -43,6 +45,7 @@ import { logger } from '../../log/logger';
 import type OsbaseCmsPlugin from '../../main';
 import { action, runAction } from '../action';
 import { ABSENT_ICON, absentText, renderSetup, renderStatus, setupLiveText, type StatusButton, UNREACHABLE_TEXT } from './status';
+import { StatusShadow } from './status-shadow';
 
 export const WEBSITE_VIEW = 'osbase-cms-website';
 
@@ -109,8 +112,11 @@ export class WebsiteView extends ItemView {
 	private stopMessages: (() => void) | null = null;
 	/** The note shown as "not on the website" (it has no address), or null. */
 	private absent: string | null = null;
-	/** The status page's element, while one is shown. */
+	/** The status page's element (the shadow root's host), while one is shown. */
 	private statusEl: HTMLElement | null = null;
+	/** The status page's shadow root: the website's design and the theme. */
+	private shadow: StatusShadow | null = null;
+	private stopTheme: (() => void) | null = null;
 	/** The setup helper is shown: its watch runs, and a check that finds every step done loads the website. */
 	private setupShown = false;
 	private setupKey = '';
@@ -169,6 +175,8 @@ export class WebsiteView extends ItemView {
 		this.addAction('refresh-ccw', 'Reload', action('website', 'Reload website', () => this.reload()));
 		this.addAction('pencil-line', 'Edit note', action('website', 'Edit note', () => this.edit(this)));
 		this.stopConfig = this.plugin.website.onConfig((config) => void this.renew(config));
+		this.stopTheme = this.plugin.website.onTheme((css) => this.shadow?.setTheme(css));
+		this.registerEvent(this.app.workspace.on('css-change', () => this.shadow?.setDark(this.dark())));
 		const win = hostWindow(this.contentEl);
 		const onMessage = (e: MessageEvent) => this.onMessage(e);
 		win.addEventListener('message', onMessage);
@@ -185,6 +193,8 @@ export class WebsiteView extends ItemView {
 		this.manual = false;
 		this.stopConfig?.();
 		this.stopConfig = null;
+		this.stopTheme?.();
+		this.stopTheme = null;
 		this.stopMessages?.();
 		this.stopMessages = null;
 		this.release();
@@ -302,6 +312,7 @@ export class WebsiteView extends ItemView {
 		}
 		this.contentEl.empty();
 		this.statusEl = null;
+		this.shadow = null;
 		this.release();
 		this.source = got.source;
 		this.config = got.config;
@@ -394,23 +405,38 @@ export class WebsiteView extends ItemView {
 
 	// --- the status page ------------------------------------------------------------------------
 
-	/** The element a status page is drawn in: the frame, if loaded, is hidden behind it. */
+	/** Obsidian shows its dark theme. */
+	private dark(): boolean {
+		return (this.contentEl.ownerDocument.body as HTMLElement | null)?.classList.contains('theme-dark') === true;
+	}
+
+	/**
+	 * The element a status page is drawn in, inside the status page's shadow root (made once, with the
+	 * theme of the settings and Obsidian's light or dark): the frame, if loaded, is hidden behind it.
+	 */
 	private statusHost(): HTMLElement {
 		this.frame?.toggle(false);
 		// without a loaded frame the page is all there is (a frame given up by reload goes too)
 		if (this.frame === null) {
 			this.contentEl.empty();
 			this.statusEl = null;
+			this.shadow = null;
 		}
-		this.statusEl ??= this.contentEl.createDiv({ cls: 'osbase-cms-website-status' });
+		if (this.statusEl === null || this.shadow === null) {
+			this.statusEl = this.contentEl.createDiv({ cls: 'osbase-cms-website-status' });
+			this.shadow = new StatusShadow(this.statusEl);
+		}
+		this.shadow.setTheme(this.plugin.website.themeCss());
+		this.shadow.setDark(this.dark());
 		this.setupShown = false;
-		return this.statusEl;
+		return this.shadow.page;
 	}
 
 	private hideStatus(): void {
 		this.unwatchSetup();
 		this.statusEl?.remove();
 		this.statusEl = null;
+		this.shadow = null;
 		this.frame?.toggle(true);
 	}
 
@@ -509,7 +535,8 @@ export class WebsiteView extends ItemView {
 		const button = this.checkButton;
 		let progress: SetupProgress;
 		try {
-			progress = await this.plugin.website.setup.check();
+			// Check again checks the custom app anew too
+			progress = await this.plugin.website.setup.check(this.manual);
 		} finally {
 			button?.removeClass('is-checking');
 			button?.setAttr('aria-busy', 'false');

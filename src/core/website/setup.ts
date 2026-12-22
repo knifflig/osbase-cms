@@ -7,10 +7,16 @@
  * one is the current step, every later one waits.
  */
 
-export type SetupStepId = 'installed' | 'enabled' | 'connected' | 'database' | 'site';
+export type SetupStepId = 'installed' | 'enabled' | 'connected' | 'database' | 'site' | 'app';
 
-/** The steps, in the order the user takes them. */
+/** The steps every setup has, in the order the user takes them. */
 export const SETUP_STEPS: readonly SetupStepId[] = ['installed', 'enabled', 'connected', 'database', 'site'];
+
+/**
+ * The optional last step, `app` (the custom app works): it is there only while a custom app is in use
+ * (Settings → Publishing → Use custom app) and its check failed (customAppCheck).
+ */
+export const OPTIONAL_STEPS: readonly SetupStepId[] = ['app'];
 
 /**
  * Why a step is not done yet, when the step can fail in more than one way:
@@ -38,6 +44,8 @@ export interface StepCheck {
 	id: SetupStepId;
 	ok: boolean;
 	hint?: SetupHint;
+	/** Why the step is not done, in the user's words, when only the check can say (the custom app's error). */
+	reason?: string;
 }
 
 export type StepStatus = 'done' | 'current' | 'waiting';
@@ -46,6 +54,8 @@ export interface SetupStep {
 	id: SetupStepId;
 	status: StepStatus;
 	hint: SetupHint | null;
+	/** The check's own reason (StepCheck.reason), for the current step only. */
+	reason: string | null;
 }
 
 export interface SetupProgress {
@@ -60,19 +70,21 @@ export interface SetupProgress {
 
 /**
  * The state of every step from the checks that ran (in order, up to the first that failed). A step
- * after the first failed one, or one that was not checked, waits.
+ * after the first failed one, or one that was not checked, waits. An optional step is there only when a
+ * check of it is.
  */
 export function setupProgress(checks: readonly StepCheck[]): SetupProgress {
 	const byId = new Map(checks.map((c) => [c.id, c]));
 	let current: SetupStepId | null = null;
-	const steps = SETUP_STEPS.map((id): SetupStep => {
+	const ids = [...SETUP_STEPS, ...OPTIONAL_STEPS.filter((id) => byId.has(id))];
+	const steps = ids.map((id): SetupStep => {
 		const check = byId.get(id);
-		if (current === null && check?.ok === true) return { id, status: 'done', hint: null };
+		if (current === null && check?.ok === true) return { id, status: 'done', hint: null, reason: null };
 		if (current === null) {
 			current = id;
-			return { id, status: 'current', hint: check?.hint ?? null };
+			return { id, status: 'current', hint: check?.hint ?? null, reason: check?.reason ?? null };
 		}
-		return { id, status: 'waiting', hint: null };
+		return { id, status: 'waiting', hint: null, reason: null };
 	});
 	const done = steps.filter((s) => s.status === 'done').length;
 	return { steps, current, done, ready: current === null };
@@ -146,10 +158,27 @@ export function shellChecks(answer: ShellAnswer, required: string | null): StepC
 	return [database, home ? { id: 'site', ok: true } : { id: 'site', ok: false, hint: 'no-home' }];
 }
 
+// --- the custom app ---------------------------------------------------------------------------
+
+/** What the custom app's check found (src/features/website/build.ts, checkCustomApp). */
+export type AppCheck = { ok: true } | { ok: false; reason: string };
+
+/**
+ * The optional step `app`: none while no custom app is in use or its check passed (the setup helper
+ * then has its five steps); a failed step with the check's reason while it can't be used.
+ */
+export function customAppCheck(active: boolean, check: AppCheck | null): StepCheck | null {
+	if (!active || check === null || check.ok) return null;
+	return { id: 'app', ok: false, reason: check.reason };
+}
+
 // --- fixes -----------------------------------------------------------------------------------
 
-/** What the setup helper can do for a step: open a page, turn something on, show SQL or run Autosetup. */
-export type SetupFix = 'install' | 'enable' | 'jump-settings' | 'setup-sql' | 'register-sql' | 'autosetup';
+/**
+ * What the setup helper can do for a step: open a page, turn something on, show SQL, run Autosetup,
+ * check the custom app again (`app-check`, the step's own Check again) or use the delivered app instead.
+ */
+export type SetupFix = 'install' | 'enable' | 'jump-settings' | 'setup-sql' | 'register-sql' | 'autosetup' | 'app-check' | 'delivered-app';
 
 /** The fixes of the current step, the main one first; an unreachable database has none (only Check again). */
 export function fixesOf(step: SetupStep): SetupFix[] {
@@ -165,5 +194,7 @@ export function fixesOf(step: SetupStep): SetupFix[] {
 			return step.hint === 'unreachable' ? [] : ['setup-sql'];
 		case 'site':
 			return step.hint === 'unregistered' ? ['register-sql'] : ['autosetup'];
+		case 'app':
+			return ['app-check', 'delivered-app'];
 	}
 }

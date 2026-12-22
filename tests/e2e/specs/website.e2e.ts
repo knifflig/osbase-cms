@@ -162,16 +162,25 @@ describe('Show on website', function () {
 			await app.workspace.getLeaf(false).openFile(loose);
 		});
 		await browser.executeObsidianCommand('osbase-cms:show-on-website');
-		const page = await $('.osbase-cms-status-absent');
+		// the page lives in a shadow root (src/ui/views/status-shadow.ts): >>> reaches into it
+		const page = await $('>>>.osbase-cms-status-absent');
 		await page.waitForDisplayed({ timeout: 20_000 });
 		expect(await page.$('h2').getText()).toBe('Loose');
 		expect(await page.getText()).toContain("This note isn't in one of your website's folders");
-		expect(await page.$('button.mod-cta').getText()).toBe('Open CMS settings');
+		expect(await page.$('button.is-cta').getText()).toBe('Open CMS settings');
+		// in the website app's design and the theme of the settings, not Obsidian's styles
+		const style = await browser.executeObsidian(({ app }) => {
+			const host = app.workspace.getLeavesOfType('osbase-cms-website')[0]?.view.containerEl.querySelector('.osbase-cms-website-status');
+			const scope = host?.shadowRoot?.querySelector('.osbase-cms-status-scope');
+			return { sheets: host?.shadowRoot?.adoptedStyleSheets.length ?? 0, font: scope === null || scope === undefined ? '' : getComputedStyle(scope).fontFamily };
+		});
+		expect(style.sheets).toBe(2);
+		expect(style.font).toContain('Schibsted Grotesk Variable');
 		expect(await preview()).toBeNull();
 		// Home page: the website at its home, in place of the page
 		await page.$('button=Home page').click();
 		await waitForPreview((x) => x.src.includes('#/en/&cms='));
-		expect(await $('.osbase-cms-status-absent').isExisting()).toBe(false);
+		expect(await $('>>>.osbase-cms-status-absent').isExisting()).toBe(false);
 	});
 
 	it('Open website: the home page in a preview tab', async function () {

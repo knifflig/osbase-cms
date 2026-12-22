@@ -9,5 +9,5 @@
 		"lib": ["ES2022", "DOM"],
 		"types": ["node", "@wdio/globals/types", "@wdio/mocha-framework", "wdio-obsidian-service"]
 	},
-	"include": ["./**/*.ts", "../../wdio.conf.mts", "../../src/sql.d.ts"]
+	"include": ["./**/*.ts", "../../wdio.conf.mts", "../../src/sql.d.ts", "../../src/css.d.ts"]
 }

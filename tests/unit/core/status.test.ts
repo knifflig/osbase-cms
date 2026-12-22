@@ -7,7 +7,7 @@ import { locate } from '../../../src/core/location/locate';
 import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
 import { SETUP_SQL } from '../../../src/core/sql/bundle';
 import { absentReason, BLOCKING_ISSUES } from '../../../src/core/website/absent';
-import { apiVersionOf, compareVersions, fixesOf, isUnreachable, SETUP_STEPS, setupProgress, shellChecks, type StepCheck, UNREACHABLE } from '../../../src/core/website/setup';
+import { apiVersionOf, compareVersions, customAppCheck, fixesOf, isUnreachable, SETUP_STEPS, setupProgress, shellChecks, type StepCheck, UNREACHABLE } from '../../../src/core/website/setup';
 
 describe('the setup helper: steps and the next step', () => {
 	it('runs in a fixed order', () => {
@@ -31,11 +31,11 @@ describe('the setup helper: steps and the next step', () => {
 		expect(p.current).toBe('connected');
 		expect(p.done).toBe(2);
 		expect(p.steps).toEqual([
-			{ id: 'installed', status: 'done', hint: null },
-			{ id: 'enabled', status: 'done', hint: null },
-			{ id: 'connected', status: 'current', hint: 'signed-out' },
-			{ id: 'database', status: 'waiting', hint: null },
-			{ id: 'site', status: 'waiting', hint: null },
+			{ id: 'installed', status: 'done', hint: null, reason: null },
+			{ id: 'enabled', status: 'done', hint: null, reason: null },
+			{ id: 'connected', status: 'current', hint: 'signed-out', reason: null },
+			{ id: 'database', status: 'waiting', hint: null, reason: null },
+			{ id: 'site', status: 'waiting', hint: null, reason: null },
 		]);
 	});
 
@@ -45,11 +45,11 @@ describe('the setup helper: steps and the next step', () => {
 	});
 
 	it('a failed check without a hint: current, hint null', () => {
-		expect(setupProgress([{ id: 'installed', ok: false }]).steps[0]).toEqual({ id: 'installed', status: 'current', hint: null });
+		expect(setupProgress([{ id: 'installed', ok: false }]).steps[0]).toEqual({ id: 'installed', status: 'current', hint: null, reason: null });
 	});
 
 	it('the fixes of the current step, the main one first', () => {
-		const current = (id: (typeof SETUP_STEPS)[number], hint: Parameters<typeof fixesOf>[0]['hint'] = null) => fixesOf({ id, status: 'current', hint });
+		const current = (id: (typeof SETUP_STEPS)[number], hint: Parameters<typeof fixesOf>[0]['hint'] = null) => fixesOf({ id, status: 'current', hint, reason: null });
 		expect(current('installed')).toEqual(['install']);
 		expect(current('enabled')).toEqual(['enable']);
 		expect(current('connected', 'no-url')).toEqual(['jump-settings']);
@@ -58,8 +58,35 @@ describe('the setup helper: steps and the next step', () => {
 		expect(current('database', 'unreachable')).toEqual([]);
 		expect(current('site', 'unregistered')).toEqual(['register-sql']);
 		expect(current('site', 'no-home')).toEqual(['autosetup']);
-		expect(fixesOf({ id: 'installed', status: 'done', hint: null })).toEqual([]);
-		expect(fixesOf({ id: 'site', status: 'waiting', hint: null })).toEqual([]);
+		expect(fixesOf({ id: 'installed', status: 'done', hint: null, reason: null })).toEqual([]);
+		expect(fixesOf({ id: 'site', status: 'waiting', hint: null, reason: null })).toEqual([]);
+	});
+});
+
+describe('the setup helper: the custom app', () => {
+	const ok = SETUP_STEPS.map((id): StepCheck => ({ id, ok: true }));
+
+	it('no step while no custom app is in use, it was not checked or its check passed', () => {
+		expect(customAppCheck(false, { ok: false, reason: 'x' })).toBeNull();
+		expect(customAppCheck(true, null)).toBeNull();
+		expect(customAppCheck(true, { ok: true })).toBeNull();
+		expect(setupProgress(ok)).toMatchObject({ ready: true, done: 5 });
+		expect(setupProgress(ok).steps.map((s) => s.id)).toEqual(SETUP_STEPS);
+	});
+
+	it('a custom app that fails its check: an optional sixth step, current, with the check\'s reason and its fixes', () => {
+		const app = customAppCheck(true, { ok: false, reason: 'The release has no website.' });
+		expect(app).toEqual({ id: 'app', ok: false, reason: 'The release has no website.' });
+		const p = setupProgress([...ok, app!]);
+		expect(p).toMatchObject({ current: 'app', done: 5, ready: false });
+		expect(p.steps.at(-1)).toEqual({ id: 'app', status: 'current', hint: null, reason: 'The release has no website.' });
+		expect(fixesOf(p.steps.at(-1)!)).toEqual(['app-check', 'delivered-app']);
+	});
+
+	it('waits behind an earlier step that is not done', () => {
+		const p = setupProgress([{ id: 'installed', ok: false }, { id: 'app', ok: false, reason: 'x' }]);
+		expect(p.steps.map((s) => s.status)).toEqual(['current', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting']);
+		expect(p.steps.at(-1)?.reason).toBeNull();
 	});
 });
 

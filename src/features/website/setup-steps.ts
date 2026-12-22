@@ -2,14 +2,17 @@
  * The setup helper's checks and fixes (the page: src/ui/views/status.ts; the order and the next-step
  * rule: src/core/website/setup.ts). Every check goes through the existing adapters: which plugins are
  * installed and on (src/adapters/internals.ts), SupaBase Jump's settings and sign-in, and one call of
- * `cms_shell` through Jump's client (src/adapters/jump.ts), so no Jump table is touched.
+ * `cms_shell` through Jump's client (src/adapters/jump.ts), so no Jump table is touched; and, while a
+ * custom app is in use, whether its release can be used (WebsitePreview.checkCustomApp: the optional
+ * last step).
  */
 import { Notice } from 'obsidian';
 import { enablePluginAndSave, openPluginPage, openSettingsTab, pluginState } from '../../adapters/internals';
 import { getJumpStatus, hasJumpClient, JUMP_ID, jumpAccessToken, readShell } from '../../adapters/jump';
+import { customAppActive } from '../../core/settings/defaults';
 import { SETUP_SQL } from '../../core/sql/bundle';
 import { registerSiteSql } from '../../core/sql/register';
-import { apiVersionOf, type SetupFix, type SetupProgress, setupProgress, shellChecks, type StepCheck, UNREACHABLE } from '../../core/website/setup';
+import { apiVersionOf, type AppCheck, customAppCheck, type SetupFix, type SetupProgress, setupProgress, shellChecks, type StepCheck, UNREACHABLE } from '../../core/website/setup';
 import { siteKey } from '../../core/website/url';
 import { logger } from '../../log/logger';
 import type OsbaseCmsPlugin from '../../main';
@@ -32,11 +35,12 @@ export class WebsiteSetup {
 	/**
 	 * Checks the steps in order up to the first that is not done. Never throws: a check that throws is
 	 * an unreachable result (logged at warning, with the error's name only: its message may hold a URL).
+	 * `fresh` (Check again): the custom app is checked anew, not taken from its last check.
 	 */
-	async check(): Promise<SetupProgress> {
+	async check(fresh = false): Promise<SetupProgress> {
 		let progress: SetupProgress;
 		try {
-			progress = setupProgress(await this.checks());
+			progress = setupProgress(await this.checks(fresh));
 		} catch (e) {
 			log.warning('Could not check the website setup.', { error: e instanceof Error ? e.name : typeof e });
 			this.logged = null;
@@ -52,7 +56,7 @@ export class WebsiteSetup {
 		return progress;
 	}
 
-	private async checks(): Promise<StepCheck[]> {
+	private async checks(fresh: boolean): Promise<StepCheck[]> {
 		const { app } = this.plugin;
 		const plugin = pluginState(app, JUMP_ID);
 		if (!plugin.installed) return [{ id: 'installed', ok: false }];
@@ -64,7 +68,23 @@ export class WebsiteSetup {
 		if (hint !== null || jump.vaultId === null) return [...checks, { id: 'connected', ok: false, hint: hint ?? 'no-vault-id' }];
 		const shell = (await jumpAccessToken(app)) === null ? null : await readShell(app, siteKey(jump.vaultId));
 		if (shell === null) return [...checks, { id: 'connected', ok: false, hint: 'signed-out' }];
-		return [...checks, { id: 'connected', ok: true }, ...shellChecks(shell, REQUIRED_API)];
+		const database = shellChecks(shell, REQUIRED_API);
+		const all = [...checks, { id: 'connected', ok: true } as StepCheck, ...database];
+		if (database.some((c) => !c.ok)) return all;
+		const active = customAppActive(this.plugin.settings.website);
+		const custom = customAppCheck(active, active ? await this.customApp(fresh) : null);
+		return custom === null ? all : [...all, custom];
+	}
+
+	/**
+	 * The custom app's last check, or a new one (`fresh`, or none done for this repository yet). The
+	 * Publishing settings show the same answer (WebsitePreview.customApp).
+	 */
+	private async customApp(fresh: boolean): Promise<AppCheck | null> {
+		const known = this.plugin.website.customApp;
+		const status = !fresh && known?.state === 'done' ? known : await this.plugin.website.checkCustomApp();
+		if (status === null || status.state !== 'done') return null;
+		return status.ok ? { ok: true } : { ok: false, reason: status.reason };
 	}
 
 	/**
@@ -83,7 +103,7 @@ export class WebsiteSetup {
 		}
 	}
 
-	/** Runs a fix. Throws PluginEnableError, InternalApiError, the errors of Autosetup. */
+	/** Runs a fix (`app-check` is the view's Check again, not one). Throws PluginEnableError, InternalApiError, the errors of Autosetup. */
 	async fix(fix: SetupFix): Promise<void> {
 		const { app } = this.plugin;
 		switch (fix) {
@@ -107,6 +127,11 @@ export class WebsiteSetup {
 			}
 			case 'autosetup':
 				new Notice(await autosetup(this.plugin));
+				return;
+			case 'delivered-app':
+				this.plugin.settings.website.useCustomApp = false;
+				await this.plugin.saveSettings();
+				log.info('Turned off the custom app {repo}: the preview uses the app osBase CMS delivers.', { repo: this.plugin.settings.website.app });
 				return;
 		}
 	}

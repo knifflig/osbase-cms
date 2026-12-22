@@ -576,6 +576,17 @@ export class El {
 	createDiv(o?: ElOptions): El {
 		return this.createEl('div', o);
 	}
+	/** The shadow root (attachShadow); the mock also lists it as a child, so finders and text walks reach into it. */
+	shadowRoot: El | null = null;
+	/** A shadow root's stylesheets (CSSStyleSheet, tests/setup.ts). */
+	adoptedStyleSheets: unknown[] = [];
+	attachShadow(_o: { mode: string }): El {
+		const root = new El('#shadow-root');
+		root.ownerDocument = this.ownerDocument;
+		this.shadowRoot = root;
+		this.children.push(root);
+		return root;
+	}
 	createSpan(o?: ElOptions): El {
 		return this.createEl('span', o);
 	}
