@@ -13,7 +13,8 @@
 #   --dir PATH       work on the checkout at PATH; with --branch, created as a worktree when missing
 #   --branch NAME    the branch of a new worktree (made from HEAD when it does not exist)
 #   --id ID          the session id (default: <branch slug>-<4 hex>, kept in .setup-state/session.json)
-#   --reseed         seed the vault again from MOCKUPS_REF (the session's server copy is purged first)
+#   --reseed         seed the vault again from MOCKUPS_REF (while it syncs: through Obsidian, so removed
+#                    files are deleted on every device; else the folder is replaced)
 #   --no-site        no web app in the workspace
 #   --redeploy       rebuild the web app even when it runs and docs/ is unchanged (also gives it a new
 #                    FLAGS_SECRET); a rerun otherwise keeps a running, unchanged web app
@@ -150,20 +151,36 @@ DEV_CACHE_DIR="$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd)")/.ob
 export DEV_CACHE_DIR
 vault() { node scripts/dev-vault.mjs "$@"; }
 
-if [ "$reseed" = 1 ] && [ -d "$vault_dir" ]; then
-  # Jump's wipe needs Obsidian: start it if it is stopped, or Jump pulls the old files back after the seed
-  if [ -z "$missing" ]; then
-    vault running || vault start || die "Obsidian did not start: vault $vault_id could not be purged on the server"
-    vault wipe || die "could not purge vault $vault_id on the server"
-  fi
-  vault stop
-  rm -rf "$vault_dir" "$DEV_STATE_DIR"
-fi
-if [ -z "$(ls -A "$vault_dir" 2> /dev/null)" ]; then
+# ref = the pinned seed, fetched if this clone lacks it
+seed_ref() {
   ref=${MOCKUPS_REF:?MOCKUPS_REF is not set (scripts/devstack.conf)}
   git cat-file -e "$ref^{commit}" 2> /dev/null || git fetch -q origin mockups 2> /dev/null || true
   git cat-file -e "$ref^{commit}" 2> /dev/null || git fetch -q origin "$ref" 2> /dev/null || true
   git cat-file -e "$ref^{commit}" 2> /dev/null || die "the seed $ref is not in this repository (git fetch origin mockups)"
+}
+
+if [ "$reseed" = 1 ] && [ -d "$vault_dir" ]; then
+  if [ -z "$missing" ]; then
+    # A syncing vault takes the new seed through Obsidian: SupaBase Jump records each removed or moved
+    # file as deleted, so the owner's other devices delete their copies. (Jump's wipe would drop those
+    # records too, and a device that still holds an old file would upload it again.)
+    seed_ref
+    seed_dir=$(mktemp -d)
+    git archive "$ref" | tar -x -C "$seed_dir"
+    vault running || vault start || die "Obsidian did not start (see $DEV_STATE_DIR/obsidian.log)"
+    DEV_WAIT_SECONDS=${DEV_WAIT_SECONDS:-600} vault wait-online > /dev/null || die "SupaBase Jump is not online: the seed was not applied"
+    DEV_WAIT_SECONDS=${DEV_WAIT_SECONDS:-600} vault apply-seed "$seed_dir" || die "the seed could not be applied through Obsidian"
+    rm -rf "$seed_dir"
+    touch "$DEV_STATE_DIR/jump-restart" # the plugins' new settings load at the restart below
+    say "vault reseeded from mockups@${ref:0:12}"
+    save seed="$ref"
+  else
+    vault stop
+    rm -rf "$vault_dir" "$DEV_STATE_DIR"
+  fi
+fi
+if [ -z "$(ls -A "$vault_dir" 2> /dev/null)" ]; then
+  seed_ref
   mkdir -p "$vault_dir"
   git archive "$ref" | tar -x -C "$vault_dir"
   say "vault seeded from mockups@${ref:0:12}"

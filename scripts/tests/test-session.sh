@@ -57,6 +57,7 @@ if [ "\${1:-}" = scripts/dev-vault.mjs ]; then
     start) touch "\$DEV_STATE_DIR/pid" ;;
     stop) rm -f "\$DEV_STATE_DIR/pid" ;;
     wipe) echo "removed 3 files of vault \$JUMP_VAULT_ID from the server" ;;
+    apply-seed) echo "seed folder holds: \$(ls "\$3")" >> "$calls" ;;
   esac
   exit 0
 fi
@@ -163,14 +164,26 @@ run "${creds[@]}" T_CODER=tok bash scripts/session.sh --redeploy > /dev/null
 run "${creds[@]}" T_CODER=tok bash scripts/session.sh > /dev/null
 [ "$(deploys)" = 0 ] || fail "after --redeploy a rerun keeps the web app"
 
-# 4c. --reseed purges the server copy even when Obsidian is not running (else Jump pulls old files back)
+# 4c. --reseed while syncing: the seed goes in through Obsidian (started if stopped), never with Jump's
+# wipe, which would drop the deletion records and let other devices upload removed files again
 rm -f "$repo/.setup-state/vault/pid"
 echo stale > "$repo/mockups/stale.md"
 : > "$calls"
 run "${creds[@]}" T_CODER=tok bash scripts/session.sh --reseed > /dev/null
-grep -q "vault start" "$calls" || fail "--reseed starts a stopped Obsidian to purge the vault"
-grep -q "vault wipe" "$calls" || fail "--reseed purges the vault on the server"
-[ ! -e "$repo/mockups/stale.md" ] && [ "$(cat "$repo/mockups/note.md")" = hello ] || fail "--reseed seeds the vault again"
+grep -q "vault start" "$calls" || fail "--reseed starts a stopped Obsidian to apply the seed"
+grep -q "vault apply-seed" "$calls" || fail "--reseed applies the seed through Obsidian"
+grep -q "seed folder holds: note.md" "$calls" || fail "apply-seed gets the extracted seed"
+grep -q "vault wipe" "$calls" && fail "--reseed does not wipe the vault on the server"
+grep -q "vault restart" "$calls" || fail "--reseed restarts Obsidian, so the plugins load their new settings"
+[ -e "$repo/mockups/stale.md" ] || fail "--reseed while syncing leaves removals to apply-seed (Obsidian)"
+rm "$repo/mockups/stale.md"
+
+# 4d. --reseed without sync: the folder is replaced
+echo stale > "$repo/mockups/stale.md"
+: > "$calls"
+run bash scripts/session.sh --reseed > /dev/null
+grep -q "vault apply-seed" "$calls" && fail "without sync --reseed replaces the folder"
+[ ! -e "$repo/mockups/stale.md" ] && [ "$(cat "$repo/mockups/note.md")" = hello ] || fail "--reseed without sync seeds the folder again"
 
 # 5. cleanup: exactly this session, then nothing
 : > "$calls"

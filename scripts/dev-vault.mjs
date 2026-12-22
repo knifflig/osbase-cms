@@ -329,6 +329,97 @@ async function wipe() {
 }
 
 // after a rebuild: `prepare` copies the new main.js into the vault, this loads it
+// --- reseeding a syncing vault: the new seed goes in through Obsidian, so SupaBase Jump records
+// each removed file as deleted (its `deleted` rows) and the owner's other devices delete their copies.
+// Jump's wipe would drop those rows too, and devices that still hold an old file upload it again.
+
+/** Every file below `dir`, as vault paths ('/'), sorted. */
+function filesBelow(dir, prefix = '') {
+	if (!fs.existsSync(dir)) return [];
+	return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+		const rel = prefix === '' ? e.name : `${prefix}/${e.name}`;
+		return e.isDirectory() ? filesBelow(path.join(dir, e.name), rel) : e.isFile() ? [rel] : [];
+	}).sort();
+}
+
+/**
+ * What turns the vault into the seed in `seedDir`: `remove` the vault's notes and attachments the seed
+ * lacks (never the config folder: Obsidian, the plugins and `prepare` keep their own files there),
+ * `write` the seed's files that are missing or differ, and `folders` the vault's folders outside the
+ * config folder the seed lacks (removed once empty, deepest first).
+ */
+function seedDiff(seedDir) {
+	const seed = new Set(filesBelow(seedDir));
+	const local = filesBelow(vault);
+	const inConfig = (p) => p === '.obsidian' || p.startsWith('.obsidian/');
+	const remove = local.filter((p) => !inConfig(p) && !seed.has(p));
+	const write = [...seed].filter((p) => {
+		const mine = path.join(vault, p);
+		return !fs.existsSync(mine) || !fs.readFileSync(mine).equals(fs.readFileSync(path.join(seedDir, p)));
+	});
+	const seedFolders = new Set([...seed].flatMap((p) => p.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))));
+	const folders = [...new Set(remove.flatMap((p) => p.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))))]
+		.filter((f) => !seedFolders.has(f))
+		.sort((a, b) => b.split('/').length - a.split('/').length || a.localeCompare(b));
+	return { remove, write, folders };
+}
+
+async function applySeed(seedDir) {
+	if (!seedDir || !fs.existsSync(seedDir)) throw new Error('apply-seed needs the folder of the extracted seed');
+	const diff = seedDiff(seedDir);
+	await evaluate(`(async () => {
+		for (let i = 0; i < 120 && typeof app !== 'object'; i++) await new Promise((r) => setTimeout(r, 500));
+		for (const p of ${JSON.stringify(diff.remove)}) {
+			const f = app.vault.getAbstractFileByPath(p);
+			if (f) await app.vault.delete(f, true);
+		}
+		for (const p of ${JSON.stringify(diff.folders)}) {
+			const f = app.vault.getAbstractFileByPath(p);
+			if (f && f.children?.length === 0) await app.vault.delete(f, true);
+		}
+	})()`);
+	// writes in batches of about 2 MB: notes and attachments through the vault (so Jump syncs them),
+	// config files through the adapter (Jump's config sync picks them up)
+	let batch = [];
+	let size = 0;
+	const flush = async () => {
+		if (batch.length === 0) return;
+		await evaluate(`(async () => {
+			const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
+			for (const [p, b64] of ${JSON.stringify(batch)}) {
+				const data = bytes(b64);
+				if (p.startsWith('.obsidian/')) {
+					const dir = p.split('/').slice(0, -1).join('/');
+					if (!(await app.vault.adapter.exists(dir))) await app.vault.adapter.mkdir(dir);
+					await app.vault.adapter.writeBinary(p, data);
+					continue;
+				}
+				const f = app.vault.getAbstractFileByPath(p);
+				if (f) { await app.vault.modifyBinary(f, data); continue; }
+				const parts = p.split('/').slice(0, -1);
+				for (let i = 1; i <= parts.length; i++) {
+					const dir = parts.slice(0, i).join('/');
+					if (!app.vault.getAbstractFileByPath(dir)) await app.vault.createFolder(dir);
+				}
+				await app.vault.createBinary(p, data);
+			}
+		})()`);
+		batch = [];
+		size = 0;
+	};
+	for (const p of diff.write) {
+		const b64 = fs.readFileSync(path.join(seedDir, p)).toString('base64');
+		batch.push([p, b64]);
+		size += b64.length;
+		if (size > 2_000_000) await flush();
+	}
+	await flush();
+	// let Jump notice the changes before waiting for it to be idle again
+	await sleep(5000);
+	await waitOnline();
+	return { removed: diff.remove.length, written: diff.write.length, folders: diff.folders.length };
+}
+
 async function reloadPlugin() {
 	return evaluate(`(async () => { await app.plugins.disablePlugin('${OUR_ID}'); await app.plugins.enablePlugin('${OUR_ID}'); return Boolean(app.plugins.plugins['${OUR_ID}']); })()`);
 }
@@ -363,6 +454,11 @@ const commands = {
 	// where this vault lives (for scripts and tests; no secrets)
 	paths: async () => console.log(JSON.stringify({ folder: vault, userData, state, port, vaultId })),
 	'wipe-script': async () => console.log(wipeScript()),
+	'seed-diff': async (seedDir) => console.log(JSON.stringify(seedDiff(seedDir))),
+	'apply-seed': async (seedDir) => {
+		const r = await applySeed(seedDir);
+		console.log(`seed applied through Obsidian: ${r.removed} files removed, ${r.written} written, ${r.folders} folders removed`);
+	},
 	wipe: async () => {
 		if (!vaultId) throw new Error('JUMP_VAULT_ID is not set: nothing to wipe');
 		console.log(`removed ${await wipe()} files of vault ${vaultId} from the server`);
@@ -382,6 +478,7 @@ const commands = {
   eval <js>     evaluate JavaScript in the vault window, print the result as JSON
   cli-path      path of the Obsidian CLI bundled with the downloaded app
   wipe          purge this vault id on the server (SupaBase Jump's own wipe; Obsidian must run)
+  apply-seed <dir>  turn the running vault into the extracted seed in <dir> through Obsidian, so removals sync as deletions
   paths         JSON: this vault's folder, config dir, state dir, DevTools port and vault id`),
 };
 

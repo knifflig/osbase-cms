@@ -69,4 +69,16 @@ vm.runInContext(process.env.SCRIPT, ctx).then((r) => console.log(r), (e) => cons
 ' 2>&1)
 [ "$out" = wiped ] || fail "wipe waits until Obsidian and SupaBase Jump are loaded: $out"
 
+# seed-diff: what turns the vault into the seed (removals never touch the config folder)
+sv=$tmp/sv sd=$tmp/sd
+mkdir -p "$sv/old" "$sv/keep" "$sv/.obsidian" "$sd/keep" "$sd/new" "$sd/.obsidian"
+echo same > "$sv/keep/a.md"; echo same > "$sd/keep/a.md"
+echo old > "$sv/b.md"; echo new > "$sd/b.md"
+echo x > "$sv/old/x.jpg"
+echo mine > "$sv/.obsidian/workspace.json"
+echo y > "$sd/new/y.md"
+echo '{}' > "$sd/.obsidian/app.json"
+diff=$(env -u JUMP_VAULT_ID DEV_SESSION_FILE="$tmp/none.json" DEV_VAULT_DIR="$sv" node "$root/scripts/dev-vault.mjs" seed-diff "$sd")
+[ "$diff" = '{"remove":["old/x.jpg"],"write":[".obsidian/app.json","b.md","new/y.md"],"folders":["old"]}' ] || fail "seed-diff: $diff"
+
 echo "dev-vault tests passed"
