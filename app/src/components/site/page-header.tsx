@@ -11,6 +11,7 @@ import type { MediaRow } from '@/cms/schemas';
 import { cx } from '@/lib/cx';
 import { Cover } from './cover';
 import { FitDescription, FitTitle } from './fit-text';
+import type { TitleBadge } from './status-badge';
 
 export type HeaderCover = { row: MediaRow | undefined; alt: string; round?: boolean } | null;
 
@@ -19,7 +20,7 @@ type Props = {
 	description?: string | null;
 	size?: 'display' | 'page';
 	/** after the title: the page's publishing status */
-	badge?: ReactNode;
+	badge?: TitleBadge;
 	/** a slot left of the title for the page's cover (null: none); undefined: no slot at all */
 	cover?: HeaderCover;
 };
@@ -47,7 +48,7 @@ export function TitleBlock({ title, description, size = 'page', badge, cover, cl
 	}, [slotted, has]);
 	const text = (
 		<>
-			<FitTitle text={title ?? ''} size={size} after={badge} className="lg:me-[calc(100%/10)]" />
+			<FitTitle text={title ?? ''} size={size} badge={badge} className="lg:me-[calc(100%/10)]" />
 			<FitDescription text={description} />
 		</>
 	);

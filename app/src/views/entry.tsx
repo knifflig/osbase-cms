@@ -18,7 +18,7 @@ import { DocsSidebar } from '@/components/site/docs-sidebar';
 import { FitDescription, FitTitle } from '@/components/site/fit-text';
 import { OnThisPage } from '@/components/site/on-this-page';
 import { PageHeader, TitleBlock, type HeaderCover } from '@/components/site/page-header';
-import { StatusBadge } from '@/components/site/status-badge';
+import { useStatusBadge } from '@/components/site/status-badge';
 import { AuthorBox, People } from '@/components/site/people';
 import { PostGrid } from '@/components/site/post-grid';
 import { PrevNext } from '@/components/site/prev-next';
@@ -213,12 +213,13 @@ function BookOrPost(props: Props) {
 /** A single post: the reading page of the blog. */
 function Post({ entry, links, media }: Props) {
 	const t = useTranslations('Entry');
+	const badge = useStatusBadge(entry);
 	const parsed = useBody(entry, links);
 	const headings = parsed?.headings ?? [];
 	return (
 		<article>
 			<div className="page-grid gap-y-2 pt-(--space-title) lg:grid-rows-[auto_auto_1fr]">
-				<TitleBlock title={entry.title} description={entry.description} badge={<StatusBadge entry={entry} />} cover={coverOf(entry, media)} className="lg:col-start-3 lg:col-end-13" />
+				<TitleBlock title={entry.title} description={entry.description} badge={badge} cover={coverOf(entry, media)} className="lg:col-start-3 lg:col-end-13" />
 				<aside className="order-3 mt-2 text-sm text-muted-foreground lg:order-none lg:col-span-2 lg:row-span-3 lg:row-start-1 lg:mt-0 lg:pt-2">
 					<div className={`space-y-8 ${sticky}`}>
 						<PostMeta entry={entry} />
@@ -270,6 +271,7 @@ function KeepReading({ entry }: { entry: EntryRow }) {
 /** A page of a multipage post (a book, a series): the docs layout with the post's contents beside it. */
 function BookPage({ entry, links, media, tree }: Props & { tree: TreeNode[] }) {
 	const t = useTranslations('Entry');
+	const badge = useStatusBadge(entry);
 	const parsed = useBody(entry, links);
 	const headings = parsed?.headings ?? [];
 	const post = entry.post ?? entry.path;
@@ -313,7 +315,7 @@ function BookPage({ entry, links, media, tree }: Props & { tree: TreeNode[] }) {
 						)}
 					</div>
 					<div className="space-y-2">
-						<FitTitle text={entry.title} after={<StatusBadge entry={entry} />} />
+						<FitTitle text={entry.title} badge={badge} />
 						<FitDescription text={entry.description} />
 						<div className="flex flex-wrap gap-x-4 text-sm text-muted-foreground [&>*]:inline">
 							<Dates entry={entry} />
@@ -343,6 +345,7 @@ function BookPage({ entry, links, media, tree }: Props & { tree: TreeNode[] }) {
 /** A page (pages/, the main and footer menus' pages, the home page). */
 function Page({ entry, links, media, shell }: Props) {
 	const t = useTranslations('Entry');
+	const badge = useStatusBadge(entry);
 	const parsed = useBody(entry, links);
 	const headings = parsed?.headings ?? [];
 	const isHome = entry.path === homePath(shell, entry.lang);
@@ -350,7 +353,7 @@ function Page({ entry, links, media, shell }: Props) {
 	const contents = !isHome && headings.filter((h) => h.depth === 2).length >= 3 ? headings : [];
 	return (
 		<article>
-			<PageHeader title={entry.title} description={entry.description} size={isHome ? 'display' : 'page'} badge={<StatusBadge entry={entry} />} />
+			<PageHeader title={entry.title} description={entry.description} size={isHome ? 'display' : 'page'} badge={badge} />
 			{/* the image (if any) and its gap to the body; without one the body follows the title block */}
 			<div className="page-grid [&:has(*)]:pb-8">
 				<LeadImage entry={entry} media={media} className={`aspect-[16/9] lg:col-start-3 lg:col-end-13 ${isHome ? 'lg:aspect-[3/1]' : 'lg:aspect-[5/2]'}`} />
@@ -405,11 +408,12 @@ function SubPages({ entry }: { entry: EntryRow }) {
 
 /** A collection entry: an author, a category, or an entry of a collection of the site's own. */
 function CollectionEntry({ entry, links, media, shell, scope }: Props) {
+	const badge = useStatusBadge(entry);
 	const parsed = useBody(entry, links);
 	const cover = coverOf(entry, media);
 	return (
 		<article>
-			<PageHeader title={entry.title} description={entry.description} badge={<StatusBadge entry={entry} />} cover={cover && { ...cover, round: true }} />
+			<PageHeader title={entry.title} description={entry.description} badge={badge} cover={cover && { ...cover, round: true }} />
 			{/* the tabs (when it is a blog's category) and the body together, so the body never moves down */}
 			<Suspense fallback={<ContentColumn><BodySkeleton /></ContentColumn>}>
 				<ContentColumn className="space-y-10">

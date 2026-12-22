@@ -3,10 +3,11 @@
 // ported from the starter's components/site/fit-text.tsx. The title's box holds two rows of its
 // smallest size (a longer title takes more room, it is never cut); the description's holds three rows of
 // small text, past them it is cut with an ellipsis.
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties } from 'react';
 import { cx } from '@/lib/cx';
+import type { TitleBadge } from './status-badge';
 
-const chars = (text: string) => ({ '--chars': Math.max([...text].length, 1) }) as CSSProperties;
+const chars = (text: string, extra = 0) => ({ '--chars': Math.max([...text].length + extra, 1) }) as CSSProperties;
 
 const titles = {
 	// homes: display size, down to the size of a page title
@@ -15,13 +16,22 @@ const titles = {
 	page: '[--fit-box:calc(2*var(--fit-leading)*var(--text-lg))] [--fit-leading:1.15] [--fit-min:var(--text-lg)] [--fit-size:var(--text-2xl)] tracking-tight',
 };
 
-/** `after`: shown at the end of the title's last line (a page's publishing status). */
-export function FitTitle({ text, size = 'page', className, after }: { text: string; size?: keyof typeof titles; className?: string; after?: ReactNode }) {
+/**
+ * `badge`: shown at the end of the title's last line (a page's publishing status). Its label counts into
+ * the title's length, so a long title with a badge still fits its box, and a hidden ", " before it keeps
+ * the heading's name readable ("Sourdough, Draft").
+ */
+export function FitTitle({ text, size = 'page', className, badge }: { text: string; size?: keyof typeof titles; className?: string; badge?: TitleBadge }) {
 	return (
 		<div className={cx('@container', className)}>
-			<h1 className={cx('fit-rows font-semibold text-balance', titles[size])} style={chars(text)}>
+			<h1 className={cx('fit-rows font-semibold text-balance', titles[size])} style={chars(text, badge ? [...badge.label].length : 0)}>
 				{text}
-				{after}
+				{badge && (
+					<>
+						<span className="sr-only">, </span>
+						{badge.node}
+					</>
+				)}
 			</h1>
 		</div>
 	);
