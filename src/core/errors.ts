@@ -34,8 +34,6 @@ export type ErrorCode =
 	| 'plugin-setup'
 	| 'website-node-only'
 	| 'website-supabase'
-	| 'website-dev-build'
-	| 'website-dev-mobile'
 	| 'website-host'
 	| 'website-lookup'
 	| 'website-no-note'
@@ -239,13 +237,13 @@ export class LogWriteError extends CmsError {
 
 /** The website preview can't start: what is missing, and where to set it. */
 export class WebsiteSetupError extends CmsError {
-	readonly code: 'website-node-only' | 'website-supabase' | 'website-dev-build' | 'website-dev-mobile';
+	readonly code: 'website-node-only' | 'website-supabase';
 
 	/**
 	 * `node-only`: a step that needs Node's modules (the local server and the computer's cache folder,
 	 * src/adapters/node.ts) was reached outside the desktop app; `detail` names the module.
 	 */
-	constructor(reason: 'node-only' | 'supabase' | 'dev-build' | 'dev-mobile', detail = '') {
+	constructor(reason: 'node-only' | 'supabase', detail = '') {
 		const messages = {
 			'node-only': [
 				`Node's ${detail === '' ? 'modules are' : `module ${detail} is`} only in the desktop app: the local website server and its cache folder can't be used here.`,
@@ -255,17 +253,9 @@ export class WebsiteSetupError extends CmsError {
 				`SupaBase Jump has no ${detail === '' ? 'Supabase URL, publishable key or vault ID' : detail}.`,
 				'The website reads from the Supabase project SupaBase Jump syncs with. Install SupaBase Jump and finish its setup first.',
 			],
-			'dev-build': [
-				`The website is not built in ${detail}.`,
-				'This development build of osBase CMS shows the local website build: run npm run build in the app folder first.',
-			],
-			'dev-mobile': [
-				`The development website is not in ${detail}.`,
-				'This development build of osBase CMS takes the website from its website-dev folder on a phone or tablet: on the computer, run scripts/session.sh (or node scripts/dev-vault.mjs website-dev), let SupaBase Jump sync, then try again.',
-			],
 		} as const;
 		super(messages[reason][0], messages[reason][1], { reason, detail });
-		this.code = ({ 'node-only': 'website-node-only', supabase: 'website-supabase', 'dev-build': 'website-dev-build', 'dev-mobile': 'website-dev-mobile' } as const)[reason];
+		this.code = ({ 'node-only': 'website-node-only', supabase: 'website-supabase' } as const)[reason];
 	}
 }
 

@@ -1,7 +1,10 @@
 /**
- * Getting the website build: a development build on desktop uses its checkout's `app/dist`, on a phone
- * the copy in the plugin's `website-dev/` folder (scripts/dev-vault.mjs puts it there, SupaBase Jump
- * syncs it), copied into the app's cache under a stamp with its content hash; a release
+ * Getting the website build. A development build takes the first that exists: its checkout's
+ * `app/dist` (on the computer it was built on), the copy in the plugin's `website-dev/` folder
+ * (scripts/dev-vault.mjs puts it there, SupaBase Jump syncs it to every device), copied into the
+ * store under a stamp with its content hash, and else the release download, like a release build. So
+ * a development build synced to another device still shows the website, and no message ever asks the
+ * user to build anything. A release
  * downloads `website-<version>.zip` of its own version from the release of the app osBase CMS delivers
  * (DEFAULT_RELEASE_REPO) or of the custom app's repository (website.app, appRepo) (requestUrl), checks
  * its SHA-256 (the hash written into main.js for the delivered app, else the release's `.sha256` file),
@@ -12,7 +15,7 @@
  */
 import { requestUrl } from 'obsidian';
 import type { BuildStore } from '../../adapters/website-host';
-import { WebsiteBuildError, WebsiteSetupError } from '../../core/errors';
+import { WebsiteBuildError } from '../../core/errors';
 import { DEFAULT_RELEASE_REPO } from '../../core/settings/defaults';
 import { checksumUrl, parseChecksum, parseStamp, toHex, unpackZip, type WebsiteStamp, zipUrl } from '../../core/website/release';
 import { logger } from '../../log/logger';
@@ -58,18 +61,15 @@ async function filesHash(files: ReadonlyMap<string, Uint8Array>): Promise<string
 }
 
 /**
- * A development build on a phone or tablet: the website from the plugin's website-dev/ folder, copied
- * into the store unless the copy there has the same content hash; a store in the plugin's folder
- * (no Capacitor) uses website-dev/ itself. Then it is served like a release build.
+ * A development build's website from the plugin's website-dev/ folder, copied into the store unless
+ * the copy there has the same content hash; a store in the plugin's folder (no Capacitor) uses
+ * website-dev/ itself. Then it is served like a release build. Null when website-dev/ has no website.
  */
-async function prepareDev(req: BuildRequest, dev: DevWebsite): Promise<string> {
+async function prepareDev(req: BuildRequest, dev: DevWebsite): Promise<string | null> {
 	const { store } = req;
-	if (store.where === 'vault') {
-		if (!(await store.hasIndex(dev.folder))) throw new WebsiteSetupError('dev-mobile', dev.folder);
-		return dev.folder;
-	}
+	if (store.where === 'vault') return (await store.hasIndex(dev.folder)) ? dev.folder : null;
 	const files = await dev.read();
-	if (files === null) throw new WebsiteSetupError('dev-mobile', dev.folder);
+	if (files === null) return null;
 	const sha256 = await filesHash(files);
 	const dir = store.folder(req.repo, DEV_VERSION);
 	const stamp = parseStamp(await store.readText(`${dir}/${STAMP}`));
@@ -110,17 +110,24 @@ function current(stamp: WebsiteStamp | null, req: BuildRequest): boolean {
 
 /**
  * The folder (in the request's store) of the website build, downloaded first if needed. Throws
- * WebsiteSetupError (no build in a development checkout), WebsiteBuildError, WebsiteHostError.
+ * WebsiteBuildError, WebsiteHostError.
  */
 export async function prepareBuild(req: BuildRequest): Promise<string> {
 	const { store } = req;
-	// a development build's app/dist is a folder of the computer it was built on
-	if (req.info.devDist !== '' && store.where === 'disk') {
-		if (!(await store.hasIndex(req.info.devDist))) throw new WebsiteSetupError('dev-build', req.info.devDist);
-		log.debug('Development build: the website comes from {dir}.', { dir: req.info.devDist });
-		return req.info.devDist;
+	if (req.info.devDist !== '') {
+		// a development build's app/dist is a folder of the computer it was built on
+		if (store.where === 'disk' && (await store.hasIndex(req.info.devDist))) {
+			log.debug('Development build: the website comes from {dir}.', { dir: req.info.devDist });
+			return req.info.devDist;
+		}
+		const dev = req.dev === undefined ? null : await prepareDev(req, req.dev);
+		if (dev !== null) return dev;
+		log.debug('Development build: no website in {dist} or {folder}, so the release {version} is used.', {
+			dist: req.info.devDist,
+			folder: req.dev?.folder ?? '(none)',
+			version: req.version,
+		});
 	}
-	if (req.info.devDist !== '') return prepareDev(req, req.dev ?? { folder: '(no folder)', read: async () => null });
 	const dir = store.folder(req.repo, req.version);
 	if (current(parseStamp(await store.readText(`${dir}/${STAMP}`)), req) && (await store.hasIndex(dir))) {
 		await markUsed(store, dir);

@@ -1,6 +1,8 @@
 import esbuild from 'esbuild';
 import process from 'process';
 import { builtinModules } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const banner = `/*
@@ -20,6 +22,19 @@ if (websiteSha256 !== '' && !/^[0-9a-f]{64}$/.test(websiteSha256)) {
 	process.exit(1);
 }
 const websiteDevDist = websiteSha256 === '' ? fileURLToPath(new URL('./app/dist', import.meta.url)) : '';
+
+// The commit the settings show next to the version (src/core/version.ts): the short hash of HEAD, or
+// '' when HEAD carries the tag of manifest.json's version (the release users get) or git is not there.
+function pluginCommit() {
+	const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+	try {
+		const version = JSON.parse(readFileSync(new URL('./manifest.json', import.meta.url), 'utf8')).version;
+		if (git('tag', '--points-at', 'HEAD').split('\n').includes(version)) return '';
+		return git('rev-parse', '--short', 'HEAD');
+	} catch {
+		return '';
+	}
+}
 
 const context = await esbuild.context({
 	banner: {
@@ -51,7 +66,11 @@ const context = await esbuild.context({
 	outfile: 'main.js',
 	// the setup SQL (supabase/versions/cms.vN.sql) and cms.down.sql are bundled as text: one source for the plugin and the tests
 	loader: { '.sql': 'text' },
-	define: { __WEBSITE_SHA256__: JSON.stringify(websiteSha256), __WEBSITE_DEV_DIST__: JSON.stringify(websiteDevDist) },
+	define: {
+		__WEBSITE_SHA256__: JSON.stringify(websiteSha256),
+		__WEBSITE_DEV_DIST__: JSON.stringify(websiteDevDist),
+		__PLUGIN_COMMIT__: JSON.stringify(pluginCommit()),
+	},
 	minify: prod,
 });
 

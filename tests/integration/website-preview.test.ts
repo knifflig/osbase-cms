@@ -342,11 +342,11 @@ describe('the build on a phone or tablet', () => {
 		const a = app.vault.adapter;
 		const dev = `${MANIFEST.dir}/website-dev`;
 		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '/home/dev/app/dist' }, undefined, undefined, undefined, probeOk);
-		// not synced yet: says what to run
+		// not synced yet: the release of its version (here: not reachable), never a build command
 		const missing = await plugin.website.source().catch((e: unknown) => e);
-		expect(missing).toMatchObject({ code: 'website-dev-mobile', context: { detail: dev } });
-		expect((missing as { userMessage: string }).userMessage).toContain('scripts/session.sh');
-		expect(requested).toEqual([]);
+		expect(missing).toMatchObject({ code: 'website-download' });
+		expect(requested.length).toBeGreaterThan(0);
+		requested.length = 0;
 		for (const f of [dev, `${dev}/assets`]) await a.mkdir(f);
 		await a.write(`${dev}/index.html`, '<html><head><title>Dev</title></head></html>');
 		await a.writeBinary(`${dev}/assets/a.js`, new TextEncoder().encode('a1').buffer);
@@ -372,7 +372,7 @@ describe('the build on a phone or tablet', () => {
 		const plain = (await plugin.website.source())!;
 		expect(await blobText(plain.base)).toContain(`<base href="app://local/vault/${dev}/" />`);
 		await a.rmdir(dev, true);
-		await expect(plugin.website.source()).rejects.toMatchObject({ code: 'website-dev-mobile' });
+		await expect(plugin.website.source()).rejects.toMatchObject({ code: 'website-download' });
 		// a folder that can't be read: a typed error
 		(globalThis as { Capacitor?: unknown }).Capacitor = undefined;
 		await a.mkdir(dev);

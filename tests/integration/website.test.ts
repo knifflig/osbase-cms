@@ -274,13 +274,29 @@ describe('getting the build', () => {
 		expect(() => websiteCacheDir(DEFAULT_RELEASE_REPO, VERSION)).toThrow(WebsiteSetupError);
 	});
 
-	test("a development build uses the checkout's app/dist, and says how to build it when missing", async ({ app }) => {
+	test("a development build uses the checkout's app/dist, then website-dev/, then the release: never a build command", async () => {
 		const dir = dist();
 		expect(await prepareBuild({ ...req(DEFAULT_RELEASE_REPO, ''), info: { sha256: '', devDist: dir } })).toBe(dir);
-		const err = await prepareBuild({ ...req(DEFAULT_RELEASE_REPO, ''), info: { sha256: '', devDist: path.join(tmp, 'none') } }).catch((e: unknown) => e);
-		expect(err).toMatchObject({ code: 'website-dev-build' });
-		expect((err as WebsiteSetupError).userMessage).toContain('npm run build');
 		expect(requested).toEqual([]);
+		// synced to another computer: its app/dist is not there, website-dev/ is
+		const files = new Map([['index.html', new TextEncoder().encode('<title>Dev</title>')]]);
+		const elsewhere = { ...req(DEFAULT_RELEASE_REPO, ''), info: { sha256: '', devDist: path.join(tmp, 'none') } };
+		const fromDev = await prepareBuild({ ...elsewhere, dev: { folder: '.obsidian/plugins/osbase-cms/website-dev', read: async () => files } });
+		expect(fs.readFileSync(path.join(fromDev, 'index.html'), 'utf8')).toBe('<title>Dev</title>');
+		expect(requested).toEqual([]);
+		// neither: the release of its version, checked against the release's .sha256 file
+		const zip = zipBytes();
+		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: zip });
+		responses.set(checksumUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: `${sha(zip)}  website-${VERSION}.zip` });
+		const released = await prepareBuild({ ...elsewhere, dev: { folder: 'w', read: async () => null } });
+		expect(released).toBe(cacheOf(DEFAULT_RELEASE_REPO, VERSION));
+		expect(requested).toEqual([checksumUrl(DEFAULT_RELEASE_REPO, VERSION), zipUrl(DEFAULT_RELEASE_REPO, VERSION)]);
+	});
+
+	test('no website setup message asks the user to build or run anything', () => {
+		for (const e of [new WebsiteSetupError('node-only', 'fs'), new WebsiteSetupError('supabase')]) {
+			expect(e.userMessage).not.toMatch(/npm|scripts\/|app\/dist|session\.sh/);
+		}
 	});
 
 	test('outside esbuild there is no build information', () => {

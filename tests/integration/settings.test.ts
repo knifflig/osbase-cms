@@ -260,7 +260,7 @@ describe('features', () => {
 	test('the Features page comes after Collections and lists every feature; Vault and Optional plugins are gone', async ({ plugin }) => {
 		const tab = tabOf(plugin);
 		const top = tab.getSettingDefinitions().map((i) => (i as { name?: string; heading?: string }).name ?? (i as { heading?: string }).heading);
-		expect(top).toEqual(['Sync plugin', 'Website', 'Pages', 'Content bases', 'Collections', 'Features', 'Logging']);
+		expect(top).toEqual(['osBase CMS', 'Sync plugin', 'Website', 'Pages', 'Content bases', 'Collections', 'Features', 'Logging']);
 		const features = find(tab, 'Features');
 		expect(value(features['displayValue'])).toBe('7 of 8 on');
 		const entries = all([features as SettingDefinitionItem]).filter((i) => i['type'] === 'page' && i !== features);

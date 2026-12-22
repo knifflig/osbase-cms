@@ -20,6 +20,8 @@ import { cleanFolder } from '../../core/location/paths';
 import { THEME_COLORS, type ThemeColor } from '../../core/settings/theme';
 import type { ListName } from '../../core/settings/types';
 import { logger } from '../../log/logger';
+import { versionText } from '../../core/version';
+import { PLUGIN_COMMIT } from '../../features/website/build-info';
 import type OsbaseCmsPlugin from '../../main';
 import { runAction } from '../action';
 import { confirmAction } from '../modals/confirm';
@@ -263,6 +265,11 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 	// --- definitions ------------------------------------------------------------------------
 
 	getSettingDefinitions(): SettingDefinitionItem[] {
-		return [syncPage(this), sitePage(this), pagesPage(this), contentPage(this), collectionsPage(this), featuresPage(this), loggingPage(this)];
+		const about: SettingDefinitionItem = {
+			type: 'group',
+			heading: 'osBase CMS',
+			items: [{ name: versionText(this.plugin.manifest.version, PLUGIN_COMMIT) }],
+		};
+		return [about, syncPage(this), sitePage(this), pagesPage(this), contentPage(this), collectionsPage(this), featuresPage(this), loggingPage(this)];
 	}
 }
