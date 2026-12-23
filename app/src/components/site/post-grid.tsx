@@ -10,9 +10,8 @@ const grid = 'grid gap-x-(--grid-gap) gap-y-12 sm:grid-cols-2 lg:grid-cols-3';
 export function PostGrid({ cards, step, headingLevel = 2, lead = false }: { cards: readonly Card[]; step?: number; headingLevel?: 2 | 3; lead?: boolean }) {
 	const t = useTranslations('Listing');
 	if (!cards.length) return null;
-	// when some cards have an image, the others get an empty frame, so titles line up across a row
-	const frame = cards.some((c) => c.image);
-	const items = cards.map((c, i) => <PostCard key={c.path} card={c} headingLevel={headingLevel} frame={frame} lead={lead && i === 0} />);
+	// a card without an image shows its text only: no empty frame (titles in a row may start at different heights)
+	const items = cards.map((c, i) => <PostCard key={c.path} card={c} headingLevel={headingLevel} lead={lead && i === 0} />);
 	if (step && cards.length > step)
 		return (
 			<ShowMore step={step} label={t('showMore')} className={grid}>
