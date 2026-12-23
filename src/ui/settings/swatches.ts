@@ -80,7 +80,7 @@ export function hasAlpha(value: string): boolean {
 	return /^#([0-9a-f]{4}|[0-9a-f]{8})$/i.test(value.trim());
 }
 
-export const CODE_DESC = 'Any hex code (#rgb, #rgba, #rrggbb, #rrggbbaa) or CSS colour, e.g. rgb(11 95 138) or light-dark(#ffffff, #111111) for light and dark mode. The picker fills in a hex code.';
+export const CODE_DESC = 'Any hex code (#rgb, #rgba, #rrggbb, #rrggbbaa) or CSS colour, for example rgb(11 95 138) or light-dark(#ffffff, #111111) for light and dark mode. The picker fills in a hex code.';
 export const CODE_INVALID = 'Enter a hex code like #8c3b19 or another CSS colour (no url() or image).';
 /** For a colour the picker can't show (light-dark(), var(), rgb(), a name): the picker shows NEUTRAL until it is used. */
 export const NOT_HEX = 'Not a hex code: change it here to replace it.';

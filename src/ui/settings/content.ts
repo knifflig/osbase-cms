@@ -26,7 +26,7 @@ function basePage(tab: OsbaseCmsSettingTab, b: ContentBase, i: number): SettingD
 		items: [
 			{ name: 'Name', control: { type: 'text', key: `content.bases.${i}.name`, disabled: def, validate: (v) => nameProblem(v, taken()) ?? undefined } },
 			{ name: 'Folder', desc: "Where this base's notes live, inside the content folder. Changing it moves the folder.", control: { type: 'text', key: `content.bases.${i}.folder` } },
-			{ name: 'Address prefix', desc: 'The start of every address in this base, e.g. posts in /posts/hello.', control: { type: 'text', key: `content.bases.${i}.route` } },
+			{ name: 'Address prefix', desc: 'The start of every address in this base, for example posts in /posts/hello.', control: { type: 'text', key: `content.bases.${i}.route` } },
 			{ name: 'Attachments folder', desc: "Where new images and other files of this base's notes go, inside its folder. Notes here are not published. Changing it moves the folder.", control: { type: 'text', key: `content.bases.${i}.attachments`, placeholder: '_attachments' } },
 			...nameRows(tab, `content.bases.${i}`),
 			linkPropertyList(tab, `content.bases.${i}.properties`, b.properties, 'baseProperty'),

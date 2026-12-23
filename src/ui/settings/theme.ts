@@ -79,7 +79,7 @@ export function themePage(tab: OsbaseCmsSettingTab): SettingDefinitionPage {
 					{
 						name: 'Corner radius',
 						desc: "A length like 6px or 0.5rem; empty keeps the preset's.",
-						control: { type: 'text', key: 'theme.radius', placeholder: '0.375rem', validate: (v: string) => (v.trim() === '' || themeLength(v) !== '' ? undefined : 'Enter a length in px, rem or em, e.g. 6px.') },
+						control: { type: 'text', key: 'theme.radius', placeholder: '0.375rem', validate: (v: string) => (v.trim() === '' || themeLength(v) !== '' ? undefined : 'Enter a length in px, rem or em, for example 6px.') },
 					},
 					colorsPage(tab),
 					fontsPage(tab),

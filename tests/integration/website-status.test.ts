@@ -196,7 +196,7 @@ describe('the setup helper', () => {
 		await click(view, 'Open SupaBase Jump settings');
 		expect(tabs).toEqual(['open', 'supabase-jump']);
 		const steps: Array<[Record<string, unknown>, string]> = [
-			[{ supabaseUrl: 'https://abc.supabase.co' }, "Add your project's publishable key"],
+			[{ supabaseUrl: 'https://abc.supabase.co' }, "Add your project's Anon key"],
 			[{ supabaseUrl: 'https://abc.supabase.co', supabaseAnonKey: 'k' }, 'so this vault gets its vault ID'],
 			[{ supabaseUrl: 'https://abc.supabase.co', supabaseAnonKey: 'k', vaultId: 'Crumb & Co', syncConfigFolder: false }, 'turn on Sync settings, themes and plugins'],
 			[{ supabaseUrl: 'https://abc.supabase.co', supabaseAnonKey: 'k', vaultId: 'Crumb & Co' }, 'Sign in to SupaBase Jump.'],
@@ -420,7 +420,7 @@ describe('not on the website', () => {
 			['content/recipes/bread.md', {}, "This note's folder isn't a content base or collection yet", 'Open CMS settings'],
 			['collections/tools/oven.md', {}, 'The entries of this collection have no page of their own.', 'Open CMS settings'],
 			['collections/media/photo.md', {}, 'The entries of this collection have no page of their own.', null],
-			['pages/about.md', {}, "This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only editors see it.", 'Check again'],
+			['pages/about.md', {}, "This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only you, the owner, see it.", 'Check again'],
 			['pages/later.md', { draft: false, date: '2999-01-05' }, `SupaBase Jump may still be syncing it. Visitors see it from ${formatDay('2999-01-05')}.`, 'Check again'],
 			['pages/gone.md', { draft: false, expires: '2001-01-05 10:00' }, `SupaBase Jump may still be syncing it. Visitors stopped seeing it on ${formatDay('2001-01-05 10:00')}.`, 'Check again'],
 			['content/posts/undated.md', {}, 'Something in this note keeps it off the website.', 'Show issues'],
@@ -494,7 +494,7 @@ describe('the status pages stay right when things go wrong', () => {
 		expect(frame(view)?.src).toMatch(/#\/en\/about&cms=/);
 		await view.follow((await app.note('pages/new.md', { draft: true })).path);
 		expect(frame(view)?.isShown()).toBe(false);
-		expect(text(view)).toContain("This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only editors see it.");
+		expect(text(view)).toContain("This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only you, the owner, see it.");
 		expect(button(view, 'Check again')?.cls).toBe(CTA);
 		expect(button(view, 'Show the draft')).toBeNull();
 		// synced meanwhile

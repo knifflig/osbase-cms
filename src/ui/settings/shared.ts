@@ -87,7 +87,7 @@ export function linkPropertyList(tab: OsbaseCmsSettingTab, key: string, props: L
 		addItem: {
 			name: 'Add property',
 			action: () =>
-				new NameModal(tab.app, 'New property', 'The property name in the notes, e.g. audience.', props.map((p) => p.name), (name) => {
+				new NameModal(tab.app, 'New property', 'The property name in the notes, for example audience.', props.map((p) => p.name), (name) => {
 					const collection = options[name] ?? Object.keys(options)[0] ?? '';
 					props.push({ name, collection, type: 'single' });
 					tab.changed();

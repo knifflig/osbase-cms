@@ -98,7 +98,7 @@ export const UNREACHABLE_TEXT = "Your Supabase project didn't answer. Check your
 
 const HINT_TEXT: Record<SetupHint, string> = {
 	'no-url': "Add your project's URL in SupaBase Jump's settings.",
-	'no-key': "Add your project's publishable key in SupaBase Jump's settings.",
+	'no-key': "Add your project's Anon key in SupaBase Jump's settings.",
 	'no-vault-id': "Finish SupaBase Jump's setup, so this vault gets its vault ID.",
 	'sync-off': "In SupaBase Jump's settings, turn on Sync settings, themes and plugins. Your website reads its settings from there.",
 	'signed-out': 'Sign in to SupaBase Jump.',
@@ -223,7 +223,7 @@ function stateClause({ state, date }: Pick<Absence, 'state' | 'date'>): string {
 	const day = date === null ? '' : formatDay(date);
 	switch (state) {
 		case 'draft':
-			return " It's a draft, so only editors see it.";
+			return " It's a draft, so only you, the owner, see it.";
 		case 'scheduled':
 			return ` Visitors see it from ${day}.`;
 		case 'expired':

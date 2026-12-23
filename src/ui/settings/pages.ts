@@ -112,7 +112,7 @@ function signInPage(tab: OsbaseCmsSettingTab, m: Menu, i: number, j: number): Se
 		items: [
 			{
 				name: 'Hide',
-				desc: `Leaves the Sign in button out of the menu ${m.key}. Readers can still sign in wherever another menu shows it. Drag the item in the list to choose where it appears.`,
+				desc: `Leaves the Sign in button out of the menu ${m.key}. Visitors can still sign in wherever another menu shows it. Drag the item in the list to choose where it appears.`,
 				aliases: ['sign in', 'login', 'account'],
 				control: { type: 'toggle', key: `menus.${i}.items.${j}.hidden` },
 			},
@@ -248,7 +248,7 @@ export function pagesPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 			{ name: 'Attachments folder', desc: "Where new images and other files of your pages go, inside the pages folder. Notes here don't become pages. Changing it moves the folder.", control: { type: 'text', key: 'pages.attachments', placeholder: '_attachments' } },
 			{
 				name: 'Show page titles',
-				desc: 'Off: each page writes its own heading, e.g. # About us. On: the website shows the title above the text.',
+				desc: 'Off: each page writes its own heading, for example # About us. On: the website shows the title above the text.',
 				aliases: ['title', 'heading'],
 				control: { type: 'toggle', key: 'pages.showTitles' },
 			},
@@ -268,7 +268,7 @@ export function pagesPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 				addItem: {
 					name: 'Add menu',
 					action: () =>
-						new NameModal(tab.app, 'New menu', 'The name your website uses to show the menu, e.g. sidebar.', s.menus.map((m) => m.key), (key) => {
+						new NameModal(tab.app, 'New menu', 'The name your website uses to show the menu, for example sidebar.', s.menus.map((m) => m.key), (key) => {
 							plugin.settings.menus.push(newMenu(key));
 							tab.changed();
 						}).open(),

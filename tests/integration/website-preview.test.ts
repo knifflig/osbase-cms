@@ -724,7 +724,7 @@ describe('Show on website', () => {
 		await settle();
 		expect(frame.isShown()).toBe(false);
 		// signed in, a synced draft has its address: one without is not synced yet, its draft only a clause
-		expect(text(view!)).toContain("This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only editors see it.");
+		expect(text(view!)).toContain("This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only you, the owner, see it.");
 		expect(view!.getDisplayText()).toBe('unknown');
 		expect(view!.getState()).toEqual({ file: 'content/posts/unknown.md', address: null, beside: true });
 		// the command again: the same split, revealed, the frame shown again

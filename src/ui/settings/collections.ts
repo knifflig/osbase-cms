@@ -39,7 +39,7 @@ function collectionPage(tab: OsbaseCmsSettingTab, c: Collection, i: number, mess
 			{ name: 'Name', desc: isMedia ? 'Media notes describe your images and other files with alternative text, a caption and a credit.' : undefined, control: { type: 'text', key: `collections.items.${i}.name`, disabled: def, validate: (v) => nameProblem(v, taken()) ?? undefined } },
 			{ name: 'Folder', desc: "Where this collection's entries live, inside the collections folder. Changing it moves the folder.", control: { type: 'text', key: `collections.items.${i}.folder` } },
 			{ name: 'Entries get their own pages', desc: 'For example, a page per author that lists their posts.', visible: !isMedia, control: { type: 'toggle', key: `collections.items.${i}.public` } },
-			{ name: 'Address prefix', desc: "The start of each entry page's address, e.g. authors in /authors/jane.", visible: () => !isMedia && live()?.public === true, control: { type: 'text', key: `collections.items.${i}.route` } },
+			{ name: 'Address prefix', desc: "The start of each entry page's address, for example authors in /authors/jane.", visible: () => !isMedia && live()?.public === true, control: { type: 'text', key: `collections.items.${i}.route` } },
 			{ name: 'Attachments folder', desc: "Where new images and other files of this collection's entries go, inside its folder. Notes here are not published. Changing it moves the folder.", control: { type: 'text', key: `collections.items.${i}.attachments`, placeholder: '_attachments' } },
 			{ name: 'Entries can nest', desc: 'Entries can sit below other entries with the up property, like subcategories.', visible: !isMedia, control: { type: 'toggle', key: `collections.items.${i}.nested` } },
 			...(isMedia ? [] : nameRows(tab, `collections.items.${i}`)),
@@ -67,7 +67,7 @@ function collectionPage(tab: OsbaseCmsSettingTab, c: Collection, i: number, mess
 				addItem: {
 					name: 'Add property',
 					action: () =>
-						new NameModal(tab.app, 'New property', 'The property name in the entries, e.g. website.', c.properties.map((p) => p.name), (name) => {
+						new NameModal(tab.app, 'New property', 'The property name in the entries, for example website.', c.properties.map((p) => p.name), (name) => {
 							c.properties.push({ name, type: 'text' });
 							tab.changed();
 						}, BUILTIN).open(),
