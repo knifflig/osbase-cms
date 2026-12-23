@@ -1,0 +1,81 @@
+name: Website
+
+# Publishes the project website (https://knifflig.github.io/osbase-cms) from the plugin's own website app
+# (app/): builds it, renders every public page of the docs site from the CMS into a folder
+# (app/scripts/publish.mjs: a snapshot page per address for readers without JavaScript, copies of the
+# images, sitemap, feeds) and commits that folder to the orphan branch gh-pages, which GitHub Pages
+# serves ("Deploy from a branch"). Readers with JavaScript always see the current content from the CMS.
+# The repository variables name the CMS: DOCS_SUPABASE_URL, DOCS_SUPABASE_PUBLISHABLE_KEY (the public
+# key) and DOCS_CMS_SITE. Run by hand only (Actions → Website → Run workflow); `ref` names the branch,
+# tag or commit to build the app from (default main).
+
+on:
+    workflow_dispatch:
+        inputs:
+            ref:
+                description: Branch, tag or commit to build the website app from
+                type: string
+                default: main
+
+permissions:
+    contents: read
+
+# one publish at a time; a newer run waits instead of cancelling one in progress
+concurrency:
+    group: pages
+    cancel-in-progress: false
+
+jobs:
+    not-configured:
+        if: vars.DOCS_SUPABASE_URL == '' || vars.DOCS_SUPABASE_PUBLISHABLE_KEY == '' || vars.DOCS_CMS_SITE == ''
+        runs-on: ubuntu-latest
+        steps:
+            - run: |
+                  echo "::notice::Website not published. Set the repository variables DOCS_SUPABASE_URL, DOCS_SUPABASE_PUBLISHABLE_KEY and DOCS_CMS_SITE."
+
+    publish:
+        if: vars.DOCS_SUPABASE_URL != '' && vars.DOCS_SUPABASE_PUBLISHABLE_KEY != '' && vars.DOCS_CMS_SITE != ''
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        defaults:
+            run:
+                working-directory: app
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  ref: ${{ inputs.ref || 'main' }}
+            - uses: actions/setup-node@v6
+              with:
+                  node-version-file: app/.nvmrc
+                  cache: 'npm'
+                  cache-dependency-path: app/package-lock.json
+            - run: npm ci
+            - run: npm run build
+            - name: Publish from the CMS
+              env:
+                  PUBLISH_SUPABASE_URL: ${{ vars.DOCS_SUPABASE_URL }}
+                  PUBLISH_SUPABASE_KEY: ${{ vars.DOCS_SUPABASE_PUBLISHABLE_KEY }}
+                  PUBLISH_CMS_SITE: ${{ vars.DOCS_CMS_SITE }}
+              run: node scripts/publish.mjs "$RUNNER_TEMP/site"
+            - name: Commit to gh-pages (only when something changed)
+              env:
+                  REF: ${{ inputs.ref || 'main' }}
+              run: |
+                  pages="$RUNNER_TEMP/pages"
+                  git config --global user.name 'github-actions[bot]'
+                  git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+                  if git fetch --depth 1 origin gh-pages; then
+                    git worktree add -B gh-pages "$pages" FETCH_HEAD
+                  else
+                    git worktree add --orphan -b gh-pages "$pages"
+                  fi
+                  find "$pages" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+                  cp -a "$RUNNER_TEMP/site/." "$pages/"
+                  git -C "$pages" add -A
+                  if git -C "$pages" diff --cached --quiet; then
+                    echo "::notice::The website is unchanged: nothing committed."
+                    exit 0
+                  fi
+                  git -C "$pages" commit -q -m "Website from $REF ($(git rev-parse --short HEAD))"
+                  git -C "$pages" push origin gh-pages
