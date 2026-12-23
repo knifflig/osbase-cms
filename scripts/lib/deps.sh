@@ -5,8 +5,10 @@
 # this checkout's source.
 #   ensure_deps          npm ci (when needed) and `npm run build` of the plugin
 #   ensure_app           npm ci (when needed) and `npm run build` of the website app (app/ → app/dist)
-#   ensure_docs          docs/scripts/setup.sh: the website's dependencies and the pinned Coder CLI
-# Both expect the checkout's root as the working directory and a `say` function.
+#   ensure_coder         the Coder CLI for the stacks (scripts/coder runs it): the one on PATH if it matches
+#                        CODER_VERSION (the server's), else a pinned, checksum-verified download into
+#                        .setup-state/bin; the choice is kept in .setup-state/coder-bin
+# All expect the checkout's root as the working directory and a `say` function.
 
 ensure_deps() {
   local state=.setup-state lock
@@ -33,7 +35,51 @@ ensure_app() {
   (cd app && npm run build) > "$state/app-build.log" 2>&1 || { tail -20 "$state/app-build.log"; return 1; }
 }
 
-ensure_docs() {
-  [ -f docs/scripts/setup.sh ] || return 0
-  bash docs/scripts/setup.sh > .setup-state/docs-setup.log 2>&1 || { tail -5 .setup-state/docs-setup.log; return 1; }
+# the zehe-gbr Coder's version: the CLI must match the server (major.minor)
+CODER_VERSION=${CODER_VERSION:-2.40.1}
+
+_coder_matches() { "$1" version 2> /dev/null | head -1 | grep -q "v${CODER_VERSION%.*}\."; }
+
+# the release archive of CODER_VERSION for this machine from GitHub, checked against the release's checksums
+_install_coder() {
+  local state=.setup-state os arch ext asset base tmp sum got
+  os=$(uname -s | tr '[:upper:]' '[:lower:]')
+  case "$(uname -m)" in
+    x86_64 | amd64) arch=amd64 ;;
+    arm64 | aarch64) arch=arm64 ;;
+    *) say "no Coder CLI for $(uname -m)"; return 1 ;;
+  esac
+  ext=tar.gz
+  [ "$os" = darwin ] && ext=zip
+  asset="coder_${CODER_VERSION}_${os}_${arch}.$ext"
+  base="https://github.com/coder/coder/releases/download/v$CODER_VERSION"
+  tmp=$(mktemp -d)
+  if ! curl -fsSL -o "$tmp/$asset" "$base/$asset" ||
+    ! curl -fsSL -o "$tmp/checksums.txt" "$base/coder_${CODER_VERSION}_checksums.txt"; then
+    rm -rf "$tmp"
+    return 1
+  fi
+  sum=$(grep " $asset\$" "$tmp/checksums.txt" | cut -d' ' -f1)
+  if command -v sha256sum > /dev/null; then got=$(sha256sum "$tmp/$asset" | cut -d' ' -f1); else got=$(shasum -a 256 "$tmp/$asset" | cut -d' ' -f1); fi
+  [ -n "$sum" ] && [ "$sum" = "$got" ] || { say "checksum mismatch for $asset: not installed"; rm -rf "$tmp"; return 1; }
+  # the archives hold the binary as "coder" (zip) or "./coder" (tar): unpack all, keep the binary
+  mkdir -p "$tmp/x" "$state/bin"
+  if [ "$ext" = zip ]; then unzip -q "$tmp/$asset" -d "$tmp/x"; else tar -xzf "$tmp/$asset" -C "$tmp/x"; fi
+  install -m 755 "$tmp/x/coder" "$state/bin/coder"
+  rm -rf "$tmp"
+}
+
+ensure_coder() {
+  local state=.setup-state bin
+  mkdir -p "$state"
+  bin=$(cat "$state/coder-bin" 2> /dev/null || true)
+  [ -n "$bin" ] && _coder_matches "$bin" && return 0
+  bin=""
+  if command -v coder > /dev/null && _coder_matches "$(command -v coder)"; then
+    bin=$(command -v coder)
+  elif _coder_matches "$PWD/$state/bin/coder" || { say "installing the Coder CLI $CODER_VERSION"; _install_coder; }; then
+    bin="$PWD/$state/bin/coder"
+  fi
+  printf '%s' "$bin" > "$state/coder-bin"
+  [ -n "$bin" ] || { say "could not install the Coder CLI $CODER_VERSION: no stack in this session"; return 1; }
 }

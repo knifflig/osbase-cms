@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests scripts/setup.sh offline: npm, curl (the stack's admin API), the Coder CLI, the website's setup
-# and scripts/session.sh are stand-ins that record how they were called.
+# Tests scripts/setup.sh offline: npm, curl (the stack's admin API and the Coder CLI's release download),
+# the Coder CLI and scripts/session.sh are stand-ins that record how they were called.
 # Run: scripts/tests/test-setup.sh
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -8,7 +8,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 repo=$tmp/repo
-mkdir -p "$repo/scripts/lib" "$repo/docs/scripts" "$repo/supabase/fixtures" "$repo/supabase/versions" "$tmp/bin"
+mkdir -p "$repo/scripts/lib" "$repo/supabase/fixtures" "$repo/supabase/versions" "$tmp/bin"
 cp "$root/scripts/setup.sh" "$repo/scripts/"
 cp "$root/scripts/lib/env.sh" "$root/scripts/lib/deps.sh" "$repo/scripts/lib/"
 echo '{}' > "$repo/package-lock.json"
@@ -38,9 +38,30 @@ cat > "$tmp/bin/npm" << EOF
 echo "npm \$*" >> "$calls"
 [ "\$1" != ci ] || mkdir -p node_modules
 EOF
-# the stack's database: empty until the setup SQL ran (marker files), the user exists after the first run
+# the Coder CLI's release: an archive with a stand-in binary of the pinned version, and its checksums
+coder_version=$(grep -oE '^CODER_VERSION=.*:-[0-9.]+' "$root/scripts/lib/deps.sh" | grep -oE '[0-9.]+$')
+[ -n "$coder_version" ] || { echo "FAIL: no CODER_VERSION in scripts/lib/deps.sh"; exit 1; }
+mkdir -p "$tmp/release"
+printf '#!/bin/sh\necho "Coder v%s+abc"\n' "$coder_version" > "$tmp/release/coder"
+chmod +x "$tmp/release/coder"
+tar -czf "$tmp/coder-release.tar.gz" -C "$tmp/release" ./coder
+# the stack's database: empty until the setup SQL ran (marker files), the user exists after the first run;
+# `curl -o FILE URL` is the Coder CLI's download ($tmp/bad-sum: a wrong checksum)
 cat > "$tmp/bin/curl" << EOF
 #!/usr/bin/env bash
+out=""; prev=""
+for a in "\$@"; do [ "\$prev" = -o ] && out=\$a; prev=\$a; done
+if [ -n "\$out" ] && [ "\$out" != /dev/stdout ]; then
+  url=\${*: -1}
+  echo "download \${url##*/}" >> "$calls"
+  case \$url in
+    *checksums.txt) sum=\$(sha256sum "$tmp/coder-release.tar.gz" | cut -d' ' -f1)
+      [ ! -f "$tmp/bad-sum" ] || sum=0000
+      echo "\$sum  \$(cat "$tmp/asset")" > "\$out" ;;
+    *) echo "\${url##*/}" > "$tmp/asset"; cp "$tmp/coder-release.tar.gz" "\$out" ;;
+  esac
+  exit 0
+fi
 data=""; prev=""
 for a in "\$@"; do [ "\$prev" = --data-binary ] && data=\$a; prev=\$a; done
 [ "\$data" != @- ] || data=\$(cat)
@@ -53,17 +74,15 @@ case \$data in
   *email_confirm*) if [ -f "$tmp/user" ]; then printf '{}\n422'; else touch "$tmp/user"; printf '{}\n200'; fi ;;
 esac
 EOF
-cat > "$repo/docs/scripts/coder" << EOF
+cat > "$repo/scripts/coder" << EOF
 #!/usr/bin/env bash
 case \$1 in
   whoami) [ -n "\${CODER_SESSION_TOKEN:-}" ] ;;
   ssh) cat > /dev/null; printf 'service-s3cret' ;;
 esac
 EOF
-cat > "$repo/docs/scripts/setup.sh" << EOF
-#!/usr/bin/env bash
-echo "docs-setup url=\${NEXT_PUBLIC_SUPABASE_URL:-} site=\${CMS_SITE:-}" >> "$calls"
-EOF
+# a Coder CLI on PATH that does not match the server: setup downloads the pinned one
+printf '#!/bin/sh\necho "Coder v1.0.0+old"\n' > "$tmp/bin/coder"
 cat > "$repo/scripts/session.sh" << EOF
 #!/usr/bin/env bash
 echo "session \$*" >> "$calls"
@@ -71,7 +90,7 @@ echo "session \$*" >> "$calls"
 EOF
 # Obsidian's libraries are not this test's business: pretend Xvfb is there
 printf '#!/bin/sh\n' > "$tmp/bin/Xvfb"
-chmod +x "$tmp/bin/"* "$repo/docs/scripts/"* "$repo/scripts/session.sh"
+chmod +x "$tmp/bin/"* "$repo/scripts/coder" "$repo/scripts/session.sh"
 
 run() { (cd "$repo" && env -i PATH="$tmp/bin:$PATH" HOME="$tmp" "$@" bash scripts/setup.sh "${args[@]}" 2>&1); }
 fail() { echo "FAIL: $1"; echo "--- output"; echo "$out"; echo "--- calls"; cat "$calls"; exit 1; }
@@ -82,7 +101,10 @@ creds=(T_URL=https://db.example T_KEY=anon-k T_EMAIL=me@example T_PASSWORD=pw-s3
 out=$(run "${creds[@]}")
 grep -q "npm ci" "$calls" || fail "first run installs dependencies"
 grep -q "npm run build" "$calls" || fail "first run builds"
-grep -q "docs-setup url=https://db.example site=crumb-feature-1a2b" "$calls" || fail "the website's setup gets the stack and the session's site"
+grep -q "download coder_${coder_version}_linux_" "$calls" || fail "a Coder CLI on PATH of another version is not used: the pinned one is downloaded"
+grep -q "download coder_${coder_version}_checksums.txt" "$calls" || fail "with the release's checksums"
+[ "$(cat "$repo/.setup-state/coder-bin")" = "$repo/.setup-state/bin/coder" ] || fail "the downloaded Coder CLI is the one scripts/coder runs"
+"$repo/.setup-state/bin/coder" version | grep -q "v$coder_version" || fail "the downloaded binary is installed"
 grep -q "^curl" "$calls" && fail "without a Coder token nothing reaches the stack"
 grep -q "^session up$" "$calls" || fail "it ends with session.sh up"
 echo "$out" | grep -q "CODER_SESSION_TOKEN not set" || fail "it names the missing token"
@@ -90,6 +112,7 @@ echo "$out" | grep -q "CODER_SESSION_TOKEN not set" || fail "it names the missin
 : > "$calls"
 out=$(run "${creds[@]}" T_CODER=tok)
 grep -q "npm ci" "$calls" && fail "second run must not reinstall"
+grep -q "^download" "$calls" && fail "a second run keeps the Coder CLI it installed"
 grep -qF 'curl {"query":"-- jump' "$calls" || fail "an empty stack gets SupaBase Jump's tables"
 grep -qF 'curl {"query":"-- cms' "$calls" || fail "and the CMS"
 grep -q 'curl {"query":"-- old' "$calls" && fail "it applies the highest version (v10), not an older one"
@@ -106,7 +129,6 @@ echo "$out" | grep -q "created the Supabase user" && fail "an existing user is n
 args=(--stack two --no-site)
 out=$(run "${creds[@]}")
 grep -q "^session up --stack two --no-site$" "$calls" || fail "options reach session.sh"
-grep -q "^session site-key --stack two --no-site$" "$calls" || fail "the site key comes from the chosen stack's session"
 args=()
 
 echo '{"changed": true}' > "$repo/package-lock.json"
@@ -116,6 +138,24 @@ grep -q "npm ci" "$calls" || fail "a changed lockfile reinstalls"
 
 : > "$calls"
 out=$(run SETUP_SKIP_VAULT=1)
-grep -qE "^(session|docs-setup|curl)" "$calls" && fail "SETUP_SKIP_VAULT=1 must not touch the vault or the stack"
+grep -qE "^(session|download|curl)" "$calls" && fail "SETUP_SKIP_VAULT=1 must not touch the vault or the stack"
+
+# a download whose checksum does not match is not installed
+rm -rf "$repo/.setup-state/bin" "$repo/.setup-state/coder-bin"
+touch "$tmp/bad-sum"
+: > "$calls"
+out=$(run "${creds[@]}")
+echo "$out" | grep -q "checksum mismatch" || fail "a wrong checksum is reported"
+[ ! -e "$repo/.setup-state/bin/coder" ] || fail "a download with a wrong checksum is not installed"
+grep -q "^session up$" "$calls" || fail "setup goes on without the Coder CLI"
+rm "$tmp/bad-sum"
+
+# a Coder CLI on PATH that matches the server is used as it is
+printf '#!/bin/sh\necho "Coder v%s+path"\n' "$coder_version" > "$tmp/bin/coder"
+rm -f "$repo/.setup-state/coder-bin"
+: > "$calls"
+out=$(run "${creds[@]}")
+[ "$(cat "$repo/.setup-state/coder-bin")" = "$tmp/bin/coder" ] || fail "a matching Coder CLI on PATH is used"
+grep -q "^download" "$calls" && fail "and nothing is downloaded"
 
 echo "setup script tests passed"

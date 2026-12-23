@@ -5,7 +5,7 @@
 #   2. on Linux: the libraries Obsidian needs and a virtual display (apt)
 #   3. the stack (scripts/devstack.conf, --stack NAME or DEVSTACK) and its credentials
 #      (scripts/lib/env.sh: environment, then Coder account secrets, then .env.local)
-#   4. the website's dependencies and the pinned Coder CLI (docs/scripts/setup.sh)
+#   4. the pinned Coder CLI (scripts/lib/deps.sh ensure_coder, used through scripts/coder)
 #   5. the stack's database, once: SupaBase Jump's setup SQL and the latest supabase/versions/cms.vN.sql when they are
 #      missing, and the Supabase user SUPABASE_EMAIL
 #   6. this checkout's session: scripts/session.sh (its own vault, CMS site and web app)
@@ -85,13 +85,9 @@ bootstrap_stack() {
   esac
 }
 
-# the Coder CLI comes with the website's setup; it reads the stack's URL and key from the environment
+# the Coder CLI first: load_stack reads Coder account secrets through it
+ensure_coder || true
 load_stack "$stack" || exit 1
-export NEXT_PUBLIC_SUPABASE_URL=${SUPABASE_URL:-} NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${SUPABASE_ANON_KEY:-}
-CMS_SITE=$(scripts/session.sh site-key "${args[@]}" 2> /dev/null || true)
-export CMS_SITE
-ensure_docs || say "the website's setup failed (see $state/docs-setup.log)"
-load_stack "$stack" || exit 1 # again, now that the Coder CLI is there
 
 missing=$(missing_creds)
 if [ -n "$missing" ]; then
