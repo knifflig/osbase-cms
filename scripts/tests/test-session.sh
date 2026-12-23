@@ -103,13 +103,18 @@ case "\$*" in *localhost*) [ ! -f "$tmp/down" ] || exit 7 ;; esac
 echo '[{"ok":true}]'
 EOF
 # the static server: records how it was started and runs until it is stopped. Like npm's, its process
-# title holds spaces, and its name (a link to sleep) spaces and a ")". With $tmp/stubborn it ignores TERM.
-mkdir -p "$tmp/srv" && ln -s "$(command -v sleep)" "$tmp/srv/npm exec) serve"
+# title holds spaces, and its name (a script's file name) spaces and a ")". With $tmp/stubborn it ignores
+# TERM. A script, not a link to sleep: a multi-call coreutils (uutils, Ubuntu 26.04) refuses a link
+# under another name.
+mkdir -p "$tmp/srv"
+# shellcheck disable=SC2016 # the stand-in's own script: its $# and $1 expand when it runs
+printf '#!/bin/bash\nif [ $# -gt 0 ]; then exec sleep "$1"; fi\nwhile :; do sleep 1; done\n' > "$tmp/srv/npm exec) serve"
+chmod +x "$tmp/srv/npm exec) serve"
 cat > "$tmp/bin/npx" << EOF
 #!/usr/bin/env bash
 echo "npx \$* in \$PWD" >> "$calls"
 [ ! -f "$tmp/stubborn" ] || trap '' TERM
-exec -a "npm exec serve" "$tmp/srv/npm exec) serve" 600
+exec -a "npm exec serve" "$tmp/srv/npm exec) serve"
 EOF
 # a Coder CLI of the pinned version on PATH: session.sh picks it (ensure_coder) without a download
 coder_version=$(grep -oE '^CODER_VERSION=.*:-[0-9.]+' "$root/scripts/lib/deps.sh" | grep -oE '[0-9.]+$')
