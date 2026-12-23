@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dashboardBase, repairDashboard, STATUS, viewType, viewTypes } from '../../../src/core/dashboard/base';
 import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
 import { normalizeSettings } from '../../../src/core/settings/normalize';
@@ -31,20 +31,37 @@ describe('helpers', () => {
 	it('formats local date and time like Obsidian', () => {
 		expect(localDateTime(new Date(2026, 0, 2, 3, 4))).toBe('2026-01-02T03:04');
 	});
-	it("writes a new note's date so that it is never in the future, read as UTC (the database) or as local time (Obsidian)", () => {
-		const at = (iso: string, offset: number): Date => {
-			const d = new Date(iso);
-			vi.spyOn(d, 'getTimezoneOffset').mockReturnValue(offset);
-			return d;
-		};
-		// east of UTC (Berlin in winter, 10:05 local): the UTC time, 09:05
-		expect(newNoteDate(at('2026-12-19T09:05:00Z', -60))).toBe('2026-12-19T09:05');
-		// across midnight (Tokyo, 08:30 on the 20th local): still the 19th in UTC
-		expect(newNoteDate(at('2026-12-19T23:30:00Z', -540))).toBe('2026-12-19T23:30');
-		expect(newFrontmatter('content', 'Hello', {}, at('2026-12-19T23:30:00Z', -540))['date']).toBe('2026-12-19T23:30');
-		// UTC and west of it: the local time, which read as UTC is in the past
-		const west = at('2026-12-19T15:05:00Z', 300);
-		expect(newNoteDate(west)).toBe(localDateTime(west));
+	describe("writes a new note's date so that it is never in the future, read as UTC (the database) or as local time (Obsidian)", () => {
+		// real zones: process.env.TZ is read again by Node each time it changes
+		const saved = process.env['TZ'];
+		afterEach(() => {
+			if (saved === undefined) delete process.env['TZ'];
+			else process.env['TZ'] = saved;
+		});
+		const cases: [string, string][] = [
+			['Asia/Tokyo', '2026-12-19T23:30:00Z'], // across midnight: the 20th local, still the 19th in UTC
+			['Europe/Berlin', '2026-03-29T00:59:00Z'], // just before the change to summer time
+			['Europe/Berlin', '2026-03-29T01:01:00Z'], // just after it
+			['Europe/Berlin', '2026-10-25T00:30:00Z'], // the hour that comes twice
+			['America/New_York', '2026-12-19T15:05:00Z'],
+			['America/New_York', '2026-03-08T07:30:00Z'], // after the change to summer time
+			['UTC', '2026-12-19T09:05:42Z'],
+		];
+		it.each(cases)('in %s at %s', (zone, iso) => {
+			process.env['TZ'] = zone;
+			const now = new Date(iso);
+			const value = newNoteDate(now);
+			expect(value).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/);
+			expect(Date.parse(`${value}Z`)).toBeLessThanOrEqual(now.getTime());
+			expect(Date.parse(value)).toBeLessThanOrEqual(now.getTime()); // a date-time without a zone: local time
+			expect(newFrontmatter('content', 'Hello', {}, now)['date']).toBe(value);
+		});
+		it('is the UTC time east of UTC and the local time elsewhere', () => {
+			process.env['TZ'] = 'Asia/Tokyo';
+			expect(newNoteDate(new Date('2026-12-19T23:30:00Z'))).toBe('2026-12-19T23:30');
+			process.env['TZ'] = 'America/New_York';
+			expect(newNoteDate(new Date('2026-12-19T15:05:00Z'))).toBe('2026-12-19T10:05');
+		});
 	});
 	it('makes safe file names', () => {
 		expect(safeFileName('What? A [test]: #1 / 2')).toBe('What A test 1 2');
