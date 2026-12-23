@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { BOOT_BUDGET, compileBoot } from './boot-inline';
 import { compileTree } from './precompile-messages';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { productionModules, SOURCES_FILE, sourcesCss, tailwindSources } from './tailwind-sources';
 
 describe('the boot script', () => {
@@ -32,15 +33,18 @@ describe('Tailwind sources', () => {
 	}, 60_000);
 
 	it('is not rewritten by a test run (check:bundle reads the last build\'s list)', () => {
-		const before = readFileSync(SOURCES_FILE, 'utf8');
+		// a fresh checkout has no list yet (it is written by a build): the test puts one in and takes it out again
+		const before = existsSync(SOURCES_FILE) ? readFileSync(SOURCES_FILE, 'utf8') : null;
 		const marker = '/* the last build */\n';
 		try {
+			mkdirSync(dirname(SOURCES_FILE), { recursive: true });
 			writeFileSync(SOURCES_FILE, marker);
 			const plugin = tailwindSources() as unknown as { configResolved: (config: { command: string }) => void };
 			plugin.configResolved({ command: 'serve' });
 			expect(readFileSync(SOURCES_FILE, 'utf8')).toBe(marker);
 		} finally {
-			writeFileSync(SOURCES_FILE, before);
+			if (before === null) rmSync(SOURCES_FILE, { force: true });
+			else writeFileSync(SOURCES_FILE, before);
 		}
 	});
 });
