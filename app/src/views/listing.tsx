@@ -51,7 +51,7 @@ function Collection({ name, lang }: { name: string; lang: string }) {
 export function GridSkeleton() {
 	return (
 		<ContentColumn>
-			<div aria-hidden="true" className="grid gap-x-(--grid-gap) gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+			<div aria-hidden="true" data-skeleton="grid" className="grid gap-x-(--grid-gap) gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
 				{[0, 1, 2].map((i) => (
 					<div key={i} className="space-y-4">
 						<div className="aspect-[3/2] rounded-lg bg-muted" />

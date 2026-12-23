@@ -25,7 +25,7 @@ function Lines({ n = 6, className }: { n?: number; className?: string }) {
 /** A body's lines, for a part of a view that waits for a read of its own. */
 export function BodySkeleton() {
 	return (
-		<div aria-hidden="true">
+		<div aria-hidden="true" data-skeleton="body">
 			<Lines />
 		</div>
 	);

@@ -44,11 +44,13 @@ const SLOW_MS = 300;
 const Gallery = import.meta.env.DEV ? lazy(() => import('@/gallery/gallery')) : null;
 
 /** The site, once boot is done (src/app/init.ts started the router and link prefetching). */
-export function App({ cms, router, prefetcher }: { cms: Cms; router: Router; prefetcher: Prefetcher }) {
-	// settles once the first page's view has committed (src/app/app.tsx Rendered): the warm-up waits for it
+export function App({ cms, router, prefetcher, onShown }: { cms: Cms; router: Router; prefetcher: Prefetcher; onShown?: (shown: Promise<void>) => void }) {
+	// settles once the first page's view has committed (src/app/app.tsx Rendered): the warm-up waits for
+	// it, and so does a published page's waiting state (`onShown`, src/app/reveal.ts)
 	const [firstView] = useState(() => {
 		let done: () => void = () => undefined;
 		const shown = new Promise<void>((resolve) => (done = resolve));
+		onShown?.(shown);
 		return { shown, done };
 	});
 	useEffect(() => {

@@ -75,6 +75,11 @@ export async function quiet(): Promise<void> {
 	}
 }
 
+/** Whether a read is on its way (a published page waits until none is: src/app/reveal.ts). */
+export function reading(): boolean {
+	return [...cache.values()].some((slot) => (slot.promise as Tracked<unknown>).status === 'pending');
+}
+
 /** Forgets every answer at once (tests). */
 export function resetQueries(): void {
 	cache.clear();

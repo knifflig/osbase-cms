@@ -11,9 +11,13 @@
 // tab, with the SVG's scripts; a data: URL never is). Up to SVG_MAX bytes (by Content-Length before the
 // body is read, then by the bytes read); larger ones keep their URL. A batch hands out its other files
 // first: an SVG fills in on its own when it has been read, so a slow one never holds back a photo.
+// Copies: a published site (app/src/export) carries a copy of each image its pages showed when it was
+// published, next to its pages; `copy` names the copy of a file whose content has not changed since
+// (src/media/copies.ts), and such a file is never signed: its address never expires, and the browser has
+// it cached from the published page already.
 import type { MediaRow } from '@/cms/schemas';
 
-export type Signable = Pick<MediaRow, 'key' | 'download'> & { mime?: string | null };
+export type Signable = Pick<MediaRow, 'key' | 'download'> & { mime?: string | null; version?: string | null };
 
 export const SVG_MAX = 256 * 1024;
 const isSvg = (row: { key: string; mime?: string | null }) => row.mime === 'image/svg+xml' || /\.svg$/i.test(row.key);
@@ -56,11 +60,13 @@ export type SignerOptions = {
 	/** seconds a signature lasts */
 	expiresIn?: number;
 	now?: () => number;
+	/** the address of a published copy of the file, when its content is still that copy's */
+	copy?: (row: Signable) => string | undefined;
 };
 
 export type Signer = ReturnType<typeof createSigner>;
 
-export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetchFn = (...args) => fetch(...args), expiresIn = 6 * 3600, now = Date.now }: SignerOptions) {
+export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetchFn = (...args) => fetch(...args), expiresIn = 6 * 3600, now = Date.now, copy = () => undefined }: SignerOptions) {
 	const base = supabaseUrl.replace(/\/+$/, '');
 	const signed = new Map<string, Signed>();
 	const queued = new Map<string, Signable>();
@@ -168,7 +174,9 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 		for (const row of rows) {
 			if (row) known.set(row.key, row);
 			if (!row || queued.has(row.key) || pending.has(row.key) || valid(signed.get(row.key))) continue;
-			queued.set(row.key, row);
+			const copied = copy(row);
+			if (copied) signed.set(row.key, { url: copied, until: Number.POSITIVE_INFINITY });
+			else queued.set(row.key, row);
 		}
 		if (queued.size && !scheduled) {
 			scheduled = true;
@@ -198,6 +206,14 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 			const row = known.get(key);
 			if (row) request([row]);
 			return undefined;
+		},
+		/** The published copy of a file (see `copy`), for a render before request() has run. */
+		copyOf(row: Signable | undefined | null): string | undefined {
+			return row ? copy(row) : undefined;
+		},
+		/** Whether no file is waiting to be signed or read (a published page waits for this before it shows). */
+		idle(): boolean {
+			return !queued.size && !pending.size;
 		},
 		/** Forgets every signed URL (the reader signed in or out): files are signed again for the new reader. */
 		clear(): void {
