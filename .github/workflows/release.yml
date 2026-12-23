@@ -5,6 +5,10 @@ name: Release Obsidian plugin
 # the release locally with scripts/release-check.sh. A version that already has a release is skipped.
 # Next to main.js the release carries the website app (app/) as website-<version>.zip with its checksum
 # file; the zip's SHA-256 is written into main.js, which downloads and checks it on "Open website".
+# The release is a draft: nobody can download it (not Obsidian, BRAT or the plugin's website download)
+# until the owner has checked it and published it on GitHub, as a pre-release for testers or as the
+# release. To build a version again (another commit), delete its release and tag first: a version that
+# already has a release, a draft included, is skipped.
 on:
     push:
         tags:
@@ -90,11 +94,12 @@ jobs:
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   TAG: ${{ steps.version.outputs.tag }}
-              # on main, --target makes gh create the tag on this commit
+              # --verify-tag: the pushed tag, never one gh would make
               run: |
                   gh release create "$TAG" \
+                    --draft \
+                    --verify-tag \
                     --title="$TAG" \
-                    --target="$GITHUB_SHA" \
                     --notes-file="$RUNNER_TEMP/notes.md" \
                     main.js manifest.json ${{ steps.styles.outputs.exists == 'true' && 'styles.css' || '' }} \
                     "website-$TAG.zip" "website-$TAG.zip.sha256"

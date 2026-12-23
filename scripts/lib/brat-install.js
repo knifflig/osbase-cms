@@ -14,6 +14,10 @@
 	const config = __CONFIG__;
 	const fs = require('fs');
 	const path = require('path');
+	// right after the start the page may still be loading: Obsidian's preload (window.electron) and BRAT
+	// come a moment later (a fresh start once failed with "reading 'ipcRenderer'" of undefined)
+	for (let i = 0; i < 120 && !(window.electron?.ipcRenderer && window.app?.plugins?.plugins?.['obsidian42-brat']?.betaPlugins); i++) await new Promise((r) => setTimeout(r, 250));
+	if (!window.electron?.ipcRenderer) throw new Error('Obsidian has no IPC in this window (window.electron) after 30 s');
 	const ipc = window.electron.ipcRenderer;
 	const send = ipc.send;
 	const requests = [];
@@ -55,7 +59,6 @@
 		setTimeout(() => ipc.emit(reply, {}, { status, headers: { 'content-type': type }, body: buffer }), 0);
 	};
 	try {
-		for (let i = 0; i < 120 && !window.app?.plugins?.plugins?.['obsidian42-brat']?.betaPlugins; i++) await new Promise((r) => setTimeout(r, 250));
 		const brat = app.plugins.plugins['obsidian42-brat'];
 		if (!brat) throw new Error('BRAT is not loaded in the vault');
 		const ok = await brat.betaPlugins.addPlugin(config.repo, false, false, false, config.version, false, true, '');
