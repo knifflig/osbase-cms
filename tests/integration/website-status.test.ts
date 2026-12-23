@@ -32,6 +32,7 @@ beforeEach(() => {
 afterEach(() => {
 	fs.rmSync(tmp, { recursive: true, force: true });
 	vi.useRealTimers();
+	vi.unstubAllGlobals();
 });
 
 const ROWS = [
@@ -218,10 +219,21 @@ describe('the setup helper', () => {
 		await click(view, 'Check again');
 		// one sentence for a database never set up and one set up before cms_shell (version 4)
 		expect(currentStep(view)).toContain("Set up the database Run the setup SQL in your project's SQL editor: it sets up your database or brings it up to date.");
+		// Copy copies, and says where to paste it
+		const copied: string[] = [];
+		vi.stubGlobal('navigator', { clipboard: { writeText: async (t: string) => void copied.push(t) } });
+		const modals = Modal.opened.length;
+		await click(view, 'Copy setup SQL');
+		expect(copied).toEqual([SETUP_SQL]);
+		expect(Notice.shown.at(-1)).toBe('Copied the setup SQL. Paste it into a new query in the SQL editor of your Supabase project and run it.');
+		expect(Modal.opened).toHaveLength(modals);
+		// a clipboard that refuses: the box with the SQL to copy by hand
+		vi.stubGlobal('navigator', { clipboard: { writeText: async () => Promise.reject(new Error('NotAllowedError')) } });
 		await click(view, 'Copy setup SQL');
 		const setupModal = Modal.opened.at(-1) as unknown as CopyModal;
 		expect(setupModal).toBeInstanceOf(CopyModal);
 		expect(setupModal.text).toBe(SETUP_SQL);
+		vi.stubGlobal('navigator', { clipboard: { writeText: async (t: string) => void copied.push(t) } });
 		j.state.shell = { data: { ...SHELL, api_version: '0.1' }, error: null };
 		await click(view, 'Check again');
 		expect(currentStep(view)).toContain('set up for an older version of osBase CMS');
@@ -237,7 +249,8 @@ describe('the setup helper', () => {
 		await click(view, 'Try again');
 		expect(currentStep(view)).toContain('Run the registration SQL');
 		await click(view, 'Copy registration SQL');
-		expect((Modal.opened.at(-1) as unknown as CopyModal).text).toBe("select cms.register_site('Crumb & Co');\n");
+		expect(copied.at(-1)).toBe("select cms.register_site('Crumb & Co');\n");
+		expect(Notice.shown.at(-1)).toBe('Copied the registration SQL. Paste it into a new query in the SQL editor of your Supabase project and run it.');
 		j.state.shell = { data: { ...SHELL, sites: [{ main: true, home_path: null }] }, error: null };
 		await click(view, 'Check again');
 		expect(currentStep(view)).toContain('Your website needs a home page.');

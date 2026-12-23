@@ -16,7 +16,7 @@ import { apiVersionOf, type AppCheck, customAppCheck, type SetupFix, type SetupP
 import { siteKey } from '../../core/website/url';
 import { logger } from '../../log/logger';
 import type OsbaseCmsPlugin from '../../main';
-import { showSql } from '../setup/setup';
+import { copySql } from '../setup/setup';
 import { autosetup } from '../structure/manage';
 import type { SiteKeys } from './site-key';
 
@@ -130,11 +130,11 @@ export class WebsiteSetup {
 				openSettingsTab(app, JUMP_ID);
 				return;
 			case 'setup-sql':
-				showSql(app, SETUP_SQL, 'setup SQL');
+				await copySql(app, SETUP_SQL, 'setup SQL');
 				return;
 			case 'register-sql': {
 				const vaultId = getJumpStatus(app).vaultId;
-				if (vaultId !== null) showSql(app, registerSiteSql(vaultId), 'registration SQL');
+				if (vaultId !== null) await copySql(app, registerSiteSql(vaultId), 'registration SQL');
 				return;
 			}
 			case 'autosetup':
