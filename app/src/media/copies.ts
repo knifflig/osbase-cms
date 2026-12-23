@@ -1,7 +1,7 @@
 // The published copies of CMS files (app/src/export): a published site carries a copy of each image its
 // pages showed at publish time, at an address that never expires (`media/<hash>.<ext>` next to the pages).
-// Each page lists the copies it uses in <script type="application/json" id="cms-media">, and the whole
-// site's are in media.json. A copy stands in for a file only while the file's content is the one copied
+// Each page lists the copies it uses in <script type="application/json" id="cms-media">; images of pages
+// opened later are signed as usual. A copy stands in for a file only while the file's content is the one copied
 // (cms_media.version, its ETag): a file changed since the publish is signed as usual, so the site never
 // shows an old image. Kept in memory only.
 import type { Signable } from './sign';
@@ -18,7 +18,7 @@ let resolve = (row: Signable): string | undefined => {
 /** The copy that stands in for a file, if any. */
 export const copyOf = (row: Signable): string | undefined => resolve(row);
 
-/** Adds copies (a page's list, media.json); a wrong shape adds nothing. */
+/** Adds copies (a page's list); a wrong shape adds nothing. */
 export function addCopies(copies: unknown): void {
 	if (!copies || typeof copies !== 'object') return;
 	for (const [key, value] of Object.entries(copies)) {

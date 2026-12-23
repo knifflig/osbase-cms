@@ -31,7 +31,7 @@ npm run check:bundle     # only used components in the build, and the privacy ru
 
 The CI job `app` in `.github/workflows/checks.yml` runs the same five.
 
-`npm run build` also builds `dist-status/status.css` (`vite.status.config.ts`): the plugin's status pages in this app's design (`src/status/status.css`, with `src/design.css`, the tokens and base styles both share). The plugin inlines it into `main.js`, so it is committed; `npm test` fails while it differs from a fresh build.
+`npm run build` also builds the publisher's renderer, `dist/export/render.js` (see Deploy), and `dist-status/status.css` (`vite.status.config.ts`): the plugin's status pages in this app's design (`src/status/status.css`, with `src/design.css`, the tokens and base styles both share). The plugin inlines it into `main.js`, so it is committed; `npm test` fails while it differs from a fresh build.
 
 The end-to-end tests (Playwright) read a real CMS site, such as your session's. `npm run test:e2e` builds, copies the build into `dist-e2e/` with its own `config.json` (`e2e/prepare.mjs`; `dist/` stays as built) and runs every spec against `vite preview` of that copy at `/`. `e2e/site.spec.ts` runs again under the sub path `/sub/path/`.
 
@@ -71,11 +71,11 @@ Upload the contents of `dist/` and add a `config.json` next to `index.html`:
 
 **Base path.** `index.html` has `<base href="/">`. If the site lives under a path, such as `https://example.com/blog/`, change it to `<base href="/blog/">` in `index.html` and in `404.html`. Asset URLs are relative, so nothing else changes.
 
-**Unknown paths.** With history routing, the host must answer every path with `index.html`. The best hosts do that with status 200; `dist/_redirects` (`/* /index.html 200`) sets it up on Netlify and Cloudflare Pages. Hosts that only offer a 404 page, such as GitHub Pages, use `dist/404.html`, a copy of `index.html`: the page works, but deep links come back with status 404, which search engines don't index. Prefer a host with a 200 fallback, or use hash routing.
+**Unknown paths.** With history routing, the host must answer every path with `index.html`. The best hosts do that with status 200; `dist/_redirects` (`/* /index.html 200`) sets it up on Netlify and Cloudflare Pages. Hosts that only offer a 404 page, such as GitHub Pages, use `dist/404.html`, a copy of `index.html`: the page works, but deep links come back with status 404, which search engines don't index. Publish the site instead (below), or use hash routing.
 
 **Sign-in.** Sign-in links and OAuth return to the page the reader started from. Add your site's address to the redirect URLs in your Supabase project's Auth settings (for the preview in Obsidian: `http://127.0.0.1:<port>`, the address in **Settings → osBase CMS → Website → Preview in Obsidian**). A sign-in link works only in the browser where the reader asked for it; opened anywhere else, the app takes the code out of the address and says so.
 
-**Sitemap.** `dist/robots.txt` is a template: replace `%SITEMAP_URL%` with your site's sitemap and remove the `#`:
+**Sitemap.** A published site has its own `sitemap.xml` and `robots.txt`. For a plain upload, `dist/robots.txt` is a template: replace `%SITEMAP_URL%` with your site's sitemap and remove the `#`:
 
 ```
 Sitemap: https://your-project.supabase.co/rest/v1/rpc/cms_sitemap?site=your-site&apikey=sb_publishable_your-publishable-key
@@ -88,6 +88,40 @@ The preview's configuration may carry `accessToken`, a short-lived access token 
 In preview mode (`"preview": true`) inside a frame, the app tells the parent frame the CMS address on screen and the page's title, once after start, after every navigation and whenever the title changes: `window.parent.postMessage({ type: 'osbase-cms:route', path: '/en/about', title: 'About – Crumb & Co' }, '*')`. The parent may be on another origin and cannot read the frame's address itself; the message carries nothing else. Outside preview mode or outside a frame the app sends nothing.
 
 The app also runs in a sandboxed frame without `allow-same-origin` (an opaque origin), where every access to `localStorage` and `sessionStorage` throws: it then reads anonymously, or with the lent `accessToken`, and stores nothing.
+
+### Publish a site to a static host
+
+`node scripts/publish.mjs <out>` (after `npm run build`) writes a whole site into the folder `<out>`, for a host that serves `x.html` for the address `/x` and `404.html` for any other, such as GitHub Pages from a branch. It reads the CMS anonymously, with the publishable key, and needs API 2.5. The workflow **Website** (`.github/workflows/pages.yml`) runs it for the project's own docs and commits the folder to the branch `gh-pages`.
+
+| Variable | Meaning |
+|---|---|
+| `PUBLISH_SUPABASE_URL` | the Supabase URL |
+| `PUBLISH_SUPABASE_KEY` | its publishable key |
+| `PUBLISH_CMS_SITE` | the CMS site |
+
+The folder holds:
+
+- an HTML file for every public address of `cms_paths` (`/en/docs` → `en/docs.html`, and `en/docs/index.html` as well when pages sit below it), with the page as the app draws it and its full head: title, description, canonical, hreflang, Open Graph, JSON-LD and the theme. It is rendered by `src/export/render.tsx` with the app's own views (`vite.export.config.ts` builds it into `dist/export/render.js`, outside the first page and its budgets);
+- a copy of each image those pages show, in `media/<hash>.<ext>`. The bucket SupaBase Jump uploads to is not public (`/storage/v1/object/public/` answers 400), so a page can't point at Storage without a signature that expires;
+- the app's assets, `config.json`, `404.html` (the app, with `noindex`: it shows a page made after the publish), `robots.txt`, `.nojekyll`, and `sitemap.xml` and `feed-<lang>.xml` from `cms_sitemap` and `cms_feed`.
+
+The base path comes from the site's address in the CMS (**Settings → osBase CMS → Website**); without one the publish fails and says so. It fails on any CMS error, after naming every page that failed, and never prints the key.
+
+**What a reader sees.** The snapshot in each file is for readers without JavaScript: search engines, link previews, readers who turned it off. A browser with JavaScript never shows it, because the content has usually changed since the publish (editors write in Obsidian and watch the site):
+
+- an inline script right after the boot script marks the page as waiting before the first paint, which takes the snapshot out of the page (`display: none`; its images load lazily, so they take no bandwidth from the app). The page's background already has the theme's colours;
+- the app renders the current page into a hidden container (`src/main.tsx`) and waits until it has settled: the view committed, no read on its way, no image to sign, no skeleton (`src/app/reveal.ts`). Then it shows its render in the snapshot's place, in one frame. The warm-up waits until then;
+- an image whose file is unchanged since the publish shows its copy, the file the snapshot names, and is never signed; a file changed since is signed as usual (`src/media/copies.ts`);
+- only when the CMS answers with an error, gives no answer within 3 s, or the app hasn't started within 10 s does the snapshot show, with a warning in the console. The app's render takes its place once it has settled.
+
+The page comes complete in one step instead of the page's own answer first and its other reads (authors, cards) after it, so it appears later than the first content of the app shell, and about when the app shell is complete. `npm run test:published` measures both (`e2e/published.spec.ts`):
+
+```bash
+node scripts/publish.mjs /tmp/site --site-url http://localhost:4300/site   # --site-url: tests only
+PUBLISHED_DIR=/tmp/site npm run test:published
+```
+
+It serves the folder the way GitHub Pages serves a branch (`e2e/pages-server.mjs`) and checks, on every frame, that a page whose snapshot no longer matches the CMS is never seen; that nothing shifts; that the page's images are copies; the page without JavaScript, every address of the sitemap and an unknown one; and the snapshot after 3 s without a CMS. `PUBLISHED_TODAY_DIR` (the build with `<base href="/today/">` and a `config.json`) adds the time-to-content comparison.
 
 ## Design and theme
 
@@ -139,9 +173,8 @@ The parser and the sanitizer load in a chunk of their own, only for a body with 
 
 The app renders in the browser, and that has costs:
 
-- **JavaScript only.** Each page's title, description, canonical address, hreflang, Open Graph, JSON-LD and `noindex` are set by JavaScript. Google runs it and indexes the pages, but days later than static HTML.
-- **Crawlers without JavaScript** (AI crawlers, link previews in chat apps) see only the site-level tags in `index.html`, which a later export step will fill in. Until then they see a generic page.
-- **The sitemap lives on the Supabase host.** `cms_sitemap` answers on your Supabase URL, not on your site. Crawlers accept that when `robots.txt` names it.
+- **A published site** (above) has every public page's text and head in its HTML, its own sitemap and robots.txt, and answers each address with status 200.
+- **Otherwise JavaScript only.** Each page's title, description, canonical address, hreflang, Open Graph, JSON-LD and `noindex` are set by JavaScript. Google runs it and indexes the pages, but days later than static HTML; crawlers without JavaScript (AI crawlers, link previews in chat apps) see only the site-level tags in `index.html`, and the sitemap lives on the Supabase host (`cms_sitemap`), which crawlers accept when `robots.txt` names it.
 - With hash routing and no site address in the CMS settings, pages get no canonical address, `og:url` or hreflang.
 - **Categories under each blog.** A blog's category tabs lead to the category under that blog: `/en/recipes/categories/bread` lists only the recipes in Bread, `/en/journal/categories/bread` only the Journal's posts, and `/en/categories/bread` still lists every blog's. The app composes these addresses from `cms_paths` (a blog's overview, then a collection entry's address without the language prefix) when `cms_resolve` finds nothing there, so a real page at the address always wins. Such a page exists only for a category that at least one of the blog's posts is in (`category`); any other address of this shape, like `/en/recipes/authors/x`, is not found. Its language switcher and hreflang alternates lead to the category's translation under the same blog (`/de/rezepte/kategorien/brot`), or to the translation's own address where that blog has no overview in the language. Each is canonical at its own address, but `cms_sitemap` and `cms_paths` don't list them.
 
@@ -157,6 +190,7 @@ An anonymous visitor gets no cookies and nothing in web storage, and the app mak
 | CSS of the first page | 19 KB gzipped | `npm run size` |
 | The markdown chunk (an entry's body: the markdown pipeline and its renderer), which loads beside the first page | 60 KB gzipped | `npm run size` |
 | The inline boot script in `index.html` | 2,400 bytes, 1,536 gzipped | `npm run build` (`vite/boot-inline.ts`) |
+| A published page's waiting state | its own inline script, only in published pages (`src/export/files.ts`); `src/app/reveal.ts` and `src/media/copies.ts` load as chunks of their own, only there | `npm run size` |
 | supabase-js | not in the first page | `npm run check:bundle` |
 | HTML in notes (rehype-raw and rehype-sanitize) | loaded only for a body with HTML, never with the first page | `src/markdown/markdown.ts` (`loadHtml`) |
 

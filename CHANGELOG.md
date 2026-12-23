@@ -99,7 +99,8 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - A development build takes the checkout's `app/dist`, the synced `website-dev/` folder or the release download, and never asks to build anything. Each session builds the website app too.
 - `scripts/session.sh --reseed` applies the seed through Obsidian while the vault syncs, so removed files leave every device.
 - The stack `obsidian` is production: the live docs vault, which takes the plugin only from the Obsidian registry or a BRAT draft. Loading it prints a reminder.
-- `docs/` (the old website app) is removed; the published site stays as it is until the new app publishes it; a session's web app is now its Crumb & Co site in the new app.
+- `docs/` (the old website app) is removed; a session's web app is now its Crumb & Co site in the new app.
+- The workflow **Website** (`.github/workflows/pages.yml`, run by hand) publishes the docs site from the new app to the orphan branch `gh-pages`: `app/scripts/publish.mjs` writes a snapshot page for every public address (for search engines, link previews and readers without JavaScript), copies of the images they show, `sitemap.xml`, the feeds, `robots.txt` and a `404.html`. A browser with JavaScript never shows a snapshot: the page waits, hidden, until the app has drawn the current content and then shows it in one frame; only a CMS that gives no answer within 3 s shows the snapshot. `npm run test:published` checks a published folder against the CMS, served the way GitHub Pages serves a branch. Checks lints the workflows with actionlint.
 
 ## [1.0.3] - 2026-12-21
 
