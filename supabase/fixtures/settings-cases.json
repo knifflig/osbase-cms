@@ -1,0 +1,86 @@
+[
+  {
+    "why": "page titles: off by default, on when set, anything but a boolean is off",
+    "in": {"pages": {"showTitles": true}},
+    "path": ["pages", "showTitles"],
+    "out": true
+  },
+  {
+    "why": "page titles: a string is no boolean",
+    "in": {"pages": {"showTitles": "yes"}},
+    "path": ["pages", "showTitles"],
+    "out": false
+  },
+  {
+    "why": "the dark logo: a vault path or link, kept as written",
+    "in": {"site": {"logoDark": "[[logo-dark.svg]]"}},
+    "path": ["site", "logoDark"],
+    "out": "[[logo-dark.svg]]"
+  },
+  {
+    "why": "the dark logo: anything but a string is none",
+    "in": {"site": {"logoDark": 3}},
+    "path": ["site", "logoDark"],
+    "out": ""
+  },
+  {
+    "why": "menus: each has an orientation (middle unless left or right); only the footer has hideReference",
+    "in": {"menus": [{"key": "side", "orientation": "left", "hideReference": true}, {"key": "footer", "orientation": "up", "hideReference": true}, {"key": "header", "orientation": "right"}]},
+    "path": ["menus"],
+    "out": [{"key": "header", "orientation": "right", "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]}, {"key": "footer", "orientation": "middle", "hideReference": true, "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}, {"key": "side", "orientation": "left", "items": []}]
+  },
+  {
+    "why": "menus: of two menus with one key (version 2) the first gives the orientation; hideReference must be a boolean",
+    "in": {"menus": [{"key": "footer", "orientation": "left", "hideReference": "yes", "items": [{"target": "a"}]}, {"key": "footer", "orientation": "right", "hideReference": true, "items": [{"target": "b"}]}]},
+    "path": ["menus"],
+    "out": [{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]}, {"key": "footer", "orientation": "left", "hideReference": false, "items": [{"label": "", "target": "a", "lang": "", "items": []}, {"label": "", "target": "b", "lang": "", "items": []}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}]
+  },
+  {
+    "why": "features: JavaScript is still to come and stays off",
+    "in": {"features": {"multipage": true, "javascript": true}},
+    "path": ["features"],
+    "out": {"multipage": true, "javascript": false}
+  },
+  {
+    "why": "the theme's new settings inside the whole settings",
+    "in": {"theme": {"colors": {"link": "#8c3b19"}, "typeScale": {"base": 17, "ratio": 1.25}, "measure": 72, "customFonts": {"enabled": true, "fonts": [{"name": "Lora", "file": "pages/_attachments/Lora.woff2"}]}, "fonts": {"headings": "custom:Lora"}}},
+    "path": ["theme", "customFonts"],
+    "out": {"enabled": true, "fonts": [{"name": "Lora", "source": "file", "file": "pages/_attachments/Lora.woff2", "url": ""}]}
+  },
+  {
+    "why": "a custom font's file must be a font file, and font names collide without case",
+    "in": {"theme": {"customFonts": {"enabled": true, "fonts": [{"name": "Report", "file": "pages/_attachments/report.pdf"}, {"name": "REPORT", "file": "pages/_attachments/Report.woff2"}]}}},
+    "path": ["theme", "customFonts"],
+    "out": {"enabled": true, "fonts": [{"name": "Report", "source": "file", "file": "", "url": ""}]}
+  },
+  {
+    "why": "sign in: a default menu without one gets it last, shown in the header and hidden in the footer",
+    "in": {"menus": [{"key": "header", "items": [{"target": "a"}]}, {"key": "footer", "items": [{"target": "b"}]}]},
+    "path": ["menus"],
+    "out": [{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "a", "lang": "", "items": []}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]}, {"key": "footer", "orientation": "middle", "hideReference": false, "items": [{"label": "", "target": "b", "lang": "", "items": []}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}]
+  },
+  {
+    "why": "sign in: a moved one keeps its place and hidden; only the first one stays; no label, language or sub-items; hidden not a boolean is the menu's default",
+    "in": {"menus": [{"key": "header", "items": [{"target": " @sign-in ", "label": "Log in", "lang": "de", "hidden": true, "items": [{"target": "x"}]}, {"target": "a"}, {"target": "@sign-in", "hidden": false}]}, {"key": "footer", "items": [{"target": "b"}, {"target": "@sign-in", "hidden": "no"}, {"target": "c"}]}]},
+    "path": ["menus"],
+    "out": [{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}, {"label": "", "target": "a", "lang": "", "items": []}]}, {"key": "footer", "orientation": "middle", "hideReference": false, "items": [{"label": "", "target": "b", "lang": "", "items": []}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}, {"label": "", "target": "c", "lang": "", "items": []}]}]
+  },
+  {
+    "why": "sign in: the target is reserved, other menus have none",
+    "in": {"menus": [{"key": "side", "items": [{"target": "@sign-in"}, {"target": "a"}]}]},
+    "path": ["menus"],
+    "out": [{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]}, {"key": "footer", "orientation": "middle", "hideReference": false, "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}, {"key": "side", "orientation": "middle", "items": [{"label": "", "target": "a", "lang": "", "items": []}]}]
+  },
+  {
+    "why": "sign in: a sub-item can't be the Sign in item, one that targets it is dropped (with spaces around it too)",
+    "in": {"menus": [{"key": "header", "items": [{"target": "a", "items": [{"target": "@sign-in"}, {"target": "b"}, {"target": "  @sign-in "}]}]}, {"key": "side", "items": [{"target": "c", "items": [{"target": "@sign-in", "label": "x"}]}]}]},
+    "path": ["menus"],
+    "out": [{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "a", "lang": "", "items": [{"label": "", "target": "b"}]}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]}, {"key": "footer", "orientation": "middle", "hideReference": false, "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}, {"key": "side", "orientation": "middle", "items": [{"label": "", "target": "c", "lang": "", "items": []}]}]
+  },
+  {
+    "why": "sign in: only spaces around the target are trimmed (as SQL's btrim); a tab or a newline makes an ordinary target",
+    "in": {"menus": [{"key": "header", "items": [{"target": "\t@sign-in", "hidden": true}, {"target": "@sign-in\n"}, {"target": "   @sign-in  ", "hidden": true}]}]},
+    "path": ["menus", 0],
+    "out": {"key": "header", "orientation": "middle", "items": [{"label": "", "target": "\t@sign-in", "lang": "", "items": []}, {"label": "", "target": "@sign-in\n", "lang": "", "items": []}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}
+  }
+]

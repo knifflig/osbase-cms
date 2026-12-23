@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# The Coder CLI for this project's stacks (CODER_URL, https://coder.zehe-gbr.de), with a configuration of
+# its own in .setup-state/coder: a login here never touches your global Coder login, keyring or other
+# deployments.
+#   scripts/coder login                         sign in once in the browser (local machine), or
+#   CODER_SESSION_TOKEN=... (env, .env, .env.local)  a token (Claude Code cloud sessions, CI)
+#   scripts/coder ssh osbase-cms-dev -- ...     any coder command
+# scripts/setup.sh picks the binary (scripts/lib/deps.sh ensure_coder: the one on PATH if it matches the
+# server, else a pinned, checksum-verified download into .setup-state/bin) and notes it in .setup-state/coder-bin;
+# a worktree without one uses the main checkout's.
+# The token is never printed.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+
+for f in "$root/.env" "$root/.env.local"; do
+  [ -z "${CODER_SESSION_TOKEN:-}" ] && [ -f "$f" ] || continue
+  token=$(sed -n 's/^CODER_SESSION_TOKEN=//p' "$f" | tail -1)
+  # a value in quotes, as dotenv files allow: CODER_SESSION_TOKEN="..." or '...'
+  token=$(sed -E "s/^\"(.*)\"[[:space:]]*\$/\1/; s/^'(.*)'[[:space:]]*\$/\1/" <<< "$token")
+  [ -z "$token" ] || export CODER_SESSION_TOKEN="$token"
+done
+export CODER_CONFIG_DIR="$root/.setup-state/coder"
+export CODER_USE_KEYRING=false
+export CODER_URL="${CODER_URL:-https://coder.zehe-gbr.de}"
+mkdir -p "$CODER_CONFIG_DIR"
+
+bin=$(cat "$root/.setup-state/coder-bin" 2> /dev/null || true)
+# a new worktree has no .setup-state of its own yet: the main checkout's choice
+if [ -z "$bin" ] || [ ! -x "$bin" ]; then
+  common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2> /dev/null || true)
+  [ -z "$common" ] || bin=$(cat "$common/../.setup-state/coder-bin" 2> /dev/null || true)
+fi
+[ -n "$bin" ] && [ -x "$bin" ] || bin=$(command -v coder || true)
+[ -n "$bin" ] || { echo "coder: the Coder CLI is missing, run scripts/setup.sh" >&2; exit 1; }
+exec "$bin" "$@"

@@ -25,6 +25,22 @@ describe('settings paths follow a rename', () => {
 		expect(x.menus[0]!.items[0]!.items.map((i) => i.target)).toEqual(['pages/Docs/Install.md', 'pages/Guided.md']);
 		expect(renameSettingPaths(x, 'nothing', 'else')).toBe(0);
 	});
+	it('the Sign in item never follows a rename: its target is reserved, not a path', () => {
+		const x = structuredClone(DEFAULT_SETTINGS);
+		expect(renameSettingPaths(x, '@sign-in', 'pages/Account')).toBe(0);
+		expect(renameSettingPaths(x, '@sign-in', '@sign-in-old')).toBe(0);
+		expect(x.menus.map((m) => m.items.map((i) => i.target))).toEqual([['@sign-in'], ['@sign-in']]);
+	});
+	it('the dark logo and the custom font files follow too', () => {
+		const x = s();
+		x.site.logoDark = 'pages/_attachments/dark.svg';
+		x.theme.customFonts.fonts = [
+			{ name: 'Lora', source: 'file', file: 'pages/_attachments/Lora.woff2', url: '' },
+			{ name: 'Web', source: 'url', file: '', url: 'https://x.example/w.woff2' },
+		];
+		expect(renameSettingPaths(x, 'pages/_attachments', 'pages/files')).toBe(4);
+		expect([x.site.logoDark, x.theme.customFonts.fonts[0]!.file, x.theme.customFonts.fonts[1]!.file]).toEqual(['pages/files/dark.svg', 'pages/files/Lora.woff2', '']);
+	});
 });
 
 describe('attachments folders', () => {

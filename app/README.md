@@ -1,0 +1,173 @@
+# The osBase CMS website app
+
+A static website that holds no content of its own. It loads everything from your Supabase project in the browser: pages, posts, menus, languages and the theme, through the CMS read API (version 2.2; it uses what 2.4 and 2.5 add where the CMS sends it). A change in your vault shows up as soon as SupaBase Jump has synced, with no rebuild. You rebuild only for a new version of the app.
+
+The same build runs on any static host, under any base path, and inside Obsidian through **Open website**. It is built with Vite, React 19, Tailwind 4 and ReUI components.
+
+## Develop
+
+You need Node 26 (`.nvmrc`).
+
+```bash
+cd app
+npm install
+cp public/config.example.json public/config.json   # then fill in your project
+npm run dev
+```
+
+`public/config.json` is gitignored. `npm run dev` serves the app at `http://localhost:5173`; `/_ui` there shows every component with the site's theme. The gallery exists only in development.
+
+In a development session (`scripts/session.sh`) the app is built already, and **Open website** in the session's Obsidian serves `app/dist`. Build again after a change.
+
+## Build and test
+
+```bash
+npm run lint
+npm test                 # unit tests (Vitest)
+npm run build            # into dist/
+npm run size             # the budgets, on dist/
+npm run check:bundle     # only used components in the build, and the privacy rule
+```
+
+The CI job `app` in `.github/workflows/checks.yml` runs the same five.
+
+`npm run build` also builds `dist-status/status.css` (`vite.status.config.ts`): the plugin's status pages in this app's design (`src/status/status.css`, with `src/design.css`, the tokens and base styles both share). The plugin inlines it into `main.js`, so it is committed; `npm test` fails while it differs from a fresh build.
+
+The end-to-end tests (Playwright) read a real CMS site, such as your session's. `npm run test:e2e` builds, copies the build into `dist-e2e/` with its own `config.json` (`e2e/prepare.mjs`; `dist/` stays as built) and runs every spec against `vite preview` of that copy at `/`. `e2e/site.spec.ts` runs again under the sub path `/sub/path/`.
+
+| Variable | Meaning |
+|---|---|
+| `E2E_SUPABASE_URL` | the Supabase URL (else `DOCS_SUPABASE_URL`) |
+| `E2E_SUPABASE_KEY` | its publishable key (else `DOCS_SUPABASE_PUBLISHABLE_KEY`) |
+| `E2E_CMS_SITE` | the CMS site to read, default `crumb` |
+| `E2E_PORT` | the preview's port, default 4191; the sub path uses the next one. A server already on them is never reused |
+| `E2E_MEMBER_EMAIL`, `E2E_MEMBER_PASSWORD` | a member's account, for the members-only test; skipped without them |
+| `E2E_LIVE` | `1` runs the live update test, which waits for a broadcast you send from the database |
+| `E2E_CLS_REPORT` | `1` prints each page's layout shift and what moved (`e2e/cls.spec.ts`, which fails a page at 0.05) |
+
+Without a URL and a key, the tests use `public/config.json`.
+
+```bash
+E2E_SUPABASE_URL=… E2E_SUPABASE_KEY=… E2E_CMS_SITE=… npm run test:e2e
+```
+
+The scripts never print the key.
+
+## Deploy
+
+Upload the contents of `dist/` and add a `config.json` next to `index.html`:
+
+```json
+{
+	"supabaseUrl": "https://your-project.supabase.co",
+	"key": "sb_publishable_your-publishable-key",
+	"site": "your-site"
+}
+```
+
+- `key` is the publishable key. It is public by design: every visitor's browser gets it. Never put a secret key here.
+- `site` is the site key from `cms.register_site`.
+- `"router": "hash"` (optional) puts the address in the fragment (`/#/en/about`), for hosts that can't send `index.html` for every path. The default is `"history"`, with normal addresses.
+
+**Base path.** `index.html` has `<base href="/">`. If the site lives under a path, such as `https://example.com/blog/`, change it to `<base href="/blog/">` in `index.html` and in `404.html`. Asset URLs are relative, so nothing else changes.
+
+**Unknown paths.** With history routing, the host must answer every path with `index.html`. The best hosts do that with status 200; `dist/_redirects` (`/* /index.html 200`) sets it up on Netlify and Cloudflare Pages. Hosts that only offer a 404 page, such as GitHub Pages, use `dist/404.html`, a copy of `index.html`: the page works, but deep links come back with status 404, which search engines don't index. Prefer a host with a 200 fallback, or use hash routing.
+
+**Sign-in.** Sign-in links and OAuth return to the page the reader started from. Add your site's address to the redirect URLs in your Supabase project's Auth settings (for the preview in Obsidian: `http://127.0.0.1:<port>`, the address in **Settings → osBase CMS → Website → Preview in Obsidian**). A sign-in link works only in the browser where the reader asked for it; opened anywhere else, the app takes the code out of the address and says so.
+
+**Sitemap.** `dist/robots.txt` is a template: replace `%SITEMAP_URL%` with your site's sitemap and remove the `#`:
+
+```
+Sitemap: https://your-project.supabase.co/rest/v1/rpc/cms_sitemap?site=your-site&apikey=sb_publishable_your-publishable-key
+```
+
+**Preview in Obsidian.** The plugin opens this same build in its own tab and passes the configuration in the fragment instead of `config.json`: `#/<cms path>&cms=<base64url JSON>` (or `#cms=…` alone). The app reads it only on `127.0.0.1` and `localhost` and in `blob:` and `about:` documents (such as `about:srcdoc`), which carry the origin of the page that made them, so no link from outside can open your site's origin with them; it takes `cms=` out of the address at once and keeps the route. Anywhere else the app removes and ignores it, so a link can't point a deployed site at another server.
+
+The preview's configuration may carry `accessToken`, a short-lived access token of the editor's SupaBase Jump sign-in, so the preview reads as that editor (members-only pages, drafts, the editors' live updates). The app sends it with every request, signs media and joins Realtime with it, hides **Sign in** and **Account**, and never stores or refreshes it. If it expires anyway, the app reads anonymously until a new one arrives. Before it expires, the plugin sets a new fragment (with `location.replace`, so it adds no history entry), `#<current route>&cms=<base64url JSON>` with the same `supabaseUrl` and `site` and the new `accessToken`; the app swaps the token without a reload. A fragment for another server or site is ignored. The plugin never sends the refresh token: two clients refreshing one token would trip Supabase's reuse detection and sign Jump out.
+
+In preview mode (`"preview": true`) inside a frame, the app tells the parent frame the CMS address on screen and the page's title, once after start, after every navigation and whenever the title changes: `window.parent.postMessage({ type: 'osbase-cms:route', path: '/en/about', title: 'About – Crumb & Co' }, '*')`. The parent may be on another origin and cannot read the frame's address itself; the message carries nothing else. Outside preview mode or outside a frame the app sends nothing.
+
+The app also runs in a sandboxed frame without `allow-same-origin` (an opaque origin), where every access to `localStorage` and `sessionStorage` throws: it then reads anonymously, or with the lent `accessToken`, and stores nothing.
+
+## Design and theme
+
+The app looks like the [obase-cms-starter](https://github.com/knifflig/obase-cms-starter) template (its `app/globals.css` at `cfe1dd1`): neutral ink on white, one signal blue, hairline rules, Schibsted Grotesk for headings and text, JetBrains Mono for code. The tokens are in `src/styles.css`; components read only their names.
+
+The site's theme (the plugin's theme settings, sent as `theme_css` by `cms_shell`) sets on `:root`:
+
+| Token | Used for |
+|---|---|
+| `--ground`, `--ink`, `--ink-muted` | the page's background, its text, secondary text |
+| `--signal` | the current menu item, focus, link hover |
+| `--rule`, `--raised` | hairlines, the one raised surface (code, image wells, callouts) |
+| `--primary`, `--primary-foreground` | buttons |
+| `--radius` | corners |
+| `--font-display`, `--font-body`, `--font-code`, `--font-ui` | headings, running text, code, and menus, buttons and labels (`--font-ui` is `--font-body` unless set); custom fonts arrive as `@font-face` rules before the `:root` rule: a font from an https address as it is, a font file of the vault as `url("cms-media:<Storage key>")`, which the app signs like any CMS file and writes into `<style id="cms-fonts">` (`src/components/site/theme-fonts.tsx`); one it can't sign is left out |
+| `--link` | links in a note's body (`--ink` unless set) |
+| `--font-size-base`, `--type-ratio` | a modular type scale: step n is base × ratioⁿ (ratio 1.2 unless set), the three largest steps smaller on narrow screens; without a base the fluid default scale |
+| `--measure` | the line length of a note's body (`62ch` unless set) |
+
+A page that can have a cover (a blog's overview, a category, an author, a post, a page of a multipage post) shows it in a fixed square slot left of its title and description (round for a category or an author), so the title stays at the same height with and without one. Without a cover there is no slot and no empty placeholder; between such pages the slot fades in and the text slides aside with a short fade (not with reduced motion). A card in a grid without an image shows its text only, with no empty frame, even next to cards that have one (titles in a row may start at different heights). An author without a picture shows the name only, beside a post and in the author box at its end; a picture fades in and the name moves in beside it. The slot stays beside the title on narrow screens too (4.5rem square, 6.5rem from `lg` up) instead of stacking above it, so the title never moves down. A post's wide image is its `banner`; a plain page (`pages/`) keeps its cover as a wide image at the top. A page only editors see has its status after the title: **Draft** (`draft`), **Expired** (`expires` has passed), **Scheduled** (it has a `date`) or else **Draft**. The header shows the site's logo and sets the favicon from the CMS settings (an image, a URL or an emoji; a Lucide icon name gives none yet). SVG files come from Storage as `text/plain`, which browsers don't draw, so the app reads them and hands them to the page as `data:` URLs.
+
+`cms_shell` (API 2.4) also says, per language, whether pages show their title block (`show_titles`; when it is false, a page's own `# …` is its visible title, while the browser tab, Open Graph and JSON-LD keep the entry's title), the dark scheme's logo (`logo_dark`, shown by the system's dark mode and by the theme toggle), whether the footer hides its reference (`hide_reference`), and where each menu's items sit on wide screens (`menu_orientation`: left, middle or right, middle by default; narrow screens keep the menu sheet). A CMS before 2.4 sends none of these, and the app shows titles, centres the menus and shows the reference.
+
+**Sign in.** The plugin's header and footer menus each have a Sign in item the site owner can hide and drag to any place; by default it is shown, last, in the header and hidden in the footer. `cms_menus` (API 2.5) gives a shown one a row of `kind` `sign-in` at its place, and the app puts its sign-in button there: in the header bar from `lg` up, in the menu sheet on narrow screens (and whenever the header menu doesn't fit), and in the footer. It reads **Sign in**, or **Account** for a signed-in reader, from the app's messages, and opens the account dialog. A hidden item gives no row and no button. A CMS before 2.5 has no such rows, and the app keeps one sign-in button at the header's end, as before. The preview in Obsidian, which borrows the editor's sign-in, shows no button. The footer's reference, on its right, says "Built with osBase CMS in Obsidian", the plugin's version this build ships with (from the repository's `manifest.json`, at build time) and "★ Star on GitHub", a plain link to the plugin's repository.
+
+Every surface reads these, also the skeleton in `index.html` before the app has mounted. `e2e/theme.spec.ts` checks it with a theme that sets them all.
+
+## HTML in notes
+
+A note may contain HTML: a hero, columns, styled text, links. `src/markdown/html.ts` parses it (rehype-raw) and keeps only what an allowlist names (rehype-sanitize, plus a filter of `style` declarations); `src/markdown/html.test.ts` has a test for each rule.
+
+- **Tags:** `div`, `span`, `section`, `p`, `a`, `br`, `strong`, `em`, `b`, `i`, `img`, `figure`, `figcaption`, `details`, `summary`, tables, lists, `h1`–`h6`, `blockquote`, `code`, `pre`, and what markdown itself makes. `script`, `style`, `iframe`, `object`, `embed`, inline `svg`, forms and media elements are removed with their content; any other tag leaves its text.
+- **Attributes:** `style`, `class`, `href`, `title`, `alt`, `src`, `width`, `height`, `id`. No `on*` handler. An `id` may not be one of the app's own (`root`, `main`, `cms-theme`, `cms-fonts`, `__cms`) or the id a heading of the same note gets from its text (`## Our story` is `our-story`); such an id is dropped.
+- **Classes:** only these, so a note can't use the app's own utility classes (`fixed inset-0` would cover the page):
+  - `cms-hero`: a block of two columns on a wide screen, stacked on a phone, centred vertically;
+  - `cms-columns`: as many columns of at least 16rem as fit;
+  - `cms-card`: a raised box on a hairline, like a callout;
+  - and what markdown itself makes (`callout`, `language-…`, `task-list-item`, `contains-task-list`, `footnotes`, `sr-only`).
+
+  Any other class is dropped. The body is its own layout box (`contain: layout`), so nothing in it can sit over the header.
+- **Addresses:** links may be relative, `#anchors`, `https:`, `http:`, `mailto:` or `tel:`; never `javascript:` or `data:`. Images load only from the site and its Supabase project, as in markdown: an image from another host becomes a link.
+- **`style`:** type, colour, spacing, border, flex and grid, sizing, `text-align`, `opacity`, `transform`, `transition`, `animation` and custom properties. Never `url()`, `image-set()`, `expression()`, `@import`, escapes or comments (a style with a comment is dropped whole), nor a value with an unclosed quote or bracket or a `;`; `position` only `static` or `relative`. The declarations are read by the same parser that renders them. Write colours as theme tokens (`color: var(--signal)`) and the HTML follows the theme and dark mode.
+- **Vault images:** `<img src="hero-card.svg">` naming a file of the vault shows that file, signed like `![[hero-card.svg]]`, with the `<img>`'s own `style`, `class`, `width` and `height`. The page's own files are found by name; any other is looked up in `cms_media` by name. An animated SVG keeps its CSS animation (an `<img>` runs it, but never the SVG's scripts).
+- Markdown between HTML blocks works when blank lines separate them, as in Obsidian.
+
+The parser and the sanitizer load in a chunk of their own, only for a body with HTML, so the markdown chunk stays within its budget.
+
+## Search engines and link previews
+
+The app renders in the browser, and that has costs:
+
+- **JavaScript only.** Each page's title, description, canonical address, hreflang, Open Graph, JSON-LD and `noindex` are set by JavaScript. Google runs it and indexes the pages, but days later than static HTML.
+- **Crawlers without JavaScript** (AI crawlers, link previews in chat apps) see only the site-level tags in `index.html`, which a later export step will fill in. Until then they see a generic page.
+- **The sitemap lives on the Supabase host.** `cms_sitemap` answers on your Supabase URL, not on your site. Crawlers accept that when `robots.txt` names it.
+- With hash routing and no site address in the CMS settings, pages get no canonical address, `og:url` or hreflang.
+- **Categories under each blog.** A blog's category tabs lead to the category under that blog: `/en/recipes/categories/bread` lists only the recipes in Bread, `/en/journal/categories/bread` only the Journal's posts, and `/en/categories/bread` still lists every blog's. The app composes these addresses from `cms_paths` (a blog's overview, then a collection entry's address without the language prefix) when `cms_resolve` finds nothing there, so a real page at the address always wins. Such a page exists only for a category that at least one of the blog's posts is in (`category`); any other address of this shape, like `/en/recipes/authors/x`, is not found. Its language switcher and hreflang alternates lead to the category's translation under the same blog (`/de/rezepte/kategorien/brot`), or to the translation's own address where that blog has no overview in the language. Each is canonical at its own address, but `cms_sitemap` and `cms_paths` don't list them.
+
+## Privacy
+
+An anonymous visitor gets no cookies and nothing in web storage, and the app makes no requests to third parties: fonts are bundled. After someone signs in, Supabase keeps their session in `localStorage`. That is needed for the sign-in and needs no consent banner. Share tokens (`?share=` or `#share=`) and the preview's lent `accessToken` are taken out of the address at once and kept in memory only. The footer's "Star on GitHub" is a plain link with no live star count, so a visitor's browser contacts GitHub only when they click it. `npm run check:bundle` fails when a built module writes web storage or names a third-party host, other than the listed exceptions.
+
+## Budgets
+
+| What | Limit | Checked by |
+|---|---|---|
+| JavaScript of the first page: the entry chunk and its static imports | 87 KB gzipped | `npm run size` (`.size-limit.js`) |
+| CSS of the first page | 19 KB gzipped | `npm run size` |
+| The markdown chunk (an entry's body: the markdown pipeline and its renderer), which loads beside the first page | 60 KB gzipped | `npm run size` |
+| The inline boot script in `index.html` | 2,400 bytes, 1,536 gzipped | `npm run build` (`vite/boot-inline.ts`) |
+| supabase-js | not in the first page | `npm run check:bundle` |
+| HTML in notes (rehype-raw and rehype-sanitize) | loaded only for a body with HTML, never with the first page | `src/markdown/markdown.ts` (`loadHtml`) |
+
+Supabase's client, sign-in, live updates and the component gallery load in their own chunks, after the first page. So does the warm-up: once the first page has painted, in idle time and one or two at a time, it reads the pages a reader is likely to open next (their CMS answer, their view's chunk and the view's other reads) into memory, the pages the current one links to first, so they open complete and without layout shift. In the preview that is every page of the site (up to 300), on a public site the menus' targets. Their images follow in a queue of their own, two at a time at low priority while the tab is visible, signed through the same signer as the views (so with the URL the page will render, never one about to expire) and fetched with `new Image()` into the HTTP cache (Storage answers a signed URL with `Expires` at the signature's end): in the preview the current page's own lazy images first, then the covers and card images of the pages it links to, then those of the other pages, then the rest of their images, at most 400 images a visit; on a public site only the first 12 covers and card images of the menus' pages (about 2.4 MB for the example's photos). A cap of bytes, counted at a byte per pixel since Storage does not tell the browser the size, only stops unusually large files. The warm-up waits while a navigation loads and does nothing with Save-Data or on 2G. The views, the validation of the CMS's answers (zod) and the markdown chunk with its stylesheet load in parallel with the first page's data; Shiki loads only for a page with code.
+
+## Components
+
+Every ReUI component and the shadcn primitives they need are in the source (`src/components/ui`, `src/components/reui`, `src/hooks`), so you can try them in the gallery. Only the ones the app imports are built:
+
+- Import each component from its own file (`@/components/ui/button`); there are no barrel files. Import icons one by one from `lucide-react`.
+- Tailwind scans only the modules of the production build (`vite/tailwind-sources.ts`), so unused components add no CSS.
+- `npm run check:bundle` fails when an unused component's module or classes reach `dist/`.
+
+`npm run ui:sync` adds new or changed ReUI components with the pinned shadcn CLI. It writes nothing without `--apply`: first it shows the plan and a diff for every file that differs. A file you changed is kept unless you name it with `--overwrite <file>`. Parts the site builds from these components go in `src/components/site/`.

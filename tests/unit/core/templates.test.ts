@@ -52,7 +52,7 @@ describe('dashboardBase', () => {
 		expect([...dashboardBase(s).matchAll(/^ {4}name: (.+)$/gm)].map((m) => m[1]).slice(0, 3)).toEqual(['Posts', 'News', 'Docs']);
 	});
 	it('shows one row per post: notes in the base folder and the start pages of multipage posts', () => {
-		const base = dashboardBase({ ...DEFAULT_SETTINGS, features: { multipage: true } });
+		const base = dashboardBase({ ...DEFAULT_SETTINGS, features: { multipage: true, javascript: false } });
 		expect(base).toContain('file.folder == \\"content/posts\\" || file.folder == \\"content/posts/\\" + file.basename');
 	});
 	it('without Multipage content every note of a base is a post', () => {

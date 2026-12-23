@@ -23,8 +23,8 @@ export default defineConfig(
 		'supabase',
 		'vault',
 		'mockups',
-		// the website: a subtree of obase-cms-starter with its own lint (.github/workflows/checks.yml, job docs)
-		'docs',
+		// the website app: its own package with its own lint (.github/workflows/checks.yml, job app)
+		'app',
 		'.worktrees',
 		'.obsidian-cache',
 		'.obsidian-userdata',
@@ -57,7 +57,7 @@ export default defineConfig(
 			'obsidianmd/ui/sentence-case': ['warn', { acronyms: ['SQL', 'URL', 'ID'] }],
 			// logs go through LogTape (src/log); its console sink is the only console output
 			'no-console': 'error',
-			// text to copy is shown in a box (src/ui/modals/copy.ts); the plugin never touches the clipboard
+			// text to copy is shown in a box (src/ui/modals/copy.ts); only src/adapters/clipboard.ts writes to the clipboard
 			'no-restricted-properties': ['error', { object: 'navigator', property: 'clipboard', message: 'Show the text with showToCopy (src/ui/modals/copy.ts).' }],
 			'@typescript-eslint/no-floating-promises': 'error',
 			// Obsidian internals without a public API are read only in src/adapters (see below)
@@ -67,6 +67,11 @@ export default defineConfig(
 	{
 		files: ['src/adapters/**/*.ts'],
 		rules: { 'no-restricted-syntax': ['error', NO_VAULT_LISTING] },
+	},
+	{
+		// the settings' one copy button (Publishing → Address on this computer)
+		files: ['src/adapters/clipboard.ts'],
+		rules: { 'no-restricted-properties': 'off' },
 	},
 	{
 		// the functional core: pure TypeScript, no Obsidian API and nothing from the outer layers

@@ -4,13 +4,15 @@
 #   load_conf            the keys of scripts/devstack.conf (an environment value wins)
 #   load_stack [NAME]    picks a stack (NAME, else DEVSTACK) and resolves its credentials into the names the
 #                        scripts use: DEVSTACK, DEVSTACK_WORKSPACE, SUPABASE_URL, SUPABASE_ANON_KEY,
-#                        SUPABASE_EMAIL, SUPABASE_PASSWORD, CODER_SESSION_TOKEN. Each value is looked up in
+#                        SUPABASE_EMAIL, SUPABASE_PASSWORD, CODER_SESSION_TOKEN, and DEVSTACK_PRODUCTION
+#                        (1 for a production stack, else empty). Each value is looked up in
 #                        this order: 1. the environment (a sandbox's variables), 2. a Coder account secret
 #                        (in a Coder workspace these are environment variables already; elsewhere they are
 #                        read from the stack's workspace over `coder ssh`), 3. .env.local of the checkout.
 #   missing_creds        prints the names (never values) still empty after load_stack
-#   coder_cli ARGS...    the Coder CLI with this checkout's own config (docs/scripts/coder)
+#   coder_cli ARGS...    the Coder CLI with this checkout's own config (scripts/coder)
 #   ws_run SCRIPT ARGS   runs a bash script (stdin) in the stack's workspace
+#   ws_cmd COMMAND       runs a command string in the stack's workspace, its stdin is data (an archive)
 #   admin_sql            runs the SQL on stdin with the stack's service role (pg-meta /pg/query), prints the
 #                        JSON result; the service role key is read from the workspace and never printed
 #   auth_admin M PATH    a GoTrue admin request (/auth/v1/admin/PATH) with the service role, JSON on stdin
@@ -37,12 +39,15 @@ load_conf() { _load_defaults "${DEVSTACK_CONF:-$ENV_ROOT/scripts/devstack.conf}"
 # the value of a line NAME=... in .env.local, or nothing
 _env_local() { sed -n "s/^$1=//p" "${ENV_LOCAL:-$ENV_ROOT/.env.local}" 2> /dev/null | tail -1; }
 
-coder_cli() { CODER_URL=${CODER_URL:-https://coder.zehe-gbr.de} "$ENV_ROOT/docs/scripts/coder" "$@"; }
+coder_cli() { CODER_URL=${CODER_URL:-https://coder.zehe-gbr.de} "$ENV_ROOT/scripts/coder" "$@"; }
 
 # inside the stack's own workspace, locally; elsewhere over `coder ssh`
 _in_workspace() { [ "${CODER_WORKSPACE_NAME:-}" = "$DEVSTACK_WORKSPACE" ]; }
 ws_run() {
   if _in_workspace; then bash -s -- "$@"; else coder_cli ssh "$DEVSTACK_WORKSPACE" -- bash -s -- "$@"; fi
+}
+ws_cmd() {
+  if _in_workspace; then bash -c "$1"; else coder_cli ssh "$DEVSTACK_WORKSPACE" -- "$1"; fi
 }
 
 _coder_ok() { _in_workspace || { [ -n "${CODER_SESSION_TOKEN:-}" ] && coder_cli whoami > /dev/null 2>&1; }; }
@@ -60,6 +65,14 @@ load_stack() {
   local ws_var="stack_${id}_WORKSPACE"
   [ -n "${!ws_var:-}" ] || { echo "env: unknown stack '$DEVSTACK' (no stack_${id}_WORKSPACE in scripts/devstack.conf)" >&2; return 2; }
   export DEVSTACK_WORKSPACE=${!ws_var}
+  # a production stack (stack_<name>_PRODUCTION=1, scripts/devstack.conf) says so every time it is loaded
+  local prod_var="stack_${id}_PRODUCTION"
+  DEVSTACK_PRODUCTION=""
+  [ "${!prod_var:-}" != 1 ] || DEVSTACK_PRODUCTION=1
+  export DEVSTACK_PRODUCTION
+  if [ "$DEVSTACK_PRODUCTION" = 1 ]; then
+    echo "env: stack '$DEVSTACK' is PRODUCTION. Only its docs vault (the live osBase CMS documentation) is of interest, never a testing ground; its plugin comes from the Obsidian registry or a BRAT draft, never from source. See scripts/devstack.conf." >&2
+  fi
 
   # target name -> name of the variable that holds it for this stack
   declare -A src=()
@@ -139,9 +152,23 @@ _service_key() {
   fi
 }
 
+# the setup SQL this checkout ships: the highest supabase/versions/cms.vN.sql (one full file per schema
+# version; the latest sets up a new database and updates every released version)
+latest_sql() {
+  local f best="" n max=-1
+  for f in supabase/versions/cms.v*.sql; do
+    [ -e "$f" ] || continue
+    n=${f##*/cms.v}; n=${n%.sql}
+    case $n in '' | *[!0-9]*) continue ;; esac
+    if [ "$n" -gt "$max" ]; then max=$n best=$f; fi
+  done
+  [ -n "$best" ] || { echo "env: no supabase/versions/cms.vN.sql" >&2; return 1; }
+  echo "$best"
+}
+
 admin_sql() {
   _service_key || return 1
-  # the body goes through stdin: cms.sql is larger than a command line may be
+  # the body goes through stdin: the setup SQL is larger than a command line may be
   node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.stringify({query:s})))' |
     curl -fsS -m 300 -X POST "$SUPABASE_URL/pg/query" \
       -H "apikey: $_SERVICE_KEY" -H "Authorization: Bearer $_SERVICE_KEY" -H 'Content-Type: application/json' \

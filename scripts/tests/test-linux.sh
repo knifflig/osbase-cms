@@ -19,7 +19,8 @@ curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-$ar
 mkdir /work && cd /src
 apt-get install -y -q --no-install-recommends git > /dev/null
 tar -cf - --exclude ./node_modules --exclude ./.obsidian-cache --exclude ./.obsidian-userdata --exclude ./vault --exclude ./mockups \
-  --exclude ./.setup-state --exclude ./.env --exclude ./.env.local --exclude ./main.js --exclude ./docs/node_modules --exclude ./docs/.next . | tar -xf - --no-same-owner -C /work
+  --exclude ./app/node_modules --exclude ./app/dist \
+  --exclude ./.setup-state --exclude ./.env --exclude ./.env.local --exclude ./main.js . | tar -xf - --no-same-owner -C /work
 cd /work
 
 echo "== first run"

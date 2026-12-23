@@ -4,6 +4,7 @@ import { locate } from '../../../src/core/location/locate';
 import { ICON_IMAGE_RE, parseLink, propertyValues, unresolvedCode } from '../../../src/core/rules/links';
 import { baseName, isConflictCopy, slugify } from '../../../src/core/rules/slug';
 import { MEDIA_TYPES, PROPERTIES } from '../../../src/core/schema/properties';
+import { SETUP_SQL } from '../../../src/core/sql/bundle';
 import { validateNote } from '../../../src/core/schema/validate';
 import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
 import { normalizeSettings } from '../../../src/core/settings/normalize';
@@ -105,6 +106,9 @@ describe('validateNote', () => {
 		// content nests by folder, so up is not a content property; menus are made in the settings, so menu is no property
 		expect(validateNote({ ...ok, up: '[[Book]]' }, post, settings).map((i) => i.code)).toEqual(['not-registered']);
 		expect(validateNote({ ...ok, menu: false }, post, settings).map((i) => i.code)).toEqual(['not-registered']);
+		// created and updated come from the database (cms.notes, cms.revisions), so neither is a property or checked as a date
+		expect(validateNote({ ...ok, updated: 'soon' }, post, settings).map((i) => i.code)).toEqual(['not-registered']);
+		expect(validateNote({ ...ok, created: '2026-01-01' }, post, settings).map((i) => i.code)).toEqual(['not-registered']);
 		expect(validateNote({ ...ok, up: '[[Home]]' }, at('pages/a.md'), settings)).toEqual([]);
 		expect(validateNote({ ...ok, menu: false }, at('pages/a.md'), settings).map((i) => i.code)).toEqual(['not-registered']);
 		expect(validateNote({ ...ok, authors: ['[[Ada]]'], category: '[[News]]' }, post, settings)).toEqual([]);
@@ -149,7 +153,7 @@ describe('schema', () => {
 		expect(PROPERTIES.filter((p) => !doc.includes(`| \`${p.name}\` |`)).map((p) => p.name)).toEqual([]);
 	});
 	it('treats an icon file name as an image with the same extensions as cms.add_refs', () => {
-		const sql = readFileSync(new URL('../../../supabase/cms.sql', import.meta.url), 'utf8');
+		const sql = SETUP_SQL;
 		expect(sql).toContain(`p.value !~* '${ICON_IMAGE_RE.source}'`);
 		expect(ICON_IMAGE_RE.test('logo.PNG')).toBe(true);
 		expect(ICON_IMAGE_RE.test('photo.heic')).toBe(false);
@@ -161,8 +165,8 @@ describe('schema', () => {
 		expect(unresolvedCode('Nowhere', true)).toBe('broken-link');
 	});
 
-	it('has the same media types as cms.media_types in supabase/cms.sql', () => {
-		const sql = readFileSync(new URL('../../../supabase/cms.sql', import.meta.url), 'utf8');
+	it('has the same media types as cms.media_types in the setup SQL', () => {
+		const sql = SETUP_SQL;
 		const rows = [...sql.matchAll(/\('([a-z0-9]+)', '([^']+)', '(image|video|audio|document|other)'\)/g)].map((m) => [m[1], m[2], m[3]]);
 		expect(rows).toEqual(Object.entries(MEDIA_TYPES).map(([ext, [mime, kind]]) => [ext, mime, kind]));
 	});

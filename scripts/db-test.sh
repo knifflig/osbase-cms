@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests supabase/cms.sql and cms.down.sql against a throwaway Supabase Postgres in Docker.
+# Tests the setup SQL (supabase/versions/cms.vN.sql, one full file per schema version) and
+# cms.down.sql against a throwaway Supabase Postgres in Docker.
 # Run: scripts/db-test.sh   (needs Docker; nothing is installed, the container is removed afterwards)
 #
 # Component: the upstream image ghcr.io/supabase/postgres (same version as the dev stack) with the
@@ -7,8 +8,13 @@
 # `supabase start` (Supabase CLI) starts the whole stack (ten images) for tests that need the
 # database only.
 #
-# Order: storage stub + SupaBase Jump's setup (fixtures) -> our setup -> our setup again (must be repeatable) ->
-# pgTAP files in supabase/tests -> removal -> nothing of ours may be left -> removal again.
+# Order: storage and realtime stubs + SupaBase Jump's setup (fixtures) ->
+#   update: every released version with a site and its notes -> the latest -> the site, its notes and
+#   what is kept (addresses, logs) are still there -> removal;
+#   refuse: a schema older than the oldest released version -> the latest stops with an error -> removal;
+#   fresh: the latest -> the latest again (must be repeatable) -> pgTAP files in supabase/tests ->
+#   another function on the domain "*/*" (setup again, removal keeps the domain) -> removal -> nothing of
+#   ours may be left -> removal again.
 set -euo pipefail
 
 IMAGE=${CMS_TEST_IMAGE:-ghcr.io/supabase/postgres:17.6.1.136@sha256:f371b5f3f2ac0a05703f33d6e6134515fb2498cab708fb948a0aeb7481467c00}
@@ -30,13 +36,59 @@ done
 
 echo "== SupaBase Jump setup (fixture)"
 sql -f /work/fixtures/storage-stub.sql > /dev/null
+sql -f /work/fixtures/realtime-stub.sql > /dev/null
 sql -f /work/fixtures/jump-setup.sql > /dev/null
-echo "== cms.sql"
-sql -f /work/cms.sql > /dev/null
-echo "== cms.sql again"
-sql -f /work/cms.sql > /dev/null
-
 failed=0
+check() { if [ "$2" = "$3" ]; then echo "ok - $1"; else echo "not ok - $1 (got '$2', want '$3')"; failed=1; fi; }
+
+# the versions, oldest first (numeric order: v10 comes after v9); the last one is what the plugin ships
+mapfile -t versions < <(find "$root/supabase/versions" -maxdepth 1 -name 'cms.v*.sql' | sed -E 's#.*/cms\.v([0-9]+)\.sql$#\1#' | sort -n)
+latest=${versions[-1]}
+echo "== versions: ${versions[*]} (latest v$latest)"
+
+for v in "${versions[@]}"; do
+  [ "$v" = "$latest" ] && continue
+  echo "== update: v$v with a site -> v$latest"
+  sql -f "/work/versions/cms.v$v.sql" > /dev/null
+  sql -c "insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a1', 'up@example.test');
+    insert into public.vault_files (id, vault_id, path, content, frontmatter, mtime, ctime, size, user_id)
+    values ('up::A', 'up', 'pages/A.md', E'---\\ntitle: A\\ndraft: false\\n---\\nHello', '{\"title\": \"A\", \"draft\": false}',
+            1700000000000, 1690000000000, 40, '00000000-0000-0000-0000-0000000000a1'),
+           ('up::S', 'up', '.obsidian/plugins/osbase-cms/data.json', '{}', null, 0, 0, 2, '00000000-0000-0000-0000-0000000000a1');
+    select cms.register_site('up');
+    insert into cms.route_history (site, route, file_path) values ('up', '/en/old-a', 'pages/A.md') on conflict do nothing;" > /dev/null
+  sql -f "/work/versions/cms.v$latest.sql" > /dev/null
+  check "v$v -> v$latest: schema version" "$(sql -At -c "select value from cms.meta where key = 'schema_version'")" "$latest"
+  check "v$v -> v$latest: the site is kept" "$(sql -At -c "select count(*) from cms.sites where vault_id = 'up'")" 1
+  check "v$v -> v$latest: the note is a page again" "$(sql -At -c "select count(*) from cms.entries where site = 'up' and file_path = 'pages/A.md'")" 1
+  check "v$v -> v$latest: old addresses are kept" "$(sql -At -c "select count(*) from cms.route_history where site = 'up' and route = '/en/old-a'")" 1
+  check "v$v -> v$latest: created comes from the file" "$(sql -At -c "select created = to_timestamp(1690000000) from cms.entries where site = 'up' and file_path = 'pages/A.md'")" t
+  check "v$v -> v$latest: updated comes from the file" "$(sql -At -c "select updated = to_timestamp(1700000000) from cms.entries where site = 'up' and file_path = 'pages/A.md'")" t
+  sql -f "/work/versions/cms.v$latest.sql" > /dev/null
+  check "v$v -> v$latest, run again: updated is kept" "$(sql -At -c "select updated = to_timestamp(1700000000) from cms.entries where site = 'up' and file_path = 'pages/A.md'")" t
+  sql -c "delete from public.vault_files where vault_id = 'up'; delete from auth.users where id = '00000000-0000-0000-0000-0000000000a1';" > /dev/null
+  sql -f /work/cms.down.sql > /dev/null
+done
+
+echo "== refuse: a schema older than v${versions[0]}"
+sql -c "create schema cms; create table cms.meta (key text primary key, value text not null);
+  insert into cms.meta values ('schema_version', '$(( versions[0] - 1 ))');" > /dev/null
+if out=$(sql -f "/work/versions/cms.v$latest.sql" 2>&1); then
+  echo "not ok - v$latest refuses an older schema"; failed=1
+else
+  if echo "$out" | grep -q "removal SQL"; then
+    echo "ok - v$latest refuses an older schema and names the removal SQL"
+  else
+    echo "not ok - v$latest refuses an older schema with a message: $out"; failed=1
+  fi
+fi
+sql -f /work/cms.down.sql > /dev/null
+
+echo "== fresh: v$latest"
+sql -f "/work/versions/cms.v$latest.sql" > /dev/null
+echo "== fresh: v$latest again"
+sql -f "/work/versions/cms.v$latest.sql" > /dev/null
+
 for t in "$root"/supabase/tests/*.sql; do
   echo "== $(basename "$t")"
   out=$(sql -At -f "/work/tests/$(basename "$t")" 2>&1) || { echo "$out"; failed=1; continue; }
@@ -61,6 +113,17 @@ if [ "$locks" = 1 ]; then echo "ok - cms.process_file takes the site's lock"; el
 sql -c "delete from public.vault_files where vault_id = 'cc'; delete from cms.sites where vault_id = 'cc';
   delete from auth.users where id = '00000000-0000-0000-0000-0000000000c3';" > /dev/null
 
+echo "== the domain \"*/*\" when something else uses it"
+# PostgREST's media type domain may belong to the site's own functions too: the setup creates it only
+# where it is missing, never drops it, and the removal leaves it while anything else uses it.
+sql -c "create function public.other_xml() returns public.\"*/*\" language sql as \$\$ select null::public.\"*/*\" \$\$;" > /dev/null
+if sql -f "/work/versions/cms.v$latest.sql" > /dev/null 2>&1; then echo "ok - v$latest runs again beside another user of the domain"
+else echo "not ok - v$latest runs again beside another user of the domain"; failed=1; fi
+sql -f /work/cms.down.sql > /dev/null
+check "the removal keeps the domain while something else uses it" "$(sql -At -c "select to_regtype('public.\"*/*\"') is not null and to_regprocedure('public.other_xml()') is not null")" t
+sql -c "drop function public.other_xml();" > /dev/null
+sql -f "/work/versions/cms.v$latest.sql" > /dev/null
+
 echo "== cms.down.sql"
 sql -f /work/cms.down.sql > /dev/null
 left=$(sql -At -c "
@@ -69,7 +132,8 @@ left=$(sql -At -c "
   union all select 'function ' || p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public' and p.proname like 'cms\_%'
   union all select 'trigger ' || tgname from pg_trigger where tgname like 'cms\_%'
-  union all select 'policy ' || policyname from pg_policies where schemaname = 'cms' or policyname like 'CMS%'")
+  union all select 'policy ' || policyname from pg_policies where schemaname = 'cms' or policyname like 'CMS%'
+  union all select 'domain */*' where to_regtype('public.\"*/*\"') is not null")
 if [ -n "$left" ]; then echo "left after removal:"; echo "$left"; failed=1; fi
 sql -At -c "select 'vault_files kept: ' || (to_regclass('public.vault_files') is not null)"
 echo "== cms.down.sql again"

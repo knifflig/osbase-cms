@@ -1,0 +1,13 @@
+/* A plain theme: hex codes on :root and body.theme-dark, a font on the page that is a web stack. */
+:root {
+  --background-primary: #fdf6e3;
+  --text-normal: #586e75;
+  --text-accent: #b58900;
+  --font-text-theme: ui-serif, Georgia, serif;
+  --font-monospace-theme: Menlo;
+}
+body.theme-dark {
+  --background-primary: #002b36;
+  --text-normal: #93a1a1;
+  --background-modifier-border: var(--missing);
+}

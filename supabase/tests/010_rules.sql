@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(126);
+select plan(128);
 
 select is(cms.slugify('Hello World'), 'hello-world', 'slugify: spaces');
 select is(cms.slugify('  Über Größe & Maß  '), 'ueber-groesse-mass', 'slugify: umlauts');
@@ -72,6 +72,9 @@ select is(cms.default_config(), pg_read_file('/work/fixtures/settings.json')::js
 select is(cms.normalize_config('{}'), cms.default_config(), 'empty settings are the defaults');
 select is(cms.normalize_config(cms.default_config()), cms.default_config(), 'the defaults stay as they are');
 select is(cms.normalize_config(null), null, 'no settings stay none');
+select is((select array_agg(c ->> 'why') from jsonb_array_elements(pg_read_file('/work/fixtures/settings-cases.json')::jsonb) c
+           where cms.normalize_config(c -> 'in') #> array(select jsonb_array_elements_text(c -> 'path')) is distinct from c -> 'out'), null,
+  'the settings are normalised case by case as src/core/settings/normalize.ts (supabase/fixtures/settings-cases.json)');
 -- the logging block, case by case as src/core/settings/normalize.ts (supabase/fixtures/logging-cases.json)
 select is(cms.normalize_logging(c -> 'in'), c -> 'out', 'normalize_logging: ' || (c ->> 'why'))
 from jsonb_array_elements(pg_read_file('/work/fixtures/logging-cases.json')::jsonb) c;
@@ -80,7 +83,7 @@ select is(cms.normalize_config('{"site": {"mainLanguage": "  ", "languages": []}
 select is(cms.normalize_config('{"site": {"languages": [{"code": "FR", "name": "Français"}, {"code": "de", "name": 3}]}}') #> '{site,languages}',
   '[{"code": "fr", "name": "Français", "title": "", "description": "", "home": "pages/home.md"}, {"code": "de", "name": "", "title": "", "description": "", "home": "pages/home.de.md"}]',
   'languages: the first is the main one, no default added in front; a name of the wrong type is empty');
-select is((cms.normalize_config('{"site": {"url": 3, "links": ["a", 1, "b"]}}') -> 'site') - array['description', 'languages', 'languagePrefix', 'favicon', 'logo', 'cover', 'coverAlt'],
+select is((cms.normalize_config('{"site": {"url": 3, "links": ["a", 1, "b"]}}') -> 'site') - array['description', 'languages', 'languagePrefix', 'favicon', 'logo', 'logoDark', 'cover', 'coverAlt'],
   '{"url": "", "links": ["a", "b"]}', 'values of the wrong type are left out or replaced');
 select is(cms.normalize_config('{}') #>> '{site,languagePrefix}', 'all', 'languagePrefix: every language by default');
 select is(cms.normalize_config('{"site": {"languagePrefix": "others"}}') #>> '{site,languagePrefix}', 'others', 'languagePrefix: others kept');
@@ -144,17 +147,19 @@ select is(cms.normalize_config('{"menus": [{"key": "footer", "lang": "", "items"
     {"key": " "}]}') -> 'menus',
   '[{"key": "header", "items": [{"label": "", "target": "[[C]]", "lang": "", "items": []}, {"label": "", "target": "[[B]]", "lang": "", "items": []},
       {"label": "", "target": "", "lang": "", "items": []}, {"label": "", "target": "[[D]]", "lang": "de", "items": []},
-      {"label": "", "target": "[[E]]", "lang": "fr", "items": []}]},
-    {"key": "footer", "items": [{"label": "A", "target": "[[A]]", "lang": "", "items": []}]}]',
+      {"label": "", "target": "[[E]]", "lang": "fr", "items": []}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}], "orientation": "middle"},
+    {"key": "footer", "items": [{"label": "A", "target": "[[A]]", "lang": "", "items": []}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}], "orientation": "middle", "hideReference": false}]',
   'menus: version 3''s main is header, items sorted by their old order (same keys merged, lang from the old menu), header before footer');
 select is(cms.normalize_config('{"menus": [{"key": "main", "items": [{"target": "a"}]}, {"key": "header", "items": [{"target": "pages/x.md",
     "items": [{"label": "S", "target": "pages/x/y.md"}, "bad", {"target": 3}]}]}]}') -> 'menus',
-  '[{"key": "header", "items": [{"label": "", "target": "pages/x.md", "lang": "", "items": [{"label": "S", "target": "pages/x/y.md"}, {"label": "", "target": ""}, {"label": "", "target": ""}]}]},
-    {"key": "footer", "items": []}, {"key": "main", "items": [{"label": "", "target": "a", "lang": "", "items": []}]}]',
+  '[{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "pages/x.md", "lang": "", "items": [{"label": "S", "target": "pages/x/y.md"}, {"label": "", "target": ""}, {"label": "", "target": ""}]}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]},
+    {"key": "footer", "orientation": "middle", "hideReference": false, "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}, {"key": "main", "orientation": "middle", "items": [{"label": "", "target": "a", "lang": "", "items": []}]}]',
   'menus: main stays main next to a header; sub-items kept in order, wrong types empty (as subItems); other menus after the defaults');
-select is(cms.normalize_config('{"menus": []}') -> 'menus', '[{"key": "header", "items": []}, {"key": "footer", "items": []}]', 'the menus header and footer are always there');
+select is(cms.normalize_config('{"menus": []}') -> 'menus', '[{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]},
+    {"key": "footer", "orientation": "middle", "hideReference": false, "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}]', 'the menus header and footer are always there, each with its Sign in item');
 select is(cms.normalize_config('{"menus": [{"key": "x"}, {"key": "footer"}, {"key": "header", "pages": false}]}') -> 'menus',
-  '[{"key": "header", "items": []}, {"key": "footer", "items": []}, {"key": "x", "items": []}]', 'header and footer first, in that order; the old pages switch is gone');
+  '[{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]}, {"key": "footer", "orientation": "middle", "hideReference": false, "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]},
+    {"key": "x", "orientation": "middle", "items": []}]', 'header and footer first, in that order; the old pages switch is gone');
 select is(cms.normalize_config('{"site": {"languages": [{"code": "de"}, {"code": "en", "home": ""}, {"code": "fr", "home": "[[Accueil]]"}]}}') #> '{site,languages}',
   '[{"code": "de", "name": "", "title": "", "description": "", "home": "pages/home.md"}, {"code": "en", "name": "", "title": "", "description": "", "home": ""},
     {"code": "fr", "name": "", "title": "", "description": "", "home": "[[Accueil]]"}]',
@@ -192,7 +197,7 @@ select is((select post from cms.locate((select c from cfg), 'content/posts/hello
 select is((select post from cms.locate((select c from cfg), 'content/posts/single.md')), null, 'locate: a note directly in the base folder is a single post');
 select is((select post from cms.locate(jsonb_set((select c from cfg), '{features,multipage}', 'false'), 'content/posts/hello/a.md')), null,
   'locate: without Multipage content a note in a folder of a base is a single post');
-select is(cms.normalize_config('{"features": {"multipage": true, "other": true}}') -> 'features', '{"multipage": true}', 'features: known ids only');
+select is(cms.normalize_config('{"features": {"multipage": true, "other": true}}') -> 'features', '{"multipage": true, "javascript": false}', 'features: known ids only');
 select is(cms.normalize_config('{"features": {"multipage": "yes"}}') #> '{features,multipage}', 'false', 'features: a value that is no boolean is off');
 select is((select post from cms.locate((select c from cfg), 'pages/docs/a.md')), null, 'locate: pages have no post');
 select is((select row(area, name, rel)::text from cms.locate((select c from cfg), 'pages/docs/a.md')), '(page,pages,docs/a.md)', 'locate: a page');

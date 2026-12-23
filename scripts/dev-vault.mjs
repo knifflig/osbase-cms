@@ -12,6 +12,7 @@
 //                   SUPABASE_EMAIL and SUPABASE_PASSWORD it makes the vault sync
 //   DEV_NO_SYNC=1   leaves SupaBase Jump unconfigured (scripts/session.sh without access to its stack)
 //   DEV_PLUGIN=none leaves this plugin out (scripts/release-check.sh installs it through BRAT)
+//   DEV_WEBSITE_DIST the website app's build to copy for phones (default ./app/dist; `website-dev`)
 // Run `node scripts/dev-vault.mjs help`.
 //
 // Components (pinned below and in package.json):
@@ -104,6 +105,7 @@ async function prepare() {
 	else if (fs.existsSync(path.join(root, 'main.js'))) plugins.push({ path: root });
 	else console.log('main.js is not built yet: the vault gets no osBase CMS plugin (run `npm run build`, then setup again)');
 	await l.setupVault({ vault, plugins });
+	if (plugins.some((p) => p.path === root)) websiteDevReport();
 
 	// a new config dir has no stored password, so Jump's settings must carry it once more
 	const freshConfig = !fs.existsSync(path.join(userData, 'obsidian.json'));
@@ -145,6 +147,41 @@ async function prepare() {
 		// a running Obsidian keeps Jump's old settings: the caller restarts it (scripts/session.sh)
 		fs.writeFileSync(path.join(state, 'jump-restart'), vaultId);
 	}
+}
+
+// --- website-dev: the website app's build for a phone. A development build of the plugin on mobile
+// reads it from its folder's website-dev/ (SupaBase Jump syncs it with the config folder) and copies
+// it into the app's cache (src/features/website/build.ts); a release build never reads it. Copied
+// whole each time (to website-dev.new, then renamed over the old copy), without source maps and
+// config.example*: they are big and the preview doesn't need them.
+const websiteDist = path.resolve(process.env.DEV_WEBSITE_DIST ?? path.join(root, 'app', 'dist'));
+const websiteDevDir = path.join(vault, '.obsidian', 'plugins', OUR_ID, 'website-dev');
+
+/** Copies the build; returns how many files, or null when there is no build to copy. */
+function websiteDev() {
+	if (!fs.existsSync(path.join(websiteDist, 'index.html'))) return null;
+	const next = `${websiteDevDir}.new`;
+	fs.rmSync(next, { recursive: true, force: true });
+	let count = 0;
+	fs.cpSync(websiteDist, next, {
+		recursive: true,
+		filter: (src) => {
+			const name = path.basename(src);
+			if (fs.statSync(src).isDirectory()) return true;
+			if (name.endsWith('.map') || name.startsWith('config.example')) return false;
+			count++;
+			return true;
+		},
+	});
+	fs.rmSync(websiteDevDir, { recursive: true, force: true });
+	fs.renameSync(next, websiteDevDir);
+	return count;
+}
+
+function websiteDevReport() {
+	const count = websiteDev();
+	if (count === null) console.log(`no website build in ${websiteDist}: phones get no development website (cd app && npm run build, then prepare again)`);
+	else console.log(`the website for phones: ${count} files in ${path.relative(vault, websiteDevDir)}`);
 }
 
 // --- start / stop
@@ -270,8 +307,13 @@ async function sync() {
 // Purges the session's vault on the server with SupaBase Jump's own code (the "Start over" action
 // without its re-upload): attachments in storage, version history and the vault's rows. Jump's
 // services stop first, so nothing uploads again; the caller stops Obsidian and removes the folder.
-async function wipe() {
-	return evaluate(`(async () => {
+// Jump's wipe, as evaluated in the vault window (`wipe-script` prints it, for the offline test)
+function wipeScript() {
+	return `(async () => {
+		// right after start the window exists before Obsidian's app and its plugins do: wait up to 60 s
+		const loaded = () => typeof app === 'object' && app.plugins?.plugins?.['${JUMP_ID}'];
+		for (let i = 0; i < 120 && !loaded(); i++) await new Promise((r) => setTimeout(r, 500));
+		if (typeof app !== 'object') throw new Error('Obsidian did not load');
 		const jump = app.plugins.plugins['${JUMP_ID}'];
 		if (!jump) throw new Error('SupaBase Jump is not loaded');
 		if (jump.settings.vaultId !== ${JSON.stringify(vaultId)}) throw new Error('the running vault syncs another vault id');
@@ -279,10 +321,121 @@ async function wipe() {
 		if (!jump.connection?.ready) throw new Error('SupaBase Jump is not connected');
 		jump.stopServices();
 		return jump.sync.wipeVault();
-	})()`);
+	})()`;
+}
+
+async function wipe() {
+	return evaluate(wipeScript());
 }
 
 // after a rebuild: `prepare` copies the new main.js into the vault, this loads it
+// --- reseeding a syncing vault: the new seed goes in through Obsidian, so SupaBase Jump records
+// each removed file as deleted (its `deleted` rows) and the owner's other devices delete their copies.
+// Jump's wipe would drop those rows too, and devices that still hold an old file upload it again.
+
+/** Every file below `dir`, as vault paths ('/'), sorted. */
+function filesBelow(dir, prefix = '') {
+	if (!fs.existsSync(dir)) return [];
+	return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+		const rel = prefix === '' ? e.name : `${prefix}/${e.name}`;
+		return e.isDirectory() ? filesBelow(path.join(dir, e.name), rel) : e.isFile() ? [rel] : [];
+	}).sort();
+}
+
+/**
+ * What turns the vault into the seed in `seedDir`: `remove` the vault's notes and attachments the seed
+ * lacks (never the config folder: Obsidian, the plugins and `prepare` keep their own files there),
+ * `write` the seed's files that are missing or differ, and `folders` the vault's folders outside the
+ * config folder the seed lacks (removed once empty, deepest first).
+ */
+function seedDiff(seedDir) {
+	const seed = new Set(filesBelow(seedDir));
+	const local = filesBelow(vault);
+	const inConfig = (p) => p === '.obsidian' || p.startsWith('.obsidian/');
+	const remove = local.filter((p) => !inConfig(p) && !seed.has(p));
+	const write = [...seed].filter((p) => {
+		const mine = path.join(vault, p);
+		return !fs.existsSync(mine) || !fs.readFileSync(mine).equals(fs.readFileSync(path.join(seedDir, p)));
+	});
+	const seedFolders = new Set([...seed].flatMap((p) => p.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))));
+	const folders = [...new Set(remove.flatMap((p) => p.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))))]
+		.filter((f) => !seedFolders.has(f))
+		.sort((a, b) => b.split('/').length - a.split('/').length || a.localeCompare(b));
+	return { remove, write, folders };
+}
+
+async function applySeed(seedDir) {
+	if (!seedDir || !fs.existsSync(seedDir)) throw new Error('apply-seed needs the folder of the extracted seed');
+	const diff = seedDiff(seedDir);
+	await evaluate(`(async () => {
+		for (let i = 0; i < 120 && typeof app !== 'object'; i++) await new Promise((r) => setTimeout(r, 500));
+		for (const p of ${JSON.stringify(diff.remove)}) {
+			const f = app.vault.getAbstractFileByPath(p);
+			if (f) await app.vault.delete(f, true);
+		}
+		for (const p of ${JSON.stringify(diff.folders)}) {
+			const f = app.vault.getAbstractFileByPath(p);
+			if (f && f.children?.length === 0) await app.vault.delete(f, true);
+		}
+	})()`);
+	// writes in batches of about 2 MB: notes and attachments through the vault (so Jump syncs them),
+	// config files through the adapter (Jump's config sync picks them up)
+	let batch = [];
+	let size = 0;
+	const flush = async () => {
+		if (batch.length === 0) return;
+		await evaluate(`(async () => {
+			const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
+			for (const [p, b64] of ${JSON.stringify(batch)}) {
+				const data = bytes(b64);
+				if (p.startsWith('.obsidian/')) {
+					const dir = p.split('/').slice(0, -1).join('/');
+					if (!(await app.vault.adapter.exists(dir))) await app.vault.adapter.mkdir(dir);
+					await app.vault.adapter.writeBinary(p, data);
+					continue;
+				}
+				const f = app.vault.getAbstractFileByPath(p);
+				if (f) { await app.vault.modifyBinary(f, data); continue; }
+				const parts = p.split('/').slice(0, -1);
+				for (let i = 1; i <= parts.length; i++) {
+					const dir = parts.slice(0, i).join('/');
+					if (!app.vault.getAbstractFileByPath(dir)) await app.vault.createFolder(dir);
+				}
+				await app.vault.createBinary(p, data);
+			}
+		})()`);
+		batch = [];
+		size = 0;
+	};
+	for (const p of diff.write) {
+		const b64 = fs.readFileSync(path.join(seedDir, p)).toString('base64');
+		batch.push([p, b64]);
+		size += b64.length;
+		if (size > 2_000_000) await flush();
+	}
+	await flush();
+	// Jump queues each deletion and drops the path from its sync state once the server has it: wait for
+	// that, so a restart cannot leave a removed file live on the server (after a restart Jump's own
+	// guard holds back many deletions at once and asks first)
+	const pending = await evaluate(`(async () => {
+		const sync = app.plugins.plugins['${JUMP_ID}']?.sync;
+		if (!sync?.state?.paths) return ['SupaBase Jump has no sync state'];
+		const removed = new Set(${JSON.stringify(diff.remove)});
+		let left = [];
+		for (let i = 0; i < 240; i++) {
+			const known = new Set(sync.state.paths());
+			left = [...removed].filter((p) => known.has(p));
+			if (left.length === 0) break;
+			await new Promise((r) => setTimeout(r, 500));
+		}
+		return left;
+	})()`);
+	if (pending.length > 0) throw new Error(`SupaBase Jump did not send these deletions in 2 minutes: ${pending.join(', ')}`);
+	await sleep(3000);
+	await waitOnline();
+	return { removed: diff.remove.length, written: diff.write.length, folders: diff.folders.length };
+}
+
 async function reloadPlugin() {
 	return evaluate(`(async () => { await app.plugins.disablePlugin('${OUR_ID}'); await app.plugins.enablePlugin('${OUR_ID}'); return Boolean(app.plugins.plugins['${OUR_ID}']); })()`);
 }
@@ -305,6 +458,10 @@ const commands = {
 	'wait-online': async () => console.log(JSON.stringify(await waitOnline(), null, 2)),
 	sync: async () => console.log(JSON.stringify(await sync(), null, 2)),
 	'reload-plugin': async () => console.log(`${OUR_ID} loaded: ${await reloadPlugin()}`),
+	'website-dev': async () => {
+		websiteDevReport();
+		if (!fs.existsSync(websiteDevDir)) process.exitCode = 1;
+	},
 	running: async () => {
 		process.exitCode = runningPid() ? 0 : 1;
 	},
@@ -312,6 +469,12 @@ const commands = {
 	'cli-path': async () => console.log(await cliPath()),
 	// where this vault lives (for scripts and tests; no secrets)
 	paths: async () => console.log(JSON.stringify({ folder: vault, userData, state, port, vaultId })),
+	'wipe-script': async () => console.log(wipeScript()),
+	'seed-diff': async (seedDir) => console.log(JSON.stringify(seedDiff(seedDir))),
+	'apply-seed': async (seedDir) => {
+		const r = await applySeed(seedDir);
+		console.log(`seed applied through Obsidian: ${r.removed} files removed, ${r.written} written, ${r.folders} folders removed`);
+	},
 	wipe: async () => {
 		if (!vaultId) throw new Error('JUMP_VAULT_ID is not set: nothing to wipe');
 		console.log(`removed ${await wipe()} files of vault ${vaultId} from the server`);
@@ -327,9 +490,11 @@ const commands = {
   wait-online   wait until SupaBase Jump is online and has synced
   sync          run "Sync now" and wait for it
   reload-plugin load this plugin's new build (after prepare)
+  website-dev   copy the website app's build (app/dist) into the plugin's website-dev/ for phones (prepare does it too)
   eval <js>     evaluate JavaScript in the vault window, print the result as JSON
   cli-path      path of the Obsidian CLI bundled with the downloaded app
   wipe          purge this vault id on the server (SupaBase Jump's own wipe; Obsidian must run)
+  apply-seed <dir>  turn the running vault into the extracted seed in <dir> through Obsidian, so removals sync as deletions
   paths         JSON: this vault's folder, config dir, state dir, DevTools port and vault id`),
 };
 

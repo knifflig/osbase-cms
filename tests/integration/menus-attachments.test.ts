@@ -44,7 +44,7 @@ describe('Autodiscover', () => {
 	test('fills an empty item from its folder: notes and subfolders\' folder notes by order, then title', async ({ app, plugin }) => {
 		await guide(app);
 		// the pages' attachments folder is pages/_attachments; this one is a plain folder without a folder note
-		plugin.settings.menus[0]!.items.push({ label: '', target: 'pages/Guide/Guide.md', lang: '', items: [] });
+		plugin.settings.menus[0]!.items.unshift({ label: '', target: 'pages/Guide/Guide.md', lang: '', items: [] });
 		await discover(plugin);
 		expect(plugin.settings.menus[0]!.items[0]!.items.map((i) => i.target)).toEqual([
 			'pages/Guide/Install.md', 'pages/Guide/Configure.md', 'pages/Guide/Deep/Deep.md', 'pages/Guide/_attachments/_attachments.md', 'pages/Guide/Appendix.md',
@@ -57,7 +57,7 @@ describe('Autodiscover', () => {
 
 	test('asks before it removes or overwrites, and does what was chosen; cancel changes nothing', async ({ app, plugin }) => {
 		await guide(app);
-		plugin.settings.menus[0]!.items.push({ label: '', target: '[[Guide]]', lang: '', items: [
+		plugin.settings.menus[0]!.items.unshift({ label: '', target: '[[Guide]]', lang: '', items: [
 			{ label: 'Setup', target: 'pages/Guide/Configure.md' }, { label: '', target: 'pages/Guide/Gone.md' }, { label: 'Web', target: 'https://x.example' },
 		] });
 		const before = structuredClone(plugin.settings.menus[0]!.items[0]!.items);
@@ -89,7 +89,7 @@ describe('Autodiscover', () => {
 	});
 
 	test('a target that is no note in a folder: a notice that says what to do', async ({ plugin }) => {
-		plugin.settings.menus[0]!.items.push({ label: '', target: 'posts', lang: '', items: [] });
+		plugin.settings.menus[0]!.items.unshift({ label: '', target: 'posts', lang: '', items: [] });
 		await discover(plugin);
 		expect(Notice.shown.at(-1)).toContain('Autodiscover needs a target that is a note in a folder');
 	});
@@ -98,7 +98,7 @@ describe('Autodiscover', () => {
 describe('a rename in the vault', () => {
 	test('menu targets and other settings paths follow it and are saved', async ({ app, plugin }) => {
 		const file = await app.note('pages/Guide/Install.md', {});
-		plugin.settings.menus[0]!.items.push({ label: '', target: 'pages/Guide/Install.md', lang: '', items: [] });
+		plugin.settings.menus[0]!.items.unshift({ label: '', target: 'pages/Guide/Install.md', lang: '', items: [] });
 		app.vault.rename(file, 'pages/Guide/Setup.md');
 		app.vault.trigger('rename', file, 'pages/Guide/Install.md');
 		await settle();

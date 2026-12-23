@@ -2,10 +2,11 @@
  * The plugin settings: the site, pages, menus, content bases, collections and logging. They are the
  * CMS configuration for the database too: SupaBase Jump syncs this plugin's `data.json` (with its
  * option "Sync settings, themes and plugins") into `public.vault_files`, and `cms.process_file` reads
- * it into `cms.sites.config`. The same defaults and rules are in supabase/cms.sql (`cms.config_*`,
+ * it into `cms.sites.config`. The same defaults and rules are in the setup SQL (supabase/versions) (`cms.config_*`,
  * `cms.locate`); supabase/fixtures/settings.json is the default settings as JSON, used by both tests.
  */
 import type { OptionalFeatureId } from '../features';
+import type { ThemeSettings } from './theme';
 
 /** Property types a collection property can have: Obsidian's own (`.obsidian/types.json`). */
 export const VALUE_TYPES = ['text', 'multitext', 'number', 'checkbox', 'date', 'datetime'] as const;
@@ -79,12 +80,29 @@ export interface MenuItem extends MenuSubItem {
 	/** Language code; empty = every language. */
 	lang: string;
 	items: MenuSubItem[];
+	/**
+	 * The Sign in item only (target SIGN_IN_TARGET): whether the website leaves it out. Every default
+	 * menu has exactly one Sign in item (shown in the header, hidden in the footer by default); it can't
+	 * be deleted, has no label, language or sub-items, and other items don't have this field.
+	 */
+	hidden?: boolean;
 }
+
+/** Where a menu's items line up on a wide screen: at the start, in the middle or at the end of their bar. */
+export const MENU_ORIENTATIONS = ['left', 'middle', 'right'] as const;
+export type MenuOrientation = (typeof MENU_ORIENTATIONS)[number];
 
 /** A menu: exactly the items listed here, nothing is added from folders. */
 export interface Menu {
 	/** Websites ask for a menu by key, e.g. header. */
 	key: string;
+	/** Where its items line up (cms_shell's menu_orientation); small screens show them in a sheet. */
+	orientation: MenuOrientation;
+	/**
+	 * The footer menu only: hides the website's "Built with osBase CMS" reference (cms_site.hide_reference).
+	 * Other menus don't have it.
+	 */
+	hideReference?: boolean;
 	items: MenuItem[];
 }
 
@@ -126,7 +144,7 @@ export const LOG_TARGETS = ['file', 'view', 'console'] as const;
 export type LogTarget = (typeof LOG_TARGETS)[number];
 
 /** The parts of the plugin that log, each its own category below `osbase-cms`. */
-export const LOG_AREAS = ['settings', 'notes', 'structure', 'check', 'dashboard', 'setup', 'vault', 'jump', 'log'] as const;
+export const LOG_AREAS = ['settings', 'notes', 'structure', 'check', 'dashboard', 'setup', 'vault', 'jump', 'log', 'website'] as const;
 export type LogArea = (typeof LOG_AREAS)[number];
 
 /**
@@ -145,6 +163,38 @@ export interface LoggingSettings {
 	tableDays: number;
 }
 
+/** Where the website preview opens on desktop: in a split beside the note, or in the note's own tab. */
+export const WEBSITE_PLACES = ['beside', 'tab'] as const;
+export type WebsitePlace = (typeof WEBSITE_PLACES)[number];
+
+/**
+ * The website preview in Obsidian ("Show on website", "Open website"). Plugin only: the database does
+ * not read it, so it is not in supabase/fixtures/settings.json nor in cms.default_config. The Supabase
+ * URL and publishable key come from SupaBase Jump (src/adapters/jump.ts), not from here.
+ */
+export interface WebsiteSettings {
+	/**
+	 * The website preview in Obsidian: the globe buttons, the preview commands and, on desktop, the
+	 * local server. Off: none of them, and open previews close.
+	 */
+	previews: boolean;
+	/**
+	 * Use the custom app of `app` instead of the app osBase CMS delivers. On with an empty `app`
+	 * counts as off (appRepo). Settings saved before this switch existed get it on when `app` is set.
+	 */
+	useCustomApp: boolean;
+	/**
+	 * A custom app: the GitHub repository (owner/name) whose release of this plugin's version has the
+	 * website build to use instead of the app osBase CMS delivers (DEFAULT_RELEASE_REPO); '' = none.
+	 * Kept while useCustomApp is off. A custom app has its own design.
+	 */
+	app: string;
+	/** The local server's port (desktop), chosen on first use and kept, as the website's sign-in lives in its origin. */
+	port: number | null;
+	/** Where the preview opens by default on desktop; on mobile it always takes the note's tab. */
+	place: WebsitePlace;
+}
+
 export interface CmsSettings {
 	version: 4;
 	site: {
@@ -160,11 +210,19 @@ export interface CmsSettings {
 		/** The favicon: an image (vault path or URL), an emoji or a Lucide icon name. */
 		favicon: string;
 		logo: SiteLogo;
+		/** The logo for dark mode: a vault path (or a link), same rules as logo.path; '' = the logo in both modes. */
+		logoDark: string;
 		/** The picture for shared links: a vault path. */
 		cover: string;
 		coverAlt: string;
 	};
-	pages: { folder: string; attachments: string; properties: LinkProperty[] };
+	pages: {
+		folder: string;
+		attachments: string;
+		properties: LinkProperty[];
+		/** Pages (home included) show their title above the text; off: each page writes its own `# Title`. */
+		showTitles: boolean;
+	};
 	menus: Menu[];
 	content: {
 		folder: string;
@@ -176,4 +234,9 @@ export interface CmsSettings {
 	logging: LoggingSettings;
 	/** The optional features (src/core/features.ts) that are on. */
 	features: Record<OptionalFeatureId, boolean>;
+	website: WebsiteSettings;
+	/** The website's theme (src/core/settings/theme.ts); the database builds its CSS. */
+	theme: ThemeSettings;
+	/** The database sends change broadcasts, so open pages of the website update themselves. */
+	live: boolean;
 }

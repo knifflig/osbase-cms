@@ -2,7 +2,7 @@
 
 How to write any note the CMS publishes: where it goes, its properties, links, images, structure and
 publishing. Source: `src/core/schema/properties.ts`, `src/core/schema/validate.ts`, `src/core/location/locate.ts`,
-`src/core/location/folders.ts` (attachments folders), `supabase/cms.sql` (`cms.process_file`,
+`src/core/location/folders.ts` (attachments folders), the setup SQL (`supabase/versions/cms.vN.sql`: `cms.process_file`,
 `cms.add_refs`, `cms.rebuild`, `cms.entry_is_public`).
 
 ## Contents
@@ -61,8 +61,12 @@ publishing. Source: `src/core/schema/properties.ts`, `src/core/schema/validate.t
 | `aliases` | list | ✓ | ✓ | ✓ | | Former names or paths; each becomes a redirect. |
 | `draft` | checkbox | ✓ | ✓ | ✓ | | P/C: draft unless `draft: false`. E: live unless `draft: true`. |
 | `date` | date/time | ✓ | ✓ | ✓ | | Publish date; future = scheduled. **Content notes need it.** |
-| `updated` | date/time | ✓ | ✓ | | | Last substantial change. |
 | `expires` | date/time | ✓ | ✓ | ✓ | | Hidden again from this moment. |
+
+`created` and `updated` are no properties (a note that has them gets `not-registered`): the database
+sets them, `created` when the note was written (the earlier of the file's created and modified time when
+it first synced), `updated` when what the website shows of it last changed, and keeps the note's history
+(`cms_revisions`). Only `date` and `expires` decide when a note is public.
 | `access` | text | ✓ | ✓ | ✓ | | `public` (default) or `members`: signed-in readers only. Another value is `bad-value` and read as `members`. |
 | `featured` | checkbox | ✓ | ✓ | | | Highlight in lists. |
 | `cover`, `coverAlt` | link, text | ✓ | ✓ | ✓ | | Card and social image and its alt text (Pretty Properties cover). |

@@ -51,7 +51,7 @@ async function rich(app: MockApp, plugin: { settings: typeof DEFAULT_SETTINGS })
 	s.pages.properties.push({ name: 'team', collection: 'gone', type: 'list' });
 	await app.note('pages/About.md', { title: 'About us' });
 	await app.note('pages/Plain.md', {});
-	s.menus[0]!.items.push(
+	s.menus[0]!.items.unshift(
 		{ label: '', target: 'pages/About.md', lang: '', items: [{ label: '', target: 'pages/Plain.md' }, { label: 'Same', target: '' }, { label: 'Same', target: '' }] },
 		{ label: '', target: '[[Plain]]', lang: 'de', items: [] },
 		{ label: '', target: '[[Missing|Shown#h]]', lang: '', items: [] },
@@ -105,7 +105,9 @@ describe('definitions', () => {
 		await settle();
 		for (const m of Modal.opened) if (m instanceof ConfirmationModal) m.buttons[0]!.click();
 		await settle();
-		expect(plugin.settings.menus[0]!.items).toHaveLength(7);
+		// the Sign in item is one of them, still last: Add item puts a new item before it
+		expect(plugin.settings.menus[0]!.items).toHaveLength(8);
+		expect(plugin.settings.menus[0]!.items.at(-1)?.target).toBe('@sign-in');
 		expect(plugin.settings.pages.properties.map((p) => p.name)).not.toContain('team');
 	});
 
@@ -255,16 +257,17 @@ describe('features', () => {
 	});
 
 	const ON = /^(Always on|On|Off)$/;
-	/** A feature's entry on the Features page (names like Properties also head lists elsewhere). */
-	const feature = (tab: Tab, name: string): Item => all([find(tab, 'Features') as SettingDefinitionItem]).find((i) => i['type'] === 'page' && i['name'] === name)!;
-	test('the Features page comes after Collections and lists every feature; Vault and Optional plugins are gone', async ({ plugin }) => {
+	/** A feature's entry on the Other features page (names like Properties also head lists elsewhere). */
+	const feature = (tab: Tab, name: string): Item => all([find(tab, 'Other features') as SettingDefinitionItem]).find((i) => i['type'] === 'page' && i['name'] === name)!;
+	test('Other features comes after Collections, Publishing after it, Logging last; it lists every feature but publishing', async ({ plugin }) => {
 		const tab = tabOf(plugin);
 		const top = tab.getSettingDefinitions().map((i) => (i as { name?: string; heading?: string }).name ?? (i as { heading?: string }).heading);
-		expect(top).toEqual(['Sync plugin', 'Website', 'Pages', 'Content bases', 'Collections', 'Features', 'Logging']);
-		const features = find(tab, 'Features');
-		expect(value(features['displayValue'])).toBe('7 of 8 on');
+		expect(top).toEqual(['osBase CMS', 'Sync plugin', 'Website', 'Pages', 'Content bases', 'Collections', 'Other features', 'Publishing', 'Logging']);
+		expect(() => find(tab, 'Features')).toThrow();
+		const features = find(tab, 'Other features');
+		expect(value(features['displayValue'])).toBe('6 of 7 on');
 		const entries = all([features as SettingDefinitionItem]).filter((i) => i['type'] === 'page' && i !== features);
-		expect(entries.map((e) => e['name'])).toEqual(['Publishing', 'Properties', 'Templates', 'Media', 'Dashboard', 'Checks', 'Commands', 'Multipage content']);
+		expect(entries.map((e) => e['name'])).toEqual(['Properties', 'Templates', 'Media', 'Dashboard', 'Checks', 'Commands', 'Multipage content']);
 		for (const e of entries) expect(value(e['displayValue'] as string)).toMatch(ON);
 		expect(all(tab.getSettingDefinitions()).some((i) => /Breadcrumbs/.test(String(i['name'])))).toBe(false);
 		expect(() => find(tab, 'Optional plugins')).toThrow();
@@ -278,7 +281,7 @@ describe('features', () => {
 		const icon = (name: string) => (value(feature(tab, name)['desc']) as unknown as El).children[0]?.children[0]?.attrs['data-icon'];
 		expect(icon('Properties')).toBe('badge-plus');
 		expect(icon('Dashboard')).toBe('badge-plus');
-		expect(typeof feature(tab, 'Publishing')['desc']).toBe('string');
+		expect(typeof feature(tab, 'Templates')['desc']).toBe('string');
 		app.enablePlugin('obsidian-front-matter-title-plugin', '4.5.0');
 		expect(icon('Properties')).toBe('badge-minus');
 		app.enablePlugin('pretty-properties', '2.3.8');
@@ -370,13 +373,13 @@ describe('features', () => {
 		// the plugin goes away while the feature is on: a warning on the entry and the page
 		app.plugins.enabledPlugins.delete('folder-notes');
 		expect(value(feature(tab, 'Multipage content')['status'])).toBe('warning');
-		expect(value(find(tab, 'Features')['status'])).toBe('warning');
+		expect(value(find(tab, 'Other features')['status'])).toBe('warning');
 		toggle = draw();
 		expect(toggle.value).toBe(true);
 		toggle.click();
 		await settle();
 		expect(plugin.settings.features.multipage).toBe(false);
-		expect(value(find(tab, 'Features')['status'])).toBeNull();
+		expect(value(find(tab, 'Other features')['status'])).toBeNull();
 	});
 
 	test('a Folder notes layout the CMS does not read is a warning while the feature is on', async ({ app, plugin }) => {
@@ -424,7 +427,7 @@ describe('values', () => {
 
 	test('a sub-item round-trips through its keys', async ({ plugin }) => {
 		const tab = tabOf(plugin);
-		plugin.settings.menus[0]!.items.push({ label: '', target: 'pages/a.md', lang: '', items: [{ label: '', target: '' }] });
+		plugin.settings.menus[0]!.items.unshift({ label: '', target: 'pages/a.md', lang: '', items: [{ label: '', target: '' }] });
 		await tab.setControlValue('menus.0.items.0.items.0.target', 'pages/a/b.md');
 		await tab.setControlValue('menus.0.items.0.items.0.label', ' B ');
 		// labels keep their spaces, like titles

@@ -1,6 +1,6 @@
 /**
  * A log record as it is written to the log file (one JSON object per line) and read by cms.process_file
- * into cms.logs. Keep the field names in step with supabase/cms.sql (`cms.ingest_log`).
+ * into cms.logs. Keep the field names in step with the setup SQL (supabase/versions) (`cms.ingest_log`).
  */
 import type { LogRecord } from '@logtape/logtape';
 import { CmsError } from '../core/errors';

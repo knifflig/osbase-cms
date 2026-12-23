@@ -1,0 +1,74 @@
+{
+  "presets": [
+    "default",
+    "mono",
+    "forest",
+    "ocean",
+    "plum"
+  ],
+  "densities": [
+    "compact",
+    "comfortable",
+    "spacious"
+  ],
+  "fonts": [
+    "default",
+    "system-sans",
+    "system-serif",
+    "rounded",
+    "humanist",
+    "slab",
+    "mono"
+  ],
+  "fontTypes": [
+    {
+      "type": "headings",
+      "token": "font-display"
+    },
+    {
+      "type": "text",
+      "token": "font-body"
+    },
+    {
+      "type": "code",
+      "token": "font-code"
+    },
+    {
+      "type": "ui",
+      "token": "font-ui"
+    }
+  ],
+  "fontStacks": {
+    "system-sans": "ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+    "system-serif": "ui-serif, Charter, \"Bitstream Charter\", \"Sitka Text\", Cambria, Georgia, serif",
+    "rounded": "ui-rounded, \"Hiragino Maru Gothic ProN\", Quicksand, Comfortaa, Manjari, \"Arial Rounded MT\", \"Arial Rounded MT Bold\", Calibri, sans-serif",
+    "humanist": "Seravek, \"Gill Sans Nova\", Ubuntu, Calibri, \"DejaVu Sans\", sans-serif",
+    "slab": "Rockwell, \"Rockwell Nova\", \"Roboto Slab\", \"DejaVu Serif\", \"Sitka Small\", serif",
+    "mono": "ui-monospace, \"Cascadia Code\", \"Source Code Pro\", Menlo, Consolas, \"DejaVu Sans Mono\", monospace"
+  },
+  "cssSources": [
+    "text",
+    "file"
+  ],
+  "colors": [
+    "background",
+    "foreground",
+    "muted",
+    "accent",
+    "link",
+    "border",
+    "surface",
+    "primary",
+    "primaryForeground"
+  ],
+  "typeRatios": [
+    1.125,
+    1.2,
+    1.25,
+    1.333
+  ],
+  "customFontSources": [
+    "file",
+    "url"
+  ]
+}

@@ -13,16 +13,19 @@
 #   --dir PATH       work on the checkout at PATH; with --branch, created as a worktree when missing
 #   --branch NAME    the branch of a new worktree (made from HEAD when it does not exist)
 #   --id ID          the session id (default: <branch slug>-<4 hex>, kept in .setup-state/session.json)
-#   --reseed         seed the vault again from MOCKUPS_REF (the session's server copy is purged first)
+#   --reseed         seed the vault again from MOCKUPS_REF (while it syncs: through Obsidian, so removed
+#                    files are deleted on every device; else the folder is replaced)
 #   --no-site        no web app in the workspace
-#   --redeploy       rebuild the web app even when it runs and docs/ is unchanged (also gives it a new
-#                    FLAGS_SECRET); a rerun otherwise keeps a running, unchanged web app
-#   --apply-sql --yes  apply this checkout's supabase/cms.sql to the stack (affects every session on it;
+#   --redeploy       deploy the web app again even when it runs and its build is unchanged; a rerun
+#                    otherwise keeps a running web app whose build (app/dist and its config) is unchanged
+#   --apply-sql --yes  apply this checkout's latest supabase/versions/cms.vN.sql to the stack (affects every session on it;
 #                    registered sites are kept)
 #
-# Steps of `up`: dependencies and build, the vault seeded from the pinned commit MOCKUPS_REF of the
+# Steps of `up`: dependencies and build (the plugin and the website app in app/), the vault seeded from the pinned commit MOCKUPS_REF of the
 # orphan branch mockups, Obsidian with SupaBase Jump, BRAT and this plugin (from source) on a DevTools
-# port of its own, the upload to vault id crumb-<id>, cms.register_site, the web app on its own port.
+# port of its own, the upload to vault id crumb-<id>, cms.register_site, the web app on its own port:
+# the session's Crumb & Co site in the website app (app/dist) in the stack's Coder workspace
+# (scripts/lib/webapp.sh; none on a production stack).
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 
@@ -77,6 +80,8 @@ session_file=$state/session.json
 . scripts/lib/env.sh
 # shellcheck source=scripts/lib/deps.sh
 . scripts/lib/deps.sh
+# shellcheck source=scripts/lib/webapp.sh
+. scripts/lib/webapp.sh
 load_conf
 
 json_get() { node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(String(j[process.argv[2]]??""))' "$session_file" "$1" 2> /dev/null || true; }
@@ -130,6 +135,8 @@ if [ -z "$devtools_port" ]; then
   save devtoolsPort="$devtools_port"
 fi
 
+# the Coder CLI first (a new worktree has none yet): load_stack reads Coder account secrets through it
+ensure_coder || true
 load_stack "$stack" || exit 1
 missing=$(missing_creds)
 # the vault syncs only when the session can also register its site (Coder gives the admin access)
@@ -137,6 +144,9 @@ if [ -z "$missing" ] && ! _coder_ok; then missing="CODER_SESSION_TOKEN (not acce
 [ -z "$missing" ] || export DEV_NO_SYNC=1
 
 ensure_deps || exit 1
+# the website app's build (app/dist): a development build of the plugin serves it on "Show on website";
+# `vault prepare` below also copies it into the plugin's website-dev/ for phones (dev-vault.mjs website-dev)
+ensure_app || say "the website app's build failed (see $state/app-build.log); Open website needs app/dist"
 
 # --- the vault: seeded from the pinned commit of the orphan branch mockups
 vault_dir=$here/mockups
@@ -147,16 +157,36 @@ DEV_CACHE_DIR="$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd)")/.ob
 export DEV_CACHE_DIR
 vault() { node scripts/dev-vault.mjs "$@"; }
 
-if [ "$reseed" = 1 ] && [ -d "$vault_dir" ]; then
-  if [ -z "$missing" ] && vault running; then vault wipe || die "could not purge vault $vault_id on the server"; fi
-  vault stop
-  rm -rf "$vault_dir" "$DEV_STATE_DIR"
-fi
-if [ -z "$(ls -A "$vault_dir" 2> /dev/null)" ]; then
+# ref = the pinned seed, fetched if this clone lacks it
+seed_ref() {
   ref=${MOCKUPS_REF:?MOCKUPS_REF is not set (scripts/devstack.conf)}
   git cat-file -e "$ref^{commit}" 2> /dev/null || git fetch -q origin mockups 2> /dev/null || true
   git cat-file -e "$ref^{commit}" 2> /dev/null || git fetch -q origin "$ref" 2> /dev/null || true
   git cat-file -e "$ref^{commit}" 2> /dev/null || die "the seed $ref is not in this repository (git fetch origin mockups)"
+}
+
+if [ "$reseed" = 1 ] && [ -d "$vault_dir" ]; then
+  if [ -z "$missing" ]; then
+    # A syncing vault takes the new seed through Obsidian: SupaBase Jump records each removed or moved
+    # file as deleted, so the owner's other devices delete their copies. (Jump's wipe would drop those
+    # records too, and a device that still holds an old file would upload it again.)
+    seed_ref
+    seed_dir=$(mktemp -d)
+    git archive "$ref" | tar -x -C "$seed_dir"
+    vault running || vault start || die "Obsidian did not start (see $DEV_STATE_DIR/obsidian.log)"
+    DEV_WAIT_SECONDS=${DEV_WAIT_SECONDS:-600} vault wait-online > /dev/null || die "SupaBase Jump is not online: the seed was not applied"
+    DEV_WAIT_SECONDS=${DEV_WAIT_SECONDS:-600} vault apply-seed "$seed_dir" || die "the seed could not be applied through Obsidian"
+    rm -rf "$seed_dir"
+    touch "$DEV_STATE_DIR/jump-restart" # the plugins' new settings load at the restart below
+    say "vault reseeded from mockups@${ref:0:12}"
+    save seed="$ref"
+  else
+    vault stop
+    rm -rf "$vault_dir" "$DEV_STATE_DIR"
+  fi
+fi
+if [ -z "$(ls -A "$vault_dir" 2> /dev/null)" ]; then
+  seed_ref
   mkdir -p "$vault_dir"
   git archive "$ref" | tar -x -C "$vault_dir"
   say "vault seeded from mockups@${ref:0:12}"
@@ -186,41 +216,30 @@ say "vault $vault_id synced"
 
 if [ "$apply_sql" = 1 ]; then
   [ "$yes" = 1 ] || die "--apply-sql changes the CMS of every session on stack $stack: add --yes"
-  # cms.sql makes everything derived again and keeps the registered sites (cms.sites), so the other
-  # sessions on the stack keep working with the new version
-  admin_sql < supabase/cms.sql > /dev/null || die "supabase/cms.sql failed"
-  say "stack $stack: supabase/cms.sql of this checkout applied"
+  # the setup SQL updates the stack's schema in place, makes everything derived again and keeps the
+  # registered sites (cms.sites), so the other sessions on the stack keep working with the new version
+  setup=$(latest_sql) || die "no setup SQL in supabase/versions"
+  admin_sql < "$setup" > /dev/null || die "$setup failed"
+  say "stack $stack: $setup of this checkout applied"
 fi
 admin_sql <<< "select cms.register_site('$vault_id', '$vault_id') as entries" > /dev/null ||
   die "cms.register_site failed for $vault_id"
 save registered="$(date -u +%FT%TZ)"
 say "CMS site $vault_id registered"
 
-# --- the website: locally (docs/.env.local) and as this session's web app in the workspace
-put_env() {
-  local f=docs/.env.local
-  touch "$f" && chmod 600 "$f"
-  { grep -v "^$1=" "$f" || true; printf '%s=%s\n' "$1" "$2"; } > "$f.tmp" && mv "$f.tmp" "$f" && chmod 600 "$f"
-}
-put_env NEXT_PUBLIC_SUPABASE_URL "$SUPABASE_URL"
-put_env NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY "$SUPABASE_ANON_KEY"
-put_env CMS_SITE "$vault_id"
-
-if [ "$site" = 1 ]; then
-  export DEVSTACK_SESSION=$id CMS_SITE=$vault_id
-  ensure_docs || say "the website's setup failed (see $state/docs-setup.log)"
-  # what a deploy ships: the files devstack.sh deploy_server copies, and the CMS site
-  tree=$(
-    cd docs
-    git ls-files -co --exclude-standard -z | while IFS= read -r -d '' f; do if [ -f "$f" ]; then sha256sum "$f"; fi; done
-    echo "CMS_SITE=$CMS_SITE"
-  )
-  tree=$(sha256sum <<< "$tree" | cut -c1-64)
+# --- the web app: this session's Crumb & Co site in the website app (app/dist), in the stack's workspace
+if [ "$site" = 0 ]; then
+  :
+elif [ "${DEVSTACK_PRODUCTION:-}" = 1 ]; then
+  say "web app: none, stack $stack is production"
+elif [ ! -f app/dist/index.html ]; then
+  say "web app: not deployed, app/dist is not built (see $state/app-build.log)"
+else
+  tree=$(webapp_hash "$vault_id")
   if [ "$redeploy" = 0 ] && [ "$tree" = "$(json_get siteTree)" ] &&
-    (cd docs && scripts/devstack.sh status 2> /dev/null) | grep -q '^running'; then
+    webapp_status "$id" 2> /dev/null | grep -q '^running'; then
     say "web app: unchanged, $(json_get siteUrl)"
-  elif (cd docs && scripts/devstack.sh deploy --server > "../$state/site-deploy.log" 2>&1); then
-    url=$(cd docs && scripts/devstack.sh url)
+  elif webapp_deploy "$id" "$vault_id" > "$state/site-deploy.log" 2>&1 && url=$(webapp_url "$id" 2>> "$state/site-deploy.log"); then
     save siteUrl="$url" siteTree="$tree"
     say "web app: $url"
   else

@@ -22,6 +22,7 @@ export type ErrorCode =
 	| 'folder-move'
 	| 'frontmatter-write'
 	| 'file-open'
+	| 'file-read'
 	| 'no-media-collection'
 	| 'default-locked'
 	| 'image-decode'
@@ -31,6 +32,25 @@ export type ErrorCode =
 	| 'feature-plugin'
 	| 'menu-discover'
 	| 'plugin-setup'
+	| 'plugin-enable'
+	| 'website-node-only'
+	| 'website-supabase'
+	| 'website-unregistered'
+	| 'website-host'
+	| 'website-lookup'
+	| 'website-site-key'
+	| 'website-no-note'
+	| 'website-previews-off'
+	| 'website-download'
+	| 'website-checksum'
+	| 'website-unpack'
+	| 'website-not-zip'
+	| 'website-no-index'
+	| 'website-bad-entry'
+	| 'website-too-large'
+	| 'clipboard'
+	| 'font-import'
+	| 'website-server'
 	| 'unexpected';
 
 export type ErrorContext = Readonly<Record<string, string | number | boolean | null>>;
@@ -66,6 +86,15 @@ export class SettingsError extends CmsError {
 			cause,
 		);
 		this.code = op === 'load' ? 'settings-load' : 'settings-save';
+	}
+}
+
+/** A vault file could not be read (the custom CSS file). */
+export class FileReadError extends CmsError {
+	readonly code = 'file-read';
+
+	constructor(path: string, cause?: unknown) {
+		super(`Could not read ${path}.`, `Could not read ${path}. Check that the file is readable, then change the setting again.`, { path }, cause);
 	}
 }
 
@@ -126,6 +155,15 @@ export class PluginSetupError extends CmsError {
 
 	constructor(plugin: string, cause?: unknown) {
 		super(`Could not set up ${plugin}.`, `Could not change the settings of ${plugin}. Check that it is installed and enabled, then try again.`, { plugin }, cause);
+	}
+}
+
+/** Another plugin could not be turned on from here (the setup helper's "Turn on"). */
+export class PluginEnableError extends CmsError {
+	readonly code = 'plugin-enable';
+
+	constructor(plugin: string, cause?: unknown) {
+		super(`Could not turn on ${plugin}.`, `Could not turn on ${plugin}. Turn it on yourself in Settings → Community plugins.`, { plugin }, cause);
 	}
 }
 
@@ -198,6 +236,22 @@ export class FeaturePluginError extends CmsError {
 	}
 }
 
+/** A font file chosen from disk could not be copied into the vault, or is no font file. */
+export class FontImportError extends CmsError {
+	readonly code = 'font-import';
+
+	constructor(name: string, reason: 'not-a-font' | 'write', cause?: unknown) {
+		super(
+			reason === 'not-a-font' ? `${name} is no .woff2, .woff, .ttf or .otf file.` : `Could not copy ${name} into the vault.`,
+			reason === 'not-a-font'
+				? `${name} is no font file. Choose a .woff2, .woff, .ttf or .otf file.`
+				: `Could not copy ${name} into the vault. Check that the attachments folder is writable, then try again.`,
+			{ name, reason },
+			cause,
+		);
+	}
+}
+
 /** An Obsidian internal the plugin relies on is missing in this Obsidian version. */
 export class InternalApiError extends CmsError {
 	readonly code = 'internal-api';
@@ -213,6 +267,147 @@ export class LogWriteError extends CmsError {
 
 	constructor(path: string, cause?: unknown) {
 		super(`Could not write the log file ${path}.`, `Could not write the log file ${path}.`, { path }, cause);
+	}
+}
+
+/** The website preview can't start: what is missing, and where to set it. */
+export class WebsiteSetupError extends CmsError {
+	readonly code: 'website-node-only' | 'website-supabase' | 'website-unregistered';
+
+	/**
+	 * `node-only`: a step that needs Node's modules (the local server and the computer's cache folder,
+	 * src/adapters/node.ts) was reached outside the desktop app; `detail` names the module.
+	 * `unregistered`: the database says the vault is no site of the signed-in user (src/features/website/site-key.ts).
+	 */
+	constructor(reason: 'node-only' | 'supabase' | 'unregistered', detail = '') {
+		const messages = {
+			'node-only': [
+				`Node's ${detail === '' ? 'modules are' : `module ${detail} is`} only in the desktop app: the local website server and its cache folder can't be used here.`,
+				'This part of the website preview needs the desktop app.',
+			],
+			supabase: [
+				`SupaBase Jump has no ${detail === '' ? 'Supabase URL, publishable key or vault ID' : detail}.`,
+				'The website reads from the Supabase project SupaBase Jump syncs with. Install SupaBase Jump and finish its setup first.',
+			],
+			unregistered: ['The vault is not registered as a site.', 'This vault has no website yet. Open the website preview and follow the setup helper to register it.'],
+		} as const;
+		super(messages[reason][0], messages[reason][1], { reason, detail });
+		this.code = ({ 'node-only': 'website-node-only', supabase: 'website-supabase', unregistered: 'website-unregistered' } as const)[reason];
+	}
+}
+
+/**
+ * The website build could not be put where the preview loads it from on a phone or tablet (the app's
+ * cache folder through Capacitor, or the plugin's folder): `op` names the step.
+ */
+export class WebsiteHostError extends CmsError {
+	readonly code = 'website-host';
+
+	constructor(op: string, where: 'cache' | 'vault', cause?: unknown) {
+		super(
+			`The website build could not ${op} in the ${where === 'cache' ? "app's cache folder" : "plugin's folder"}.`,
+			'Could not prepare the website on this device. Check that there is free space, then try again.',
+			{ op, where },
+			cause,
+		);
+	}
+}
+
+/** cms_note_paths could not be read through SupaBase Jump's sign-in (logged; the preview shows the home page). */
+export class NoteLookupError extends CmsError {
+	readonly code = 'website-lookup';
+
+	constructor(site: string, cause?: unknown) {
+		super(`Could not read the addresses of the notes of ${site}.`, 'Could not find the page of this note; the website shows its home page.', { site }, cause);
+	}
+}
+
+/**
+ * cms_site_key could not be read through SupaBase Jump's sign-in (an older database without it, offline):
+ * logged at debug; the plugin uses the key made from the vault id instead.
+ */
+export class SiteKeyLookupError extends CmsError {
+	readonly code = 'website-site-key';
+
+	constructor(vaultId: string, cause?: unknown) {
+		super(`Could not read the site key of vault ${vaultId}.`, 'Could not find the website of this vault; check that SupaBase Jump is signed in, then try again.', { vault: vaultId }, cause);
+	}
+}
+
+/** "Edit note": the page the preview shows has no note this vault knows. */
+export class WebsiteNoNoteError extends CmsError {
+	readonly code = 'website-no-note';
+
+	constructor(address: string) {
+		super(`No note has the address ${address}.`, 'This page has no note in this vault. If it should, check that SupaBase Jump is signed in and has synced, then try again.', { address });
+	}
+}
+
+/** Open in browser found no local preview server: Previews are off (or the plugin is unloading). */
+export class WebsitePreviewsOffError extends CmsError {
+	readonly code = 'website-previews-off';
+
+	constructor() {
+		super('There is no local preview server to open the page from.', 'Turn Previews on to open the page in your browser.');
+	}
+}
+
+/** Where the user picks a custom app, as the messages name it. */
+export const CUSTOM_APP_SETTING = 'Settings → osBase CMS → Publishing → Use custom app';
+
+/** The website build's size limit, as the messages name it. */
+const MAX_WEBSITE_TEXT = '100 MB';
+
+/** Why a website build could not be used; `unpack` is only a failed write of the unpacked files. */
+export type WebsiteBuildOp = 'download' | 'checksum' | 'unpack' | 'not-zip' | 'no-index' | 'bad-entry' | 'too-large';
+
+/**
+ * The website build could not be fetched, did not match its checksum, was no usable website zip
+ * (not a zip, no index.html at its top level, a file with an unsafe name, larger than 100 MB), or its
+ * files could not be written.
+ */
+export class WebsiteBuildError extends CmsError {
+	readonly code: `website-${WebsiteBuildOp}`;
+
+	constructor(op: WebsiteBuildOp, context: { url: string; version: string; repo: string }, cause?: unknown) {
+		const { version, repo } = context;
+		const zip = `website-${version}.zip`;
+		const fix = `Ask the app's maker for a fixed release, or turn off ${CUSTOM_APP_SETTING} to use the app osBase CMS delivers.`;
+		const messages: Record<WebsiteBuildOp, readonly [string, string]> = {
+			download: [
+				`Could not download ${context.url}.`,
+				`Could not download the website for version ${version} from ${repo}. Check your internet connection and ${CUSTOM_APP_SETTING} (off uses the app osBase CMS delivers), then try again.`,
+			],
+			checksum: [
+				`${context.url} does not match its checksum.`,
+				`The website downloaded from ${repo} does not match its checksum, so it was not used. Try again; if it happens again, check ${CUSTOM_APP_SETTING} (off uses the app osBase CMS delivers).`,
+			],
+			unpack: [`Could not unpack ${context.url}.`, `Could not unpack the website for version ${version}. Check that the plugin folder is writable, then try again.`],
+			'not-zip': [`${context.url} is not a zip file.`, `The release's ${zip} from ${repo} is not a zip file. ${fix}`],
+			'no-index': [`${context.url} has no index.html at its top level.`, `The release's ${zip} from ${repo} has no index.html at its top level. ${fix}`],
+			'bad-entry': [`${context.url} holds a file with an unsafe name.`, `The release's ${zip} from ${repo} holds a file with an unsafe name (outside its folder), so it was not used. ${fix}`],
+			'too-large': [`${context.url} is larger than ${MAX_WEBSITE_TEXT}.`, `The release's ${zip} from ${repo} is larger than ${MAX_WEBSITE_TEXT}, downloaded or unpacked, so it was not used. ${fix}`],
+		};
+		super(messages[op][0], messages[op][1], context, cause);
+		this.code = `website-${op}`;
+	}
+}
+
+/** A text could not be copied to the clipboard (the system refused it). */
+export class ClipboardError extends CmsError {
+	readonly code = 'clipboard';
+
+	constructor(what: string, cause?: unknown) {
+		super(`Could not copy the ${what} to the clipboard.`, `Could not copy the ${what}. Select it and copy it with Cmd/Ctrl+C instead.`, { what }, cause);
+	}
+}
+
+/** The local server for the website could not start. */
+export class WebsiteServerError extends CmsError {
+	readonly code = 'website-server';
+
+	constructor(ports: string, cause?: unknown) {
+		super(`The website server could not listen on any of the ports ${ports}.`, `Could not start the website on this computer: the ports ${ports} are taken or blocked. Close the program using them, then try again.`, { ports }, cause);
 	}
 }
 

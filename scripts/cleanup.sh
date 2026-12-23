@@ -3,7 +3,7 @@
 #   1. its SupaBase Jump vault on the server, with Jump's own wipe (attachments, version history, rows of
 #      vault id crumb-<id>); Obsidian is started for it when it does not run
 #   2. its CMS site (cms.unregister_site)
-#   3. its web app in the stack's workspace and that port (docs/scripts/devstack.sh remove)
+#   3. its web app in the stack's workspace and that port (scripts/lib/webapp.sh webapp_remove)
 #   4. Obsidian, the vault folder, the session's state and its DevTools port on this machine
 # Other sessions on the same machine or stack are never touched. Idempotent: a second run, or a run
 # without a session, does nothing. When the server part fails the local session is kept (exit 1), so
@@ -44,6 +44,8 @@ site_url=$(json_get siteUrl)
 
 # shellcheck source=scripts/lib/env.sh
 . scripts/lib/env.sh
+# shellcheck source=scripts/lib/webapp.sh
+. scripts/lib/webapp.sh
 load_stack "$stack" || exit 1
 
 export DEV_VAULT_DIR=$here/mockups DEV_STATE_DIR=$here/$state/vault JUMP_VAULT_ID=$vault_id
@@ -76,9 +78,10 @@ else
       failed=1
     fi
   fi
-  # 3. the web app
-  if [ -n "$site_url" ]; then
-    if (cd docs && DEVSTACK_SESSION=$id scripts/devstack.sh remove > /dev/null 2>&1); then
+  # 3. the web app: whenever the session reached the stack (a first deploy that failed may have left a
+  # server, a folder and a port; webapp_remove is idempotent); a production stack never gets one
+  if [ -n "$registered$site_url" ] && [ "${DEVSTACK_PRODUCTION:-}" != 1 ]; then
+    if webapp_remove "$id" > /dev/null 2>&1; then
       say "web app of session $id removed"
     else
       say "could not remove the web app of session $id"
@@ -97,7 +100,6 @@ fi
 vault stop || true
 if [ "$keep_local" = 0 ]; then
   rm -rf "$DEV_VAULT_DIR" "$DEV_STATE_DIR"
-  sed -i '/^CMS_SITE=/d' docs/.env.local 2> /dev/null || true
 fi
 registry="$(git rev-parse --git-common-dir)/osbase-sessions"
 if [ -n "$devtools_port" ] && [ -f "$registry/devtools-ports" ]; then

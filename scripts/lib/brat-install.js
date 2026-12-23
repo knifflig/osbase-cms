@@ -5,7 +5,11 @@
 // (reply on a one-off channel with { status, headers, body: ArrayBuffer }). Plugins get the obsidian
 // module from a map that is not reachable from outside, so the IPC send is swapped for this run, for
 // GitHub URLs only, and restored afterwards.
-// The placeholder in `const config` is replaced with { repo, version, id, dir, files } before evaluation.
+// Then the installed plugin gets its website build the way "Open website" does (plugin.website.prepare():
+// download of website-<version>.zip from the same release, SHA-256 check, unpack), checked against the
+// local build. The placeholder in `const config` is replaced with
+// { repo, version, id, dir, dist, sha256, assets, files } before evaluation (assets: extra release
+// files, binary, that BRAT does not install).
 (async () => {
 	const config = __CONFIG__;
 	const fs = require('fs');
@@ -22,7 +26,7 @@
 		draft: false,
 		prerelease: false,
 		published_at: new Date().toISOString(),
-		assets: config.files.map((name, i) => ({ id: i + 1, name, browser_download_url: download(name), url: `${api}/releases/assets/${i + 1}` })),
+		assets: [...config.files, ...config.assets].map((name, i) => ({ id: i + 1, name, browser_download_url: download(name), url: `${api}/releases/assets/${i + 1}` })),
 	};
 	const answer = (url) => {
 		const bare = url.split('?')[0];
@@ -30,7 +34,7 @@
 		if (bare === `${api}/releases`) return [200, [release]];
 		if (bare === `${api}/releases/tags/${config.version}`) return [200, release];
 		const asset = release.assets.find((a) => a.browser_download_url === bare || a.url === bare);
-		if (asset) return [200, fs.readFileSync(path.join(config.dir, asset.name), 'utf8')];
+		if (asset) return [200, config.assets.includes(asset.name) ? new Uint8Array(fs.readFileSync(path.join(config.dir, asset.name))) : fs.readFileSync(path.join(config.dir, asset.name), 'utf8')];
 		if (/raw\.githubusercontent\.com\/obsidianmd\/obsidian-releases/.test(url)) return [200, []];
 		if (/(^|\.|\/)github(usercontent)?\.com/.test(url)) {
 			unexpected.push(url);
@@ -44,9 +48,9 @@
 		if (!found) return send.call(this, channel, reply, options, ...rest);
 		requests.push(url);
 		const [status, body] = found;
-		const text = typeof body === 'string' ? body : JSON.stringify(body);
-		const type = typeof body === 'string' ? 'application/octet-stream' : 'application/json';
-		const bytes = new TextEncoder().encode(text);
+		const binary = body instanceof Uint8Array;
+		const type = typeof body === 'string' || binary ? 'application/octet-stream' : 'application/json';
+		const bytes = binary ? body : new TextEncoder().encode(typeof body === 'string' ? body : JSON.stringify(body));
 		const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 		setTimeout(() => ipc.emit(reply, {}, { status, headers: { 'content-type': type }, body: buffer }), 0);
 	};
@@ -58,7 +62,17 @@
 		for (let i = 0; i < 40 && !app.plugins.plugins[config.id]; i++) await new Promise((r) => setTimeout(r, 250));
 		const pluginDir = path.join(app.vault.adapter.basePath, app.vault.configDir, 'plugins', config.id);
 		const installed = (name) => (fs.existsSync(path.join(pluginDir, name)) ? fs.readFileSync(path.join(pluginDir, name), 'utf8') : null);
+		const website = { stamp: false, index: false, error: null };
+		try {
+			const root = await app.plugins.plugins[config.id].website.prepare();
+			const stamp = JSON.parse(fs.readFileSync(path.join(root, '.release.json'), 'utf8'));
+			website.stamp = stamp.sha256 === config.sha256 && stamp.version === config.version;
+			website.index = fs.readFileSync(path.join(root, 'index.html'), 'utf8') === fs.readFileSync(path.join(config.dist, 'index.html'), 'utf8');
+		} catch (e) {
+			website.error = String(e);
+		}
 		return {
+			website,
 			added: Boolean(ok),
 			swapped: requests.length > 0,
 			requests,

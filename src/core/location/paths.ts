@@ -1,4 +1,4 @@
-/** Vault paths as the CMS compares them (same rules in cms.sql). */
+/** Vault paths as the CMS compares them (same rules in the setup SQL, supabase/versions). */
 
 /** A folder path as the vault stores it: forward slashes, no leading, trailing or double slashes. */
 export function cleanFolder(path: string): string {

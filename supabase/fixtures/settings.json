@@ -20,22 +20,43 @@
       "path": "",
       "wordmark": false
     },
+    "logoDark": "",
     "cover": "",
     "coverAlt": ""
   },
   "pages": {
     "folder": "pages",
     "attachments": "_attachments",
-    "properties": []
+    "properties": [],
+    "showTitles": false
   },
   "menus": [
     {
       "key": "header",
-      "items": []
+      "orientation": "middle",
+      "items": [
+        {
+          "label": "",
+          "target": "@sign-in",
+          "lang": "",
+          "items": [],
+          "hidden": false
+        }
+      ]
     },
     {
       "key": "footer",
-      "items": []
+      "orientation": "middle",
+      "hideReference": false,
+      "items": [
+        {
+          "label": "",
+          "target": "@sign-in",
+          "lang": "",
+          "items": [],
+          "hidden": true
+        }
+      ]
     }
   ],
   "content": {
@@ -131,6 +152,43 @@
     "tableDays": 90
   },
   "features": {
-    "multipage": false
-  }
+    "multipage": false,
+    "javascript": false
+  },
+  "theme": {
+    "preset": "default",
+    "colors": {
+      "background": "",
+      "foreground": "",
+      "muted": "",
+      "accent": "",
+      "link": "",
+      "border": "",
+      "surface": "",
+      "primary": "",
+      "primaryForeground": ""
+    },
+    "radius": "",
+    "density": "comfortable",
+    "fonts": {
+      "headings": "default",
+      "text": "default",
+      "code": "default",
+      "ui": "default"
+    },
+    "typeScale": {
+      "base": null,
+      "ratio": null
+    },
+    "measure": null,
+    "customFonts": {
+      "enabled": false,
+      "fonts": []
+    },
+    "customCss": "",
+    "customCssSource": "text",
+    "customCssFile": "",
+    "customCssFileText": ""
+  },
+  "live": true
 }

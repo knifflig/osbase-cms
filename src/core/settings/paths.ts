@@ -1,9 +1,11 @@
 /**
- * Vault paths stored in the settings (home pages, favicon, logo, cover, menu targets) follow a renamed
+ * Vault paths stored in the settings (home pages, favicon, logo, dark logo, cover, menu targets, custom
+ * font files) follow a renamed
  * or moved note or folder, so a rename in Obsidian does not break a menu item. Wikilinks in the
  * settings are left alone: Obsidian resolves them by name. Own code: Obsidian updates links in notes,
  * not in a plugin's data.json.
  */
+import { isSignIn } from './defaults';
 import type { CmsSettings } from './types';
 
 /** The new path of `value` when `from` (a file or folder) became `to`; null when it is not affected. */
@@ -28,8 +30,12 @@ export function renameSettingPaths(s: CmsSettings, from: string, to: string): nu
 	update(s.site.favicon, (v) => (s.site.favicon = v));
 	update(s.site.cover, (v) => (s.site.cover = v));
 	update(s.site.logo.path, (v) => (s.site.logo.path = v));
+	update(s.site.logoDark, (v) => (s.site.logoDark = v));
+	for (const f of s.theme.customFonts.fonts) update(f.file, (v) => (f.file = v));
 	for (const m of s.menus) {
 		for (const item of m.items) {
+			// the Sign in item's target is reserved, not a path: a note or folder named "@sign-in" can't be a menu target
+			if (isSignIn(item)) continue;
 			update(item.target, (v) => (item.target = v));
 			for (const sub of item.items) update(sub.target, (v) => (sub.target = v));
 		}

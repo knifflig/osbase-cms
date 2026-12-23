@@ -70,7 +70,7 @@
 	color: var(--text-warning);
 }
 
-/* Features page: the state of a feature's complementary plugins (src/ui/settings/features.ts) */
+/* Other features page (and the custom app on Publishing): the state of a feature's complementary plugins (src/ui/settings/features.ts) */
 .osbase-cms-lamp {
 	display: inline-flex;
 	vertical-align: text-bottom;
@@ -107,6 +107,13 @@
 
 .osbase-cms-lamp.mod-badge-minus {
 	color: var(--color-yellow);
+}
+
+/* Publishing → Address on this computer (src/ui/settings/publishing.ts): the address can be selected and copied. */
+.osbase-cms-selectable {
+	user-select: text;
+	-webkit-user-select: text;
+	cursor: text;
 }
 
 /* Autodiscover (src/ui/settings/pages.ts): the folder-search icon turns while it works. */
@@ -147,4 +154,79 @@
 	font-family: var(--font-monospace);
 	font-size: var(--font-ui-smaller);
 	resize: vertical;
+}
+
+/* The website preview (src/ui/views/website.ts): the frame fills the tab, no padding or border. */
+.osbase-cms-website.view-content {
+	padding: 0;
+	overflow: hidden;
+}
+
+/*
+ * The preview beside has no back and forward buttons in its header: the page moves inside the frame,
+ * and the tab has no history. A preview in a note's tab keeps them (back to the note).
+ */
+.workspace-leaf-content.osbase-cms-beside[data-type='osbase-cms-website'] .view-header-nav-buttons {
+	display: none;
+}
+
+.osbase-cms-website iframe {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: 0;
+	background: var(--background-primary);
+}
+
+/*
+ * The preview's status page (src/ui/views/status.ts): the setup helper, "not on the website" and
+ * "can't load". This element is the host of its shadow root; the page inside has the website app's own
+ * design and the site's theme (src/ui/views/status-shadow.ts, app/src/status/status.css), not these styles.
+ * Contained (size, layout, paint, style): nothing inside, not even a fixed-position rule of the theme's
+ * custom CSS, is drawn outside it over Obsidian's workspace.
+ */
+.osbase-cms-website-status {
+	height: 100%;
+	contain: strict;
+}
+
+/* the website preview's isolation probe (src/adapters/website-host.ts): never shown */
+.osbase-cms-website-probe {
+	display: none;
+}
+
+/* Settings → Website → Theme → Fonts: a sample line in the chosen font stack (src/ui/settings/fonts.ts). */
+.osbase-cms-font-sample {
+	margin-top: var(--size-4-1);
+	color: var(--text-normal);
+	font-family: var(--osbase-cms-sample-font);
+	font-size: var(--font-ui-medium);
+}
+
+/* the font picker (src/ui/modals/font-picker.ts): the font's name, what it is, and its sample line */
+.osbase-cms-font-option-name {
+	font-weight: var(--font-semibold);
+}
+
+.osbase-cms-font-option-detail {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+/* the button with the chosen font's name (Fonts page): long names wrap instead of widening the row */
+.osbase-cms-font-button {
+	max-width: 14em;
+	white-space: normal;
+	height: auto;
+}
+
+/* the file input of Import font and the probes of Obsidian's current look (src/adapters/themes.ts): never shown */
+.osbase-cms-hidden-input,
+.osbase-cms-theme-probe {
+	display: none;
+}
+
+/* Other features: a feature still to come (src/ui/settings/features.ts) */
+.osbase-cms-locked .setting-item-name {
+	color: var(--text-muted);
 }

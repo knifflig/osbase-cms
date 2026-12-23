@@ -30,7 +30,9 @@ describe('supabase/types.ts', () => {
 	});
 	it('has the functions of the contract test', () => {
 		const fns = [...types.slice(types.indexOf('    Functions: {')).matchAll(/^ {6}(cms_\w+):/gm)].map((m) => m[1]).sort();
-		expect(fns).toEqual(['cms_api_version', 'cms_resolve']);
-		expect(contract).toContain("'cms_api_version() text', 'cms_resolve(p_site text, p_path text) jsonb'");
+		const list = contract.slice(contract.indexOf("'the views of the API'"), contract.indexOf("'the functions of the API'"));
+		const pinned = [...list.matchAll(/'(cms_\w+)\(/g)].map((m) => m[1]).sort();
+		expect(pinned).toContain('cms_resolve');
+		expect(fns).toEqual(pinned);
 	});
 });

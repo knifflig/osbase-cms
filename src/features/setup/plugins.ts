@@ -1,6 +1,6 @@
 /**
  * Autosetup scripts for complementary plugins: each sets another plugin up to work with the CMS. The
- * Features page shows an Autosetup button on a plugin's row; it is greyed out while the plugin has no
+ * Other features page shows an Autosetup button on a plugin's row; it is greyed out while the plugin has no
  * script here or is not enabled. A script changes only the settings it names
  * (src/adapters/internals.ts, configurePlugin) and says what it did.
  *

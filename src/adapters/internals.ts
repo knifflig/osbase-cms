@@ -12,9 +12,17 @@
  *    community.obsidian.md uses for "Open in Obsidian"); there is no API call that opens it.
  *  - `app.plugins.disablePlugin(id)` / `enablePlugin(id)`: reload another plugin after its settings
  *    changed (its own public loadData/saveData write them), so it reads them again.
+ *  - `leaf.updateHeader()`: redraws a tab title (updateLeafHeader).
+ *  - `view.titleEl`: the title in a view's header (ItemView sets it to getDisplayText() once, on load);
+ *    setViewHeaderTitle gives it a text of its own, apart from the tab's.
+ *  - `app.plugins.enablePluginAndSave(id)`: turns a plugin on and keeps it on, as the switch in
+ *    Settings → Community plugins does (the setup helper's "Turn on").
+ *  - `app.setting.open()` / `app.setting.openTabById(id)`: opens the settings at a plugin's tab.
+ *  - `leaf.history.backHistory`: the states a tab can go back to; a tab Obsidian has just made has none.
+ *  - `leaf.parent.children`: the tabs of a tab group, to put a new tab right after one of them.
  */
-import type { App } from 'obsidian';
-import { PluginSetupError } from '../core/errors';
+import type { App, View, WorkspaceLeaf } from 'obsidian';
+import { InternalApiError, PluginEnableError, PluginSetupError } from '../core/errors';
 
 interface PluginsRegistry {
 	manifests?: Record<string, { version?: string; name?: string }>;
@@ -22,6 +30,7 @@ interface PluginsRegistry {
 	plugins?: Record<string, unknown>;
 	disablePlugin?: (id: string) => Promise<unknown>;
 	enablePlugin?: (id: string) => Promise<unknown>;
+	enablePluginAndSave?: (id: string) => Promise<unknown>;
 }
 
 function registryOf(app: App): PluginsRegistry | undefined {
@@ -117,4 +126,59 @@ export async function configurePlugin(app: App, id: string, patch: Json, shownNa
 	} catch (e) {
 		throw new PluginSetupError(name, e);
 	}
+}
+
+/**
+ * Redraws a tab's title after its view's getDisplayText changed: `WorkspaceLeaf.updateHeader()`
+ * (internal, checked in 1.13.4 and 1.15.1). Missing: the title updates at the next layout change.
+ */
+export function updateLeafHeader(leaf: WorkspaceLeaf): void {
+	const update = (leaf as unknown as { updateHeader?: unknown }).updateHeader;
+	if (typeof update === 'function') update.call(leaf);
+}
+
+/**
+ * Whether a tab has nothing to go back to (`leaf.history.backHistory` empty, internal, checked in
+ * 1.15.1): a tab Obsidian has just made for a file has none. False when this Obsidian has no history.
+ */
+export function hasNoBackHistory(leaf: WorkspaceLeaf): boolean {
+	const back = (leaf as unknown as { history?: { backHistory?: unknown } }).history?.backHistory;
+	return Array.isArray(back) && back.length === 0;
+}
+
+/** A tab's place in its tab group (`leaf.parent.children`, internal, checked in 1.15.1); -1 when unknown. */
+export function tabIndex(leaf: WorkspaceLeaf): number {
+	const children = (leaf.parent as unknown as { children?: unknown }).children;
+	return Array.isArray(children) ? children.indexOf(leaf) : -1;
+}
+
+/** Sets the title in a view's header, not the tab's (nothing when this Obsidian has none). */
+export function setViewHeaderTitle(view: View, text: string): void {
+	const el = (view as unknown as { titleEl?: unknown }).titleEl;
+	const set = (el as { setText?: unknown } | null | undefined)?.setText;
+	if (typeof set === 'function') (set as (text: string) => void).call(el, text);
+}
+
+/** Turns an installed plugin on and keeps it on (as its switch in the settings). Throws PluginEnableError. */
+export async function enablePluginAndSave(app: App, id: string, shownName?: string): Promise<void> {
+	const registry = registryOf(app);
+	const name = shownName ?? registry?.manifests?.[id]?.name ?? id;
+	if (typeof registry?.enablePluginAndSave !== 'function') throw new PluginEnableError(name);
+	let on: unknown;
+	try {
+		on = await registry.enablePluginAndSave.call(registry, id);
+	} catch (e) {
+		throw new PluginEnableError(name, e);
+	}
+	if (on === false) throw new PluginEnableError(name);
+}
+
+/** Opens Obsidian's settings at a plugin's tab. Throws InternalApiError when this Obsidian can't. */
+export function openSettingsTab(app: App, id: string): void {
+	const setting = (app as unknown as { setting?: { open?: () => void; openTabById?: (id: string) => unknown } }).setting;
+	if (typeof setting?.open !== 'function' || typeof setting.openTabById !== 'function') {
+		throw new InternalApiError('setting.openTabById', 'Open the settings yourself: Settings, then the plugin in the list on the left.');
+	}
+	setting.open.call(setting);
+	setting.openTabById.call(setting, id);
 }

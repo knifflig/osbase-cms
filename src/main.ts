@@ -22,12 +22,16 @@ import { registerNoteCommands } from './features/notes/commands';
 import { registerSetupCommands } from './features/setup/commands';
 import { registerStructureCommands } from './features/structure/commands';
 import { autosetup } from './features/structure/manage';
+import { BUILD_INFO } from './features/website/build-info';
+import { CustomCssWatcher } from './features/website/custom-css';
+import { WebsitePreview } from './features/website/preview';
 import { logger } from './log/logger';
 import { errorData } from './log/record';
 import { LogRuntime } from './log/runtime';
 import { FileSink, FLUSH_MS } from './log/sinks/file';
 import { runAction } from './ui/action';
 import { PLUGIN_POLL_MS, OsbaseCmsSettingTab } from './ui/settings/tab';
+import { registerWebsite, type WebsitePlaces } from './ui/website';
 
 const log = logger('settings');
 const PRUNE_MS = 6 * 60 * 60 * 1000;
@@ -37,6 +41,12 @@ export default class OsbaseCmsPlugin extends Plugin {
 	logs!: LogRuntime;
 	/** CMS.base as last read, for the settings' warning that it needs a repair (null: no dashboard). */
 	dashboardText: string | null = null;
+	/** The website preview's source, configuration and lookup; its local server stops on unload. */
+	website = new WebsitePreview(this, BUILD_INFO);
+	/** Copies the custom CSS file into the settings (theme.customCssSource `file`); stops on unload. */
+	customCss = new CustomCssWatcher(this, () => this.tab?.update());
+	/** The preview's globes and commands; they follow Settings → Publishing → Previews (apply). */
+	places: WebsitePlaces | null = null;
 	private tab: OsbaseCmsSettingTab | null = null;
 
 	async onload(): Promise<void> {
@@ -58,6 +68,7 @@ export default class OsbaseCmsPlugin extends Plugin {
 				this.registerEvent(this.app.vault.on('rename', (f, old) => (f.path === DASHBOARD || old === DASHBOARD) && void this.readDashboard()));
 				// vault paths in the settings (menu targets, home pages, favicon, logo, cover) follow a rename
 				this.registerEvent(this.app.vault.on('rename', (f, old) => void this.followRename(old, f.path)));
+				this.customCss.start();
 				void this.prune();
 				this.checkJump();
 				this.checkFeatures();
@@ -71,9 +82,12 @@ export default class OsbaseCmsPlugin extends Plugin {
 			registerStructureCommands(this);
 			registerCheckCommands(this);
 			registerDashboardCommands(this);
+			this.places = registerWebsite(this);
+			this.register(() => void this.website.stop());
+			this.register(() => this.customCss.stop());
 			this.tab = new OsbaseCmsSettingTab(this.app, this);
 			this.addSettingTab(this.tab);
-			// the Features page shows other plugins' state; Obsidian has no event when a plugin is turned on or off
+			// the Other features page shows other plugins' state; Obsidian has no event when a plugin is turned on or off
 			const tab = this.tab;
 			this.registerInterval(window.setInterval(() => tab.refreshPlugins(), PLUGIN_POLL_MS));
 			log.debug('Loaded {version} (session {session}).', { version: this.manifest.version, session });
@@ -116,6 +130,9 @@ export default class OsbaseCmsPlugin extends Plugin {
 		await runAction('settings', 'Reload settings', async () => {
 			this.settings = normalizeSettings(await this.loadData());
 			this.logs.apply(this.settings.logging);
+			this.website.settingsChanged();
+			// no copy of the custom CSS file here: the other device made it, and copying back would send the settings to and fro
+			await this.places?.apply();
 			log.debug('Settings changed on disk; reloaded.');
 			this.tab?.update();
 		});
@@ -138,6 +155,7 @@ export default class OsbaseCmsPlugin extends Plugin {
 			throw new SettingsError('save', e);
 		}
 		this.logs.apply(this.settings.logging);
+		this.website.settingsChanged();
 	}
 
 	private async readDashboard(): Promise<void> {

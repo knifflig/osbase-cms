@@ -1,6 +1,7 @@
 /**
  * Shows a text to copy (SQL, the debug report, log records) in a read-only box, selected, so the user
- * copies it with Cmd/Ctrl+C. The plugin itself never reads or writes the clipboard.
+ * copies it with Cmd/Ctrl+C. The plugin never reads the clipboard; it writes to it only from a copy
+ * button (Publishing → Address on this computer).
  */
 import { type App, Modal, Setting } from 'obsidian';
 

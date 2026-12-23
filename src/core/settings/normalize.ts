@@ -2,9 +2,10 @@
  * Normalising what loadData() returns: every field present and of the right type, defaults present.
  * Total: never throws, whatever the input (cms.normalize_config is the SQL mirror).
  */
-import { DEFAULT_FEATURES, OPTIONAL_FEATURES } from '../features';
+import { DEFAULT_FEATURES, isLockedFeature, OPTIONAL_FEATURES } from '../features';
 import { cleanFolder } from '../location/paths';
-import { DEFAULT_BASE_PROPERTIES, DEFAULT_COLLECTION_PROPERTIES, DEFAULT_LOGGING, ATTACHMENTS, DEFAULT_SETTINGS, defaultHome, HEADER_MENU } from './defaults';
+import { normalizeTheme } from './theme';
+import { DEFAULT_BASE_PROPERTIES, DEFAULT_COLLECTION_PROPERTIES, DEFAULT_LOGGING, ATTACHMENTS, DEFAULT_RELEASE_REPO, DEFAULT_SETTINGS, DEFAULT_MENUS, DEFAULT_WEBSITE, defaultHome, FOOTER_MENU, HEADER_MENU, isSignIn, SIGN_IN_TARGET, signInItem } from './defaults';
 import {
 	type CmsSettings,
 	type Collection,
@@ -22,12 +23,17 @@ import {
 	type LogLevel,
 	type Menu,
 	type MenuItem,
+	MENU_ORIENTATIONS,
+	type MenuOrientation,
 	type MenuSubItem,
 	type SiteLanguage,
 	type TargetLevel,
 	type TypedProperty,
 	VALUE_TYPES,
 	type ValueType,
+	WEBSITE_PLACES,
+	type WebsitePlace,
+	type WebsiteSettings,
 } from './types';
 
 function str(v: unknown, fallback: string): string {
@@ -113,10 +119,36 @@ function listNames(v: unknown): Record<string, ListName> {
 	return out;
 }
 
+/** An item's sub-items; one that targets the Sign in item is dropped (it can't be a sub-item). */
 function subItems(v: unknown): MenuSubItem[] {
 	return arr(v)
 		.map(obj)
-		.map((i) => ({ label: str(i['label'], ''), target: str(i['target'], '') }));
+		.map((i) => ({ label: str(i['label'], ''), target: str(i['target'], '') }))
+		.filter((i) => !isSignIn(i));
+}
+
+/** One item; the Sign in item has only its target and `hidden` (undefined here: the menu's default). */
+function menuItem(i: Record<string, unknown>, lang: string): MenuItem {
+	const target = str(i['target'], '');
+	if (isSignIn({ target })) return { label: '', target: SIGN_IN_TARGET, lang: '', items: [], hidden: typeof i['hidden'] === 'boolean' ? i['hidden'] : undefined };
+	return { label: str(i['label'], ''), target, lang: name(i['lang'] ?? lang).toLowerCase(), items: subItems(i['items']) };
+}
+
+/**
+ * A default menu has exactly one Sign in item: the first one keeps its place and `hidden` (missing:
+ * shown in the header, hidden in the footer); one that is missing is added last. Any other menu has
+ * none (the target is reserved).
+ */
+function withSignIn(menu: Menu): Menu {
+	const own = (DEFAULT_MENUS as readonly string[]).includes(menu.key);
+	let seen = false;
+	const items = menu.items.flatMap((i): MenuItem[] => {
+		if (!isSignIn(i)) return [i];
+		if (!own || seen) return [];
+		seen = true;
+		return [signInItem(menu.key, i.hidden)];
+	});
+	return { ...menu, items: own && !seen ? [...items, signInItem(menu.key)] : items };
 }
 
 /**
@@ -130,7 +162,7 @@ function menuItems(v: unknown, lang = ''): MenuItem[] {
 			const order = Number(i['order']);
 			return {
 				at: Number.isFinite(order) && i['order'] !== undefined && i['order'] !== '' && i['order'] !== null ? order : (n + 1) * 10,
-				item: { label: str(i['label'], ''), target: str(i['target'], ''), lang: name(i['lang'] ?? lang).toLowerCase(), items: subItems(i['items']) },
+				item: menuItem(i, lang),
 			};
 		})
 		.map((x, n) => ({ ...x, n }))
@@ -197,7 +229,11 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 		const items = menuItems(m['items'], name(m['lang']));
 		const old = merged.get(key);
 		if (old) old.items.push(...items);
-		else merged.set(key, { key, items });
+		else {
+			// the first menu of a key gives the fields: centred unless it says otherwise; the footer's reference shown unless hidden
+			const orientation = (MENU_ORIENTATIONS as readonly unknown[]).includes(m['orientation']) ? (m['orientation'] as MenuOrientation) : 'middle';
+			merged.set(key, key === FOOTER_MENU ? { key, orientation, hideReference: bool(m['hideReference'], false), items } : { key, orientation, items });
+		}
 	}
 	const bases = arr(content['bases'])
 		.map(obj)
@@ -244,6 +280,7 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 			// version 3 called the favicon icon
 			favicon: str(site['favicon'], str(site['icon'], '')),
 			logo: { name: str(logo['name'], ''), alt: str(logo['alt'], ''), path: str(logo['path'], ''), wordmark: bool(logo['wordmark'], false) },
+			logoDark: str(site['logoDark'], ''),
 			cover: str(site['cover'], ''),
 			coverAlt: str(site['coverAlt'], ''),
 		},
@@ -251,12 +288,13 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 			folder: pagesFolder,
 			attachments: cleanFolder(str(pages['attachments'], d.pages.attachments)),
 			properties: linkProperties(pages['properties']),
+			showTitles: bool(pages['showTitles'], d.pages.showTitles),
 		},
 		// the default menus first, header then footer; the others after them in their stored order
 		menus: [
 			...d.menus.map((m) => merged.get(m.key) ?? structuredClone(m)),
 			...[...merged.values()].filter((m) => !d.menus.some((x) => x.key === m.key)),
-		],
+		].map(withSignIn),
 		content: {
 			folder: cleanFolder(str(content['folder'], d.content.folder)),
 			bases: unique(withDefaults(bases, d.content.bases, (b) => b), (b) => b.name),
@@ -268,11 +306,46 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 		},
 		logging: normalizeLogging(r['logging']),
 		features: normalizeFeatures(r['features']),
+		theme: normalizeTheme(r['theme']),
+		live: bool(r['live'], d.live),
+		website: normalizeWebsite(r['website']),
 	};
 }
 
-/** The optional features: known ids only, each a boolean (default off). */
+/** A GitHub repository as owner/name (GitHub's own characters for both). */
+const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/;
+
+/** Whether a text is a GitHub repository as owner/name. */
+export function isRepo(text: string): boolean {
+	return REPO.test(text.trim());
+}
+
+/**
+ * The website preview: previews on or off (default on), Use custom app, a custom app as owner/name or
+ * '' (none), a port of 1024–65535 or none, a known place. Earlier versions kept the repository in
+ * `releaseRepo`, with the delivered app's repository as the default: it is read when `app` is missing,
+ * the delivered app's repository becoming ''. Settings saved before Use custom app existed get it on
+ * once when they name a custom app; from then on the stored switch counts. A publishable key stored by
+ * an earlier version is dropped: the key now comes from SupaBase Jump. Plugin only: the database does
+ * not read these (PLUGIN_ONLY_SETTINGS), so cms.normalize_config has no twin of this.
+ */
+export function normalizeWebsite(raw: unknown): WebsiteSettings {
+	const r = obj(raw);
+	const d = DEFAULT_WEBSITE;
+	const repo = name('app' in r ? r['app'] : r['releaseRepo']);
+	const app = isRepo(repo) && repo !== DEFAULT_RELEASE_REPO ? repo : d.app;
+	const port = r['port'];
+	return {
+		previews: bool(r['previews'], d.previews),
+		useCustomApp: bool(r['useCustomApp'], app !== ''),
+		app,
+		port: typeof port === 'number' && Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : d.port,
+		place: (WEBSITE_PLACES as readonly unknown[]).includes(r['place']) ? (r['place'] as WebsitePlace) : d.place,
+	};
+}
+
+/** The optional features: known ids only, each a boolean (default off); a feature still to come (LOCKED_FEATURES) is always off. */
 export function normalizeFeatures(raw: unknown): CmsSettings['features'] {
 	const r = obj(raw);
-	return Object.fromEntries(OPTIONAL_FEATURES.map((id) => [id, bool(r[id], DEFAULT_FEATURES[id])])) as CmsSettings['features'];
+	return Object.fromEntries(OPTIONAL_FEATURES.map((id) => [id, isLockedFeature(id) ? false : bool(r[id], DEFAULT_FEATURES[id])])) as CmsSettings['features'];
 }

@@ -68,16 +68,63 @@ export class MemoryAdapter {
 		if (t === undefined) throw new Error(`ENOENT: ${path}`);
 		return t;
 	}
+	async readBinary(path: string): Promise<ArrayBuffer> {
+		const bytes = this.binaries.get(path) ?? (this.files.has(path) ? new TextEncoder().encode(this.files.get(path)) : undefined);
+		if (bytes === undefined) throw new Error(`ENOENT: ${path}`);
+		return bytes.slice().buffer;
+	}
 	async stat(path: string): Promise<{ size: number } | null> {
 		const t = this.files.get(path);
 		return t === undefined ? null : { size: t.length };
 	}
 	async list(dir: string): Promise<{ files: string[]; folders: string[] }> {
-		return { files: [...this.files.keys()].filter((p) => p.slice(0, p.lastIndexOf('/')) === dir), folders: [] };
+		const parent = (p: string) => p.slice(0, p.lastIndexOf('/'));
+		return { files: [...this.files.keys()].filter((p) => parent(p) === dir), folders: [...this.folders].filter((p) => parent(p) === dir) };
 	}
 	async remove(path: string): Promise<void> {
 		if (this.failing.has(path)) throw new Error(`EBUSY: ${path}`);
 		this.files.delete(path);
+	}
+	/** Binary files (writeBinary), by path. */
+	binaries = new Map<string, Uint8Array>();
+	async write(path: string, text: string): Promise<void> {
+		if ([...this.failing].some((f) => path === f || path.startsWith(f + '/'))) throw new Error(`EACCES: ${path}`);
+		this.files.set(path, text);
+	}
+	async writeBinary(path: string, data: ArrayBuffer): Promise<void> {
+		if ([...this.failing].some((f) => path === f || path.startsWith(f + '/'))) throw new Error(`EACCES: ${path}`);
+		this.binaries.set(path, new Uint8Array(data));
+		this.files.set(path, new TextDecoder().decode(data));
+	}
+	/** Every path below a folder (files and folders). */
+	private below(dir: string): string[] {
+		return [...this.files.keys(), ...this.folders].filter((p) => p.startsWith(dir + '/'));
+	}
+	async rmdir(path: string, _recursive: boolean): Promise<void> {
+		for (const p of this.below(path)) {
+			this.files.delete(p);
+			this.binaries.delete(p);
+			this.folders.delete(p);
+		}
+		this.folders.delete(path);
+	}
+	async rename(from: string, to: string): Promise<void> {
+		for (const p of this.below(from)) {
+			const n = to + p.slice(from.length);
+			const text = this.files.get(p);
+			const bytes = this.binaries.get(p);
+			if (text !== undefined) this.files.set(n, text);
+			if (bytes !== undefined) this.binaries.set(n, bytes);
+			if (this.folders.has(p)) this.folders.add(n);
+			this.files.delete(p);
+			this.binaries.delete(p);
+			this.folders.delete(p);
+		}
+		this.folders.delete(from);
+		this.folders.add(to);
+	}
+	getResourcePath(path: string): string {
+		return `app://local/vault/${path}?1700000000`;
 	}
 }
 
@@ -91,6 +138,9 @@ interface Note {
 
 export class Vault {
 	configDir = '.obsidian';
+	getName(): string {
+		return 'Test vault';
+	}
 	adapter = new MemoryAdapter();
 	entries = new Map<string, TAbstractFile>();
 	notes = new Map<string, Note>();
@@ -192,6 +242,19 @@ export class Vault {
 		file.parent = this.parentOf(p);
 		this.entries.set(p, file);
 		this.notes.set(p, parseNote(body));
+		this.trigger('create', file);
+		return file;
+	}
+	/** Files made with createBinary, by path. */
+	binaries = new Map<string, Uint8Array>();
+	async createBinary(path: string, data: ArrayBuffer): Promise<TFile> {
+		const p = normalizePath(path);
+		if (this.entries.has(p)) throw new Error('File already exists.');
+		if (this.refuse.has(p)) throw new Error(`EINVAL: ${p}`);
+		const file = new TFile(p);
+		file.parent = this.parentOf(p);
+		this.entries.set(p, file);
+		this.binaries.set(p, new Uint8Array(data));
 		this.trigger('create', file);
 		return file;
 	}
@@ -300,13 +363,132 @@ export class Workspace {
 	getActiveFile(): TFile | null {
 		return this.activeFile;
 	}
-	getLeaf(): { openFile: (f: TFile) => Promise<void> } {
-		return {
-			openFile: async (f: TFile) => {
-				if (this.failOpen) throw new Error('No view for this file');
-				this.opened.push(f.path);
-			},
-		};
+	revealed: WorkspaceLeaf[] = [];
+	/** How each new leaf was asked for: 'tab', 'split:vertical', … */
+	made: string[] = [];
+	/** The leaf made active last (setActiveLeaf, or setViewState with active: true). */
+	active: WorkspaceLeaf | null = null;
+	/** The main window's container (Workspace.rootSplit); a pop-out window has one of its own. */
+	rootSplit = new WorkspaceContainer();
+	/** The main area's first tab group; a split makes a new one, a new tab joins the active leaf's. */
+	rootGroup = new TabGroup(this.rootSplit);
+	/** The file the last file-open told (Obsidian's lastActiveFile). */
+	private lastActiveFile: TFile | null = null;
+	/** Counts activations: a leaf's activeTime, as Obsidian's. */
+	private clock = 0;
+	getLeaf(where?: 'tab' | 'split' | boolean, direction?: string): WorkspaceLeaf {
+		this.made.push(where === 'split' ? `split:${direction ?? ''}` : String(where ?? 'tab'));
+		const near = this.active?.parent ?? this.rootGroup;
+		const group = where === 'split' ? new TabGroup(near.container) : near;
+		const leaf = new WorkspaceLeaf(this, group);
+		this.leaves.push(leaf);
+		return leaf;
+	}
+	/** As Obsidian's createLeafBySplit: a new leaf in a new tab group beside `leaf`. */
+	createLeafBySplit(near: WorkspaceLeaf, direction = 'vertical', before = false): WorkspaceLeaf {
+		this.made.push(`split:${direction}${before ? ':before' : ''}`);
+		const leaf = new WorkspaceLeaf(this, new TabGroup(near.parent.container));
+		this.leaves.push(leaf);
+		return leaf;
+	}
+	/** As Obsidian's createLeafInParent (1.15): a new leaf at `index` of a tab group (past the end: last), made active. */
+	createLeafInParent(parent: TabGroup, index: number): WorkspaceLeaf {
+		this.made.push(`in-parent:${index}`);
+		const leaf = new WorkspaceLeaf(this, parent, index);
+		this.leaves.push(leaf);
+		this.setActiveLeaf(leaf);
+		return leaf;
+	}
+	/** As Obsidian's openPopoutLeaf: a new leaf in a tab group of a new pop-out window. */
+	openPopoutLeaf(): WorkspaceLeaf {
+		this.made.push('window');
+		const leaf = new WorkspaceLeaf(this, new TabGroup(new WorkspaceContainer()));
+		this.leaves.push(leaf);
+		return leaf;
+	}
+	/**
+	 * As Obsidian's getUnpinnedLeaf (1.15): the active leaf if it can navigate, else the most recent leaf
+	 * that can and is its group's current tab, else a new leaf in the most recent leaf's group; made active.
+	 */
+	getUnpinnedLeaf(): WorkspaceLeaf {
+		let leaf = this.active !== null && !this.active.detached && this.active.canNavigate() ? this.active : null;
+		// it looks in the active leaf's window only
+		const container = this.active?.getContainer() ?? this.rootSplit;
+		const inside = this.leaves.filter((l) => !l.detached && !l.side && l.getContainer() === container);
+		if (leaf === null) {
+			for (const l of inside) {
+				if (!l.canNavigate() || l.parent.current() !== l) continue;
+				if (leaf === null || leaf.activeTime < l.activeTime) leaf = l;
+			}
+		}
+		if (leaf === null) {
+			this.made.push('unpinned');
+			leaf = new WorkspaceLeaf(this, this.mostRecent(inside)?.parent ?? this.rootGroup);
+			this.leaves.push(leaf);
+		}
+		this.setActiveLeaf(leaf);
+		return leaf;
+	}
+	/**
+	 * A click on a file in the file explorer, as Obsidian's (1.15): getLeaf(false), or with Cmd/Ctrl
+	 * getLeaf(true) (a new tab in the most recent leaf's tab group, made active as with "Focus new
+	 * tabs"), openFile, the most recent leaf focused.
+	 */
+	async clickInExplorer(file: TFile, o: { newTab?: boolean } = {}): Promise<void> {
+		let leaf: WorkspaceLeaf;
+		if (o.newTab === true) {
+			this.made.push('tab');
+			const group = this.getMostRecentLeaf()?.parent ?? this.rootGroup;
+			leaf = new WorkspaceLeaf(this, group);
+			this.leaves.push(leaf);
+			this.setActiveLeaf(leaf);
+		} else leaf = this.getUnpinnedLeaf();
+		await leaf.openFile(file);
+		const recent = this.getMostRecentLeaf();
+		if (recent !== null) this.setActiveLeaf(recent, { focus: true });
+	}
+	/** The visible leaf (its group's current tab) with the highest activeTime, else the first. */
+	private mostRecent(leaves: WorkspaceLeaf[]): WorkspaceLeaf | null {
+		let found: WorkspaceLeaf | null = null;
+		for (const l of leaves) if (l.parent.current() === l && (found === null || found.activeTime < l.activeTime)) found = l;
+		return found ?? leaves[0] ?? null;
+	}
+	/** As Obsidian's (1.15): of the main area and the pop-out windows (not the sidebars). */
+	getMostRecentLeaf(): WorkspaceLeaf | null {
+		return this.mostRecent(this.leaves.filter((l) => !l.detached && !l.side));
+	}
+	/**
+	 * As Obsidian's (1.15): makes a leaf active (again: nothing), then active-leaf-change and, when the
+	 * active file changed, file-open (Obsidian runs both on the next tick; here at once).
+	 */
+	setActiveLeaf(leaf: WorkspaceLeaf, _o?: { focus?: boolean }): void {
+		if (this.active === leaf) return;
+		this.active = leaf;
+		leaf.activeTime = ++this.clock;
+		this.activeLeafEvents();
+	}
+	/** As Obsidian's activeLeafEvents: the active file is the active leaf's, or, for a view without navigation, the most recent navigable leaf's. */
+	activeLeafEvents(): void {
+		this.trigger('active-leaf-change', this.active);
+		let from = this.active !== null && this.active.view?.navigation !== false ? this.active : null;
+		if (from === null) for (const l of this.leaves) if (!l.detached && (l.view?.navigation ?? true) && (from === null || from.activeTime < l.activeTime)) from = l;
+		const file = from?.view instanceof MarkdownView ? from.view.file : null;
+		if (file === this.lastActiveFile) return;
+		this.lastActiveFile = file;
+		this.trigger('file-open', file);
+	}
+	iterateAllLeaves(cb: (leaf: WorkspaceLeaf) => unknown): void {
+		for (const l of [...this.leaves]) if (!l.detached) cb(l);
+	}
+	private rootLeaves(): WorkspaceLeaf[] {
+		return this.leaves.filter((l) => !l.detached && !l.side && l.getContainer() === this.rootSplit);
+	}
+	/** The leaves of the main area (not the sidebars). */
+	iterateRootLeaves(cb: (leaf: WorkspaceLeaf) => unknown): void {
+		for (const l of this.rootLeaves()) cb(l);
+	}
+	async revealLeaf(leaf: WorkspaceLeaf): Promise<void> {
+		this.revealed.push(leaf);
 	}
 	on(name: string, cb: (...args: unknown[]) => void): { name: string } {
 		this.handlers.set(name, [...(this.handlers.get(name) ?? []), cb]);
@@ -328,6 +510,7 @@ export class Workspace {
 		const create = this.viewCreators.get(type);
 		if (create === undefined) throw new Error(`No view registered for ${type}`);
 		const leaf = new WorkspaceLeaf();
+		leaf.side = true;
 		leaf.view = create(leaf);
 		this.leaves.push(leaf);
 		await (leaf.view as unknown as { onOpen: () => Promise<void> }).onOpen();
@@ -341,8 +524,100 @@ export class Workspace {
 	}
 }
 
+/** A window's container: the main window's (rootSplit) or a pop-out window's. */
+export class WorkspaceContainer {}
+
+/** A tab group: its leaves; the current tab is the one made active last. */
+export class TabGroup {
+	constructor(readonly container: WorkspaceContainer = new WorkspaceContainer()) {}
+	get children(): WorkspaceLeaf[] {
+		return this.members.filter((l) => !l.detached);
+	}
+	members: WorkspaceLeaf[] = [];
+	current(): WorkspaceLeaf | null {
+		let found: WorkspaceLeaf | null = null;
+		for (const l of this.children) if (found === null || found.activeTime < l.activeTime) found = l;
+		return found;
+	}
+}
+
 export class WorkspaceLeaf {
 	view: ItemView | null = null;
+	detached = false;
+	pinned = false;
+	/** A sidebar leaf (ensureSideLeaf), not in the main area. */
+	side = false;
+	activeTime = 0;
+	/** Header redraws (updateHeader, internal). */
+	headerUpdates = 0;
+	parent: TabGroup;
+	/** As Obsidian's leaf.history: the states it went back from (a new leaf has none). */
+	history = { backHistory: [] as unknown[], forwardHistory: [] as unknown[] };
+	constructor(
+		private workspace?: Workspace,
+		parent?: TabGroup,
+		index = -1,
+	) {
+		this.parent = parent ?? workspace?.rootGroup ?? new TabGroup();
+		if (index < 0 || index >= this.parent.members.length) this.parent.members.push(this);
+		else this.parent.members.splice(index, 0, this);
+	}
+	/** As Obsidian's: the window (root or pop-out) the leaf is in. */
+	getContainer(): WorkspaceContainer {
+		return this.parent.container;
+	}
+	/** Moves the leaf into another tab group (a drag of its tab). */
+	moveTo(group: TabGroup): void {
+		this.parent.members = this.parent.members.filter((l) => l !== this);
+		this.parent = group;
+		group.members.push(this);
+	}
+	/** As Obsidian's: a view with navigation in a leaf not pinned. */
+	canNavigate(): boolean {
+		return this.view === null ? true : this.view.navigation && !this.pinned;
+	}
+	setPinned(pinned: boolean): void {
+		this.pinned = pinned;
+	}
+	/** As Obsidian's: a registered view, a note (markdown) or an empty view; the old view is closed. */
+	async setViewState(vs: { type: string; state?: Record<string, unknown>; active?: boolean }): Promise<void> {
+		const ws = this.workspace;
+		const same = this.view?.getViewType() === vs.type && vs.type !== 'markdown';
+		// a leaf that showed something keeps it in its history (back)
+		if (this.view !== null && !(this.view instanceof EmptyView)) this.history.backHistory.push(this.getViewState());
+		if (!same) {
+			const old = this.view;
+			if (old !== null) await (old as unknown as { onClose: () => Promise<void> }).onClose();
+			const create = ws?.viewCreators.get(vs.type);
+			if (create !== undefined) this.view = create(this);
+			else if (vs.type === 'markdown') {
+				const path = String(vs.state?.['file'] ?? '');
+				this.view = new MarkdownView(this, (currentApp.vault.getFileByPath(path) ?? null) as TFile | null);
+			} else this.view = new EmptyView(this);
+			await (this.view as unknown as { onOpen: () => Promise<void> }).onOpen();
+		}
+		if (ws !== undefined && !ws.leaves.includes(this)) ws.leaves.push(this);
+		await (this.view as unknown as { setState: (s: unknown, r: unknown) => Promise<void> }).setState(vs.state ?? {}, { history: false });
+		if (vs.active === true && ws !== undefined) ws.setActiveLeaf(this);
+	}
+	async openFile(f: TFile): Promise<void> {
+		if (this.workspace?.failOpen === true) throw new Error('No view for this file');
+		this.workspace?.opened.push(f.path);
+		await this.setViewState({ type: 'markdown', state: { file: f.path } });
+		// as Obsidian's: file-open only when the active file changed
+		if (this.workspace !== undefined && this.workspace.active === this) this.workspace.activeLeafEvents();
+	}
+	updateHeader(): void {
+		this.headerUpdates++;
+	}
+	/** As Obsidian's: the view's type and state (a deferred view's state is the one saved in the layout). */
+	getViewState(): { type: string; state: Record<string, unknown>; pinned?: boolean } {
+		return { type: this.view?.getViewType() ?? 'empty', state: this.view?.getState() ?? {}, ...(this.pinned ? { pinned: true } : {}) };
+	}
+	detach(): void {
+		this.detached = true;
+		if (this.workspace !== undefined) this.workspace.leaves = this.workspace.leaves.filter((l) => l !== this);
+	}
 }
 
 export class App {
@@ -415,6 +690,21 @@ export class MockApp extends App {
 
 type ElOptions = { text?: string; cls?: string; href?: string; attr?: Record<string, string> };
 
+/** The window of a mock iframe: location.replace sets href and hash. */
+function frameWindow(): { location: { href: string; hash: string; replaced: string[]; replace: (url: string) => void } } {
+	const location = {
+		href: '',
+		hash: '',
+		replaced: [] as string[],
+		replace(url: string) {
+			this.replaced.push(url);
+			this.href = url;
+			this.hash = url.includes('#') ? url.slice(url.indexOf('#')) : '';
+		},
+	};
+	return { location };
+}
+
 /** A tiny DOM element: enough for modals, settings rows and the Log tab. */
 export class El {
 	children: El[] = [];
@@ -423,14 +713,25 @@ export class El {
 	cls: string | undefined;
 	attrs: Record<string, string> = {};
 	listeners = new Map<string, Array<(e: { preventDefault: () => void; key?: string }) => void>>();
-	ownerDocument = { querySelector: (_s: string): El | null => null };
+	/** Shared by an element and those made in it, as a document is; `defaultView` is its window. */
+	ownerDocument: { querySelector: (s: string) => El | null; defaultView?: Window } = { querySelector: (_s: string): El | null => null };
+	/** The element's window, as Obsidian's `el.win`: its document's window (a pop-out has its own). */
+	get win(): Window {
+		return this.ownerDocument.defaultView ?? window;
+	}
 	classes = new Set<string>();
 	/** false after toggle(false); isShown() reports it. */
 	shown = true;
 	/** The component that made this element (ButtonComponent, DropdownComponent). */
 	component: unknown;
+	/** An iframe's source and window (tests give it a window). */
+	src = '';
+	/** An iframe's window: its location records replace(), as a cross-origin frame allows. */
+	contentWindow: unknown = null;
+	removed = false;
 
 	constructor(public tag: string, o?: ElOptions) {
+		if (tag === 'iframe') this.contentWindow = frameWindow();
 		this.text = o?.text ?? '';
 		this.cls = o?.cls;
 		if (o?.href !== undefined) this.attrs['href'] = o.href;
@@ -438,11 +739,23 @@ export class El {
 	}
 	createEl(tag: string, o?: ElOptions): El {
 		const e = new El(tag, o);
+		e.ownerDocument = this.ownerDocument;
 		this.children.push(e);
 		return e;
 	}
 	createDiv(o?: ElOptions): El {
 		return this.createEl('div', o);
+	}
+	/** The shadow root (attachShadow); the mock also lists it as a child, so finders and text walks reach into it. */
+	shadowRoot: El | null = null;
+	/** A shadow root's stylesheets (CSSStyleSheet, tests/setup.ts). */
+	adoptedStyleSheets: unknown[] = [];
+	attachShadow(_o: { mode: string }): El {
+		const root = new El('#shadow-root');
+		root.ownerDocument = this.ownerDocument;
+		this.shadowRoot = root;
+		this.children.push(root);
+		return root;
 	}
 	createSpan(o?: ElOptions): El {
 		return this.createEl('span', o);
@@ -452,6 +765,10 @@ export class El {
 	}
 	removeClass(...c: string[]): void {
 		for (const x of c) this.classes.delete(x);
+	}
+	toggleClass(c: string, on: boolean): void {
+		if (on) this.classes.add(c);
+		else this.classes.delete(c);
 	}
 	hasClass(c: string): boolean {
 		return this.classes.has(c);
@@ -465,6 +782,11 @@ export class El {
 	isShown(): boolean {
 		return this.shown;
 	}
+	/** Custom properties set with setCssProps. */
+	css: Record<string, string> = {};
+	setCssProps(props: Record<string, string>): void {
+		Object.assign(this.css, props);
+	}
 	setText(t: string): void {
 		this.text = t;
 	}
@@ -477,7 +799,14 @@ export class El {
 	empty(): void {
 		this.children = [];
 	}
-	focus(): void {}
+	/** focus() was called on it (tests read it). */
+	focused = false;
+	focus(): void {
+		this.focused = true;
+	}
+	remove(): void {
+		this.removed = true;
+	}
 	/** Selects the text of a textarea (CopyModal). */
 	select(): void {
 		this.attrs['selected'] = 'true';
@@ -557,6 +886,30 @@ export class ButtonComponent {
 	}
 }
 
+/** An icon button (Setting.addExtraButton): its icon, tooltip and click. */
+export class ExtraButtonComponent {
+	icon = '';
+	tooltip = '';
+	extraSettingsEl = new El('div');
+	private cb: (() => unknown) | null = null;
+	setIcon(icon: string): this {
+		this.icon = icon;
+		this.extraSettingsEl.attrs['data-icon'] = icon;
+		return this;
+	}
+	setTooltip(t: string): this {
+		this.tooltip = t;
+		return this;
+	}
+	onClick(cb: () => unknown): this {
+		this.cb = cb;
+		return this;
+	}
+	click(): void {
+		this.cb?.();
+	}
+}
+
 export class DropdownComponent {
 	selectEl: El;
 	options: Record<string, string> = {};
@@ -627,6 +980,7 @@ export class Setting {
 	name = '';
 	desc = '';
 	nameEl = new El('div');
+	settingEl = new El('div');
 	buttons: ButtonComponent[] = [];
 	texts: TextComponent[] = [];
 	constructor(public containerEl: El) {
@@ -636,8 +990,14 @@ export class Setting {
 		this.name = n;
 		return this;
 	}
-	setDesc(d: string): this {
-		this.desc = d;
+	/** The description; a fragment's element tree in descFragment. */
+	descFragment: El | null = null;
+	setDesc(d: string | El): this {
+		if (typeof d === 'string') this.desc = d;
+		else {
+			this.descFragment = d;
+			this.desc = d.allText().join(' ');
+		}
 		return this;
 	}
 	setHeading(): this {
@@ -655,6 +1015,27 @@ export class Setting {
 		this.buttons.push(b);
 		return this;
 	}
+	dropdowns: DropdownComponent[] = [];
+	addDropdown(cb: (d: DropdownComponent) => void): this {
+		const d = new DropdownComponent(new El('div'));
+		cb(d);
+		this.dropdowns.push(d);
+		return this;
+	}
+	pickers: ColorComponent[] = [];
+	addColorPicker(cb: (c: ColorComponent) => void): this {
+		const c = new ColorComponent();
+		cb(c);
+		this.pickers.push(c);
+		return this;
+	}
+	extraButtons: ExtraButtonComponent[] = [];
+	addExtraButton(cb: (b: ExtraButtonComponent) => void): this {
+		const b = new ExtraButtonComponent();
+		cb(b);
+		this.extraButtons.push(b);
+		return this;
+	}
 	toggles: ToggleComponent[] = [];
 	addToggle(cb: (t: ToggleComponent) => void): this {
 		const t = new ToggleComponent();
@@ -664,8 +1045,41 @@ export class Setting {
 	}
 }
 
+export class ColorComponent {
+	value = '#000000';
+	private cb: ((v: string) => unknown) | null = null;
+	/** As Obsidian's (seen in 1.13.4): setting the value also reports it to onChange. */
+	setValue(v: string): this {
+		this.value = v;
+		this.cb?.(v);
+		return this;
+	}
+	getValue(): string {
+		return this.value;
+	}
+	onChange(cb: (v: string) => unknown): this {
+		this.cb = cb;
+		return this;
+	}
+	/** The user picks a colour. */
+	pick(v: string): void {
+		this.value = v;
+		this.cb?.(v);
+	}
+}
+
 export class ToggleComponent {
 	value = false;
+	disabled = false;
+	tooltip = '';
+	setDisabled(d: boolean): this {
+		this.disabled = d;
+		return this;
+	}
+	setTooltip(t: string): this {
+		this.tooltip = t;
+		return this;
+	}
 	private cb: ((v: boolean) => unknown) | null = null;
 	setValue(v: boolean): this {
 		this.value = v;
@@ -747,6 +1161,7 @@ export abstract class FuzzySuggestModal<T> extends Modal {
 	abstract getItems(): T[];
 	abstract getItemText(item: T): string;
 	abstract onChooseItem(item: T, evt?: unknown): void;
+	renderSuggestion?(match: { item: T; match: unknown }, el: El): void;
 	/** What choosing the item with this text does. */
 	choose(text: string): void {
 		const item = this.getItems().find((i) => this.getItemText(i) === text);
@@ -803,10 +1218,25 @@ export abstract class ItemView extends Component {
 	app: App;
 	containerEl = new El('div');
 	contentEl = new El('div');
+	/** The title in the view's header (internal; Obsidian sets it to getDisplayText() on load). */
+	titleEl = new El('div');
+	navigation = false;
+	/** Header buttons (addAction). */
+	actions: El[] = [];
 	constructor(public leaf: WorkspaceLeaf) {
 		super();
 		this.app = currentApp;
 	}
+	addAction(icon: string, title: string, cb: () => unknown): El {
+		const el = new El('a', { attr: { icon, title } });
+		el.addEventListener('click', () => void cb());
+		this.actions.push(el);
+		return el;
+	}
+	getState(): Record<string, unknown> {
+		return {};
+	}
+	async setState(_state: unknown, _result: unknown): Promise<void> {}
 	abstract getViewType(): string;
 	abstract getDisplayText(): string;
 	getIcon(): string {
@@ -817,6 +1247,60 @@ export abstract class ItemView extends Component {
 	}
 	protected onClose(): Promise<void> {
 		return Promise.resolve();
+	}
+}
+
+/** A note's view. */
+export class MarkdownView extends ItemView {
+	constructor(
+		leaf: WorkspaceLeaf,
+		public file: TFile | null = null,
+	) {
+		super(leaf);
+		this.navigation = true;
+	}
+	getViewType(): string {
+		return 'markdown';
+	}
+	getDisplayText(): string {
+		return this.file?.basename ?? '';
+	}
+	getState(): Record<string, unknown> {
+		return { file: this.file?.path ?? null };
+	}
+	async setState(state: unknown): Promise<void> {
+		const path = (state as { file?: unknown }).file;
+		if (typeof path === 'string') this.file = (this.app.vault.getFileByPath(path) ?? null) as TFile | null;
+	}
+}
+
+/** What an unknown view type leaves. */
+/**
+ * The placeholder Obsidian keeps in a tab restored from the layout until the tab is first shown
+ * (a deferred view): it has the type and state of the real view, but is none.
+ */
+export class DeferredView extends ItemView {
+	constructor(leaf: WorkspaceLeaf, private readonly type: string, private readonly state: Record<string, unknown>) {
+		super(leaf);
+	}
+	getViewType(): string {
+		return this.type;
+	}
+	getState(): Record<string, unknown> {
+		return this.state;
+	}
+	getDisplayText(): string {
+		return '';
+	}
+}
+
+export class EmptyView extends ItemView {
+	navigation = true;
+	getViewType(): string {
+		return 'empty';
+	}
+	getDisplayText(): string {
+		return '';
 	}
 }
 
@@ -851,6 +1335,12 @@ export abstract class Plugin extends Component {
 		const e = new El('div');
 		this.statusBar.push(e);
 		return e;
+	}
+	ribbon: Array<{ icon: string; title: string; cb: () => unknown; el: El }> = [];
+	addRibbonIcon(icon: string, title: string, cb: () => unknown): El {
+		const el = new El('div');
+		this.ribbon.push({ icon, title, cb, el });
+		return el;
 	}
 	registerView(type: string, create: (leaf: WorkspaceLeaf) => ItemView): void {
 		(this.app.workspace as Workspace).viewCreators.set(type, create);
@@ -897,7 +1387,24 @@ export function debounce<T extends unknown[]>(cb: (...args: T) => unknown): ((..
 }
 
 export const apiVersion = '1.15.1';
-export const Platform = { isDesktop: true, isMobile: false };
+export const Platform = { isDesktop: true, isMobile: false, isDesktopApp: true };
+
+/** requestUrl's answers by URL (tests set them); a URL without one fails as a network error does. */
+export const responses = new Map<string, { status: number; body: Uint8Array | string }>();
+export const requested: string[] = [];
+/** Answers held back by URL until the promise settles (tests of slow downloads). */
+export const gates = new Map<string, Promise<unknown>>();
+
+export async function requestUrl(req: { url: string; throw?: boolean }): Promise<{ status: number; arrayBuffer: ArrayBuffer; text: string }> {
+	requested.push(req.url);
+	const gate = gates.get(req.url);
+	if (gate !== undefined) await gate;
+	const r = responses.get(req.url);
+	if (r === undefined) throw new Error(`net::ERR_NAME_NOT_RESOLVED ${req.url}`);
+	const bytes = typeof r.body === 'string' ? new TextEncoder().encode(r.body) : r.body;
+	if (req.throw !== false && r.status >= 400) throw new Error(`Request failed, status ${r.status}`);
+	return { status: r.status, arrayBuffer: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, text: new TextDecoder().decode(bytes) };
+}
 
 /** The app of the last plugin made (views get it as Obsidian's do). */
 let currentApp: App;

@@ -22,7 +22,7 @@ For each page, check:
    terms are used the same way everywhere; links lead where they say.
 4. **Correct.** Every command name, setting, folder, property, view, column and issue code matches
    osbase-cms, and where in doubt the code (`src/core/settings/`, `src/core/schema/properties.ts`,
-   `src/features/*/commands.ts`, `src/ui/settings/`, `supabase/cms.sql`). An Architecture page matches
+   `src/features/*/commands.ts`, `src/ui/settings/`, the setup SQL (`supabase/versions/cms.vN.sql`)). An Architecture page matches
    the code as it is: every path, module, layer rule, table, view, function, test, script and rule it
    names exists and works as described (check `src/`, `supabase/`, `tests/`, `scripts/`, `CLAUDE.md`,
    `vitest.config.ts`). The page itself is saved as osbase-cms's `references/user-guide.md` says

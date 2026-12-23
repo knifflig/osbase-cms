@@ -1,7 +1,7 @@
 # Checks and issue codes
 
 Source: `src/core/schema/validate.ts` (`validateNote`, rules of one note), `src/features/check/check.ts` (links with
-Obsidian's resolver), `supabase/cms.sql` (`cms.process_file`: issues of one note, scope `note`;
+Obsidian's resolver), the setup SQL (`supabase/versions/cms.vN.sql`, `cms.process_file`: issues of one note, scope `note`;
 `cms.rebuild`: issues across notes and settings, scope `site`).
 
 ## Where problems show
@@ -28,7 +28,7 @@ A problem never stops other notes from publishing. Most leave something out (a l
 | `missing-description` | both | Page or content note without `description`. | Add one. |
 | `description-length` | both | `description` not 50–160 characters. | Rewrite to that length. |
 | `missing-date` | both | Content note without `date`; it is never public. | Add `date`. |
-| `bad-date` | both | `date`, `updated` or `expires` not `YYYY-MM-DD[THH:MM[:SS]]`. | Use that form. |
+| `bad-date` | both | `date` or `expires` not `YYYY-MM-DD[THH:MM[:SS]]`. | Use that form. |
 | `bad-slug` | both / database | `slug` with other characters than `a-z`, `0-9`, single hyphens (both; the database normalises it); or no slug can be made from the file name (database only; the note is dropped). | Fix `slug` or set one. |
 | `bad-value` | both | A collection's typed property with a value of the wrong type (left out), or `access` other than `public`/`members` (read as `members`). | Use the property's type; write `access: public` or `access: members`. |
 | `missing-alt` | both | An embedded image, `cover` or `banner` without alt text, and no media note with `alt` for the file. | `![[file|alt]]`, `coverAlt`/`bannerAlt`, or a media note. |

@@ -1,12 +1,12 @@
 ---
 name: osbase-cms
-description: The source of truth for how to use osBase CMS (this repo's Obsidian plugin `osbase-cms` plus supabase/cms.sql, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, their attachments folders), the settings (Sync plugin and database setup, website with favicon, logo and languages, pages, the header and footer menus with sub-items and Autodiscover, content bases, collections, registered properties, defaults, Autosetup), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses and the language prefix, publishing (draft, date, expires) and members-only notes (access), Check all content and the issue codes, the dashboard CMS.base and the complementary plugins' Autosetup, debug mode and the plugin's logs (cms_logs), and reading a site from the public cms_* views and cms_resolve (signed-in readers, draft previews). It also says where the docs live (the pages of the plugin's own website in the development vault) and how they are saved as CMS pages. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with osBase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "osbase".
+description: The source of truth for how to use osBase CMS (this repo's Obsidian plugin `osbase-cms` plus the setup SQL in supabase/versions, on a vault synced by SupaBase Jump) - the vault layout (pages/, content/BASE/, collections/COLLECTION/, their attachments folders), the settings (Sync plugin and database setup, website with favicon, logo and languages, pages, the header and footer menus with sub-items and Autodiscover, content bases, collections, registered properties, defaults, Autosetup), every property, linking notes to collection entries, multipage posts as folders with a start page, nesting pages with up or folder notes, chapters with order/prev/next, addresses and the language prefix, publishing (draft, date, expires) and members-only notes (access), Check all content and the issue codes, the dashboard CMS.base and the complementary plugins' Autosetup, debug mode and the plugin's logs (cms_logs), and reading a site from the public cms_* views and cms_resolve (signed-in readers, draft previews). It also says where the docs live (the pages of the plugin's own website in the development vault) and how they are saved as CMS pages. Use it whenever you write, fix, review or explain a note, example, menu or doc page for this CMS, decide where a note or image goes, answer "how do I ... with osBase CMS", touch anything under vault/, or need any fact about what the CMS does, even if the request never says "CMS" or "osbase".
 ---
 
 # osBase CMS: how to use it
 
 osBase CMS turns an Obsidian vault into the content of a website. The writer works in Obsidian;
-SupaBase Jump syncs every file to `public.vault_files` in Supabase; triggers from `supabase/cms.sql`
+SupaBase Jump syncs every file to `public.vault_files` in Supabase; triggers from the setup SQL (the latest `supabase/versions/cms.vN.sql`)
 turn the files into entries; a website reads them from the public `cms_*` views with the anon key.
 The plugin `osbase-cms` holds the settings, writes new notes and checks them.
 
@@ -22,18 +22,19 @@ code disagree, the code wins, and you fix this skill (and say so). Where to look
 |---|---|
 | Settings, defaults, which folder makes a note what | `src/core/settings/` (`DEFAULT_SETTINGS`, `normalizeSettings`), `src/core/location/locate.ts`, `src/core/rules/` (`valueFits`, `nameProblem`) |
 | Attachments folders, where new attachments go | `src/core/location/folders.ts` (`attachmentFolderFor`), `src/adapters/attachments.ts` |
-| Menus, Autodiscover | `src/ui/settings/pages.ts`, `src/core/menus.ts`, `src/features/structure/menus.ts`; `public.cms_menus` in `supabase/cms.sql` |
-| Autosetup (folders, home and footer pages), complementary plugins' Autosetup | `src/features/structure/manage.ts` (`autosetup`), `src/features/setup/plugins.ts` |
+| Menus, Autodiscover | `src/ui/settings/pages.ts`, `src/core/menus.ts`, `src/features/structure/menus.ts`; `public.cms_menus` in the setup SQL |
+| Autosetup (folders, home page, footer pages in pages/footer, About us), complementary plugins' Autosetup | `src/features/structure/manage.ts` (`autosetup`), `src/features/setup/plugins.ts` |
 | Dashboard `CMS.base`, Repair dashboard | `src/core/dashboard/base.ts`, `src/features/dashboard/commands.ts` |
 | Built-in properties per kind of note | `src/core/schema/properties.ts` (`PROPERTIES`) |
 | Rules for one note, issue codes | `src/core/schema/validate.ts`, `src/features/check/check.ts` |
 | Command names | `src/features/*/commands.ts` |
+| The website preview in Obsidian (Show on website, its commands, `website.place`, the build download, the lent sign-in) | `src/ui/website.ts`, `src/ui/views/website.ts`, `src/features/website/`, `src/adapters/website-host.ts`, `src/adapters/jump.ts`, `src/ui/settings/publishing.ts` |
 | Settings tab | `src/ui/settings/` (`tab.ts` and a file per page) |
 | New notes' starting properties | `src/core/templates.ts` |
-| Addresses, visibility, views, issues across notes | `supabase/cms.sql` |
+| Addresses, visibility, views, issues across notes, created/updated and history, sharing drafts | the latest `supabase/versions/cms.vN.sql` (one full file per schema version; released ones never change) |
 | The website API (views, columns, functions, version), its types | `supabase/tests/050_contract.sql`, `supabase/types.ts` |
 | A real site's settings, the defaults | `vault/.obsidian/plugins/osbase-cms/data.json` (the plugin's own site), `supabase/fixtures/settings.json` (defaults) |
-| Debug mode, log levels, log files, Show debug report | `src/core/settings/normalize.ts` (`normalizeLogging`), `src/log/`, `src/ui/settings/logging.ts`; `cms.ingest_log` in `supabase/cms.sql` |
+| Debug mode, log levels, log files, Show debug report | `src/core/settings/normalize.ts` (`normalizeLogging`), `src/log/`, `src/ui/settings/logging.ts`; `cms.ingest_log` in the setup SQL |
 
 ## The model in one screen
 
@@ -47,7 +48,8 @@ vault/
 │   ├── home.de.md            home page of another language (/de), if the site has one
 │   ├── About.md              a page: /en/about
 │   ├── Guide/Guide.md        a section (folder note): /en/guide; Guide/Install.md: /en/guide/install
-│   ├── Contact.md, Imprint.md, Privacy policy.md   draft footer pages made by Autosetup
+│   ├── About us.md           draft header page made by Autosetup: /en/about-us
+│   ├── footer/Contact.md, Imprint.md, Privacy policy.md   draft footer pages made by Autosetup (/en/contact …)
 │   └── _attachments/         new images of pages go here (notes here are not pages)
 ├── content/                  the content folder: one folder per registered content base
 │   └── posts/                content base "posts" (the default): address /en/posts/<slug>
@@ -70,7 +72,7 @@ vault/
   post) is not part of the site (the plugin reports `not-processed`). New attachments of a CMS note go
   to its area's attachments folder by themselves (`pages/_attachments`, `content/posts/_attachments`,
   `collections/authors/_attachments`); other notes keep Obsidian's own attachment setting. With the
-  feature Multipage content on (Settings → Features; needs Folder notes), in a content base a
+  feature Multipage content on (Settings → Other features; needs Folder notes), in a content base a
   subfolder is a **multipage post** and needs a start page named like the folder (`posts/My book/My book.md`), or its notes get no address (`missing-start-page`).
 - **Only registered properties are processed.** The built-in properties of the note's kind, plus the
   properties the settings register; anything else is ignored (`not-registered`).
@@ -105,14 +107,18 @@ vault/
 | Media note | while the attachment it describes is used by public content |
 
 New pages and content notes start with `draft: true`. Missing `draft` on a page or content note also
-means draft. `access: members` keeps a published note for signed-in readers. Details, addresses and
+means draft. `access: members` keeps a published note for signed-in readers. There is no `created`
+or `updated` property: the database records both and each note's history; the owner can share drafts
+with other users or by link without publishing them (`references/website.md`). Details, addresses and
 ordering: `references/cms-syntax.md`.
 
 ## References: read the one you need
 
 - `references/settings.md`: every setting with its default, how menus and Autodiscover work, the
   settings tab (Sync plugin with the Database steps, Website with Favicon and Logo, Pages with Menus,
-  Content bases, Collections, Features with their complementary plugins and Autosetup, Logging),
+  Content bases, Collections, Other features with their complementary plugins and Autosetup,
+  Publishing with Previews, Show on website, Address on this computer, Live update, Theme (Colours,
+  Fonts, Custom CSS) and Use custom app, Logging),
   registering bases, collections and properties, Autosetup, the dashboard, the commands, the database
   setup. Read when a task touches configuration or a command.
 - `references/cms-syntax.md`: how to write any CMS note: properties per kind, frontmatter rules, links
@@ -122,7 +128,8 @@ ordering: `references/cms-syntax.md`.
 - `references/checks.md`: **Check this note**, **Check all content**, and every issue code with its
   cause and fix. Read when something does not publish or a check reports a problem.
 - `references/website.md`: the `cms_*` views, their columns, the API version, visibility, images
-  through Storage, and queries a website runs. Read for anything about reading the content from a website.
+  through Storage, queries a website runs, the website app in `app/` and how **Show on website** shows it
+  in Obsidian. Read for anything about reading the content from a website.
 - `references/user-guide.md`: where the docs live (`vault/pages`: the landing page, `pages/Start/`
   for the tutorials and `pages/Docs/<Part>/` for How-to, Reference, Explanation and Architecture), how
   their pages are saved as CMS pages, structure, addresses and the header menu, a complete example,

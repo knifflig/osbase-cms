@@ -9,7 +9,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-mkdir -p "$tmp/repo/scripts/lib" "$tmp/repo/docs/scripts"
+mkdir -p "$tmp/repo/scripts/lib"
 cp "$root/scripts/lib/env.sh" "$tmp/repo/scripts/lib/"
 cat > "$tmp/repo/scripts/devstack.conf" << 'EOF'
 DEVSTACK=one
@@ -25,17 +25,18 @@ stack_two_KEY_VAR=
 stack_two_EMAIL_VAR=TWO_EMAIL
 stack_two_PASSWORD_VAR=TWO_PASSWORD
 stack_two_CODER_TOKEN_VAR=TWO_CODER
+stack_two_PRODUCTION=1
 EOF
 # the stub Coder CLI: `whoami` works with a token; `ssh WS -- bash -s -- NAMES` runs the script in a
 # "workspace" whose environment is the file $tmp/ws-<WS>.env
-cat > "$tmp/repo/docs/scripts/coder" << EOF
+cat > "$tmp/repo/scripts/coder" << EOF
 #!/usr/bin/env bash
 case "\$1" in
   whoami) [ -n "\${CODER_SESSION_TOKEN:-}" ] ;;
   ssh) ws=\$2; shift 6; env -i PATH="\$PATH" bash -c 'set -a; . "$tmp/ws-'"\$ws"'.env"; set +a; exec bash -s -- "\$@"' _ "\$@" ;;
 esac
 EOF
-chmod +x "$tmp/repo/docs/scripts/coder"
+chmod +x "$tmp/repo/scripts/coder"
 printf 'ONE_PASSWORD=from-secret\nTWO_EMAIL=two@secret\nNEXT_PUBLIC_SUPABASE_URL=https://two.example\nNEXT_PUBLIC_SUPABASE_ANON_KEY=two-anon\n' > "$tmp/ws-ws-one.env"
 cp "$tmp/ws-ws-one.env" "$tmp/ws-ws-two.env"
 
@@ -63,6 +64,16 @@ case "$out" in *"missing=[]"*) ;; *) fail "nothing missing with a token: $out" ;
 out=$(probe one ONE_URL=u ONE_KEY=k ONE_CODER=tok ONE_PASSWORD=from-env)
 case "$out" in *"pw=from-env"*) ;; *) fail "environment beats Coder secret: $out" ;; esac
 
+# a production stack says so on stderr every time it is loaded; others don't
+notice() { (cd "$tmp/repo" && env -i PATH="$PATH" HOME="$tmp" bash -c '. scripts/lib/env.sh; load_stack '"$1"' 2>&1 >/dev/null' | grep -c 'is PRODUCTION' || true); }
+[ "$(notice two)" = 1 ] || fail "a production stack prints its notice"
+[ "$(notice one)" = 0 ] || fail "a stack that is not production prints no notice"
+# and the scripts can ask (session.sh gives a production stack no web app)
+# shellcheck disable=SC2016 # the single-quoted script expands in the child shell
+flag() { (cd "$tmp/repo" && env -i PATH="$PATH" HOME="$tmp" bash -c '. scripts/lib/env.sh; load_stack '"$1"' 2> /dev/null; echo "[$DEVSTACK_PRODUCTION]"'); }
+[ "$(flag two)" = "[1]" ] || fail "a production stack sets DEVSTACK_PRODUCTION=1"
+[ "$(flag one)" = "[]" ] || fail "another stack leaves DEVSTACK_PRODUCTION empty"
+
 # the token itself may come from .env.local
 printf 'ONE_CODER=tok\n' >> "$tmp/repo/.env.local"
 out=$(probe one ONE_URL=u ONE_KEY=k)
@@ -82,7 +93,7 @@ out=$(probe nope 2>&1); code=$?
 set -e
 [ "$code" = 2 ] || fail "unknown stack exit $code: $out"
 
-# admin_sql sends large SQL (cms.sql is over 128 KB, more than one command-line argument may hold)
+# admin_sql sends large SQL (the setup SQL is over 128 KB, more than one command-line argument may hold)
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/curl" << EOF
 #!/usr/bin/env bash

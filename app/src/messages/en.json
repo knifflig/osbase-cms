@@ -1,0 +1,138 @@
+{
+  "Shell": {
+    "claim": "Independent community plugin",
+    "skipToContent": "Skip to content",
+    "mainNav": "Main",
+    "status": "Status",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "menu": "Menu",
+    "footerNav": "Footer",
+    "privacySettings": "Privacy settings",
+    "star": "Star",
+    "templateOnGitHub": "the obase-cms-starter template on GitHub",
+    "externalLink": "(another site, opens in a new tab)",
+    "builtWith": "Built with osBase CMS in Obsidian",
+    "version": "v{version}",
+    "starOnGitHub": "Star on GitHub",
+    "reference": "About this website"
+  },
+  "Language": {
+    "label": "Language"
+  },
+  "Theme": {
+    "label": "Colour scheme",
+    "toDark": "Switch to dark mode",
+    "toLight": "Switch to light mode"
+  },
+  "Root": {
+    "title": "Choose a language",
+    "redirecting": "Redirecting to the site…"
+  },
+  "NotFound": {
+    "title": "Page not found",
+    "text": "There is no page at this address.",
+    "home": "Go to the home page"
+  },
+  "Error": {
+    "title": "Something went wrong",
+    "text": "This page could not be shown.",
+    "retry": "Try again"
+  },
+  "Entry": {
+    "updated": "Updated {date}",
+    "readingTime": "{minutes, plural, one {# minute} other {# minutes}} to read",
+    "tags": "Tags",
+    "previous": "Previous",
+    "next": "Next",
+    "pager": "Pages of this post",
+    "contents": "Contents",
+    "subpages": "In this section",
+    "imageUnavailable": "Image: {alt}",
+    "external": "(external site)",
+    "properties": "Details",
+    "table": "Table",
+    "onThisPage": "On this page",
+    "writtenBy": "Written by",
+    "keepReading": "Keep reading",
+    "breadcrumbs": "Breadcrumbs",
+    "posts": "Posts",
+    "datePublished": "Published",
+    "dateUpdated": "Updated",
+    "readingTimeLabel": "Reading time",
+    "minutes": "{minutes, plural, one {# minute} other {# minutes}}",
+    "authorsLabel": "Authors",
+    "categoryLabel": "Category",
+    "property": {
+      "links": "Links"
+    }
+  },
+  "Listing": {
+    "empty": "Nothing here yet.",
+    "latest": "Latest posts",
+    "browse": "Browse",
+    "showMore": "Show more",
+    "all": "All posts",
+    "categories": "Categories"
+  },
+  "Markdown": {
+    "footnotes": "Footnotes",
+    "backToContent": "Back to content",
+    "copyCode": "Copy code",
+    "copied": "Copied"
+  },
+  "App": {
+    "loading": "Loading…",
+    "configError": "This website is not set up: {detail}.",
+    "apiVersion": "The CMS speaks API {version}; this website reads {major}.x. Update the CMS or the website.",
+    "unreachable": "The CMS could not be reached. Check the connection and try again.",
+    "unknownSite": "The CMS has no site “{site}”. Check the site in config.json.",
+    "redirectLoop": "This address redirects in a circle. The site's redirects need fixing in the CMS."
+  },
+  "Placeholder": {
+    "entry": "Page",
+    "listing": "Listing",
+    "kind": "View: {kind}"
+  },
+  "LoginRequired": {
+    "title": "Members only",
+    "text": "Sign in to read this page."
+  },
+  "Auth": {
+    "signIn": "Sign in",
+    "account": "Account",
+    "signedInAs": "Signed in as {email}",
+    "signedIn": "You are signed in.",
+    "signOut": "Sign out",
+    "email": "E-mail",
+    "password": "Password",
+    "newPassword": "New password",
+    "submit": "Sign in",
+    "withPassword": "With a password",
+    "withLink": "With a link by e-mail",
+    "sendLink": "Send the link",
+    "linkSent": "Check your e-mail: the link signs you in.",
+    "forgot": "Forgot your password?",
+    "sendReset": "Send a reset link",
+    "resetSent": "Check your e-mail: the link lets you set a new password.",
+    "setPassword": "Set the password",
+    "passwordSet": "Your new password is set.",
+    "recoveryTitle": "Set a new password",
+    "back": "Back to sign-in",
+    "or": "or",
+    "provider": "Continue with {provider}",
+    "failed": "That did not work: {detail}",
+    "dialogTitle": "Sign in to this site",
+    "dialogText": "Members read members-only pages; editors also read drafts.",
+    "close": "Close",
+    "otherBrowser": "Open the sign-in link in the browser where you asked for it: it works only there."
+  },
+  "Preview": {
+    "shared": "Preview of a shared draft: not published, and only people with the link see it."
+  },
+  "Status": {
+    "draft": "Draft",
+    "scheduled": "Scheduled",
+    "expired": "Expired"
+  }
+}

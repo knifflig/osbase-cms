@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(80);
+select plan(84);
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test');
 
@@ -74,6 +74,8 @@ select pg_temp.put('pages/Hidden/Hidden.md', '{"title": "Hidden", "draft": false
 select pg_temp.put('pages/Hidden/Child.md', '{"title": "Child", "draft": false}');
 select pg_temp.put('pages/Impressum.md', '{"title": "Impressum", "lang": "de", "draft": false}');
 select pg_temp.put('pages/Startseite.md', '{"title": "Startseite", "lang": "de", "order": 50, "draft": false}');
+-- a footer page as Autosetup makes it (src/features/structure/manage.ts): a draft in the pages folder's footer/
+select pg_temp.put('pages/footer/Contact.md', '{"title": "Contact", "description": null, "draft": true}');
 -- collections
 select pg_temp.put('collections/audience/Beginner.md', '{"title": "Beginner"}');
 select pg_temp.put('collections/audience/Intermediate.md', '{"title": "Intermediate"}');
@@ -97,6 +99,12 @@ select pg_temp.put('content/posts/Soon.md', '{"title": "Soon", "date": "2999-01-
 select pg_temp.put('content/posts/Over.md', '{"title": "Over", "date": "2020-01-01", "expires": "2020-06-01", "draft": false}');
 select pg_temp.put('content/posts/Undated.md', '{"title": "Undated", "draft": false}');
 select cms.register_site('v1', 'site');
+
+-- a subfolder without a folder note does not change a page's address: Autosetup's footer pages keep /contact
+select is((select route from cms.entries where file_path = 'pages/footer/Contact.md'), '/contact', 'a page in a subfolder without a folder note keeps its plain address');
+-- the website preview's settings (Previews, Use custom app) are the plugin's own: the database's copy leaves them out
+select ok(not (cms.normalize_config('{"website": {"previews": false, "useCustomApp": true, "app": "me/site"}}'::jsonb) ? 'website'),
+  'the plugin-only website settings are not in the database''s settings');
 
 set local role anon;
 select results_eq($$select path from public.cms_entries where area = 'page' order by path$$,
@@ -142,11 +150,16 @@ select results_eq($$select lang, name, position, main, title, description, url, 
   $$values ('en', 'English', 1, true, 'Example', 'An example site', 'https://example.com', '["https://social.example/me"]'::jsonb, '🚀', null::text),
            ('de', 'Deutsch', 2, false, 'Beispiel', 'An example site', 'https://example.com', '["https://social.example/me"]'::jsonb, '🚀', null)$$,
   'cms_site: one row per language entry, with the main language''s values where a language has none');
-select results_eq($$select position, depth, parent, label, path, url from public.cms_menus where menu = 'header' and lang = 'en' order by position$$,
-  $$values (1, 0, null::integer, 'Blog', '/posts', null::text), (2, 0, null, 'Guide', '/guide', null),
-           (3, 1, 2, 'Install', '/guide/install', null), (4, 1, 2, 'Setup', '/guide/configure', null),
-           (5, 0, null, 'authors', '/authors', null), (6, 0, null, 'RSS', null, 'https://example.com/rss.xml')$$,
-  'menus: exactly the items of the settings in their order, sub-items below their item; a base or public collection is its listing, a URL; unpublished, missing and non-public targets left out, with their sub-items; an item without target too');
+select results_eq($$select position, depth, parent, label, path, url, kind from public.cms_menus where menu = 'header' and lang = 'en' order by position$$,
+  $$values (1, 0, null::integer, 'Blog', '/posts', null::text, null::text), (2, 0, null, 'Guide', '/guide', null, null),
+           (3, 1, 2, 'Install', '/guide/install', null, null), (4, 1, 2, 'Setup', '/guide/configure', null, null),
+           (5, 0, null, 'authors', '/authors', null, null), (6, 0, null, 'RSS', null, 'https://example.com/rss.xml', null),
+           (7, 0, null, 'Sign in', null, null, 'sign-in')$$,
+  'menus: exactly the items of the settings in their order, sub-items below their item; a base or public collection is its listing, a URL; unpublished, missing and non-public targets left out, with their sub-items; an item without target too; the Sign in item, added last, is a row of kind sign-in');
+select results_eq($$select count(*) from public.cms_menus where menu = 'footer' and kind is not null$$, $$values (0::bigint)$$,
+  'the footer''s Sign in item is hidden by default: no row');
+select results_eq($$select count(*) from public.cms_menus where label is null$$, $$values (0::bigint)$$,
+  'no row of cms_menus has a null label (a website parses label as text; the Sign in row is labelled Sign in)');
 select results_eq($$select position, label, path, target_lang from public.cms_menus where menu = 'footer' and lang = 'en' order by position$$,
   $$values (1, 'About us', '/about', 'en'), (2, 'Hello', '/posts/hello', 'en')$$, 'a menu whose folder has no pages: its items only; an item whose note is not published or does not exist is left out; the link''s label counts');
 select results_eq($$select position, label, path, target_lang from public.cms_menus where menu = 'footer' and lang = 'de' order by position$$,
@@ -155,7 +168,7 @@ select results_eq($$select position, label, path, target_lang from public.cms_me
 select results_eq($$select position, depth, label, path, url, target_lang from public.cms_menus where menu = 'header' and lang = 'de' order by position$$,
   $$values (1, 0, 'Blog', '/de/posts', null::text, 'de'), (2, 0, 'Guide', '/guide', null, 'en'), (3, 1, 'Install', '/guide/install', null, 'en'),
            (4, 1, 'Setup', '/guide/configure', null, 'en'), (5, 0, 'authors', '/de/authors', null, 'de'),
-           (6, 0, 'RSS', null, 'https://example.com/rss.xml', null), (7, 0, 'Hallo', '/de/posts/hallo', null, 'de')$$,
+           (6, 0, 'RSS', null, 'https://example.com/rss.xml', null), (7, 0, 'Hallo', '/de/posts/hallo', null, 'de'), (8, 0, 'Sign in', null, null, null)$$,
   'a menu per language: the items for every language and its own; listings with the language prefix');
 select results_eq($$select tag, entries from public.cms_tags$$, $$values ('db', 1)$$, 'tags with counts');
 select set_eq($$select from_path, to_path from public.cms_redirects$$,
@@ -281,7 +294,7 @@ set local role anon;
 select is(public.cms_resolve('site', '/en/club'), '{"kind": "login-required"}', 'cms_resolve: an old address of a members-only note too');
 select is(public.cms_resolve('site', '/nope'), '{"kind": "not-found"}', 'cms_resolve: nothing');
 select is(public.cms_resolve(null, null), '{"kind": "not-found"}', 'cms_resolve: no input is nothing, no error');
-select is(public.cms_api_version(), '2.0', 'the API has a version');
+select is(public.cms_api_version(), '2.5', 'the API has a version');
 reset role;
 select pg_temp.put('content/posts/Related.md', '{"title": "Related", "date": "2020-01-01", "draft": false, "authors": ["[[Ada]]", "[[About]]"], "category": "[[Databases]]"}');
 set local role anon;
