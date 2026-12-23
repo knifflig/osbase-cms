@@ -200,6 +200,22 @@ describe('why a note is not on the website', () => {
 		expect(why('pages/a.md', { draft: false, date: 'soon', expires: 3 }).state).toBeNull();
 	});
 
+	it('reads a date and time without a zone as UTC, as the database does (cms.to_date), in any time zone', () => {
+		const saved = process.env['TZ'];
+		try {
+			for (const zone of ['America/New_York', 'Asia/Tokyo', 'UTC']) {
+				process.env['TZ'] = zone;
+				expect(why('pages/a.md', { draft: false, date: '2026-12-22 11:30' }).state).toBeNull();
+				expect(why('pages/a.md', { draft: false, date: '2026-12-22T12:30' }).state).toBe('scheduled');
+				expect(why('pages/a.md', { draft: false, expires: '2026-12-22T12:30:00' }).state).toBeNull();
+				expect(why('pages/a.md', { draft: false, expires: '2026-12-22 11:59' }).state).toBe('expired');
+			}
+		} finally {
+			if (saved === undefined) delete process.env['TZ'];
+			else process.env['TZ'] = saved;
+		}
+	});
+
 	it('a problem that keeps it off comes before a draft or a date', () => {
 		expect(why('content/posts/a.md', {}, ['missing-date']).reason).toBe('issues');
 		expect(why('content/posts/a.md', { draft: false, date: '2999-01-01' }, ['missing-start-page']).reason).toBe('issues');

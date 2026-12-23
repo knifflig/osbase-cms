@@ -447,7 +447,8 @@ begin
   if t is null or btrim(t) !~ '^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$' then
     return null;
   end if;
-  return btrim(t)::timestamptz;
+  -- no zone in the value (the pattern allows none): UTC, whatever the session's TimeZone
+  return btrim(t)::timestamp at time zone 'UTC';
 exception when others then
   return null;
 end $$;

@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(128);
+select plan(131);
 
 select is(cms.slugify('Hello World'), 'hello-world', 'slugify: spaces');
 select is(cms.slugify('  Über Größe & Maß  '), 'ueber-groesse-mass', 'slugify: umlauts');
@@ -21,6 +21,13 @@ select is(cms.unquote(' plain '), 'plain', 'unquote: nothing to take off');
 select is(cms.to_date('2026-12-19'), '2026-12-19 00:00:00+00'::timestamptz, 'date');
 select is(cms.to_date('soon'), null, 'not a date');
 select is(cms.to_date('2026-13-45'), null, 'impossible date');
+-- a value without a zone is UTC, whatever the session's TimeZone
+set local timezone = 'Asia/Tokyo';
+select is(cms.to_date('2026-12-19'), '2026-12-19 00:00:00+00'::timestamptz, 'date: UTC in another TimeZone');
+select is(cms.to_date('2026-12-19T23:30'), '2026-12-19 23:30:00+00'::timestamptz, 'date and time: UTC in another TimeZone');
+set local timezone = 'America/New_York';
+select is(cms.to_date('2026-03-08 02:30:00'), '2026-03-08 02:30:00+00'::timestamptz, 'date and time: UTC, also in the hour a DST change skips');
+reset timezone;
 
 select is(cms.body(E'---\ntitle: A\n---\nHello\n\n---\n\nrule'), E'Hello\n\n---\n\nrule', 'body: frontmatter off, a later rule stays');
 select is(cms.body(E'Hello\n---\nnot frontmatter\n---\n'), E'Hello\n---\nnot frontmatter\n---\n', 'body: frontmatter only on line one');

@@ -43,7 +43,9 @@ export const BLOCKING_ISSUES: readonly string[] = ['missing-date', 'missing-star
 function dateOf(value: unknown): { text: string; ms: number } | null {
 	if (typeof value !== 'string' && !(value instanceof Date)) return null;
 	const text = value instanceof Date ? value.toISOString() : value.trim();
-	const ms = Date.parse(text.replace(' ', 'T'));
+	// a date and time without a zone is UTC, as the database reads it (cms.to_date); Date.parse would take local time
+	const iso = text.replace(' ', 'T');
+	const ms = Date.parse(/T\d{2}:\d{2}(:\d{2})?$/.test(iso) ? `${iso}Z` : iso);
 	return Number.isNaN(ms) ? null : { text, ms };
 }
 
