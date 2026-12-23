@@ -11,54 +11,95 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 
 ### Added
 
-- Each note's history: the database keeps a version every time what your website shows of a note changes (the newest 100 per note), readable as `cms_revisions`
-- Share a draft without publishing it: with a signed-in person by e-mail address, or with a link, for one note or the whole site, with an optional end date
-- `created` on every entry, set by the database
-- **Show on website** (the globe in every note's header): the note's page of your website in Obsidian, on desktop and mobile. On a computer it opens beside the note and follows the note you open (a note opened from the file explorer, a link or the quick switcher opens on the left, also while the page is selected), or, with **Settings → Publishing → Show on website** set to **In the same tab**, it turns the note's tab into its page and back; on a phone or tablet it always takes the tab. **Switch this tab between note and website** and **Show on website beside the note** (desktop) do one or the other. **Edit note** opens the note of the page shown, **Open in browser** (desktop) the page in your browser, from the local preview server (in preview mode, while Obsidian runs), **Open website** the home page. The header says **osBase CMS Preview**; beside the note it has no back and forward buttons
-- The preview uses SupaBase Jump's Supabase address and publishable key, so there is nothing to enter, and borrows Jump's sign-in to show your drafts and members-only notes. It needs no Web viewer. On mobile the page runs apart from Obsidian and SupaBase Jump, checked once when the plugin starts showing pages
-- The website app in `app/`: a static website with no content of its own that reads everything from the CMS in the browser, runs on any static host, and updates open pages after a sync. Each release carries it as `website-<version>.zip`
-- Your website's theme, set in Settings → Publishing → Theme: a preset (Default, Mono, Forest, Ocean or Plum), density and corner radius; under Colours, each colour as Default, one of 13 named colours or a custom colour code with a colour picker; under Fonts, a font for headings, text, code, and menus and buttons, from fonts your readers already have
-- Your own CSS for the website, written in the settings or taken from a `.css` file in your vault (at most 256 KB). The plugin copies the file into the settings each time it changes and follows it when you rename it. The database cleans the CSS so it loads nothing from another host
-- Live updates: after a sync the database tells open pages what changed, on private Realtime channels. Turn this off with Settings → Publishing → Live update
-- Use custom app: a switch, off by default, and a GitHub repository whose release replaces the website app osBase CMS delivers, in the preview. A badge shows whether the custom app's release works, checked when the settings open, after a change and with a button. The check downloads only the release's `.sha256` when this device already has that build; a release larger than 100 MB is refused. A custom app has its own design, so the theme doesn't apply to it
-- The settings page Publishing, above Logging, with the sections Preview (Previews, Show on website, Address on this computer, Live update) and App settings (Theme, Use custom app, Custom app repository)
-- Previews: turn the whole website preview off (globes, commands, open previews and the website on your computer) and on again without reloading the plugin
-- Address on this computer can be selected and copied with a button
-- The settings start with the plugin's version; a test version also shows its commit
-- **Set up your website** in the preview: a checklist that checks SupaBase Jump, its sign-in, the database and the site as you go, shows only the current step and has a button for each fix. The website appears by itself once every step is done
-- A page in the preview for a note that isn't on your website, saying why and what to do, and one for a website that can't load (for example offline), with **Try again**
-- The preview's pages (Set up your website, not on the website, can't load) have the website app's design and follow the theme settings and Obsidian's light or dark mode, also with a custom app. A custom app that can't be used adds the step **Custom app works** to the checklist, with **Check again** and **Use the app osBase CMS delivers**
-- A sitemap (`cms_sitemap`) and an RSS feed per language (`cms_feed`), served as XML by your Supabase project
-- A site registered under a key of its own (`cms.register_site('<vault id>', '<key>')`) works in the preview and the setup helper: the plugin asks the database which key the vault is registered under, and only while it can't say (SupaBase Jump signed out, an older database, offline) uses the key it found last, else the key made from the vault ID. A vault the database says is no site gets the setup helper's register step, also when another user's site has the key made from its vault ID
-- The website app shows HTML written in a note (a hero, columns, styled text and links), through an allowlist: no scripts, frames, event handlers or `javascript:` links, no images from other hosts, and in `style` only type, colour, spacing, border, flex and grid, sizing and motion declarations without `url()`. Theme variables such as `var(--signal)` work in it, so it follows the theme and dark mode. `<img src="hero-card.svg">` naming a file in the vault shows that file, like `![[hero-card.svg]]`; an animated SVG keeps its animation
-- The website app reads API 2.4 where the database sends it: pages without their title block when **Show page titles** is off (the note's own `# …` is the title; the browser tab and link previews keep the title), the menus' orientation (left, middle or right) on wide screens, a logo for dark mode, the link colour, type scale and line length of the theme, and custom fonts
-- The website's footer says "Built with osBase CMS in Obsidian" with the version and a "★ Star on GitHub" link on its right, unless the footer menu's **Hide plugin reference** is on. The link is a plain link: visitors' browsers ask GitHub nothing until it is clicked
+**Website preview in Obsidian**
 
-- Page titles are hidden on pages by default: each page writes its own heading, such as `# About us`. **Settings → Pages → Show page titles** shows the title property above the text again
-- Each menu has an **Orientation** (left, middle or right, middle by default): where its items line up on a wide screen
-- The footer shows "Built with osBase CMS in Obsidian", the plugin's version and a link to star it on GitHub (a link only: visitors make no request to GitHub). **Hide plugin reference** on the footer menu's page hides it
-- **Logo for dark mode** under Website → Logo, next to the **Logo** for light mode
-- A **Sign in** item in the header and footer menus: where your website's sign-in button sits. It is shown at the end of the header and hidden in the footer at first; drag it to another place, or turn on **Hide** on its page. It can't be deleted, and new items and Autosetup's pages go before it
-- The website app puts the sign-in button at the Sign in item of the header (in the menu sheet on a phone) and the footer. With a database before API 2.5 it keeps its one button at the end of the header
-- The theme's **Links** colour, **Text size**, **Heading scale** and **Line length**
-- Every colour's Custom takes any hex code: `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`, besides other CSS colours and `light-dark()`
-- A searchable font picker on Theme → Fonts, each font shown in itself, and **Custom fonts**: a font file of your vault (with **Import** from your device), served from your Supabase Storage, or a link to a `.woff2`, `.woff`, `.ttf` or `.otf` file (not a CSS file), each added with **Add to fonts**
-- Presets from the themes installed in Obsidian (**Theme: <name>**) and **Obsidian's current look**: they fill in the colours and fonts for light and dark mode
-- **Enable JavaScript** under Other features, shown as coming in a later version; it will require the plugin JS Engine. It can't be turned on yet (to do: the integration with JS Engine)
+- **Show on website** (the globe in every note's header) shows the note's page of your website, on desktop and mobile. It needs no Web viewer.
+- On a computer the page opens beside the note and follows the note you open, which opens on the left, also from the file explorer, a link or the quick switcher.
+- With **Settings → Publishing → Show on website** set to **In the same tab**, the globe turns the note's tab into its page and back. On a phone or tablet the page always takes the tab and runs apart from Obsidian and SupaBase Jump.
+- The commands **Switch this tab between note and website**, **Show on website beside the note** (desktop) and **Open website** (the home page).
+- The page's header reads **osBase CMS Preview** and has **Edit note** (the note of the page shown), **Reload** and, on a computer, **Open in browser**: the page from the local preview server, while Obsidian runs.
+- The preview uses SupaBase Jump's Supabase address, publishable key and sign-in, so there is nothing to enter and you see your drafts and members-only notes.
+- It finds your site under the key your vault is registered under, also a key of your own (`cms.register_site('<vault id>', '<key>')`).
+- **Set up your website**: a checklist that checks SupaBase Jump, its sign-in, the database and the site, shows only the current step with a button for its fix, and loads the website once every step is done.
+- A page for a note that isn't on your website, saying why and what to do, and one for a website that can't load, with **Try again**. Both follow the theme and Obsidian's light or dark mode.
+- The website is downloaded once per plugin version from the GitHub release, checked against its SHA-256 and kept outside your vault. A download larger than 100 MB is refused.
+
+**Publishing settings**
+
+- A settings page Publishing, above Logging, with the sections Preview and App settings.
+- **Previews** turns the whole preview off (globes, commands, open previews and the website on your computer) and on again, without reloading the plugin.
+- **Address on this computer** shows where the website runs, with a button to copy it.
+- **Live update** lets open pages of your website update themselves after a sync, through private Realtime channels.
+- **Use custom app**, off by default, replaces the website app osBase CMS delivers with the release of a GitHub repository you name. **Custom app status** shows whether that release works; when it doesn't, the checklist gets the step **Custom app works**. A custom app has its own design, so the theme doesn't apply to it.
+- The settings start with the plugin's version; a test version also shows its commit.
+
+**Theme and fonts** (Publishing → Theme)
+
+- A preset (Default, Mono, Forest, Ocean or Plum), density and corner radius, or the colours and fonts of a theme installed in Obsidian or of **Obsidian's current look**.
+- **Colours**: each colour of the website, **Links** included, as Default, one of 13 named colours, or Custom with any hex code, another CSS colour or the colour picker.
+- **Fonts**: a font for headings, text, code, and menus and buttons, from a searchable list of fonts your readers already have.
+- **Custom fonts**: a `.woff2`, `.woff`, `.ttf` or `.otf` file of your vault (**Import** copies one from your device), loaded from your Supabase Storage, or a link to such a file.
+- **Text size**, **Heading scale** and **Line length**.
+- **Custom CSS**, written in the settings or taken from a `.css` file of your vault (at most 256 KB) that the plugin follows when it changes or is renamed. The database removes anything in it that loads from another host.
+
+**Website app**
+
+- A ready-made website: a static app with no content of its own that reads everything from your CMS in the browser and runs on any static host. Open pages update themselves after a sync. Each release carries it as `website-<version>.zip`.
+- Signed-in members see members-only pages; editors see their drafts, with a **Draft**, **Scheduled** or **Expired** badge after the title.
+- Categories under each base: `/en/recipes/categories/bread` lists only the recipes in Bread.
+- The covers of posts, categories and authors sit beside the title, so the title stays at the same height. A page, card or author without an image gets no empty frame or round placeholder.
+- HTML written in a note (a hero, columns, styled text), through an allowlist: no scripts, frames or images from other hosts. Theme variables such as `var(--signal)` work in it, and `<img src="hero-card.svg">` shows that file of your vault.
+- The favicon from your settings, and the logo for dark mode.
+- Pages come in without jumping, and the pages a reader is likely to open next are read ahead.
+- A footer line "Built with osBase CMS in Obsidian" with the version and a "★ Star on GitHub" link. Visitors' browsers ask GitHub nothing until it is clicked.
+
+**Menus and pages**
+
+- **Settings → Pages → Show page titles**, off by default: each page writes its own heading, such as `# About us`.
+- Each menu has an **Orientation** (left, middle or right): where its items line up on a wide screen.
+- **Hide plugin reference** on the footer menu's page hides the footer line.
+- **Logo for dark mode** under Website → Logo.
+- A **Sign in** item in the header and footer menus, where your website puts its sign-in button. It is shown at the end of the header and hidden in the footer at first; drag it to another place or turn on **Hide**. It can't be deleted, and new items and Autosetup's pages go before it.
+- **Enable JavaScript** under Other features, shown as coming in a later version. It will require the plugin JS Engine.
+
+**Sharing and history**
+
+- Each note's history: a version every time what your website shows of it changes (the newest 100 per note), readable as `cms_revisions`.
+- Share a draft without publishing it: with a signed-in person by e-mail address or with a link, for one note or the whole site, with an optional end date.
+
+**Database**
+
+- `created` on every entry, set by the database.
+- A sitemap (`cms_sitemap`) and an RSS feed per language (`cms_feed`), served as XML by your Supabase project.
 
 ### Changed
 
-- The website API is version 2.5: `cms_menus` (and `cms_shell`'s menus) add `kind`, `sign-in` for a menu's shown Sign in item, at its place, labelled `Sign in`, with no path or url. A hidden one has no row
-- The website app draws no empty placeholder where a category, a post or an author has no image: no cover slot beside the title (the title keeps its height and the text comes in with a short transition) and no round well beside an author's name
-- The website API is version 2.4 (2.5 above): `cms_site` adds `logo_dark`, `show_titles` and `hide_reference`, `cms_shell` adds `menu_orientation`, and its `theme_css` may set `--link`, `--font-size-base`, `--type-ratio` and `--measure` and start with `@font-face` rules for custom fonts, a vault font file's source written as `cms-media:<Storage key>` for the website to sign
-- `updated` is set by the database from each note's history. The property `updated` is no longer read (Check this note reports it as `not-registered`); remove it from your notes. Only `date` and `expires` decide when a note is public
-- The website API is version 2.3 (2.4 and 2.5 above). It adds `cms_shell` (site, menus and theme in one request), `cms_sitemap`, `cms_feed`, `cms_note_paths` (the address of every note, for the site's editors), `cms_site_key` (the key a vault's site is registered under, for its owner) and the change broadcasts
-- The plugin now uses the network, for the website preview only: it downloads the website from the GitHub release once per version and checks its SHA-256, keeps it in the device's cache folder outside the vault (builds no vault on the device used for 30 days are removed), serves it on `127.0.0.1` on a computer (ports 47000–47999), and asks your Supabase project for the addresses of your notes through SupaBase Jump's sign-in. The README lists it under Network use
-- The setup SQL is one file per database version, and each new version updates the earlier ones in place
-- The settings page Features is now Other features; publishing has its own page
-- Autosetup puts the footer pages (Contact, Imprint, Privacy policy) in `pages/footer`, where they keep their addresses (`/contact`), and adds a draft About us page to an empty header menu. A page of that name your pages folder already has (such as `pages/Imprint.md` from an earlier version) is listed instead of a new one. It still never overwrites a file and never adds to a menu you changed
-- Settings that named a custom app before the switch Use custom app existed get it turned on once
-- A device with an older plugin version may turn Use custom app back on while a repository is set: it reads the custom app from the repository alone. Update the plugin on every device that syncs the vault
+- The website API is version 2.5. It adds `cms_shell` (site, menus and theme in one request), `cms_sitemap`, `cms_feed`, `cms_note_paths` (every note's address, for the site's editors), `cms_site_key` (the key a vault's site is registered under, for its owner), the change messages, `logo_dark`, `show_titles` and `hide_reference` in `cms_site`, `menu_orientation`, links, type scale, line length and custom fonts in `cms_shell`'s theme, and `kind` in `cms_menus`, `sign-in` for a shown Sign in item.
+- `updated` is set by the database from each note's history. The property `updated` is no longer read (Check this note reports it as `not-registered`); remove it from your notes. Only `date` and `expires` decide when a note is public.
+- The plugin now uses the network, for the website preview only: it downloads the website, serves it on `127.0.0.1` on a computer (ports 47000–47999) and asks your Supabase project for your notes' addresses through SupaBase Jump's sign-in. The README lists it under Network use.
+- The setup SQL is one file per database version, and the newest updates every earlier one in place.
+- The settings page Features is now Other features.
+- Autosetup puts the footer pages (Contact, Imprint, Privacy policy) in `pages/footer`, where they keep their addresses (`/contact`), and adds a draft About us page to an empty header menu. A page of that name your pages folder already has is listed instead of a new one.
+- Settings from a test version that named a custom app turn **Use custom app** on once. A device still on such a version may turn it back on while a repository is set, so update the plugin on every device that syncs the vault.
+
+### Removed
+
+- The globe in the ribbon. The globe in each note's header and the commands stay.
+
+### Fixed
+
+- A link to a heading of the same page, such as the How-to pages' "On this page", `[[#Heading]]` or a footnote, no longer leads to the home page.
+- A note opened from the file explorer no longer replaces the preview beside the note.
+- SVG logos and images show on the website: Supabase Storage serves them as text, so the app reads them itself.
+
+### For developers
+
+- The website app is in `app/`, with its own lint, unit tests, Playwright tests, bundle check and size budget, all in Checks. The release attaches `website-<version>.zip` and its `.sha256`, and `scripts/release-check.sh` checks the download through BRAT.
+- The setup SQL is in `supabase/versions/`: `cms.v4.sql` is 1.0.3, frozen by `SHA256SUMS`, and `cms.v5.sql` ships. `npm run test:db` updates each released version to the latest; new pgTAP suites cover dates, sharing and the website API.
+- A development build takes the checkout's `app/dist`, the synced `website-dev/` folder or the release download, and never asks to build anything. Each session builds the website app too.
+- `scripts/session.sh --reseed` applies the seed through Obsidian while the vault syncs, so removed files leave every device.
+- The stack `obsidian` is production: the live docs vault, which takes the plugin only from the Obsidian registry or a BRAT draft. Loading it prints a reminder.
+- The project website in `docs/` shows "Updated" only on a later day than the publish date.
 
 ## [1.0.3] - 2026-12-21
 
