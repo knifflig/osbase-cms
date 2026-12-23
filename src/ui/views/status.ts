@@ -227,7 +227,7 @@ function stateClause({ state, date }: Pick<Absence, 'state' | 'date'>): string {
 	const day = date === null ? '' : formatDay(date);
 	switch (state) {
 		case 'draft':
-			return " It's a draft, so only you, the owner, see it.";
+			return " It's a draft, so only you and the people you share it with see it.";
 		case 'scheduled':
 			return ` Visitors see it from ${day}.`;
 		case 'expired':
