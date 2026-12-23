@@ -122,7 +122,7 @@ export default class OsbaseCmsPlugin extends Plugin {
 			await runAction('settings', 'Save settings', () => this.saveSettings());
 		}
 		// first run: create the folders of the default pages, content base and collections
-		if (raw === null) this.app.workspace.onLayoutReady(() => void runAction('structure', 'Autosetup', () => autosetup(this)));
+		if (raw === null) this.app.workspace.onLayoutReady(() => void runAction('structure', 'Autosetup', async () => new Notice(await autosetup(this))));
 	}
 
 	/** data.json changed on disk, e.g. synced from another device. */

@@ -57,6 +57,9 @@ describe('onload', () => {
 		expect(app.vault.getFileByPath('pages/home.md')).not.toBeNull();
 		expect(app.vault.getFileByPath('pages/footer/Imprint.md')).not.toBeNull();
 		expect(app.vault.getFileByPath('pages/About us.md')).not.toBeNull();
+		// what Autosetup made, said as the Autosetup command says it
+		expect(Notice.shown.filter((n) => n.startsWith('Created '))).toHaveLength(1);
+		expect(Notice.shown).toContainEqual(expect.stringMatching(/^Created \d+ folders and the pages .*pages\/home\.md/));
 		plugin.unload();
 	});
 
