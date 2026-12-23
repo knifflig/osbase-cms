@@ -70,5 +70,17 @@
     "in": {"menus": [{"key": "side", "items": [{"target": "@sign-in"}, {"target": "a"}]}]},
     "path": ["menus"],
     "out": [{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]}, {"key": "footer", "orientation": "middle", "hideReference": false, "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}, {"key": "side", "orientation": "middle", "items": [{"label": "", "target": "a", "lang": "", "items": []}]}]
+  },
+  {
+    "why": "sign in: a sub-item can't be the Sign in item, one that targets it is dropped (with spaces around it too)",
+    "in": {"menus": [{"key": "header", "items": [{"target": "a", "items": [{"target": "@sign-in"}, {"target": "b"}, {"target": "  @sign-in "}]}]}, {"key": "side", "items": [{"target": "c", "items": [{"target": "@sign-in", "label": "x"}]}]}]},
+    "path": ["menus"],
+    "out": [{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "a", "lang": "", "items": [{"label": "", "target": "b"}]}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]}, {"key": "footer", "orientation": "middle", "hideReference": false, "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}, {"key": "side", "orientation": "middle", "items": [{"label": "", "target": "c", "lang": "", "items": []}]}]
+  },
+  {
+    "why": "sign in: only spaces around the target are trimmed (as SQL's btrim); a tab or a newline makes an ordinary target",
+    "in": {"menus": [{"key": "header", "items": [{"target": "\t@sign-in", "hidden": true}, {"target": "@sign-in\n"}, {"target": "   @sign-in  ", "hidden": true}]}]},
+    "path": ["menus", 0],
+    "out": {"key": "header", "orientation": "middle", "items": [{"label": "", "target": "\t@sign-in", "lang": "", "items": []}, {"label": "", "target": "@sign-in\n", "lang": "", "items": []}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}
   }
 ]

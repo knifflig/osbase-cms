@@ -119,10 +119,12 @@ function listNames(v: unknown): Record<string, ListName> {
 	return out;
 }
 
+/** An item's sub-items; one that targets the Sign in item is dropped (it can't be a sub-item). */
 function subItems(v: unknown): MenuSubItem[] {
 	return arr(v)
 		.map(obj)
-		.map((i) => ({ label: str(i['label'], ''), target: str(i['target'], '') }));
+		.map((i) => ({ label: str(i['label'], ''), target: str(i['target'], '') }))
+		.filter((i) => !isSignIn(i));
 }
 
 /** One item; the Sign in item has only its target and `hidden` (undefined here: the menu's default). */

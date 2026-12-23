@@ -48,7 +48,7 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 
 ### Changed
 
-- The website API is version 2.5: `cms_menus` (and `cms_shell`'s menus) add `kind`, `sign-in` for a menu's shown Sign in item, at its place, with no label, path or url. A hidden one has no row
+- The website API is version 2.5: `cms_menus` (and `cms_shell`'s menus) add `kind`, `sign-in` for a menu's shown Sign in item, at its place, labelled `Sign in`, with no path or url. A hidden one has no row
 - The website app draws no empty placeholder where a category, a post or an author has no image: no cover slot beside the title (the title keeps its height and the text comes in with a short transition) and no round well beside an author's name
 - The website API is version 2.4 (2.5 above): `cms_site` adds `logo_dark`, `show_titles` and `hide_reference`, `cms_shell` adds `menu_orientation`, and its `theme_css` may set `--link`, `--font-size-base`, `--type-ratio` and `--measure` and start with `@font-face` rules for custom fonts, a vault font file's source written as `cms-media:<Storage key>` for the website to sign
 - `updated` is set by the database from each note's history. The property `updated` is no longer read (Check this note reports it as `not-registered`); remove it from your notes. Only `date` and `expires` decide when a note is public

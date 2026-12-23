@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(108);
+select plan(111);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -205,9 +205,16 @@ select is((select count(*) from public.cms_menus where site = 'web' and menu = '
   'the footer''s Sign in item is hidden by default: no row');
 select is((select jsonb_agg(to_jsonb(m) - 'site' - 'lang' order by m.position) from public.cms_menus m where m.site = 'web' and m.lang = 'en' and m.menu = 'header'),
   '[{"menu": "header", "position": 1, "depth": 0, "parent": null, "label": "About", "path": "/en/about", "url": null, "target_lang": "en", "kind": null},
-    {"menu": "header", "position": 2, "depth": 0, "parent": null, "label": null, "path": null, "url": null, "target_lang": null, "kind": "sign-in"}]',
-  'a Sign in row has no label, path, url or target language');
+    {"menu": "header", "position": 2, "depth": 0, "parent": null, "label": "Sign in", "path": null, "url": null, "target_lang": null, "kind": "sign-in"}]',
+  'a Sign in row is labelled Sign in and has no path, url or target language');
+select is((select count(*) from public.cms_menus where label is null), 0::bigint, 'cms_menus never has a null label');
+select is((select count(*) from jsonb_array_elements(public.cms_shell('web') -> 'menus') x where jsonb_typeof(x -> 'label') is distinct from 'string'), 0::bigint,
+  'and neither have the shell''s menus');
 reset role;
+-- read as the owner (pg_read_file); the row is the one anon gets
+select is((select to_jsonb(m) - 'site' from public.cms_menus m where m.site = 'web' and m.lang = 'en' and m.kind = 'sign-in'),
+  pg_read_file('/work/fixtures/cms-menus-sign-in.json')::jsonb,
+  'the Sign in row is exactly supabase/fixtures/cms-menus-sign-in.json, the row the websites'' parsers are tested with');
 -- moved to the front of the header and hidden; shown in the middle of the footer
 select pg_temp.settings(jsonb_set(pg_temp.config(), '{menus}',
   '[{"key": "header", "items": [{"target": "@sign-in", "hidden": true}, {"label": "", "target": "pages/About.md", "lang": "", "items": []}]},

@@ -1250,7 +1250,9 @@ begin
                               'items', (select coalesce(jsonb_agg(jsonb_build_object(
                                                  'label', cms.j_str(cms.j_obj(si.x) -> 'label', ''),
                                                  'target', cms.j_str(cms.j_obj(si.x) -> 'target', '')) order by si.o), '[]')
-                                        from jsonb_array_elements(cms.j_list(cms.j_obj(i.x) -> 'items')) with ordinality si(x, o))) end
+                                        from jsonb_array_elements(cms.j_list(cms.j_obj(i.x) -> 'items')) with ordinality si(x, o)
+                                        -- a sub-item can't be the Sign in item: dropped (as normalize.ts subItems)
+                                        where btrim(cms.j_str(cms.j_obj(si.x) -> 'target', '')) <> '@sign-in')) end
                             order by m.o, cms.j_order(cms.j_obj(i.x) -> 'order', i.io * 10), i.io), '[]')
                      from menus m cross join lateral jsonb_array_elements(cms.j_list(m.m -> 'items')) with ordinality i(x, io)
                      where m.k = f.k)) order by f.o), '[]')
@@ -2271,9 +2273,10 @@ begin
     select s.vault_id, s.key, s.user_id, m.o, m.x ->> 'key', coalesce(m.x ->> 'orientation', 'middle')
     from jsonb_array_elements(c -> 'menus') with ordinality m(x, o);
 
-    -- the Sign in item of each menu while it is shown (a hidden one gives no row): no target, no label
-    insert into cms.config_links (site, site_key, owner, kind, menu_no, menu, lang, position, item)
-    select s.vault_id, s.key, s.user_id, 'menu', m.o, m.x ->> 'key', '', i.o::int, 'sign-in'
+    -- the Sign in item of each menu while it is shown (a hidden one gives no row): no target; its label
+    -- is always 'Sign in' (cms_menus.label is never null; a website shows its own words there)
+    insert into cms.config_links (site, site_key, owner, kind, menu_no, menu, lang, position, item, label)
+    select s.vault_id, s.key, s.user_id, 'menu', m.o, m.x ->> 'key', '', i.o::int, 'sign-in', 'Sign in'
     from jsonb_array_elements(c -> 'menus') with ordinality m(x, o)
     cross join lateral jsonb_array_elements(m.x -> 'items') with ordinality i(x, o)
     where i.x ->> 'target' = '@sign-in' and not coalesce((i.x ->> 'hidden')::boolean, false);
@@ -3022,8 +3025,9 @@ create view public.cms_media with (security_invoker = on) as
 -- it its sub-items. position counts from 1 per menu and language; parent is the position of the item
 -- above; target_lang: the language of the page an item leads to (null for a URL). An item for a
 -- listing without a label shows the listing's title in the menu's language (see public.cms_paths).
--- kind (API 2.5): 'sign-in' for the Sign in item while it is shown (no label, path, url or target_lang:
--- the website puts its sign-in or account button there); null for every other item.
+-- kind (API 2.5): 'sign-in' for the Sign in item while it is shown (label 'Sign in'; no path, url or
+-- target_lang: the website puts its sign-in or account button there); null for every other item. label
+-- is never null.
 create view public.cms_menus with (security_invoker = on) as
   with langs as (
     select m.site, m.site_key, m.menu_no, m.key as menu, i.lang, i.prefix, mi.lang as main_lang

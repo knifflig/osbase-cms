@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(83);
+select plan(84);
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test');
 
@@ -154,10 +154,12 @@ select results_eq($$select position, depth, parent, label, path, url, kind from 
   $$values (1, 0, null::integer, 'Blog', '/posts', null::text, null::text), (2, 0, null, 'Guide', '/guide', null, null),
            (3, 1, 2, 'Install', '/guide/install', null, null), (4, 1, 2, 'Setup', '/guide/configure', null, null),
            (5, 0, null, 'authors', '/authors', null, null), (6, 0, null, 'RSS', null, 'https://example.com/rss.xml', null),
-           (7, 0, null, null, null, null, 'sign-in')$$,
+           (7, 0, null, 'Sign in', null, null, 'sign-in')$$,
   'menus: exactly the items of the settings in their order, sub-items below their item; a base or public collection is its listing, a URL; unpublished, missing and non-public targets left out, with their sub-items; an item without target too; the Sign in item, added last, is a row of kind sign-in');
 select results_eq($$select count(*) from public.cms_menus where menu = 'footer' and kind is not null$$, $$values (0::bigint)$$,
   'the footer''s Sign in item is hidden by default: no row');
+select results_eq($$select count(*) from public.cms_menus where label is null$$, $$values (0::bigint)$$,
+  'no row of cms_menus has a null label (a website parses label as text; the Sign in row is labelled Sign in)');
 select results_eq($$select position, label, path, target_lang from public.cms_menus where menu = 'footer' and lang = 'en' order by position$$,
   $$values (1, 'About us', '/about', 'en'), (2, 'Hello', '/posts/hello', 'en')$$, 'a menu whose folder has no pages: its items only; an item whose note is not published or does not exist is left out; the link''s label counts');
 select results_eq($$select position, label, path, target_lang from public.cms_menus where menu = 'footer' and lang = 'de' order by position$$,
@@ -166,7 +168,7 @@ select results_eq($$select position, label, path, target_lang from public.cms_me
 select results_eq($$select position, depth, label, path, url, target_lang from public.cms_menus where menu = 'header' and lang = 'de' order by position$$,
   $$values (1, 0, 'Blog', '/de/posts', null::text, 'de'), (2, 0, 'Guide', '/guide', null, 'en'), (3, 1, 'Install', '/guide/install', null, 'en'),
            (4, 1, 'Setup', '/guide/configure', null, 'en'), (5, 0, 'authors', '/de/authors', null, 'de'),
-           (6, 0, 'RSS', null, 'https://example.com/rss.xml', null), (7, 0, 'Hallo', '/de/posts/hallo', null, 'de'), (8, 0, null, null, null, null)$$,
+           (6, 0, 'RSS', null, 'https://example.com/rss.xml', null), (7, 0, 'Hallo', '/de/posts/hallo', null, 'de'), (8, 0, 'Sign in', null, null, null)$$,
   'a menu per language: the items for every language and its own; listings with the language prefix');
 select results_eq($$select tag, entries from public.cms_tags$$, $$values ('db', 1)$$, 'tags with counts');
 select set_eq($$select from_path, to_path from public.cms_redirects$$,

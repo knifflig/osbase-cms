@@ -76,9 +76,13 @@ export function newCollection(name: string): Collection {
 	return { name, names: {}, folder: name, kind: media ? 'media' : 'entries', public: false, route: name.toLowerCase(), nested: false, attachments: ATTACHMENTS, properties: structuredClone([...DEFAULT_COLLECTION_PROPERTIES]) };
 }
 
-/** Whether a menu item is the Sign in item (its target is SIGN_IN_TARGET, trimmed). */
+/**
+ * Whether a menu item (or sub-item) targets the Sign in item: its target is SIGN_IN_TARGET with spaces
+ * around it trimmed. Spaces only, as SQL's btrim in cms.normalize_config: a tab or a newline around it
+ * makes an ordinary target in both twins.
+ */
 export function isSignIn(item: { target: string }): boolean {
-	return item.target.trim() === SIGN_IN_TARGET;
+	return item.target.replace(/^ +| +$/g, '') === SIGN_IN_TARGET;
 }
 
 /** The Sign in item a default menu gets when it has none: shown in the header, hidden in the footer. */
