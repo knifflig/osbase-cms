@@ -2,22 +2,26 @@
  * The setup helper's checks and fixes (the page: src/ui/views/status.ts; the order and the next-step
  * rule: src/core/website/setup.ts). Every check goes through the existing adapters: which plugins are
  * installed and on (src/adapters/internals.ts), SupaBase Jump's settings and sign-in, the site's key
- * (`cms_site_key`, ./site-key.ts) and one call of `cms_shell` through Jump's client (src/adapters/jump.ts), so no Jump table is touched; and, while a
+ * (`cms_site_key`, ./site-key.ts) and one call of `cms_shell` through Jump's client (src/adapters/jump.ts), so no Jump table is touched;
+ * when the database has no home page, the home note in the vault (src/adapters/vault.ts); and, while a
  * custom app is in use, whether its release can be used (WebsitePreview.checkCustomApp: the optional
  * last step).
  */
-import { Notice } from 'obsidian';
+import { Notice, type TFile } from 'obsidian';
 import { enablePluginAndSave, openPluginPage, openSettingsTab, pluginState } from '../../adapters/internals';
 import { getJumpStatus, hasJumpClient, JUMP_ID, jumpAccessToken, readShell } from '../../adapters/jump';
+import { linkedNote, openFile, writeFrontmatterAndIndex } from '../../adapters/vault';
 import { customAppActive } from '../../core/settings/defaults';
+import { mainLanguage } from '../../core/settings/names';
 import { SETUP_SQL } from '../../core/sql/bundle';
 import { registerSiteSql } from '../../core/sql/register';
-import { apiVersionOf, type AppCheck, customAppCheck, type SetupFix, type SetupProgress, setupProgress, shellChecks, type StepCheck, UNREACHABLE } from '../../core/website/setup';
+import { isDraft } from '../../core/website/absent';
+import { apiVersionOf, type AppCheck, customAppCheck, homeCheck, type HomeNote, type SetupFix, type SetupProgress, setupProgress, shellChecks, type StepCheck, UNREACHABLE } from '../../core/website/setup';
 import { siteKey } from '../../core/website/url';
 import { logger } from '../../log/logger';
 import type OsbaseCmsPlugin from '../../main';
-import { showSql } from '../setup/setup';
-import { autosetup } from '../structure/manage';
+import { copySql } from '../setup/setup';
+import { autosetup, hasDefaultHome } from '../structure/manage';
 import type { SiteKeys } from './site-key';
 
 const log = logger('website');
@@ -76,12 +80,34 @@ export class WebsiteSetup {
 		const shell = found === null ? null : await readShell(app, found.state === 'unregistered' ? siteKey(jump.vaultId) : found.key);
 		if (found === null || shell === null) return [...checks, { id: 'connected', ok: false, hint: 'signed-out' }];
 		// ... but a site at that key is not this vault's (it may be a stranger's): the site step is to register
-		const database = shellChecks(shell, REQUIRED_API).map((c): StepCheck => (c.id === 'site' && found.state === 'unregistered' ? { id: 'site', ok: false, hint: 'unregistered' } : c));
+		// no home page in the database: the vault tells a missing one from a draft
+		const database = shellChecks(shell, REQUIRED_API).map((c): StepCheck => {
+			if (c.id === 'site' && found.state === 'unregistered') return { id: 'site', ok: false, hint: 'unregistered' };
+			return c.id === 'site' && c.hint === 'no-home' ? homeCheck(this.homeState()) : c;
+		});
 		const all = [...checks, { id: 'connected', ok: true } as StepCheck, ...database];
 		if (database.some((c) => !c.ok)) return all;
 		const active = customAppActive(this.plugin.settings.website);
 		const custom = customAppCheck(active, active ? await this.customApp(fresh) : null);
 		return custom === null ? all : [...all, custom];
+	}
+
+	/** The main language's home page, as its Home page setting links it; null when there is none. */
+	private homeNote(): TFile | null {
+		const { app, settings } = this.plugin;
+		const lang = settings.site.languages.find((l) => l.code === mainLanguage(settings));
+		return lang === undefined ? null : linkedNote(app, lang.home);
+	}
+
+	/**
+	 * Whether the home page is in the vault, whether Autosetup creates it if not (only while the Home
+	 * page setting is the default), and whether it is a draft (its properties, through the metadataCache).
+	 */
+	private homeState(): HomeNote {
+		const file = this.homeNote();
+		if (file === null) return hasDefaultHome(this.plugin.settings, mainLanguage(this.plugin.settings)) ? 'missing' : 'not-set';
+		const frontmatter = this.plugin.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+		return isDraft(frontmatter['draft'], 'page') ? 'draft' : 'published';
 	}
 
 	/**
@@ -115,7 +141,10 @@ export class WebsiteSetup {
 		}
 	}
 
-	/** Runs a fix (`app-check` is the view's Check again, not one). Throws PluginEnableError, InternalApiError, the errors of Autosetup. */
+	/**
+	 * Runs a fix (`app-check` is the view's Check again, not one). Throws PluginEnableError,
+	 * InternalApiError, the errors of Autosetup, FrontmatterError and FileOpenError.
+	 */
 	async fix(fix: SetupFix): Promise<void> {
 		const { app } = this.plugin;
 		switch (fix) {
@@ -130,16 +159,36 @@ export class WebsiteSetup {
 				openSettingsTab(app, JUMP_ID);
 				return;
 			case 'setup-sql':
-				showSql(app, SETUP_SQL, 'setup SQL');
+				await copySql(app, SETUP_SQL, 'setup SQL');
 				return;
 			case 'register-sql': {
 				const vaultId = getJumpStatus(app).vaultId;
-				if (vaultId !== null) showSql(app, registerSiteSql(vaultId), 'registration SQL');
+				if (vaultId !== null) await copySql(app, registerSiteSql(vaultId), 'registration SQL');
 				return;
 			}
 			case 'autosetup':
 				new Notice(await autosetup(this.plugin));
 				return;
+			case 'home-setting':
+				openSettingsTab(app, this.plugin.manifest.id);
+				return;
+			case 'publish-home': {
+				const home = this.homeNote();
+				if (home === null) return;
+				// the check that follows reads the draft property from the metadataCache: wait until it has the new one
+				await writeFrontmatterAndIndex(app, home, (fm) => {
+					fm['draft'] = false;
+				});
+				log.info('Published the home page {path}.', { path: home.path });
+				new Notice(`Published your home page ${home.path}. Give SupaBase Jump a moment to sync it.`);
+				return;
+			}
+			case 'open-home': {
+				const home = this.homeNote();
+				// in a tab of its own: the setup helper stays, to check again
+				if (home !== null) await openFile(app, home, true);
+				return;
+			}
 			case 'delivered-app':
 				this.plugin.settings.website.useCustomApp = false;
 				await this.plugin.saveSettings();

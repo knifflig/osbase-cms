@@ -197,7 +197,7 @@ describe('the configuration comes from SupaBase Jump', () => {
 	test('says what is missing in SupaBase Jump', async ({ app, plugin }) => {
 		await expect(plugin.website.config()).rejects.toMatchObject({ code: 'website-supabase', message: 'SupaBase Jump has no Supabase URL.' });
 		app.enablePlugin('supabase-jump', '1.2.5', { settings: { supabaseUrl: 'https://abc.supabase.co' } });
-		await expect(plugin.website.config()).rejects.toMatchObject({ message: 'SupaBase Jump has no publishable key.' });
+		await expect(plugin.website.config()).rejects.toMatchObject({ message: 'SupaBase Jump has no Anon key.' });
 		app.enablePlugin('supabase-jump', '1.2.5', { settings: { supabaseUrl: 'https://abc.supabase.co', supabaseAnonKey: 'k' } });
 		const err = await plugin.website.config().catch((e: unknown) => e);
 		expect(err).toMatchObject({ message: 'SupaBase Jump has no vault ID.' });
@@ -724,7 +724,7 @@ describe('Show on website', () => {
 		await settle();
 		expect(frame.isShown()).toBe(false);
 		// signed in, a synced draft has its address: one without is not synced yet, its draft only a clause
-		expect(text(view!)).toContain("This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only editors see it.");
+		expect(text(view!)).toContain("This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only you and the people you share it with see it.");
 		expect(view!.getDisplayText()).toBe('unknown');
 		expect(view!.getState()).toEqual({ file: 'content/posts/unknown.md', address: null, beside: true });
 		// the command again: the same split, revealed, the frame shown again

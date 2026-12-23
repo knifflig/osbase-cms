@@ -55,7 +55,7 @@ export const PROPERTIES: readonly PropertyDef[] = [
 	{ name: 'slug', type: 'text', for: PUBLISHED, description: 'Last URL segment. Defaults to the slugified file name. (The home page is set in the settings: Website → Home page.)' },
 	{ name: 'description', type: 'text', for: PUBLISHED, description: 'Summary for lists, search results and social cards (50–160 characters).' },
 	{ name: 'excerpt', type: 'text', for: ARTICLES, description: 'Teaser for lists. Defaults to the first paragraph.' },
-	{ name: 'lang', type: 'text', for: PUBLISHED, description: 'Language (e.g. en, de). Defaults to the main language in the settings.' },
+	{ name: 'lang', type: 'text', for: PUBLISHED, description: 'Language (for example en, de). Defaults to the main language in the settings.' },
 	{ name: 'translationOf', type: 'text', link: 'note', for: PUBLISHED, description: 'The note this one translates.' },
 	{ name: 'aliases', type: 'aliases', for: PUBLISHED, description: 'Former names or paths (Obsidian aliases); each becomes a redirect.' },
 	// publishing
@@ -79,7 +79,7 @@ export const PROPERTIES: readonly PropertyDef[] = [
 	{ name: 'tags', type: 'tags', for: PUBLISHED, description: 'Tags. The tag lists (cms_tags) count pages and content notes.' },
 	{ name: 'order', type: 'number', for: PUBLISHED, description: 'Position among siblings (lowest first).' },
 	{ name: 'up', type: 'text', link: 'note', for: ['page', 'entry'], description: 'Parent note: nests pages and entries of nested collections. Content notes nest by folder instead.' },
-	{ name: 'next', type: 'text', link: 'note', for: PUBLISHED, description: 'Next note, e.g. the next chapter (Multipage content).' },
+	{ name: 'next', type: 'text', link: 'note', for: PUBLISHED, description: 'Next note, for example the next chapter (Multipage content).' },
 	{ name: 'prev', type: 'text', link: 'note', for: PUBLISHED, description: 'Previous note (Multipage content).' },
 	{ name: 'same', type: 'multitext', link: 'note', for: PUBLISHED, description: 'Related notes (Multipage content).' },
 	// media note

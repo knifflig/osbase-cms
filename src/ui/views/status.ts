@@ -98,7 +98,7 @@ export const UNREACHABLE_TEXT = "Your Supabase project didn't answer. Check your
 
 const HINT_TEXT: Record<SetupHint, string> = {
 	'no-url': "Add your project's URL in SupaBase Jump's settings.",
-	'no-key': "Add your project's publishable key in SupaBase Jump's settings.",
+	'no-key': "Add your project's Anon key in SupaBase Jump's settings.",
 	'no-vault-id': "Finish SupaBase Jump's setup, so this vault gets its vault ID.",
 	'sync-off': "In SupaBase Jump's settings, turn on Sync settings, themes and plugins. Your website reads its settings from there.",
 	'signed-out': 'Sign in to SupaBase Jump.',
@@ -107,6 +107,9 @@ const HINT_TEXT: Record<SetupHint, string> = {
 	unreachable: UNREACHABLE_TEXT,
 	unregistered: "Run the registration SQL in your project's SQL editor. It makes this vault a website.",
 	'no-home': 'Your website needs a home page. Autosetup creates it; then give SupaBase Jump a moment to sync.',
+	'home-setting': 'Your website needs a home page, and the Home page setting names no note in your vault. Choose your home page in the CMS settings: Website, then Home page.',
+	'home-draft': "Your home page is a draft, so your website can't show it yet. Publish it (untick draft in its properties), then give SupaBase Jump a moment to sync.",
+	'home-not-synced': "Your home page hasn't reached your website yet. Give SupaBase Jump a moment to sync. If its date is in the future or it has expired, change that first.",
 };
 
 const FIX: Record<SetupFix, { text: string; icon: string }> = {
@@ -116,6 +119,9 @@ const FIX: Record<SetupFix, { text: string; icon: string }> = {
 	'setup-sql': { text: 'Copy setup SQL', icon: 'copy' },
 	'register-sql': { text: 'Copy registration SQL', icon: 'copy' },
 	autosetup: { text: 'Run Autosetup', icon: 'wand-sparkles' },
+	'home-setting': { text: 'Open CMS settings', icon: 'settings' },
+	'publish-home': { text: 'Publish home page', icon: 'send' },
+	'open-home': { text: 'Open home page', icon: 'file-text' },
 	'app-check': { text: 'Check again', icon: 'refresh-cw' },
 	'delivered-app': { text: 'Use the app osBase CMS delivers', icon: 'globe' },
 };
@@ -223,7 +229,7 @@ function stateClause({ state, date }: Pick<Absence, 'state' | 'date'>): string {
 	const day = date === null ? '' : formatDay(date);
 	switch (state) {
 		case 'draft':
-			return " It's a draft, so only editors see it.";
+			return " It's a draft, so only you and the people you share it with see it.";
 		case 'scheduled':
 			return ` Visitors see it from ${day}.`;
 		case 'expired':

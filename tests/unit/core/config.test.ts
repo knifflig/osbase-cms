@@ -481,7 +481,7 @@ describe('features', () => {
 		const loc = locate('content/posts/a.md', DEFAULT_SETTINGS);
 		const fm = { title: 'A', next: '[[B]]', prev: '', same: ['[[C]]'] };
 		const codes = (s: typeof DEFAULT_SETTINGS) => validateNote(fm, loc, s).filter((i) => i.code === 'multipage-off').map((i) => i.message);
-		expect(codes(DEFAULT_SETTINGS)).toEqual(['next needs the feature Multipage content (Settings → Features); it is ignored.', 'same needs the feature Multipage content (Settings → Features); it is ignored.']);
+		expect(codes(DEFAULT_SETTINGS)).toEqual(['next needs the feature Multipage content (Settings → Other features); it is ignored.', 'same needs the feature Multipage content (Settings → Other features); it is ignored.']);
 		expect(codes({ ...DEFAULT_SETTINGS, features: { multipage: true, javascript: false } })).toEqual([]);
 	});
 });

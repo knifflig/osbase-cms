@@ -311,12 +311,51 @@ function serialize(n: Note): string {
 
 export class MetadataCache {
 	unresolvedLinks: Record<string, Record<string, number>> = {};
+	/**
+	 * As real Obsidian: processFrontMatter returns before the cache has read the note again. While
+	 * true, the cache keeps a note's old properties after processFrontMatter until `index()` reads
+	 * them and triggers `changed` (false: the cache is always up to date).
+	 */
+	lag = false;
+	/** Old properties of the notes written while `lag` is on, until `index()`. */
+	private stale = new Map<string, Record<string, unknown> | undefined>();
+	private handlers = new Map<string, ((...args: unknown[]) => unknown)[]>();
 	constructor(private vault: Vault) {}
 
 	getFileCache(file: TFile): { frontmatter?: Record<string, unknown>; embeds?: Note['embeds'] } | null {
 		const n = this.vault.notes.get(file.path);
 		if (n === undefined) return null;
+		if (this.stale.has(file.path)) return { frontmatter: this.stale.get(file.path), embeds: n.embeds };
 		return { frontmatter: n.frontmatter, embeds: n.embeds };
+	}
+	/** Called by processFrontMatter before it changes a note. */
+	written(file: TFile, before: Record<string, unknown> | undefined): void {
+		if (this.lag && !this.stale.has(file.path)) this.stale.set(file.path, before === undefined ? undefined : structuredClone(before));
+	}
+	/** Reads the notes written while `lag` is on and triggers `changed` for each. */
+	index(): void {
+		const paths = [...this.stale.keys()];
+		this.stale.clear();
+		for (const path of paths) {
+			const file = this.vault.getFileByPath(path);
+			if (file !== null) this.trigger('changed', file, '', this.getFileCache(file));
+		}
+	}
+	on(name: string, cb: (...args: never[]) => unknown): { name: string; cb: unknown } {
+		const list = this.handlers.get(name) ?? [];
+		list.push(cb as (...args: unknown[]) => unknown);
+		this.handlers.set(name, list);
+		return { name, cb };
+	}
+	offref(ref: { name: string; cb: unknown }): void {
+		this.handlers.set(ref.name, (this.handlers.get(ref.name) ?? []).filter((h) => h !== ref.cb));
+	}
+	trigger(name: string, ...args: unknown[]): void {
+		for (const h of this.handlers.get(name) ?? []) h(...args);
+	}
+	/** How many handlers listen to an event (tests check that none is left behind). */
+	listeners(name: string): number {
+		return (this.handlers.get(name) ?? []).length;
 	}
 	getFirstLinkpathDest(linkpath: string, _source: string): TFile | null {
 		const l = linkpath.trim();
@@ -337,12 +376,13 @@ export class MetadataCache {
 }
 
 export class FileManager {
-	constructor(private vault: Vault) {}
+	constructor(private vault: Vault, private cache?: MetadataCache) {}
 
 	async processFrontMatter(file: TFile, fn: (fm: Record<string, unknown>) => void): Promise<void> {
 		const n = this.vault.notes.get(file.path);
 		if (n === undefined) throw new Error(`ENOENT: ${file.path}`);
 		if (n.badYaml === true) throw new Error('YAMLParseError: bad indentation');
+		this.cache?.written(file, n.frontmatter);
 		const fm = n.frontmatter ?? {};
 		fn(fm);
 		n.frontmatter = fm;
@@ -623,7 +663,7 @@ export class WorkspaceLeaf {
 export class App {
 	vault = new Vault();
 	metadataCache = new MetadataCache(this.vault);
-	fileManager = new FileManager(this.vault);
+	fileManager = new FileManager(this.vault, this.metadataCache);
 	workspace = new Workspace();
 	plugins: {
 		manifests: Record<string, { version?: string; name?: string }>;

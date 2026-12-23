@@ -124,7 +124,9 @@ export function createRouter(win: Window, mode: Mode = 'history') {
 			navigate(`${current.path}${current.search}${raw.length > 1 ? raw : ''}`);
 			return;
 		}
-		if (link.hasAttribute('data-router-ignore')) return;
+		// a link marked so, or inside a part marked so (a published page's snapshot while it is shown:
+		// src/main.tsx), is the browser's
+		if (link.closest('[data-router-ignore]')) return;
 		const url = new URL(link.href, win.document.baseURI);
 		const path = toPath(url);
 		if (path === null) return;

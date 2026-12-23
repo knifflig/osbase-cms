@@ -113,7 +113,14 @@ export function publishingPage(tab: OsbaseCmsSettingTab): SettingDefinitionPage 
 					},
 					// only where a local server serves the website: phones and tablets load it without one
 					addressRow(tab, () => previews() && usesLocalServer()),
-					{ name: 'Live update', desc: 'Open pages of your website update themselves when a note changes. Turn off to save requests on a busy site.', visible: previews, control: { type: 'toggle', key: 'live' } },
+				],
+			},
+			{
+				type: 'group',
+				heading: 'Website',
+				items: [
+					// the website online too, so not hidden with the previews
+					{ name: 'Live update', desc: 'Open pages of your website, online and in previews, update themselves when a note changes. On a busy site, turn it off so your Supabase project has less to do.', control: { type: 'toggle', key: 'live' } },
 				],
 			},
 			{
@@ -130,7 +137,7 @@ export function publishingPage(tab: OsbaseCmsSettingTab): SettingDefinitionPage 
 						name: 'Custom app repository',
 						desc: "The repository as owner/name. Its release of this plugin version needs the website as a zip with a .sha256 file next to it, which only shows the download arrived whole, not who made it. Empty: the app osBase CMS delivers.",
 						visible: useCustomApp,
-						control: { type: 'text', key: 'website.app', placeholder: 'owner/name', validate: (v: string) => (v.trim() === '' || isRepo(v) ? undefined : 'Enter the repository as owner/name, e.g. me/my-website, or leave it empty.') },
+						control: { type: 'text', key: 'website.app', placeholder: 'owner/name', validate: (v: string) => (v.trim() === '' || isRepo(v) ? undefined : 'Enter the repository as owner/name, for example me/my-website, or leave it empty.') },
 					},
 					statusRow(tab, () => customAppActive(website())),
 				],

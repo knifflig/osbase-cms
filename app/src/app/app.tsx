@@ -29,7 +29,7 @@ import { RedirectLoopError } from './init';
 import { LanguageSwitcher } from './shell/language-switcher';
 import { SiteFooter } from './shell/site-footer';
 import { SiteHeader } from './shell/site-header';
-import { PageSkeleton } from './skeletons';
+import { ChunkPending, PageSkeleton } from './skeletons';
 
 // the component gallery (/_ui) exists only in development: production builds drop it and all it imports
 // what a page shows when it cannot be shown: only loaded when that happens
@@ -44,12 +44,15 @@ const SLOW_MS = 300;
 const Gallery = import.meta.env.DEV ? lazy(() => import('@/gallery/gallery')) : null;
 
 /** The site, once boot is done (src/app/init.ts started the router and link prefetching). */
-export function App({ cms, router, prefetcher }: { cms: Cms; router: Router; prefetcher: Prefetcher }) {
-	// settles once the first page's view has committed (src/app/app.tsx Rendered): the warm-up waits for it
+export function App({ cms, router, prefetcher, onShown }: { cms: Cms; router: Router; prefetcher: Prefetcher; onShown?: (shown: Promise<void>) => Promise<void> | undefined }) {
+	// settles once the first page's view, or the message shown in its place, has committed (Rendered,
+	// Shown): the warm-up waits for
+	// it; on a published page it waits until that page is on screen (`onShown`, src/app/reveal.ts), so its
+	// reads never hold the page back
 	const [firstView] = useState(() => {
 		let done: () => void = () => undefined;
 		const shown = new Promise<void>((resolve) => (done = resolve));
-		return { shown, done };
+		return { shown: onShown?.(shown) ?? shown, done };
 	});
 	useEffect(() => {
 		let stopLive: () => void = () => undefined;
@@ -151,7 +154,7 @@ function Site({ cms, prefetcher, onShown }: { cms: Cms; prefetcher: Prefetcher; 
 			<main id="main" tabIndex={-1} aria-busy={busy || undefined} className="min-h-[calc(100svh-var(--header-height))] outline-none">
 				{busy && <Progress />}
 				{page?.kind === 'entry' && 'shared' in page && (
-					<Suspense>
+					<Suspense fallback={<ChunkPending />}>
 						<PreviewBanner page={page} />
 					</Suspense>
 				)}
@@ -160,17 +163,20 @@ function Site({ cms, prefetcher, onShown }: { cms: Cms; prefetcher: Prefetcher; 
 						<Gallery />
 					</Suspense>
 				) : loopAt === path ? (
-					<Suspense>
+					<Suspense fallback={<ChunkPending />}>
 						<Problem error={new RedirectLoopError()} />
+						<Shown onShown={onShown} />
 					</Suspense>
 				) : state.status === 'error' ? (
-					<Suspense>
+					<Suspense fallback={<ChunkPending />}>
 						<Problem error={state.error} retry={() => void cms.pages.retry(path).catch(() => undefined)} />
+						<Shown onShown={onShown} />
 					</Suspense>
 				) : page && page.kind !== 'redirect' ? (
 					<ErrorBoundary key={path} fallback={(error) => (
-							<Suspense>
+							<Suspense fallback={<ChunkPending />}>
 								<Problem error={error} />
+								<Shown onShown={onShown} />
 							</Suspense>
 						)}>
 						<Suspense fallback={<PageSkeleton shape={shapeOf(path, page)} untitled={!showsTitles(shell, lang)} />}>
@@ -202,6 +208,16 @@ function Rendered({ location, ready, prefetcher, onShown }: { location: Location
 		prefetcher.observe();
 		onShown();
 	}, [router, location, ready, prefetcher, onShown]);
+	return null;
+}
+
+/**
+ * Runs once a page that ends in a message (a failed read, a view that failed, redirects in a circle) has
+ * committed: that message is what the reader is shown, as the page (a published page shows it in place
+ * of its snapshot: a current error is truer than an old page).
+ */
+function Shown({ onShown }: { onShown: () => void }) {
+	useLayoutEffect(() => onShown(), [onShown]);
 	return null;
 }
 

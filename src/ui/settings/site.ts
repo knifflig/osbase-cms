@@ -32,7 +32,7 @@ export function homeRow(tab: OsbaseCmsSettingTab, i: number): SettingDefinitionI
 		tab,
 		'Home page',
 		i === 0
-			? 'The page visitors see first: the vault path of a page, e.g. pages/home.md.'
+			? 'The page visitors see first: the vault path of a page, for example pages/home.md.'
 			: "The page visitors of this language see first: a page in this language. Leave empty to use the main language's home page.",
 		`site.languages.${i}.home`,
 		i === 0 ? 'pages/home.md' : '',
@@ -53,10 +53,10 @@ function logoPage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 			return tab.plugin.settings.site.logoDark.trim() === '' ? name : `${name}, with a dark logo`;
 		},
 		items: [
-			{ name: 'Name', desc: 'The name the logo stands for, e.g. your brand.', control: { type: 'text', key: 'site.logo.name' } },
+			{ name: 'Name', desc: 'The name the logo stands for, for example your brand.', control: { type: 'text', key: 'site.logo.name' } },
 			{ name: 'Alternative text', desc: 'Describes the logo for people who cannot see it.', control: { type: 'text', key: 'site.logo.alt' } },
-			pathRow(tab, 'Logo', 'The logo file in your vault, e.g. an SVG or PNG, shown in light mode (and in dark mode while there is no logo for dark mode).', 'site.logo.path', 'pages/_attachments/logo.svg', isImage),
-			pathRow(tab, 'Logo for dark mode', 'A logo file for dark mode, e.g. a light version of the logo. Leave empty to show the logo in both modes.', 'site.logoDark', 'pages/_attachments/logo-dark.svg', isImage),
+			pathRow(tab, 'Logo', 'The logo file in your vault, for example an SVG or PNG, shown in light mode (and in dark mode while there is no logo for dark mode).', 'site.logo.path', 'pages/_attachments/logo.svg', isImage),
+			pathRow(tab, 'Logo for dark mode', 'A logo file for dark mode, for example a light version of the logo. Leave empty to show the logo in both modes.', 'site.logoDark', 'pages/_attachments/logo-dark.svg', isImage),
 			{ name: 'Wordmark', desc: 'Hides the site title next to the logo.', control: { type: 'toggle', key: 'site.logo.wordmark' } },
 		],
 	};
@@ -98,7 +98,7 @@ export function sitePage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 						{ name: 'Name', desc: 'The name of the language in that language, as visitors see it when they switch language.', control: { type: 'text' as const, key: `site.languages.${i}.name`, placeholder: 'English' } },
 						{
 							name: 'Code',
-							desc: "The short code you write in a note's lang property, e.g. de.",
+							desc: "The short code you write in a note's lang property, for example de.",
 							control: {
 								type: 'text' as const,
 								key: `site.languages.${i}.code`,
@@ -133,7 +133,7 @@ export function sitePage(tab: OsbaseCmsSettingTab): SettingDefinitionItem {
 				addItem: {
 					name: 'Add language',
 					action: () =>
-						new NameModal(tab.app, 'New language', "Its short code, as you write it in a note's lang property, e.g. de.", s.languages.map((l) => l.code), (code) => {
+						new NameModal(tab.app, 'New language', "Its short code, as you write it in a note's lang property, for example de.", s.languages.map((l) => l.code), (code) => {
 							const lang = newLanguage(code.trim().toLowerCase(), plugin.settings.pages.folder);
 							plugin.settings.site.languages.push(lang);
 							void runAction('settings', 'Add language', async () => {

@@ -9,7 +9,7 @@
 	],
 	"scripts": {
 		"dev": "vite",
-		"build": "tsc -b && vite build && vite build -c vite.status.config.ts",
+		"build": "tsc -b && vite build && vite build -c vite.status.config.ts && vite build -c vite.export.config.ts",
 		"preview": "vite preview",
 		"lint": "eslint . && tsc -b --noEmit",
 		"test": "vitest run",
@@ -17,7 +17,10 @@
 		"ui:sync": "node scripts/ui-sync.mjs",
 		"check:bundle": "node scripts/check-bundle.mjs",
 		"size": "size-limit",
-		"test:e2e": "npm run build && node e2e/prepare.mjs && playwright test"
+		"test:e2e": "npm run build && node e2e/prepare.mjs && playwright test",
+		"publish:site": "node scripts/publish.mjs",
+		"test:published": "playwright test -c playwright.published.config.ts",
+		"test:published:fixture": "playwright test -c playwright.fixture.config.ts"
 	},
 	"engines": {
 		"node": ">=22.12.0"

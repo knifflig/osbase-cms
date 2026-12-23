@@ -106,6 +106,17 @@ describe('history mode', () => {
 		}
 		expect(router.location().path).toBe('/en');
 	});
+	it("leaves the links inside a part marked data-router-ignore to the browser (a published page's snapshot while it is shown)", () => {
+		const router = createRouter(window);
+		stop = router.start();
+		const snapshot = document.createElement('div');
+		snapshot.setAttribute('data-router-ignore', '');
+		document.body.append(snapshot);
+		const a = link('/en/journal');
+		snapshot.append(a);
+		expect(click(a.firstElementChild as Element).defaultPrevented).toBe(false);
+		expect(router.location().path).toBe('/en');
+	});
 	it('restores the scroll position of an entry on back, and starts a new one at the top or its anchor', async () => {
 		const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
 		const router = createRouter(window);

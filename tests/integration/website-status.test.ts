@@ -15,6 +15,7 @@ import { SETUP_SQL } from '../../src/core/sql/bundle';
 import { checksumUrl, zipUrl } from '../../src/core/website/release';
 import { fromBase64url } from '../../src/core/website/url';
 import { LOOKUP_FAILED, WebsitePreview } from '../../src/features/website/preview';
+import { autosetup } from '../../src/features/structure/manage';
 import { REQUIRED_API } from '../../src/features/website/setup-steps';
 import { FindingsModal } from '../../src/features/check/findings-modal';
 import type OsbaseCmsPlugin from '../../src/main';
@@ -32,6 +33,7 @@ beforeEach(() => {
 afterEach(() => {
 	fs.rmSync(tmp, { recursive: true, force: true });
 	vi.useRealTimers();
+	vi.unstubAllGlobals();
 });
 
 const ROWS = [
@@ -196,7 +198,7 @@ describe('the setup helper', () => {
 		await click(view, 'Open SupaBase Jump settings');
 		expect(tabs).toEqual(['open', 'supabase-jump']);
 		const steps: Array<[Record<string, unknown>, string]> = [
-			[{ supabaseUrl: 'https://abc.supabase.co' }, "Add your project's publishable key"],
+			[{ supabaseUrl: 'https://abc.supabase.co' }, "Add your project's Anon key"],
 			[{ supabaseUrl: 'https://abc.supabase.co', supabaseAnonKey: 'k' }, 'so this vault gets its vault ID'],
 			[{ supabaseUrl: 'https://abc.supabase.co', supabaseAnonKey: 'k', vaultId: 'Crumb & Co', syncConfigFolder: false }, 'turn on Sync settings, themes and plugins'],
 			[{ supabaseUrl: 'https://abc.supabase.co', supabaseAnonKey: 'k', vaultId: 'Crumb & Co' }, 'Sign in to SupaBase Jump.'],
@@ -218,10 +220,21 @@ describe('the setup helper', () => {
 		await click(view, 'Check again');
 		// one sentence for a database never set up and one set up before cms_shell (version 4)
 		expect(currentStep(view)).toContain("Set up the database Run the setup SQL in your project's SQL editor: it sets up your database or brings it up to date.");
+		// Copy copies, and says where to paste it
+		const copied: string[] = [];
+		vi.stubGlobal('navigator', { clipboard: { writeText: async (t: string) => void copied.push(t) } });
+		const modals = Modal.opened.length;
+		await click(view, 'Copy setup SQL');
+		expect(copied).toEqual([SETUP_SQL]);
+		expect(Notice.shown.at(-1)).toBe('Copied the setup SQL. Paste it into a new query in the SQL editor of your Supabase project and run it.');
+		expect(Modal.opened).toHaveLength(modals);
+		// a clipboard that refuses: the box with the SQL to copy by hand
+		vi.stubGlobal('navigator', { clipboard: { writeText: async () => Promise.reject(new Error('NotAllowedError')) } });
 		await click(view, 'Copy setup SQL');
 		const setupModal = Modal.opened.at(-1) as unknown as CopyModal;
 		expect(setupModal).toBeInstanceOf(CopyModal);
 		expect(setupModal.text).toBe(SETUP_SQL);
+		vi.stubGlobal('navigator', { clipboard: { writeText: async (t: string) => void copied.push(t) } });
 		j.state.shell = { data: { ...SHELL, api_version: '0.1' }, error: null };
 		await click(view, 'Check again');
 		expect(currentStep(view)).toContain('set up for an older version of osBase CMS');
@@ -237,13 +250,15 @@ describe('the setup helper', () => {
 		await click(view, 'Try again');
 		expect(currentStep(view)).toContain('Run the registration SQL');
 		await click(view, 'Copy registration SQL');
-		expect((Modal.opened.at(-1) as unknown as CopyModal).text).toBe("select cms.register_site('Crumb & Co');\n");
+		expect(copied.at(-1)).toBe("select cms.register_site('Crumb & Co');\n");
+		expect(Notice.shown.at(-1)).toBe('Copied the registration SQL. Paste it into a new query in the SQL editor of your Supabase project and run it.');
+		// no home page in the database, and the vault's is a draft (a page without draft is one)
 		j.state.shell = { data: { ...SHELL, sites: [{ main: true, home_path: null }] }, error: null };
 		await click(view, 'Check again');
-		expect(currentStep(view)).toContain('Your website needs a home page.');
+		expect(currentStep(view)).toContain("Your home page is a draft, so your website can't show it yet. Publish it (untick draft in its properties)");
 		expect(text(view)).toContain('4 of 5 done');
-		await click(view, 'Run Autosetup');
-		expect(Notice.shown.at(-1)).toMatch(/^(Created|Everything is set up)/);
+		await click(view, 'Publish home page');
+		expect(app.metadataCache.getFileCache(home)?.frontmatter?.['draft']).toBe(false);
 
 		// every step done: the website loads by itself, at the note's page
 		j.state.shell = { data: SHELL, error: null };
@@ -257,6 +272,69 @@ describe('the setup helper', () => {
 		expect(logged.map((r) => r.props['step'])).toContain('database');
 		expect(JSON.stringify(logged)).not.toContain('abc.supabase.co');
 		expect((await fileLog()).some((r) => r.message === 'The website is set up.')).toBe(true);
+		await plugin.website.stop();
+	});
+
+	test('no home page, and a Home page setting Autosetup creates no page for (empty, or another note): the helper points to the setting', async ({ app, plugin }) => {
+		fakeServer(plugin);
+		const tabs = settingsWindow(app);
+		const j = jump();
+		j.state.shell = { data: { ...SHELL, sites: [{ main: true, home_path: null }] }, error: null };
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		for (const home of ['', 'pages/start.md']) {
+			plugin.settings.site.languages[0]!.home = home;
+			// Autosetup would create nothing for it
+			await autosetup(plugin);
+			expect(app.vault.getFileByPath('pages/home.md')).toBeNull();
+			expect(app.vault.getFileByPath('pages/start.md')).toBeNull();
+			const view = await openPreview(app, null);
+			expect(currentStep(view)).toContain('Your website needs a home page, and the Home page setting names no note in your vault. Choose your home page in the CMS settings: Website, then Home page.');
+			expect(button(view, 'Run Autosetup')).toBeNull();
+			expect(button(view, 'Open CMS settings')?.cls).toBe(CTA);
+			tabs.length = 0;
+			await click(view, 'Open CMS settings');
+			expect(tabs).toEqual(['open', MANIFEST.id]);
+			view.leaf.detach();
+		}
+		await plugin.website.stop();
+	});
+
+	test("no home page: Autosetup creates one as a draft, and the helper then asks to publish it, not to run Autosetup again", async ({ app, plugin }) => {
+		fakeServer(plugin);
+		const j = jump();
+		j.state.shell = { data: { ...SHELL, sites: [{ main: true, home_path: null }] }, error: null };
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		const view = await openPreview(app, null);
+		expect(currentStep(view)).toContain('Your website needs a home page. Autosetup creates it');
+		await click(view, 'Run Autosetup');
+		expect(Notice.shown.at(-1)).toMatch(/^Created .*pages\/home\.md/);
+		const home = app.vault.getFileByPath('pages/home.md')!;
+		expect(app.metadataCache.getFileCache(home)?.frontmatter?.['draft']).toBe(true);
+		// Run Autosetup again would only say "Everything is set up": the step says to publish the page
+		expect(currentStep(view)).toContain("Your home page is a draft, so your website can't show it yet. Publish it (untick draft in its properties), then give SupaBase Jump a moment to sync.");
+		expect(button(view, 'Run Autosetup')).toBeNull();
+		expect(button(view, 'Publish home page')?.cls).toBe(CTA);
+		await click(view, 'Open home page');
+		expect(app.workspace.opened.at(-1)).toBe('pages/home.md');
+		// in a new tab: the setup helper stays
+		expect(app.workspace.made.at(-1)).toBe('tab');
+		// as in Obsidian, the metadataCache reads the note again only after processFrontMatter has returned:
+		// the check after Publish home page waits for it
+		app.metadataCache.lag = true;
+		await click(view, 'Publish home page');
+		expect(app.metadataCache.getFileCache(home)?.frontmatter?.['draft']).toBe(true);
+		app.metadataCache.index();
+		await settle();
+		expect(app.metadataCache.getFileCache(home)?.frontmatter?.['draft']).toBe(false);
+		expect(app.metadataCache.listeners('changed')).toBe(0);
+		expect(Notice.shown.at(-1)).toBe('Published your home page pages/home.md. Give SupaBase Jump a moment to sync it.');
+		// published in the vault, not in the database yet: wait for the sync
+		expect(currentStep(view)).toContain("Your home page hasn't reached your website yet. Give SupaBase Jump a moment to sync.");
+		expect(button(view, 'Open home page')).not.toBeNull();
+		// synced: the website loads
+		j.state.shell = { data: SHELL, error: null };
+		await click(view, 'Check again');
+		expect(frame(view)).not.toBeNull();
 		await plugin.website.stop();
 	});
 
@@ -420,7 +498,7 @@ describe('not on the website', () => {
 			['content/recipes/bread.md', {}, "This note's folder isn't a content base or collection yet", 'Open CMS settings'],
 			['collections/tools/oven.md', {}, 'The entries of this collection have no page of their own.', 'Open CMS settings'],
 			['collections/media/photo.md', {}, 'The entries of this collection have no page of their own.', null],
-			['pages/about.md', {}, "This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only editors see it.", 'Check again'],
+			['pages/about.md', {}, "This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only you and the people you share it with see it.", 'Check again'],
 			['pages/later.md', { draft: false, date: '2999-01-05' }, `SupaBase Jump may still be syncing it. Visitors see it from ${formatDay('2999-01-05')}.`, 'Check again'],
 			['pages/gone.md', { draft: false, expires: '2001-01-05 10:00' }, `SupaBase Jump may still be syncing it. Visitors stopped seeing it on ${formatDay('2001-01-05 10:00')}.`, 'Check again'],
 			['content/posts/undated.md', {}, 'Something in this note keeps it off the website.', 'Show issues'],
@@ -494,7 +572,7 @@ describe('the status pages stay right when things go wrong', () => {
 		expect(frame(view)?.src).toMatch(/#\/en\/about&cms=/);
 		await view.follow((await app.note('pages/new.md', { draft: true })).path);
 		expect(frame(view)?.isShown()).toBe(false);
-		expect(text(view)).toContain("This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only editors see it.");
+		expect(text(view)).toContain("This note hasn't reached the website yet. SupaBase Jump may still be syncing it. It's a draft, so only you and the people you share it with see it.");
 		expect(button(view, 'Check again')?.cls).toBe(CTA);
 		expect(button(view, 'Show the draft')).toBeNull();
 		// synced meanwhile

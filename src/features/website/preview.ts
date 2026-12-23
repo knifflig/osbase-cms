@@ -202,7 +202,7 @@ export class WebsitePreview {
 	async config(): Promise<AppConfig> {
 		const jump = getJumpStatus(this.plugin.app);
 		if (jump.supabaseUrl === null) throw new WebsiteSetupError('supabase', 'Supabase URL');
-		if (jump.anonKey === null) throw new WebsiteSetupError('supabase', 'publishable key');
+		if (jump.anonKey === null) throw new WebsiteSetupError('supabase', 'Anon key');
 		if (jump.vaultId === null) throw new WebsiteSetupError('supabase', 'vault ID');
 		const token = await jumpAccessToken(this.plugin.app);
 		const site = await this.siteKeys.key(jump.vaultId);

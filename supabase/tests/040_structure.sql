@@ -358,8 +358,8 @@ select results_eq($$select path from cms_entries where title in ('Part 1', 'Tips
   'Multipage content off: notes in post folders are single posts');
 select is((select count(*)::int from cms.issues where code = 'missing-start-page'), 0, 'Multipage content off: no missing start page');
 select set_eq($$select path, message from cms.issues where code = 'multipage-off'$$,
-  $$values ('content/posts/Basics/Part 1.md', 'next needs the feature Multipage content (Settings → Features); it is ignored.'),
-           ('pages/Guide/Install.md', 'next needs the feature Multipage content (Settings → Features); it is ignored.')$$,
+  $$values ('content/posts/Basics/Part 1.md', 'next needs the feature Multipage content (Settings → Other features); it is ignored.'),
+           ('pages/Guide/Install.md', 'next needs the feature Multipage content (Settings → Other features); it is ignored.')$$,
   'Multipage content off: next, prev and same give multipage-off');
 select is((select prev_id from cms.entries where title = 'Configure'), null, 'Multipage content off: no implied prev');
 

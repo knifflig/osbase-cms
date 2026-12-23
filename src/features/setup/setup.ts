@@ -3,13 +3,14 @@
  * report a user sends when something goes wrong.
  */
 import { type App, Notice } from 'obsidian';
+import { writeClipboard } from '../../adapters/clipboard';
 import { pluginState, setPropertyTypes } from '../../adapters/internals';
 import { getJumpStatus, JUMP_ID } from '../../adapters/jump';
 import { InternalApiError } from '../../core/errors';
 import { PROPERTIES } from '../../core/schema/properties';
 import type { CmsSettings } from '../../core/settings/types';
 import { logger } from '../../log/logger';
-import type { FileRecord } from '../../log/record';
+import { errorData, type FileRecord } from '../../log/record';
 import type OsbaseCmsPlugin from '../../main';
 import { showToCopy } from '../../ui/modals/copy';
 
@@ -19,6 +20,23 @@ const log = logger('setup');
 export function showSql(app: App, sql: string, what: string): void {
 	showToCopy(app, `${what.charAt(0).toUpperCase()}${what.slice(1)}`, sql, 'paste it into a new query in the SQL editor of your Supabase project and run it.');
 	log.info('Showed the {what}.', { what });
+}
+
+/**
+ * Copies SQL to the clipboard and says where to paste it (the setup helper's Copy buttons). A
+ * clipboard that refuses is no failure: the SQL is shown in the box to copy by hand instead (logged
+ * at warning).
+ */
+export async function copySql(app: App, sql: string, what: string): Promise<void> {
+	try {
+		await writeClipboard(sql, what);
+	} catch (e) {
+		log.warning('Could not copy the {what}; showing it to copy by hand.', { what, error: errorData(e) });
+		showSql(app, sql, what);
+		return;
+	}
+	new Notice(`Copied the ${what}. Paste it into a new query in the SQL editor of your Supabase project and run it.`);
+	log.info('Copied the {what}.', { what });
 }
 
 /** The built-in properties and every property the settings register, with their Obsidian types. */

@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { cmsPath } from '@/boot/start';
 import { cms, type Cms } from '@/cms/client';
 import { readerToken } from '@/cms/rest';
+import { copyOf } from './copies';
 import { createSigner, type Signable, type Signer } from './sign';
 
 let current: { signer: Signer; supabaseUrl: string } | undefined;
@@ -11,7 +12,7 @@ let current: { signer: Signer; supabaseUrl: string } | undefined;
 export function signer(): Signer {
 	const { config } = cms();
 	if (current?.supabaseUrl !== config.supabaseUrl) {
-		current = { supabaseUrl: config.supabaseUrl, signer: createSigner({ supabaseUrl: config.supabaseUrl, key: config.key, token: () => readerToken(config) }) };
+		current = { supabaseUrl: config.supabaseUrl, signer: createSigner({ supabaseUrl: config.supabaseUrl, key: config.key, token: () => readerToken(config), copy: copyOf }) };
 	}
 	return current.signer;
 }
@@ -24,6 +25,7 @@ export function clearSignedMedia(): void {
 /**
  * The URL of a CMS file: undefined while it is being signed, null when it cannot be loaded. Every
  * component that asks in one commit shares one request (effects run together, the signer batches them).
+ * A published copy (src/media/copies.ts) is there at once, also in the publisher's render.
  */
 export function useMediaUrl(row: Signable | undefined | null): string | null | undefined {
 	const s = signer();
@@ -31,8 +33,8 @@ export function useMediaUrl(row: Signable | undefined | null): string | null | u
 	useEffect(() => s.request([row]), [s, row]);
 	return useSyncExternalStore(
 		s.subscribe,
-		() => (key ? s.get(key) : null),
-		() => undefined,
+		() => (key ? (s.get(key) ?? s.copyOf(row)) : null),
+		() => s.copyOf(row),
 	);
 }
 

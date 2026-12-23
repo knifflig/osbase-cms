@@ -19,6 +19,21 @@ function storage() {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe('media signing', () => {
+	it('never signs a file that has a published copy, and is idle only once nothing waits to be signed', async () => {
+		const { calls, fetch } = storage();
+		const copy = (r: { key: string }) => (r.key.endsWith('a.jpg') ? 'media/abc.jpg' : undefined);
+		const signer = createSigner({ supabaseUrl: 'https://cms.example', key: 'k', fetch, copy });
+		expect(signer.copyOf(row('a.jpg'))).toBe('media/abc.jpg');
+		expect(signer.copyOf(null)).toBeUndefined();
+		expect(signer.idle()).toBe(true);
+		signer.request([row('a.jpg'), row('b.jpg')]);
+		expect(signer.get('u/site/a.jpg')).toBe('media/abc.jpg');
+		expect(signer.idle()).toBe(false);
+		await tick();
+		expect(calls[0]?.body.paths).toEqual(['u/site/b.jpg']);
+		await vi.waitFor(() => expect(signer.idle()).toBe(true));
+	});
+
 	it('reads the bucket and path from cms_media.download', () => {
 		expect(storageObject(row('a.jpg'))).toEqual({ bucket: 'vault-attachments', path: 'u/site/a.jpg', public: false });
 		expect(storageObject(row('a.jpg', 'pub', 'public'))?.public).toBe(true);
