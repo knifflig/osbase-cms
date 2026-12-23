@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<!-- where the site lives: "/" on the plugin's local server; a host's base path at export -->
+		<base href="/osbase-cms/" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light dark" />
+		<!-- no Referer on any request: nothing needs it (Supabase checks Origin; sign-in sends redirectTo
+		     itself), and an address can hold a share token or a sign-in code -->
+		<meta name="referrer" content="no-referrer" />
+		<title>Website</title><noscript><meta http-equiv="refresh" content="0; url=/osbase-cms/en" /></noscript><meta name="robots" content="noindex" />
+		<!-- cms:site-head: the export writes the site-level tags here (title, description, Open Graph) -->
+		<script>(function(){function e(e){return`sb-${new URL(e).origin}-auth-token`}function t(t,n,r=Date.now()){let i;try{i=JSON.parse(n().getItem(e(t))??`null`)}catch{i=null}let a=i?.access_token,o=Number(i?.expires_at)*1e3;return typeof a==`string`&&o>r+3e4?a:null}var n=e=>({status:0,body:String(e)});function r(e,t,r,i,a=fetch){return a(`${e.supabaseUrl.replace(/\/$/,``)}/rest/v1/rpc/${t}`,{method:`POST`,headers:{apikey:e.key,Authorization:`Bearer ${i??e.key}`,"Content-Type":`application/json`},body:JSON.stringify(r)}).then(e=>e.json().catch(()=>null).then(t=>({status:e.status,body:t})),n)}function i(e){try{return decodeURIComponent(e)}catch{return e}}function a(e,t,n){let r=e.pathname;if(n)r=/^#(\/[^?#]*)/.exec(e.hash)?.[1]??``;else{let e=new URL(t).pathname;r=r.startsWith(e)?r.slice(e.length):`${r}/`===e?``:r}return`/${i(r).replace(/^\/+|\/+$/g,``)}`}function o(e,t){let n=t.getElementById(`cms-theme`)??Object.assign(t.createElement(`style`),{id:`cms-theme`});n.textContent!==e&&(n.textContent=e),t.head.lastElementChild!==n&&t.head.append(n)}function s(e){let t=atob(e.replace(/-/g,`+`).replace(/_/g,`/`));return new TextDecoder().decode(Uint8Array.from(t,e=>e.charCodeAt(0)))}function c(e){let t=/[#&]cms=([\w-]+)/.exec(e);if(!t)return null;let n=e.replace(t[0],``).replace(/^#?&?/,``);return{config:JSON.parse(s(t[1])),hash:n?`#${n}`:``}}var l=e=>/^(blob:|about:|https?:(127\.0\.0\.1|localhost))$/.test(e.protocol+e.hostname);async function u(e,t=fetch){let n=e.location,r=c(n.hash);if(r&&(e.history.replaceState(e.history.state,``,n.href.replace(/#.*$/,``)+r.hash),l(n)))return r.config;let i=await t(new URL(`config.json`,e.document.baseURI),{cache:`no-cache`});if(!i.ok)throw Error(`config.json: HTTP ${i.status}`);return i.json()}function d(e,t){t.head.append(Object.assign(t.createElement(`link`),{rel:`preconnect`,href:new URL(e).origin,crossOrigin:``}))}window.__cms=function(e,i=fetch){let s=e.document,c=u(e,i),l=c.then(n=>(d(n.supabaseUrl,s),f.path=a(e.location,s.baseURI,n.router===`hash`),{raw:n,token:n.accessToken??t(n.supabaseUrl,()=>e.localStorage)})),f={config:c,path:``,shell:l.then(({raw:e,token:t})=>r(e,`cms_shell`,{p_site:e.site},t,i),n),resolve:l.then(({raw:e,token:t})=>r(e,`cms_resolve`,{p_site:e.site,p_path:f.path},t,i),n)};return f.shell.then(e=>{let t=e.body?.theme_css;e.status===200&&typeof t==`string`&&o(t,s)}),c.catch(()=>void 0),f}(window)})();</script>
+		<style>:root{--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light dark}@media (prefers-color-scheme:dark){:root{--lightningcss-light: ;--lightningcss-dark:initial}}body{background:var(--background,var(--lightningcss-light,#fff)var(--lightningcss-dark,#0f0f0f));color:var(--foreground,var(--lightningcss-light,#171717)var(--lightningcss-dark,#f0f0f0));margin:0}.boot-bar{height:var(--header-height,4rem);border-bottom:1px solid var(--border,var(--lightningcss-light,#e2e2e2)var(--lightningcss-dark,#333))}.boot-line{margin:var(--space-title,1.5rem) clamp(1rem, .4rem + 2.7vw, 3rem) 0;border-radius:var(--radius,.375rem);background:var(--muted,var(--lightningcss-light,#f5f5f5)var(--lightningcss-dark,#1c1c1c));max-width:40rem;height:2.5rem}</style>
+		<script type="module" crossorigin src="./assets/index-DouYqZwV.js"></script>
+		<link rel="stylesheet" crossorigin href="./assets/index-DDWxwZA5.css">
+		<link rel="preload" as="font" type="font/woff2" crossorigin="" href="./assets/schibsted-grotesk-latin-wght-normal-Bb8VGrTG.woff2">
+	</head>
+	<body>
+		<div id="root"><div class="boot-bar"></div><div class="boot-line"></div></div>
+	</body>
+</html>

@@ -1,0 +1,2 @@
+import{K as e,q as t}from"./index-DouYqZwV.js";var n=t();function r(e){return e?.kind===`entry`&&e.shared===!0?`shared`:null}function i({page:t}){let i=e(`Preview`),a=r(t);return a?n.jsx(`p`,{"data-preview":a,className:`border-b bg-muted px-4 py-2 text-center text-sm`,children:i(a)}):null}export{i as default,r as previewOf};
+//# sourceMappingURL=preview-banner-hZW13E9w.js.map

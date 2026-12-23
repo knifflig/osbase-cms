@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://knifflig.github.io/osbase-cms/sitemap.xml

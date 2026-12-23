@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>osBase CMS</title><link>https://knifflig.github.io/osbase-cms/en</link><description>Write in Obsidian. Publish on your site. osBase CMS publishes your notes as pages and posts from your own Supabase project.</description><language>en</language><lastBuildDate>Mon, 21 Dec 2026 03:15:37 +0000</lastBuildDate>
+<item><title>Introducing osBase CMS</title><link>https://knifflig.github.io/osbase-cms/en/updates/introducing-osbase-cms</link><guid isPermaLink="true">https://knifflig.github.io/osbase-cms/en/updates/introducing-osbase-cms</guid><pubDate>Sun, 20 Dec 2026 00:00:00 +0000</pubDate><description>osBase CMS 1.0 is out. Write your website in Obsidian and keep its content in your own Supabase project.</description></item>
+</channel></rss>
