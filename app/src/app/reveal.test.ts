@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { settled, showSnapshot, swap, waitForPage, WAIT_MS } from './reveal';
+import { GIVE_UP_MS, settled, showSnapshot, swap, waitForPage, WAIT_MS } from './reveal';
 import type { Router } from '@/router/router';
 
 vi.mock('@/views/data', () => ({ reading: () => false }));
@@ -67,7 +67,7 @@ describe('the waiting state of a published page', () => {
 	});
 
 	it(`shows the snapshot when the page has not settled within ${WAIT_MS} ms, and the render once it has`, async () => {
-		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
 		const { app, snapshot } = page();
 		const inline = vi.fn();
 		window.__cmsShowSnapshot = inline;
@@ -91,5 +91,42 @@ describe('the waiting state of a published page', () => {
 		await new Promise((r) => setTimeout(r, 10));
 		expect(inline).not.toHaveBeenCalled();
 		expect(snapshot.isConnected).toBe(false);
+	});
+
+	it(`counts the ${WAIT_MS} ms from the start of the page load (as the inline script does)`, async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+		const { app, snapshot } = page();
+		const inline = vi.fn();
+		window.__cmsShowSnapshot = inline;
+		vi.advanceTimersByTime(2500);
+		void waitForPage(window, snapshot, app, router(), new Promise(() => undefined), () => false);
+		vi.advanceTimersByTime(600);
+		expect(inline).toHaveBeenCalledWith('the page did not settle within 3 s');
+	});
+
+	it(`shows the render as it is when the page has not settled ${GIVE_UP_MS} ms after it was shown`, async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'requestAnimationFrame'] });
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const { app, snapshot } = page();
+		window.__cmsShowSnapshot = vi.fn();
+		// an image that never comes
+		app.insertAdjacentHTML('beforeend', '<span data-media-pending=""></span>');
+		const done = waitForPage(window, snapshot, app, router(), Promise.resolve(), () => false);
+		await vi.advanceTimersByTimeAsync(GIVE_UP_MS + 500);
+		await done;
+		expect(document.getElementById('root')).toBe(app);
+		expect(snapshot.isConnected).toBe(false);
+		expect(warn).toHaveBeenCalledWith(`osBase CMS: the page did not settle within ${GIVE_UP_MS / 1000} s: showing it as it is`);
+	});
+
+	it('waits for the mark of a lazy chunk that is still loading', async () => {
+		const { app } = page();
+		app.insertAdjacentHTML('beforeend', '<span hidden data-chunk-pending=""></span>');
+		const done = vi.fn();
+		void settled(window, app, { reading: () => false, signing: () => false }).then(done);
+		await new Promise((r) => setTimeout(r, 100));
+		expect(done).not.toHaveBeenCalled();
+		app.querySelector('[data-chunk-pending]')?.remove();
+		await vi.waitFor(() => expect(done).toHaveBeenCalledWith(true));
 	});
 });

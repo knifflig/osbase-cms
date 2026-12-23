@@ -22,6 +22,15 @@ function Lines({ n = 6, className }: { n?: number; className?: string }) {
 	);
 }
 
+/**
+ * The fallback of a lazy chunk that draws nothing while it loads (a banner, a message, the logo): an
+ * empty mark, so that a published page does not take its render as settled before the chunk is in
+ * (src/app/reveal.ts), and no frame after the reveal fills an empty slot.
+ */
+export function ChunkPending() {
+	return <span hidden data-chunk-pending="" />;
+}
+
 /** A body's lines, for a part of a view that waits for a read of its own. */
 export function BodySkeleton() {
 	return (

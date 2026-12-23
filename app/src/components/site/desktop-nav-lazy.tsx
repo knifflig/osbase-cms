@@ -61,8 +61,17 @@ export function DesktopNavLazy(props: Props) {
 		return () => win.clearTimeout(id);
 	}, [load]);
 	const fallback = <StaticNav {...props} onIntent={() => setLoad(true)} />;
+	// while the full menu's chunk loads, the static one is marked as pending (display: contents, so it is
+	// laid out as without the mark): a published page shows once the full menu has taken over
+	// (src/app/reveal.ts), so the swap never happens after the reveal
 	return load ? (
-		<Suspense fallback={fallback}>
+		<Suspense
+			fallback={
+				<div data-chunk-pending="" className="contents">
+					{fallback}
+				</div>
+			}
+		>
 			<DesktopNav {...props} />
 		</Suspense>
 	) : (

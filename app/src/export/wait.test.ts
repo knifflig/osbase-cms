@@ -4,10 +4,8 @@ import { WAIT } from './files';
 
 const script = /<script>([\s\S]*)<\/script>/.exec(WAIT)?.[1] ?? '';
 const html = document.documentElement;
-const answer = (status: number) => Promise.resolve({ status, body: null });
 
-function run(shell: Promise<unknown>, resolve: Promise<unknown>) {
-	window.__cms = { config: Promise.resolve({}), path: '/en', shell: shell as never, resolve: resolve as never };
+function run() {
 	new Function(script)();
 }
 
@@ -15,50 +13,53 @@ afterEach(() => {
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 	html.removeAttribute('data-cms-wait');
-	delete window.__cms;
 	delete window.__cmsShowSnapshot;
-	document.getElementById('cms-app')?.remove();
 });
 
 describe("a published page's inline script", () => {
-	it('hides the snapshot at once and keeps it hidden while the CMS answers in time', async () => {
-		vi.useFakeTimers();
+	it('hides the snapshot at once and shows it 3 s after the page load began, once, with a warning', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-		document.body.insertAdjacentHTML('beforeend', '<div id="cms-app"></div>');
-		run(answer(200), answer(200));
+		run();
 		expect(html.hasAttribute('data-cms-wait')).toBe(true);
-		await vi.advanceTimersByTimeAsync(11_000);
-		expect(html.hasAttribute('data-cms-wait')).toBe(true);
-		expect(warn).not.toHaveBeenCalled();
-	});
-
-	it('shows the snapshot after 3 s without an answer, once, with a warning', async () => {
-		vi.useFakeTimers();
-		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-		run(new Promise(() => undefined), new Promise(() => undefined));
 		await vi.advanceTimersByTimeAsync(2900);
 		expect(html.hasAttribute('data-cms-wait')).toBe(true);
 		await vi.advanceTimersByTimeAsync(200);
 		expect(html.hasAttribute('data-cms-wait')).toBe(false);
+		window.__cmsShowSnapshot?.('again');
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(warn).toHaveBeenCalledTimes(1);
-		expect(warn).toHaveBeenCalledWith('osBase CMS: no answer from the CMS within 3 s: showing the page as published');
+		expect(warn).toHaveBeenCalledWith('osBase CMS: the page did not settle within 3 s: showing the page as published');
 	});
 
-	it('shows the snapshot at once when the CMS answers with an error', async () => {
+	it('counts the 3 s from the start of the page load, not from when it runs', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
 		vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-		run(answer(200), answer(503));
-		await Promise.resolve();
-		await Promise.resolve();
+		await vi.advanceTimersByTimeAsync(2000);
+		run();
+		await vi.advanceTimersByTimeAsync(1100);
 		expect(html.hasAttribute('data-cms-wait')).toBe(false);
 	});
 
-	it('shows the snapshot when the app has not started within 10 s', async () => {
-		vi.useFakeTimers();
-		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-		run(answer(200), answer(200));
-		await vi.advanceTimersByTimeAsync(10_000);
+	it('shows the snapshot whatever held the app back: also when the CMS answered (a script that did not load)', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+		vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		window.__cms = { config: Promise.resolve({}), path: '/en', shell: Promise.resolve({ status: 200 }) as never, resolve: Promise.resolve({ status: 200 }) as never };
+		document.body.insertAdjacentHTML('beforeend', '<div id="cms-app"></div>');
+		run();
+		await vi.advanceTimersByTimeAsync(3100);
 		expect(html.hasAttribute('data-cms-wait')).toBe(false);
-		expect(warn).toHaveBeenCalledWith('osBase CMS: the app did not start within 10 s: showing the page as published');
+		delete window.__cms;
+		document.getElementById('cms-app')?.remove();
+	});
+
+	it('leaves a page alone that the app has shown in time', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		run();
+		// the app's swap (src/app/reveal.ts)
+		html.removeAttribute('data-cms-wait');
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(warn).not.toHaveBeenCalled();
 	});
 });

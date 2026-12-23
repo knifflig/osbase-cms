@@ -27,14 +27,34 @@ export function siteUrlOf(url: string | null | undefined): string {
 /**
  * The file of a CMS address: `/` → `index.html`, `/en/docs` → `en/docs.html` (the host serves it for
  * `/en/docs` with status 200). Segments are written as they are (the CMS's slugs are file-safe); an address
- * that could leave the folder is refused.
+ * that could leave the folder is refused, and so is one whose file the site needs for something else:
+ * `/404` (the not-found page), `/index` and any `…/index` (the file of `/` or of a folder's address).
  */
 export function fileOf(path: string): string {
 	const clean = path.replace(/^\/+|\/+$/g, '');
 	if (!clean) return 'index.html';
 	const segments = clean.split('/');
 	if (segments.some((s) => !s || s === '.' || s === '..' || /[\\\0]/.test(s))) throw new Error(`Not a publishable address: ${path}`);
+	if (clean === '404') throw new Error(`Not a publishable address: ${path} would be the site's not-found page (404.html): give the note another slug`);
+	if (segments.at(-1) === 'index') {
+		const of = `/${segments.slice(0, -1).join('/')}`;
+		throw new Error(`Not a publishable address: ${path} would be ${clean}.html, the file of ${of}: give the note another slug`);
+	}
 	return `${clean}.html`;
+}
+
+/**
+ * Keeps which address each file of a published site is for: `claim(file, path)` refuses a file that an
+ * earlier address has already (`/en` and `/en/`, a page and its folder index), naming both.
+ */
+export function fileClaims(): (file: string, path: string) => string {
+	const owners = new Map<string, string>();
+	return (file, path) => {
+		const owner = owners.get(file);
+		if (owner !== undefined && owner !== path) throw new Error(`${path} and ${owner} would both be published as ${file}: give one of the notes another slug`);
+		owners.set(file, path);
+		return file;
+	};
 }
 
 /**
@@ -52,6 +72,13 @@ export function copyName(key: string, version: string | null | undefined): strin
 	return `media/${createHash('sha256').update(`${key}\n${version ?? ''}`).digest('hex').slice(0, 20)}.${ext}`;
 }
 
+/**
+ * The stand-in for an SVG file in a snapshot (`cms-svg:<hash>`), which the publisher replaces with the
+ * file as a data: URL. SVGs are never copied next to the pages: a file on the site's own origin runs its
+ * scripts there when opened, a data: URL never does (as in the app, src/media/sign.ts).
+ */
+export const svgToken = (key: string, version: string | null | undefined): string => `cms-svg:${createHash('sha256').update(`${key}\n${version ?? ''}`).digest('hex').slice(0, 20)}`;
+
 const escapeAttr = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 /** JSON inside <script>: `<` escaped, so no `</script>` can end it. */
 export const scriptJson = (data: unknown) => JSON.stringify(data).replace(/</g, '\\u003c');
@@ -67,14 +94,16 @@ export function withBase(html: string, base: string): string {
  * requests, window.__cms). Before the first paint it marks the page as waiting, which takes the snapshot
  * (#root) out of the page (display: none: nothing of it is laid out, and its lazy images do not load and
  * take no bandwidth from the app's own files); the page's background already has the theme's colours.
- * The app lays out its own render in a hidden container (src/main.tsx). It shows the
- * snapshot, once and with a warning, only when the CMS answers with an error, gives no answer within 3 s,
- * or the app has not started within 10 s; the app takes over from there (src/app/reveal.ts). Readers
- * without JavaScript never run it and see the snapshot.
+ * The app lays out its own render in a hidden container (src/main.tsx) and shows it in the snapshot's
+ * place once it has settled (src/app/reveal.ts). The script's one deadline is the app's: 3 s after the
+ * page load began (WAIT_MS) the snapshot shows, once and with a warning, unless the app's render has
+ * taken its place, whatever held it back (no answer from the CMS, a script that did not load or failed,
+ * a page still loading). The app shows it sooner itself when it cannot start (window.__cmsShowSnapshot).
+ * Readers without JavaScript never run it and see the snapshot.
  */
 export const WAIT = [
 	'<style>[data-cms-wait] #root{display:none}</style>',
-	'<script>!function(w,h){h.setAttribute("data-cms-wait","");var b=w.__cms,ok,s=w.__cmsShowSnapshot=function(m){h.hasAttribute("data-cms-wait")&&(h.removeAttribute("data-cms-wait"),console.warn("osBase CMS: "+m+": showing the page as published"))};b&&Promise.all([b.shell,b.resolve]).then(function(a){ok=a[0].status==200&&a[1].status==200;ok||s("the CMS answered with an error")});setTimeout(function(){ok||s("no answer from the CMS within 3 s")},3e3);setTimeout(function(){w.document.getElementById("cms-app")||s("the app did not start within 10 s")},1e4)}(window,document.documentElement)</script>',
+	'<script>!function(w,h){h.setAttribute("data-cms-wait","");var s=w.__cmsShowSnapshot=function(m){h.hasAttribute("data-cms-wait")&&(h.removeAttribute("data-cms-wait"),console.warn("osBase CMS: "+m+": showing the page as published"))};setTimeout(function(){s("the page did not settle within 3 s")},Math.max(0,3e3-w.performance.now()))}(window,document.documentElement)</script>',
 ].join('');
 
 export type Snapshot = {

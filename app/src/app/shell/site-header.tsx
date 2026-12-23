@@ -20,6 +20,7 @@ import { textDirection } from '@/i18n/direction';
 import { useRouter } from '@/router/context';
 import { ErrorBoundary } from '../error-boundary';
 import { SiteFavicon, SiteLogo, ThemeFonts } from '@/views/registry';
+import { ChunkPending } from '../skeletons';
 import { SignIn, SignInHost, signInSlot } from './sign-in';
 
 // the header's own sign-in button, against a CMS before API 2.5 (no Sign in item in the menus)
@@ -47,7 +48,7 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 					{site?.logo && (
 						// a logo that cannot load leaves its place empty, never the page
 						<ErrorBoundary fallback={() => null}>
-							<Suspense>
+							<Suspense fallback={<ChunkPending />}>
 								<SiteLogo site={site} />
 							</Suspense>
 						</ErrorBoundary>
@@ -57,14 +58,14 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 				{/* the theme's fonts from the vault, signed (only a theme that has some) */}
 				{shell.theme_css.includes('cms-media:') && (
 					<ErrorBoundary fallback={() => null}>
-						<Suspense>
+						<Suspense fallback={<ChunkPending />}>
 							<ThemeFonts css={shell.theme_css} />
 						</Suspense>
 					</ErrorBoundary>
 				)}
 				{/* always mounted: a favicon that goes away is taken out of the document again */}
 				<ErrorBoundary fallback={() => null}>
-					<Suspense>
+					<Suspense fallback={<ChunkPending />}>
 						<SiteFavicon site={site} />
 					</Suspense>
 				</ErrorBoundary>

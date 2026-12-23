@@ -24,11 +24,16 @@ afterEach(() => {
 
 type Scoped = (path: string, resolve: (path: string) => Promise<Resolved>) => Promise<Resolved | null>;
 
-async function mount(path: string, { shell = crumbShell(), routes = [] as Parameters<typeof cmsFetch>[0], extra = {} as Record<string, unknown>, scoped = undefined as Scoped | undefined } = {}) {
+type OnShown = (shown: Promise<void>) => Promise<void> | undefined;
+
+async function mount(path: string, { shell = crumbShell(), routes = [] as Parameters<typeof cmsFetch>[0], extra = {} as Record<string, unknown>, scoped = undefined as Scoped | undefined, fail = false, onShown = undefined as OnShown | undefined } = {}) {
 	vi.stubGlobal('fetch', cmsFetch(routes).fetch);
 	window.history.replaceState(null, '', path);
 	const answers = { ...(crumb.resolve as Record<string, unknown>), ...extra };
-	const request = vi.fn(async (p: string) => ok(answers[p] ?? { kind: 'not-found' }));
+	const request = vi.fn(async (p: string) => {
+		if (fail) throw new Error('the CMS is down');
+		return ok(answers[p] ?? { kind: 'not-found' });
+	});
 	const pages = createPages(config, { request, scoped });
 	const cms = initCms(config, shell, pages);
 	const router = createRouter(window);
@@ -39,7 +44,7 @@ async function mount(path: string, { shell = crumbShell(), routes = [] as Parame
 	const element = document.createElement('div');
 	document.body.append(element);
 	root = createRoot(element);
-	await act(async () => root?.render(<App cms={cms} router={router} prefetcher={prefetcher} />));
+	await act(async () => root?.render(<App cms={cms} router={router} prefetcher={prefetcher} onShown={onShown} />));
 	return { request, router, element };
 }
 
@@ -111,5 +116,34 @@ describe('the app shell', () => {
 			},
 		});
 		await vi.waitFor(() => expect(text(element.querySelector('[role=alert] p'))).toContain('redirects in a circle'));
+	});
+
+	// a published page shows the app's render once the first page is shown (src/app/reveal.ts): a page
+	// that ends in a message must report it too, or the snapshot stays while the hidden app takes clicks
+	it('reports the first page as shown when its read fails, once its message is in', async () => {
+		let shown = false;
+		const onShown: OnShown = (p) => {
+			void p.then(() => (shown = true));
+			return undefined;
+		};
+		const { element } = await mount('/en/journal', { fail: true, onShown });
+		await vi.waitFor(() => expect(element.querySelector('[role=alert]')).not.toBeNull());
+		expect(element.querySelector('[data-chunk-pending]')).toBeNull();
+		await vi.waitFor(() => expect(shown).toBe(true));
+	});
+	it('reports the first page as shown when its redirects go round in a circle', async () => {
+		let shown = false;
+		const onShown: OnShown = (p) => {
+			void p.then(() => (shown = true));
+			return undefined;
+		};
+		await mount('/en/a', {
+			extra: {
+				'/en/a': { kind: 'redirect', to_path: '/en/b', status: 301 },
+				'/en/b': { kind: 'redirect', to_path: '/en/a', status: 301 },
+			},
+			onShown,
+		});
+		await vi.waitFor(() => expect(shown).toBe(true));
 	});
 });

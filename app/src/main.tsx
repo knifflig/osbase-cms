@@ -3,7 +3,10 @@
 // that says what to do. A published page (<html data-cms-snapshot>, app/src/export) holds a snapshot of
 // itself in #root, which its inline script hid before the first paint: the app renders into a hidden
 // container in front of it and shows its render in its place once the page has settled
-// (src/app/reveal.ts); a boot failure there shows the snapshot instead.
+// (src/app/reveal.ts); a boot failure there, or a chunk of the waiting state that does not load, shows the
+// snapshot at once instead (the page's inline script's function, so that it needs nothing that failed).
+// While the snapshot is in the page its links are the browser's (data-router-ignore): a click loads the
+// published page it links to, never a page of the hidden app.
 import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { getBoot } from '@/boot/index';
@@ -16,6 +19,13 @@ import './styles.css';
 const Fatal = lazy(() => import('@/app/fatal').then((m) => ({ default: m.Fatal })));
 
 const element = document.getElementById('root');
+
+/** Shows a published page's snapshot (src/export/files.ts WAIT); without its inline script, by itself. */
+function showSnapshot(reason: string): void {
+	if (window.__cmsShowSnapshot) return window.__cmsShowSnapshot(reason);
+	document.documentElement.removeAttribute('data-cms-wait');
+}
+
 // only on a published page: the waiting state and its copies of the page's images
 const published = element && document.documentElement.hasAttribute('data-cms-snapshot') ? Promise.all([import('@/app/reveal'), import('@/media/copies'), import('@/media/signer')]) : null;
 if (element) {
@@ -26,6 +36,7 @@ if (element) {
 		target = Object.assign(document.createElement('div'), { id: 'cms-app' });
 		target.style.cssText = 'position:absolute;top:0;left:0;width:100%;visibility:hidden';
 		element.before(target);
+		element.setAttribute('data-router-ignore', '');
 	}
 	const root = createRoot(target);
 	const render = (node: ReactNode) => root.render(<StrictMode>{node}</StrictMode>);
@@ -52,6 +63,6 @@ if (element) {
 				</ErrorBoundary>,
 			);
 		},
-		(error: unknown) => (published ? void published.then(([reveal]) => reveal.showSnapshot(window, `the app could not start (${String(error)})`)) : render(fatal(error))),
+		(error: unknown) => (published ? showSnapshot(`the app could not start (${String(error)})`) : render(fatal(error))),
 	);
 }
