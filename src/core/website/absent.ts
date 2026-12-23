@@ -47,7 +47,8 @@ function dateOf(value: unknown): { text: string; ms: number } | null {
 	return Number.isNaN(ms) ? null : { text, ms };
 }
 
-function isDraft(value: unknown, area: Location['area']): boolean {
+/** Whether a note's `draft` value makes it a draft (cms.process_file's rule, in the header). */
+export function isDraft(value: unknown, area: Location['area']): boolean {
 	if (value === undefined || value === null) return area !== 'collection';
 	if (typeof value === 'boolean') return value;
 	return typeof value === 'string' && ['true', 'yes'].includes(value.trim().toLowerCase());

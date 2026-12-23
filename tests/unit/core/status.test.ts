@@ -7,7 +7,7 @@ import { locate } from '../../../src/core/location/locate';
 import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
 import { SETUP_SQL } from '../../../src/core/sql/bundle';
 import { absentReason, BLOCKING_ISSUES } from '../../../src/core/website/absent';
-import { apiVersionOf, compareVersions, customAppCheck, fixesOf, isUnreachable, SETUP_STEPS, setupProgress, shellChecks, type StepCheck, UNREACHABLE } from '../../../src/core/website/setup';
+import { apiVersionOf, compareVersions, customAppCheck, fixesOf, homeCheck, isUnreachable, SETUP_STEPS, setupProgress, shellChecks, type StepCheck, UNREACHABLE } from '../../../src/core/website/setup';
 
 describe('the setup helper: steps and the next step', () => {
 	it('runs in a fixed order', () => {
@@ -58,6 +58,9 @@ describe('the setup helper: steps and the next step', () => {
 		expect(current('database', 'unreachable')).toEqual([]);
 		expect(current('site', 'unregistered')).toEqual(['register-sql']);
 		expect(current('site', 'no-home')).toEqual(['autosetup']);
+		// Autosetup's home page is a draft: publishing it, not Autosetup again, finishes the step
+		expect(current('site', 'home-draft')).toEqual(['publish-home', 'open-home']);
+		expect(current('site', 'home-not-synced')).toEqual(['open-home']);
 		expect(fixesOf({ id: 'installed', status: 'done', hint: null, reason: null })).toEqual([]);
 		expect(fixesOf({ id: 'site', status: 'waiting', hint: null, reason: null })).toEqual([]);
 	});
@@ -141,6 +144,10 @@ describe('the setup helper: the database', () => {
 		expect(shellChecks(shell({ sites: [{ main: true, home_path: null }] }), '2.2')[1]).toEqual({ id: 'site', ok: false, hint: 'no-home' });
 		expect(shellChecks(shell({ sites: [{ main: true, home_path: '' }] }), '2.2')[1]).toEqual({ id: 'site', ok: false, hint: 'no-home' });
 		expect(shellChecks(shell({ sites: [null] }), '2.2')[1]).toEqual({ id: 'site', ok: false, hint: 'no-home' });
+		// the vault tells why the database has none
+		expect(homeCheck('missing')).toEqual({ id: 'site', ok: false, hint: 'no-home' });
+		expect(homeCheck('draft')).toEqual({ id: 'site', ok: false, hint: 'home-draft' });
+		expect(homeCheck('published')).toEqual({ id: 'site', ok: false, hint: 'home-not-synced' });
 	});
 });
 

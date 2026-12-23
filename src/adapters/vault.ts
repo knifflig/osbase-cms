@@ -85,10 +85,10 @@ export async function moveFolder(app: App, from: string, to: string): Promise<vo
 	}
 }
 
-/** Opens a file in the current tab. */
-export async function openFile(app: App, file: TFile): Promise<void> {
+/** Opens a file in the current tab, or in a new one (`newTab`: the current tab keeps what it shows). */
+export async function openFile(app: App, file: TFile, newTab = false): Promise<void> {
 	try {
-		await app.workspace.getLeaf(false).openFile(file);
+		await app.workspace.getLeaf(newTab ? 'tab' : false).openFile(file);
 	} catch (e) {
 		throw new FileOpenError(file.path, e);
 	}

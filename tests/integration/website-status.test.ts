@@ -251,12 +251,13 @@ describe('the setup helper', () => {
 		await click(view, 'Copy registration SQL');
 		expect(copied.at(-1)).toBe("select cms.register_site('Crumb & Co');\n");
 		expect(Notice.shown.at(-1)).toBe('Copied the registration SQL. Paste it into a new query in the SQL editor of your Supabase project and run it.');
+		// no home page in the database, and the vault's is a draft (a page without draft is one)
 		j.state.shell = { data: { ...SHELL, sites: [{ main: true, home_path: null }] }, error: null };
 		await click(view, 'Check again');
-		expect(currentStep(view)).toContain('Your website needs a home page.');
+		expect(currentStep(view)).toContain("Your home page is a draft, so your website can't show it yet. Publish it (untick draft in its properties)");
 		expect(text(view)).toContain('4 of 5 done');
-		await click(view, 'Run Autosetup');
-		expect(Notice.shown.at(-1)).toMatch(/^(Created|Everything is set up)/);
+		await click(view, 'Publish home page');
+		expect(app.metadataCache.getFileCache(home)?.frontmatter?.['draft']).toBe(false);
 
 		// every step done: the website loads by itself, at the note's page
 		j.state.shell = { data: SHELL, error: null };
@@ -270,6 +271,38 @@ describe('the setup helper', () => {
 		expect(logged.map((r) => r.props['step'])).toContain('database');
 		expect(JSON.stringify(logged)).not.toContain('abc.supabase.co');
 		expect((await fileLog()).some((r) => r.message === 'The website is set up.')).toBe(true);
+		await plugin.website.stop();
+	});
+
+	test("no home page: Autosetup creates one as a draft, and the helper then asks to publish it, not to run Autosetup again", async ({ app, plugin }) => {
+		fakeServer(plugin);
+		const j = jump();
+		j.state.shell = { data: { ...SHELL, sites: [{ main: true, home_path: null }] }, error: null };
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		const view = await openPreview(app, null);
+		expect(currentStep(view)).toContain('Your website needs a home page. Autosetup creates it');
+		await click(view, 'Run Autosetup');
+		expect(Notice.shown.at(-1)).toMatch(/^Created .*pages\/home\.md/);
+		const home = app.vault.getFileByPath('pages/home.md')!;
+		expect(app.metadataCache.getFileCache(home)?.frontmatter?.['draft']).toBe(true);
+		// Run Autosetup again would only say "Everything is set up": the step says to publish the page
+		expect(currentStep(view)).toContain("Your home page is a draft, so your website can't show it yet. Publish it (untick draft in its properties), then give SupaBase Jump a moment to sync.");
+		expect(button(view, 'Run Autosetup')).toBeNull();
+		expect(button(view, 'Publish home page')?.cls).toBe(CTA);
+		await click(view, 'Open home page');
+		expect(app.workspace.opened.at(-1)).toBe('pages/home.md');
+		// in a new tab: the setup helper stays
+		expect(app.workspace.made.at(-1)).toBe('tab');
+		await click(view, 'Publish home page');
+		expect(app.metadataCache.getFileCache(home)?.frontmatter?.['draft']).toBe(false);
+		expect(Notice.shown.at(-1)).toBe('Published your home page pages/home.md. Give SupaBase Jump a moment to sync it.');
+		// published in the vault, not in the database yet: wait for the sync
+		expect(currentStep(view)).toContain("Your home page hasn't reached your website yet. Give SupaBase Jump a moment to sync.");
+		expect(button(view, 'Open home page')).not.toBeNull();
+		// synced: the website loads
+		j.state.shell = { data: SHELL, error: null };
+		await click(view, 'Check again');
+		expect(frame(view)).not.toBeNull();
 		await plugin.website.stop();
 	});
 

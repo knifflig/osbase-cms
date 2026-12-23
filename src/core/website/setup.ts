@@ -23,7 +23,9 @@ export const OPTIONAL_STEPS: readonly SetupStepId[] = ['app'];
  *  - connected: `no-url`, `no-key`, `no-vault-id`, `signed-out`, `sync-off`;
  *  - database: `missing` (no CMS read API: never set up, or set up before cms_shell), `older` (an older
  *    one than this plugin's), `unreachable`;
- *  - site: `unregistered`, `no-home`.
+ *  - site: `unregistered`, `no-home` (no home page in the vault), `home-draft` (it is a draft),
+ *    `home-not-synced` (published in the vault, but the database has none: not synced yet, or its
+ *    date or expiry keeps it off the website).
  * `unreachable` means the check could not tell (offline, a failing database, a check that threw): the
  * preview then says it can't load and offers Try again, not the setup helper.
  */
@@ -37,7 +39,9 @@ export type SetupHint =
 	| 'older'
 	| 'unreachable'
 	| 'unregistered'
-	| 'no-home';
+	| 'no-home'
+	| 'home-draft'
+	| 'home-not-synced';
 
 /** One step's check: passed, or not with an optional hint. */
 export interface StepCheck {
@@ -158,6 +162,21 @@ export function shellChecks(answer: ShellAnswer, required: string | null): StepC
 	return [database, home ? { id: 'site', ok: true } : { id: 'site', ok: false, hint: 'no-home' }];
 }
 
+// --- the home page -----------------------------------------------------------------------------
+
+/** The main language's home page in the vault: none, a draft, or not a draft. */
+export type HomeNote = 'missing' | 'draft' | 'published';
+
+/**
+ * The site step when the database has no home page for the site (shellChecks: `no-home`), told apart by
+ * what the vault has: Autosetup creates a missing one, as a draft, and a draft is on no website, not
+ * even the owner's preview (cms_site.home_path counts readable pages only).
+ */
+export function homeCheck(home: HomeNote): StepCheck {
+	const hint: SetupHint = home === 'missing' ? 'no-home' : home === 'draft' ? 'home-draft' : 'home-not-synced';
+	return { id: 'site', ok: false, hint };
+}
+
 // --- the custom app ---------------------------------------------------------------------------
 
 /** What the custom app's check found (src/features/website/build.ts, checkCustomApp). */
@@ -175,10 +194,11 @@ export function customAppCheck(active: boolean, check: AppCheck | null): StepChe
 // --- fixes -----------------------------------------------------------------------------------
 
 /**
- * What the setup helper can do for a step: open a page, turn something on, show SQL, run Autosetup,
- * check the custom app again (`app-check`, the step's own Check again) or use the delivered app instead.
+ * What the setup helper can do for a step: open a page, turn something on, copy SQL, run Autosetup,
+ * publish or open the home page, check the custom app again (`app-check`, the step's own Check again)
+ * or use the delivered app instead.
  */
-export type SetupFix = 'install' | 'enable' | 'jump-settings' | 'setup-sql' | 'register-sql' | 'autosetup' | 'app-check' | 'delivered-app';
+export type SetupFix = 'install' | 'enable' | 'jump-settings' | 'setup-sql' | 'register-sql' | 'autosetup' | 'publish-home' | 'open-home' | 'app-check' | 'delivered-app';
 
 /** The fixes of the current step, the main one first; an unreachable database has none (only Check again). */
 export function fixesOf(step: SetupStep): SetupFix[] {
@@ -193,7 +213,16 @@ export function fixesOf(step: SetupStep): SetupFix[] {
 		case 'database':
 			return step.hint === 'unreachable' ? [] : ['setup-sql'];
 		case 'site':
-			return step.hint === 'unregistered' ? ['register-sql'] : ['autosetup'];
+			switch (step.hint) {
+				case 'unregistered':
+					return ['register-sql'];
+				case 'home-draft':
+					return ['publish-home', 'open-home'];
+				case 'home-not-synced':
+					return ['open-home'];
+				default:
+					return ['autosetup'];
+			}
 		case 'app':
 			return ['app-check', 'delivered-app'];
 	}
