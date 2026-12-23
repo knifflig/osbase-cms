@@ -42,7 +42,7 @@ failed=0
 check() { if [ "$2" = "$3" ]; then echo "ok - $1"; else echo "not ok - $1 (got '$2', want '$3')"; failed=1; fi; }
 
 # the versions, oldest first (numeric order: v10 comes after v9); the last one is what the plugin ships
-mapfile -t versions < <(ls "$root"/supabase/versions/cms.v*.sql | sed -E 's#.*/cms\.v([0-9]+)\.sql$#\1#' | sort -n)
+mapfile -t versions < <(find "$root/supabase/versions" -maxdepth 1 -name 'cms.v*.sql' | sed -E 's#.*/cms\.v([0-9]+)\.sql$#\1#' | sort -n)
 latest=${versions[-1]}
 echo "== versions: ${versions[*]} (latest v$latest)"
 
@@ -76,8 +76,11 @@ sql -c "create schema cms; create table cms.meta (key text primary key, value te
 if out=$(sql -f "/work/versions/cms.v$latest.sql" 2>&1); then
   echo "not ok - v$latest refuses an older schema"; failed=1
 else
-  echo "$out" | grep -q "removal SQL" && echo "ok - v$latest refuses an older schema and names the removal SQL" ||
-    { echo "not ok - v$latest refuses an older schema with a message: $out"; failed=1; }
+  if echo "$out" | grep -q "removal SQL"; then
+    echo "ok - v$latest refuses an older schema and names the removal SQL"
+  else
+    echo "not ok - v$latest refuses an older schema with a message: $out"; failed=1
+  fi
 fi
 sql -f /work/cms.down.sql > /dev/null
 
