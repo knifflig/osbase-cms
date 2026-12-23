@@ -20,7 +20,7 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" width
 </svg>`;
 
 const HERO = [
-	'<div class="hero" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 2.5rem; align-items: center; margin-block: 1rem 3rem">',
+	'<div class="cms-hero" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 2.5rem; align-items: center; margin-block: 1rem 3rem">',
 	'<div>',
 	'',
 	'# <span style="font-family: Georgia, serif; font-size: clamp(2.2rem, 1.6rem + 3vw, 3.4rem); line-height: 1.1">Write in Obsidian.<br>Publish on your site.</span>',
@@ -40,7 +40,9 @@ const HERO = [
 	'</div>',
 	'</div>',
 	'',
-	'Crumb & Co is a small bakery. <script>window.hacked = true</script>',
+	'Crumb & Co is a small bakery. <img src=x onerror="window.hacked = true"> <script>window.hacked = true</script>',
+	'',
+	'<iframe srcdoc="<script>parent.hacked = true</script>"></iframe>',
 ].join('\n');
 
 const LONG = [
@@ -140,7 +142,7 @@ for (const width of [390, 1280]) {
 			});
 			await withHero(page);
 			await page.goto(PAGE);
-			const hero = page.locator('.prose .hero');
+			const hero = page.locator('.prose .cms-hero');
 			await expect(hero).toBeVisible();
 			await expect(hero.locator('h1')).toContainText('Write in Obsidian.');
 			const [text, image] = [hero.locator(':scope > div').nth(0), hero.locator(':scope > div').nth(1)];
@@ -156,6 +158,9 @@ for (const width of [390, 1280]) {
 			const signal = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--signal'));
 			expect(signal).not.toBe('');
 			await expect(link).toHaveAttribute('href', /\/en\/journal$/);
+			// the sanitizer: no frame, no script, no handler reached the page, and none ran
+			await expect(page.locator('.prose')).toContainText('Crumb & Co is a small bakery.');
+			await expect(page.locator('.prose iframe, .prose script, [onerror]')).toHaveCount(0);
 			expect(await page.evaluate(() => (window as { hacked?: boolean }).hacked)).toBeUndefined();
 			// the SVG's own CSS animation runs inside the image
 			await card.scrollIntoViewIfNeeded();
@@ -166,6 +171,52 @@ for (const width of [390, 1280]) {
 			await shoot(page, 'html-hero');
 			await link.click();
 			await expect(page).toHaveURL(/\/en\/journal$/);
+		});
+
+		test('a note\'s fixed overlay stays inside the body: the header stays clickable', async ({ page }) => {
+			await entryWith(page, `/${PAGE}`, (answer) => {
+				answer.entry.body = [
+					'Before the overlay.',
+					'',
+					'<div data-overlay class="fixed inset-0 z-50 h-screen w-screen" style="position: fixed; inset: 0; z-index: 99999; top: 0; left: 0; width: 100vw; height: 100vh; background: rgb(200, 0, 0)">overlay</div>',
+					'',
+					'After the overlay.',
+				].join('\n');
+			});
+			await page.goto(PAGE);
+			const prose = page.locator('.prose').first();
+			const overlay = prose.locator('[data-overlay]');
+			await expect(overlay).toBeVisible();
+			// neither its classes nor its style made it fixed
+			expect(await overlay.evaluate((el) => getComputedStyle(el).position)).toBe('static');
+			await expect(overlay).not.toHaveAttribute('class', /fixed|inset|z-50/);
+			const p = await box(prose);
+			const o = await box(overlay);
+			// in the flow of the body (its width may run past it: 100vw is a size a note may set), under the header
+			expect(o.x).toBeGreaterThanOrEqual(p.x - 1);
+			expect(o.y).toBeGreaterThanOrEqual(p.y - 1);
+			const top = await box(page.getByRole('banner'));
+			expect(o.y).toBeGreaterThanOrEqual(top.y + top.height - 1);
+			// and should something fixed get into the body, the body contains it: laid out in its box, under the header
+			expect(await prose.evaluate((el) => getComputedStyle(el).contain)).toContain('layout');
+			const fixed = await prose.evaluate((el) => {
+				const probe = document.createElement('div');
+				probe.style.cssText = 'position:fixed;inset:0;z-index:2147483647';
+				el.append(probe);
+				const b = probe.getBoundingClientRect();
+				const r = el.getBoundingClientRect();
+				return { top: b.top - r.top, left: b.left - r.left, width: b.width - r.width };
+			});
+			expect(Math.abs(fixed.top)).toBeLessThan(1);
+			expect(Math.abs(fixed.left)).toBeLessThan(1);
+			expect(Math.abs(fixed.width)).toBeLessThan(1);
+			await page.evaluate(() => window.scrollTo(0, 0));
+			const header = await box(page.getByRole('banner'));
+			const hit = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('header'), { x: header.x + header.width / 2, y: header.y + header.height / 2 });
+			expect(hit).toBe(true);
+			const home = page.getByRole('banner').getByRole('link').first();
+			await home.click();
+			await expect(page).not.toHaveURL(new RegExp(`/${PAGE}$`));
 		});
 
 		test('a page without its title block: the note\'s own # is the only h1; the document title stays', async ({ page }) => {

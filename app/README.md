@@ -118,9 +118,16 @@ Every surface reads these, also the skeleton in `index.html` before the app has 
 A note may contain HTML: a hero, columns, styled text, links. `src/markdown/html.ts` parses it (rehype-raw) and keeps only what an allowlist names (rehype-sanitize, plus a filter of `style` declarations); `src/markdown/html.test.ts` has a test for each rule.
 
 - **Tags:** `div`, `span`, `section`, `p`, `a`, `br`, `strong`, `em`, `b`, `i`, `img`, `figure`, `figcaption`, `details`, `summary`, tables, lists, `h1`–`h6`, `blockquote`, `code`, `pre`, and what markdown itself makes. `script`, `style`, `iframe`, `object`, `embed`, inline `svg`, forms and media elements are removed with their content; any other tag leaves its text.
-- **Attributes:** `style`, `class`, `href`, `title`, `alt`, `src`, `width`, `height`, `id` (not the app's own `root` and `main`). No `on*` handler.
+- **Attributes:** `style`, `class`, `href`, `title`, `alt`, `src`, `width`, `height`, `id`. No `on*` handler. An `id` may not be one of the app's own (`root`, `main`, `cms-theme`, `cms-fonts`, `__cms`) or the id a heading of the same note gets from its text (`## Our story` is `our-story`); such an id is dropped.
+- **Classes:** only these, so a note can't use the app's own utility classes (`fixed inset-0` would cover the page):
+  - `cms-hero`: a block of two columns on a wide screen, stacked on a phone, centred vertically;
+  - `cms-columns`: as many columns of at least 16rem as fit;
+  - `cms-card`: a raised box on a hairline, like a callout;
+  - and what markdown itself makes (`callout`, `language-…`, `task-list-item`, `contains-task-list`, `footnotes`, `sr-only`).
+
+  Any other class is dropped. The body is its own layout box (`contain: layout`), so nothing in it can sit over the header.
 - **Addresses:** links may be relative, `#anchors`, `https:`, `http:`, `mailto:` or `tel:`; never `javascript:` or `data:`. Images load only from the site and its Supabase project, as in markdown: an image from another host becomes a link.
-- **`style`:** type, colour, spacing, border, flex and grid, sizing, `text-align`, `opacity`, `transform`, `transition`, `animation` and custom properties. Never `url()`, `image-set()`, `expression()`, `@import`, escapes or comments; `position` only `static` or `relative`. Write colours as theme tokens (`color: var(--signal)`) and the HTML follows the theme and dark mode.
+- **`style`:** type, colour, spacing, border, flex and grid, sizing, `text-align`, `opacity`, `transform`, `transition`, `animation` and custom properties. Never `url()`, `image-set()`, `expression()`, `@import`, escapes or comments (a style with a comment is dropped whole), nor a value with an unclosed quote or bracket or a `;`; `position` only `static` or `relative`. The declarations are read by the same parser that renders them. Write colours as theme tokens (`color: var(--signal)`) and the HTML follows the theme and dark mode.
 - **Vault images:** `<img src="hero-card.svg">` naming a file of the vault shows that file, signed like `![[hero-card.svg]]`, with the `<img>`'s own `style`, `class`, `width` and `height`. The page's own files are found by name; any other is looked up in `cms_media` by name. An animated SVG keeps its CSS animation (an `<img>` runs it, but never the SVG's scripts).
 - Markdown between HTML blocks works when blank lines separate them, as in Obsidian.
 

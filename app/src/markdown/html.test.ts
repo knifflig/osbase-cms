@@ -3,7 +3,7 @@
 import { toHtml } from 'hast-util-to-html';
 import { describe, expect, it } from 'vitest';
 import type { MediaRow } from '@/cms/schemas';
-import { cleanStyle, htmlPlugins, vaultName } from './html';
+import { allowedClass, cleanStyle, htmlPlugins, vaultName } from './html';
 import { hasHtml, parse } from './pipeline';
 
 const labels = { footnotes: 'Footnotes', backToContent: 'Back' };
@@ -25,7 +25,7 @@ describe('HTML in notes', () => {
 	});
 
 	it.each(['div', 'span', 'section', 'p', 'strong', 'em', 'figure', 'figcaption', 'blockquote', 'code', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'])('keeps <%s>', (tag) => {
-		expect(render(`<${tag} class="x" title="t">Text</${tag}>`)).toMatch(new RegExp(`<${tag}[^>]*class="x"[^>]*title="t"[^>]*>Text</${tag}>`));
+		expect(render(`<${tag} class="cms-card" title="t">Text</${tag}>`)).toMatch(new RegExp(`<${tag}[^>]*class="cms-card"[^>]*title="t"[^>]*>Text</${tag}>`));
 	});
 
 	it('keeps lists, tables, details, breaks and links', () => {
@@ -38,8 +38,8 @@ describe('HTML in notes', () => {
 	});
 
 	it('keeps style, class, id, width, height and alt', () => {
-		const html = render('<div id="hero" class="hero" style="display: grid; gap: 2rem">x</div><img src="/logo.png" alt="Logo" width="40" height="20">');
-		expect(html).toContain('<div id="hero" class="hero" style="display: grid; gap: 2rem">x</div>');
+		const html = render('<div id="hero" class="cms-hero" style="display: grid; gap: 2rem">x</div><img src="/logo.png" alt="Logo" width="40" height="20">');
+		expect(html).toContain('<div id="hero" class="cms-hero" style="display: grid; gap: 2rem">x</div>');
 		expect(html).toContain('<img src="/logo.png" alt="Logo" width="40" height="20">');
 	});
 
@@ -88,8 +88,30 @@ describe('HTML in notes', () => {
 		expect(render('<img src="https://tracker.example/pixel.png" alt="p">')).toContain('src="https://tracker.example/pixel.png"');
 	});
 
-	it('removes reserved ids of the app', () => {
-		expect(render('<div id="root">a</div><div id="main">b</div>')).toBe('<div>a</div><div>b</div>');
+	it('removes reserved ids of the app, window.__cms included', () => {
+		expect(render('<div id="root">a</div><div id="main">b</div><div id="__cms">c</div><div id="cms-fonts">d</div>')).toBe('<div>a</div><div>b</div><div>c</div><div>d</div>');
+	});
+
+	it('removes an id that rehype-slug gives a heading of the same body', () => {
+		const out = render('<div id="our-story">box</div>\n\n## Our story\n\ntext');
+		expect(out).toContain('<div>box</div>');
+		expect(out).toContain('<h2 id="our-story">Our story</h2>');
+		expect(out.match(/id="our-story"/g)).toHaveLength(1);
+	});
+
+	it("removes a heading's id that another heading's slug takes; every id stays unique", () => {
+		const out = render('<h2 id="start">First</h2>\n\n## Start\n\n<p id="first">p</p>');
+		const ids = [...out.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+		expect(new Set(ids).size).toBe(ids.length);
+		expect(out).toContain('<h2 id="start">Start</h2>');
+		expect(out).toContain('<p>p</p>');
+	});
+
+	it('keeps an id no heading takes, and the footnotes\' own ids', () => {
+		const out = render('<span id="hero">x</span> A note.[^1]\n\n## Notes\n\n[^1]: The note.');
+		expect(out).toContain('<span id="hero">');
+		expect(out).toContain('id="user-content-fn-1"');
+		expect(out).toContain('id="footnote-label"');
 	});
 
 	it('removes comments and doctypes', () => {
@@ -170,12 +192,64 @@ describe('the style filter', () => {
 		expect(cleanStyle('color: #2c353d; position: fixed; font-size: 16px; background: url(x)')).toBe('color: #2c353d; font-size: 16px');
 	});
 
-	it('splits only at semicolons outside quotes and brackets', () => {
-		expect(cleanStyle(`font-family: "A;B", serif; color: red`)).toBe(`font-family: "A;B", serif; color: red`);
+	it('drops a value with a `;`, also inside quotes (written out again, the renderer would split it)', () => {
+		expect(cleanStyle(`font-family: "A;B", serif; color: red`)).toBe('color: red');
+		expect(cleanStyle(`font-family: "A B", serif; color: red`)).toBe(`font-family: "A B", serif; color: red`);
+	});
+
+	it.each([
+		['an unclosed "', `font-family: "x; position: fixed; inset: 0; z-index: 99999`],
+		["an unclosed '", `font-family: 'x; position: fixed; inset: 0; z-index: 99999`],
+		['an unclosed calc(', 'width: calc(1px; position: fixed; inset: 0; z-index: 99999'],
+		['a stray )', 'width: 1px); position: fixed; inset: 0'],
+		['position: fixed with inset', 'position: fixed; inset: 0'],
+		['position: sticky with inset', 'position: sticky; inset: 0; top: 0'],
+		['position: absolute with inset', 'position: absolute; inset: 0; left: 0'],
+		['position: fixed !important', 'position: fixed !important; inset: 0'],
+		['a comment hiding a declaration', 'color: red; /* x */ position: fixed'],
+	])('never lets a declaration out of %s', (_, declaration) => {
+		const out = cleanStyle(declaration);
+		expect(out).not.toMatch(/position|inset|z-index|top|left/);
+		// the result reads the same to the renderer's parser: no declaration it would split off
+		expect(out).not.toContain('"x');
+		expect(out).not.toContain('calc(1px');
+	});
+
+	it('drops the unbalanced declaration but keeps its well-formed neighbours', () => {
+		expect(cleanStyle('color: red; font-family: "x; position: fixed')).toBe('color: red');
+		expect(cleanStyle('width: calc(100% - 2rem); padding: calc(1rem; position: fixed')).toBe('width: calc(100% - 2rem)');
+	});
+
+	it('drops a style the parser refuses', () => {
+		expect(cleanStyle('color')).toBe('');
+	});
+
+	it('the HTML of a note: an unclosed quote in a style lays nothing over the page', () => {
+		const out = render('<div style=\'font-family: "x; position: fixed; inset: 0; z-index: 99999\'>x</div>');
+		expect(out).toBe('<div>x</div>');
 	});
 
 	it('drops a style attribute with nothing left', () => {
 		expect(render('<div style="position: fixed">x</div>')).toBe('<div>x</div>');
+	});
+});
+
+describe('the class filter', () => {
+	it.each(['cms-hero', 'cms-columns', 'cms-card', 'callout', 'callout-title', 'language-ts', 'language-c++', 'sr-only', 'contains-task-list', 'task-list-item', 'footnotes', 'data-footnote-backref'])('keeps %s', (name) => {
+		expect(allowedClass(name)).toBe(true);
+	});
+
+	it.each(['fixed', 'inset-0', 'z-50', 'absolute', 'h-screen', 'not-prose', 'cms-status', 'cms-status-step', 'hero', 'bg-black', 'pointer-events-none', 'language-'])('drops %s', (name) => {
+		expect(allowedClass(name)).toBe(false);
+	});
+
+	it("never lets a note use the app's utilities: `fixed inset-0 z-50` is dropped, a cms-* class stays", () => {
+		expect(render('<div class="fixed inset-0 z-50 cms-hero">x</div><span class="sr-only fixed">y</span><p class="absolute">z</p>')).toBe('<div class="cms-hero">x</div><span class="sr-only">y</span><p>z</p>');
+	});
+
+	it("keeps the markdown's own classes in a body with HTML", () => {
+		const out = render('<span>x</span>\n\n- [ ] task\n\n```ts\nconst a = 1;\n```\n\n> [!tip] Hot\n> Bake.\n\nA note.[^1]\n\n[^1]: The note.');
+		for (const c of ['contains-task-list', 'task-list-item', 'language-ts', 'callout', 'callout-title', 'footnotes', 'sr-only', 'data-footnote-backref']) expect(out).toContain(c);
 	});
 });
 
@@ -190,11 +264,11 @@ describe('vault images in HTML', () => {
 	});
 
 	it("becomes an embed of the page's file of that name, with its own style and size", () => {
-		const out = render('<img src="hero-card.svg" alt="Card" style="width: 100%; transform: rotate(-3deg)" class="card" width="480" height="360">', [card]);
+		const out = render('<img src="hero-card.svg" alt="Card" style="width: 100%; transform: rotate(-3deg)" class="cms-card" width="480" height="360">', [card]);
 		expect(out).toContain(`<cms-media mediaKey="${KEY}"`);
 		expect(out).toContain('alt="Card"');
 		expect(out).toContain('style="width: 100%; transform: rotate(-3deg)"');
-		expect(out).toContain('class="card"');
+		expect(out).toContain('class="cms-card"');
 		expect(out).not.toContain('<img');
 	});
 

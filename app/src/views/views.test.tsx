@@ -159,7 +159,7 @@ describe('the views', () => {
 		const key = dough.media[0]?.key ?? '';
 		const name = (dough.media[0] as { name?: string }).name ?? '';
 		const body = [
-			'<div class="hero" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 2rem; position: fixed">',
+			'<div class="cms-hero fixed inset-0" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 2rem; position: fixed">',
 			'<div>',
 			'',
 			'<span style="font-family: Georgia, serif; color: var(--signal); font-size: 48px">Write in Obsidian.</span>',
@@ -179,13 +179,14 @@ describe('the views', () => {
 		const answer = { ...dough, entry: { ...dough.entry, body } };
 		const { element } = await mount(path, crumbShell(), { extra: { [path]: answer } });
 		const hero = await vi.waitFor(() => {
-			const el = element.querySelector<HTMLElement>('.prose .hero');
+			const el = element.querySelector<HTMLElement>('.prose .cms-hero');
 			if (!el) throw new Error('no hero yet');
 			return el;
 		}, { timeout: 5000 });
 		expect(hero.style.display).toBe('grid');
 		expect(hero.style.gap).toBe('2rem');
 		expect(hero.style.position).toBe('');
+		expect(hero.className).toBe('cms-hero');
 		expect(hero.children).toHaveLength(2);
 		const span = hero.querySelector('span');
 		expect(span?.style.color).toBe('var(--signal)');

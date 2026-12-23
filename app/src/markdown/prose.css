@@ -30,6 +30,10 @@
   font-size: var(--step-0);
   line-height: 1.7;
   max-width: var(--measure);
+  /* a note's HTML stays inside its box: a fixed or transformed descendant is laid out, and stacked,
+     within the body, never over the header (src/markdown/html.ts filters what it may set) */
+  contain: layout;
+  isolation: isolate;
   /* a page's own title (`# …`, when the site shows no title block): the title block's face and size */
   & :where(h1) {
     font-family: var(--font-display);
@@ -147,4 +151,32 @@ details.callout > summary {
 mark {
   background: var(--highlight);
   color: inherit;
+}
+
+/* The classes a note's HTML may set (src/markdown/html.ts NOTE_CLASSES, app/README.md "HTML in notes") */
+.prose .cms-hero {
+  display: grid;
+  gap: 2rem;
+  align-items: center;
+  margin-block: 1rem 3rem;
+  @media (min-width: 64rem) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.prose .cms-columns {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+.prose .cms-card {
+  padding: 1rem 1.25rem;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--raised);
+  & > :first-child {
+    margin-top: 0;
+  }
+  & > :last-child {
+    margin-bottom: 0;
+  }
 }

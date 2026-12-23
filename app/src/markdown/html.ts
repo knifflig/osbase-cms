@@ -5,7 +5,9 @@
 //
 // Upstream first: rehype-raw (7.0.0) parses the HTML into the tree, rehype-sanitize (6.0.0, GitHub's
 // sanitizer) keeps only what `schema` allows. Own code only for what neither covers: the `style`
-// declaration filter (hast-util-sanitize allows or drops a whole attribute; it cannot read CSS) and the
+// declaration filter (hast-util-sanitize allows or drops a whole attribute; it cannot read CSS; the
+// declarations come from style-to-object 2.0.2, the parser the renderer uses), the class and id filters
+// (it allows an attribute or not, whatever its value) and the
 // vault image references (`<img src="hero-card.svg">` names a vault file, like ![[hero-card.svg]]).
 //
 // The rules (each has a test in html.test.ts):
@@ -15,17 +17,24 @@
 //   object, embed, svg, math, template, form controls and anything else are removed, the dangerous ones
 //   with their content;
 // - attributes: style, class, href, title, alt, src, width, height, id, plus the markdown's own; never on*;
+//   class only with the documented cms-* names and the markdown's own classes (allowedClass), never the
+//   app's utilities; id never one of the app's (RESERVED_IDS) nor one rehype-slug gives a heading;
 // - URLs (href, src): relative addresses, #anchors, http(s), mailto: and tel: for links (as markdown links
 //   allow); images only from the site, its Supabase project or the vault: never data:, javascript: or
 //   another host (the body shows an image from another host as a link, src/markdown/body.tsx), so the
 //   privacy rule holds;
 // - style: only declarations of type, colour, spacing, border, flex and grid, sizing, text-align,
 //   opacity, transform, transition and animation, and custom properties; never url(), expression(),
-//   image-set(), @import, escapes or comments, and position only static or relative. Theme tokens work
+//   image-set(), @import, escapes or comments, never a value with unbalanced quotes or brackets or a `;`,
+//   and position only static or relative. Theme tokens work
 //   in values (`color: var(--signal)`), so HTML follows the site's theme and dark mode.
 import type { Element, Root } from 'hast';
 import rehypeRaw from 'rehype-raw';
+import GithubSlugger from 'github-slugger';
+import { headingRank } from 'hast-util-heading-rank';
+import { toString } from 'hast-util-to-string';
 import rehypeSanitize, { type Options as Schema } from 'rehype-sanitize';
+import styleToObject from 'style-to-object';
 import type { PluggableList } from 'unified';
 import { visit } from 'unist-util-visit';
 import type { MediaRow } from '@/cms/schemas';
@@ -101,60 +110,112 @@ const BORDER = /^border(-(top|right|bottom|left|block|inline|block-start|block-e
 const FORBIDDEN = /url\s*\(|image-set\s*\(|image\s*\(|src\s*\(|element\s*\(|expression\s*\(|javascript:|vbscript:|@import|\\|\/\*|[<>{}]/i;
 const POSITIONS = new Set(['static', 'relative']);
 
-/** The declarations of a style attribute (split at `;` outside quotes and brackets). */
-function declarations(style: string): string[] {
-	const out: string[] = [];
+// balanced quotes and brackets, and no `;` outside quotes: a value the renderer reads the same way
+function balanced(value: string): boolean {
 	let depth = 0;
 	let quote = '';
-	let start = 0;
-	for (let i = 0; i < style.length; i++) {
-		const c = style[i];
+	for (const c of value) {
 		if (quote) {
 			if (c === quote) quote = '';
 		} else if (c === '"' || c === "'") quote = c;
 		else if (c === '(') depth++;
-		else if (c === ')') depth = Math.max(0, depth - 1);
-		else if (c === ';' && depth === 0) {
-			out.push(style.slice(start, i));
-			start = i + 1;
-		}
+		else if (c === ')' && --depth < 0) return false;
 	}
-	out.push(style.slice(start));
-	return out;
+	return !quote && depth === 0;
 }
 
-/** A style attribute with only the allowed declarations ('' when none is left). */
+/**
+ * A style attribute with only the allowed declarations ('' when none is left). Parsed by the parser the
+ * renderer uses (style-to-object, which hast-util-to-jsx-runtime turns `style` into React's object with),
+ * so the filter sees exactly the declarations the page gets; a declaration whose quotes or brackets are
+ * unbalanced, or whose value holds a `;`, is dropped (the renderer would split it differently once it is
+ * written out again); a style with a comment or one the parser refuses is dropped whole.
+ */
 export function cleanStyle(style: string): string {
-	return declarations(style)
-		.flatMap((d) => {
-			const colon = d.indexOf(':');
-			if (colon === -1) return [];
-			const name = d.slice(0, colon).trim().toLowerCase();
-			const value = d.slice(colon + 1).trim();
-			if (!value || FORBIDDEN.test(value)) return [];
-			const custom = /^--[a-z0-9_-]+$/i.test(name);
-			if (!custom && !PROPERTIES.has(name) && !BORDER.test(name)) return [];
-			if (name === 'position' && !POSITIONS.has(value.replace(/\s*!important$/i, '').toLowerCase())) return [];
-			return [`${custom ? d.slice(0, colon).trim() : name}: ${value}`];
-		})
-		.join('; ');
+	if (/\/\*/.test(style)) return '';
+	const kept: string[] = [];
+	try {
+		styleToObject(style, (property, raw) => {
+			const name = property.trim().toLowerCase();
+			const value = raw.trim();
+			if (!value || value.includes(';') || !balanced(value) || FORBIDDEN.test(value)) return;
+			const custom = /^--[a-z0-9_-]+$/i.test(property.trim());
+			if (!custom && !PROPERTIES.has(name) && !BORDER.test(name)) return;
+			if (name === 'position' && !POSITIONS.has(value.replace(/\s*!important$/i, '').toLowerCase())) return;
+			kept.push(`${custom ? property.trim() : name}: ${value}`);
+		});
+	} catch {
+		// a style the parser refuses: the renderer would drop it too
+		return '';
+	}
+	return kept.join('; ');
 }
 
-// ids of the app's own landmarks, which an id in a note must not take over
-const RESERVED_IDS = new Set(['root', 'main', 'cms-theme']);
+// ── class ────────────────────────────────────────────────────────────────────────────────────────────
 
-/** After the sanitizer: every style filtered, reserved ids dropped. */
+/**
+ * The classes a note may set (app/README.md, "HTML in notes"): the documented `cms-*` names (styled in
+ * src/markdown/prose.css), and what the markdown itself makes (callouts, code languages, task lists,
+ * footnotes). Never the app's Tailwind utilities (`fixed inset-0 z-50` would lay a note over the page).
+ */
+export const NOTE_CLASSES = ['cms-hero', 'cms-columns', 'cms-card'];
+const MARKDOWN_CLASSES = new Set(['sr-only', 'contains-task-list', 'task-list-item', 'footnotes', 'data-footnote-backref']);
+
+/** Whether a note's element may carry the class. */
+export function allowedClass(name: string): boolean {
+	return NOTE_CLASSES.includes(name) || MARKDOWN_CLASSES.has(name) || /^callout(-[a-z0-9-]+)?$/.test(name) || /^language-[\w+#.-]+$/.test(name);
+}
+
+// ── ids ──────────────────────────────────────────────────────────────────────────────────────────────
+
+// ids of the app's own landmarks and globals (window.__cms, src/boot/index.ts: an element with that id
+// would be window.__cms), which an id in a note must not take over
+const RESERVED_IDS = new Set(['root', 'main', 'cms-theme', 'cms-fonts', '__cms']);
+// the ids remark-rehype gives the footnotes (they are the markdown's own, not the note's HTML)
+const MARKDOWN_ID = /^(user-content-fn(ref)?-|footnote-label$)/;
+
+/** The ids rehype-slug will give the headings that have none (src/markdown/pipeline.ts runs it next). */
+function slugsOf(tree: Root): Set<string> {
+	const slugger = new GithubSlugger();
+	const slugs = new Set<string>();
+	visit(tree, 'element', (node: Element) => {
+		if (headingRank(node) && !node.properties.id) slugs.add(slugger.slug(toString(node)));
+	});
+	return slugs;
+}
+
+/**
+ * After the sanitizer: every style filtered, classes kept only when allowed, reserved ids dropped, and an
+ * id of the note's HTML dropped when rehype-slug gives a heading of the same body that id (two elements
+ * with one id: [[#Heading]] and "On this page" would reach the wrong one). Dropping a heading's id makes
+ * rehype-slug name it too, so that repeats until nothing changes.
+ */
 export function rehypeCleanAttributes() {
 	return (tree: Root) => {
 		visit(tree, 'element', (node: Element) => {
-			const { style, id } = node.properties;
+			const { style, id, className } = node.properties;
 			if (typeof style === 'string') {
 				const clean = cleanStyle(style);
 				if (clean) node.properties.style = clean;
 				else delete node.properties.style;
 			}
+			if (className !== undefined) {
+				const classes = (Array.isArray(className) ? className : String(className).split(/\s+/)).map(String).filter(allowedClass);
+				if (classes.length) node.properties.className = classes;
+				else delete node.properties.className;
+			}
 			if (typeof id === 'string' && RESERVED_IDS.has(id)) delete node.properties.id;
 		});
+		for (let changed = true; changed; ) {
+			changed = false;
+			const slugs = slugsOf(tree);
+			visit(tree, 'element', (node: Element) => {
+				const { id } = node.properties;
+				if (typeof id !== 'string' || MARKDOWN_ID.test(id) || !slugs.has(id)) return;
+				delete node.properties.id;
+				if (headingRank(node)) changed = true;
+			});
+		}
 	};
 }
 
