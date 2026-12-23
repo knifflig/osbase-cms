@@ -42,9 +42,9 @@ if (element) {
 			const onShown =
 				published &&
 				((shown: Promise<void>) => {
-					if (waiting) return;
+					if (waiting) return undefined;
 					waiting = true;
-					void published.then(([reveal, , media]) => reveal.waitForPage(window, element, target, router, shown, () => !media.signer().idle()));
+					return published.then(([reveal, , media]) => reveal.waitForPage(window, element, target, router, shown, () => !media.signer().idle()));
 				});
 			render(
 				<ErrorBoundary fallback={fatal}>
