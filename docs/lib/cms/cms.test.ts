@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { normalizePath, fixtureSource } from "./fixture";
 import { checkApiVersion, settingsFrom } from "./languages";
@@ -7,7 +8,7 @@ import { currentSection, menuTree, type MenuItem } from "./menu";
 import { fromParams, toParams, toUrl } from "./paths";
 import { categoriesWithPosts, mediaFor, newestFirst, postsLinkingTo, relatedPosts } from "./queries";
 import { supabaseSource } from "./supabase";
-import { mediaRow, type EntryRow, type MenuRow } from "./types";
+import { mediaRow, menuRow, parseRows, type EntryRow, type MenuRow } from "./types";
 
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: vi.fn() }));
 
@@ -98,6 +99,23 @@ describe("menuTree", () => {
       ["GitHub", "https://github.com", true],
     ]);
     expect(tree[0].children[0]).toMatchObject({ label: "Install", href: "/en/guide/install/" });
+  });
+
+  it("parses the menus' Sign in row (API 2.5) as the CMS gives it, and leaves it out (it has no address)", () => {
+    // the row as the CMS's SQL makes it (pinned by the osbase-cms database tests, 100_website.sql)
+    const signIn: unknown = JSON.parse(
+      readFileSync(new URL("../../../supabase/fixtures/cms-menus-sign-in.json", import.meta.url), "utf8"),
+    );
+    const rows = parseRows("cms_menus", menuRow, [
+      { ...row({ position: 1, label: "Docs", path: "/en/docs" }), kind: null },
+      signIn,
+    ]);
+    expect(rows[1]).toMatchObject({ label: "Sign in", kind: "sign-in", path: null, url: null });
+    expect(menuTree(rows, toUrl).map((i) => i.label)).toEqual(["Docs"]);
+    // a null label is what the parser refuses
+    expect(() => parseRows("cms_menus", menuRow, [{ ...(signIn as object), label: null }])).toThrow(
+      /cms_menus/,
+    );
   });
 
   it("marks an item that leads to another language", () => {
