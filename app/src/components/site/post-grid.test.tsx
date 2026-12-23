@@ -37,6 +37,12 @@ describe('PostGrid', () => {
 		expect(b?.querySelector('h2')?.textContent).toBe('/en/b');
 	});
 
+	it('draws no frame for a cover that is no image (e.g. a PDF)', () => {
+		const pdf: Card = { ...card('/en/p', false), image: { ...image, key: 'a/b.pdf', mime: 'application/pdf', kind: 'file' } };
+		const grid = html(<PostGrid cards={[card('/en/a', true), pdf]} />);
+		expect(grid.querySelectorAll('[data-cover]').length).toBe(1);
+	});
+
 	it('draws no frame at all when no card has an image', () => {
 		const grid = html(<PostGrid cards={[card('/en/a', false), card('/en/b', false)]} />);
 		expect(grid.querySelectorAll('[data-cover]').length).toBe(0);

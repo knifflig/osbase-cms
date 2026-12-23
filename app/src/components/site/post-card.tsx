@@ -13,7 +13,7 @@ export function PostCard({ card, headingLevel = 2, lead = false }: { card: Card;
 	const meta = [card.postTitle ?? card.category?.title, card.date && formatDate(card.date, locale)].filter(Boolean);
 	return (
 		<article className="group relative flex flex-col gap-4">
-			{card.image && <Cover row={card.image} alt={card.imageAlt} lead={lead} />}
+			{card.image?.kind === 'image' && <Cover row={card.image} alt={card.imageAlt} lead={lead} />}
 			<div className="flex flex-col gap-2">
 				{meta.length > 0 && (
 					<p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
