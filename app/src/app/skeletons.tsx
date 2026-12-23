@@ -89,7 +89,9 @@ export function PageSkeleton({ shape, untitled = false }: { shape: Shape; untitl
 				</div>
 			</div>
 		);
-	else if (shape === 'generic')
+	// a page not known yet: when the site's pages show no title block, as an untitled page (a cold load
+	// of one must not draw a title that then goes)
+	else if (shape === 'generic' && !untitled)
 		body = (
 			<div className="page-width py-(--space-title)">
 				<div className={cx(block, 'h-4 w-24')} />
@@ -100,7 +102,7 @@ export function PageSkeleton({ shape, untitled = false }: { shape: Shape; untitl
 	else
 		body = (
 			<>
-				{shape === 'page' && untitled ? <div className="pt-(--space-title) pb-4" /> : <Header />}
+				{(shape === 'page' || shape === 'generic') && untitled ? <div className="pt-(--space-title) pb-4" /> : <Header />}
 				<div className="page-grid">
 					<Lines className="lg:col-start-3 lg:col-end-10" />
 				</div>
