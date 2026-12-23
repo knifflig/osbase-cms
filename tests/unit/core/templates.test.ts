@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { dashboardBase, repairDashboard, STATUS, viewType, viewTypes } from '../../../src/core/dashboard/base';
 import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
 import { normalizeSettings } from '../../../src/core/settings/normalize';
-import { insertChapter, localDateTime, newFrontmatter, safeFileName } from '../../../src/core/templates';
+import { insertChapter, localDateTime, newFrontmatter, newNoteDate, safeFileName } from '../../../src/core/templates';
 
 describe('newFrontmatter', () => {
 	const now = new Date(2026, 11, 19, 9, 5);
+	// a note written at UTC or west of it: the local time (east of it: newNoteDate below)
+	vi.spyOn(now, 'getTimezoneOffset').mockReturnValue(0);
 	const posts = DEFAULT_SETTINGS.content.bases[0]?.properties ?? [];
 	it('starts a content note as a draft with a date, empty properties and those of its base', () => {
 		expect(newFrontmatter('content', 'Hello', {}, now, posts)).toEqual({
@@ -28,6 +30,21 @@ describe('newFrontmatter', () => {
 describe('helpers', () => {
 	it('formats local date and time like Obsidian', () => {
 		expect(localDateTime(new Date(2026, 0, 2, 3, 4))).toBe('2026-01-02T03:04');
+	});
+	it("writes a new note's date so that it is never in the future, read as UTC (the database) or as local time (Obsidian)", () => {
+		const at = (iso: string, offset: number): Date => {
+			const d = new Date(iso);
+			vi.spyOn(d, 'getTimezoneOffset').mockReturnValue(offset);
+			return d;
+		};
+		// east of UTC (Berlin in winter, 10:05 local): the UTC time, 09:05
+		expect(newNoteDate(at('2026-12-19T09:05:00Z', -60))).toBe('2026-12-19T09:05');
+		// across midnight (Tokyo, 08:30 on the 20th local): still the 19th in UTC
+		expect(newNoteDate(at('2026-12-19T23:30:00Z', -540))).toBe('2026-12-19T23:30');
+		expect(newFrontmatter('content', 'Hello', {}, at('2026-12-19T23:30:00Z', -540))['date']).toBe('2026-12-19T23:30');
+		// UTC and west of it: the local time, which read as UTC is in the past
+		const west = at('2026-12-19T15:05:00Z', 300);
+		expect(newNoteDate(west)).toBe(localDateTime(west));
 	});
 	it('makes safe file names', () => {
 		expect(safeFileName('What? A [test]: #1 / 2')).toBe('What A test 1 2');
