@@ -323,13 +323,18 @@ describe('osBase CMS', function () {
 			if (app.vault.getFileByPath('theme.css') === null) await app.vault.create('theme.css', text);
 		}, css);
 		// the page title's back arrow (WebDriver finds it not interactable, so it is clicked in the page)
+		// Obsidian 1.16 draws the page above a moment after the click: wait for its rows, so a second
+		// back does not click the old page's arrow again
+		const rowsShown = () => browser.execute(() => Array.from(document.querySelectorAll<HTMLElement>('.setting-item-name')).filter((e) => e.getClientRects().length > 0).map((e) => e.textContent).join('|'));
 		const back = async () => {
+			const before = await rowsShown();
 			const clicked = await browser.execute(() => {
 				const shown = Array.from(document.querySelectorAll<HTMLElement>('.setting-page-back-button, .modal-setting-back-button')).filter((b) => b.getClientRects().length > 0);
 				shown[shown.length - 1]?.click();
 				return shown.length;
 			});
 			if (clicked === 0) throw new Error('no back button on screen');
+			await browser.waitUntil(async () => (await rowsShown()) !== before, { timeout: 5000 });
 		};
 		// a redraw replaces the rows; a click on a replaced row is tried again
 		const clickIn = (name: string, selector: string) =>
@@ -435,6 +440,9 @@ describe('osBase CMS', function () {
 		expect(await command()).toBe(true);
 		await inSettings(async () => {
 			await browser.$('.setting-item-name=Publishing').click();
+			// Obsidian 1.16 opens the page a moment after the click: a toggle clicked before is not toggled
+			await browser.$('.setting-item-name=Live update').waitForDisplayed();
+			await row('Previews').$('.checkbox-container').waitForClickable();
 			await clickIn('Previews', '.checkbox-container');
 			await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => !plugins.osbaseCms.settings.website.previews));
 			await browser.waitUntil(async () => !(await browser.$('.setting-item-name=Show on website').isDisplayed()));
@@ -443,6 +451,9 @@ describe('osBase CMS', function () {
 		expect(await command()).toBe(false);
 		await inSettings(async () => {
 			await browser.$('.setting-item-name=Publishing').click();
+			// Obsidian 1.16 opens the page a moment after the click: a toggle clicked before is not toggled
+			await browser.$('.setting-item-name=App settings').waitForDisplayed();
+			await row('Previews').$('.checkbox-container').waitForClickable();
 			await clickIn('Previews', '.checkbox-container');
 			await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.website.previews));
 		});
