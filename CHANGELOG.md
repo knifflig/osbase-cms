@@ -99,7 +99,7 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - A development build takes the checkout's `app/dist`, the synced `website-dev/` folder or the release download, and never asks to build anything. Each session builds the website app too.
 - `scripts/session.sh --reseed` applies the seed through Obsidian while the vault syncs, so removed files leave every device.
 - The stack `obsidian` is production: the live docs vault, which takes the plugin only from the Obsidian registry or a BRAT draft. Loading it prints a reminder.
-- The project website in `docs/` shows "Updated" only on a later day than the publish date.
+- `docs/` (the old website app) is removed; the published site stays as it is until the new app publishes it; a session's web app is now its Crumb & Co site in the new app.
 
 ## [1.0.3] - 2026-12-21
 

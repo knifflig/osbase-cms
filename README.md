@@ -211,30 +211,11 @@ npm install
 npm run lint && npm run build && npm test
 ```
 
-`scripts/setup.sh` sets up the machine and a development session for the checked-out branch (`scripts/session.sh`): a real Obsidian with SupaBase Jump, BRAT and this plugin built from source, on the example vault `mockups` (Crumb & Co, seeded from a pinned commit of the `mockups` branch), synced under the session's own vault id to a development stack, registered as its own CMS site and served as its own web app. Several branches run side by side, one per worktree; `scripts/cleanup.sh` removes a session again. The vault is not in git. The [Deployment view](https://knifflig.github.io/osbase-cms/en/docs/architecture/deployment-view) and [Quality requirements](https://knifflig.github.io/osbase-cms/en/docs/architecture/quality-requirements) describe the environment and the tests.
+`scripts/setup.sh` sets up the machine and a development session for the checked-out branch (`scripts/session.sh`): a real Obsidian with SupaBase Jump, BRAT and this plugin built from source, on the example vault `mockups` (Crumb & Co, seeded from a pinned commit of the `mockups` branch), synced under the session's own vault id to a development stack, registered as its own CMS site and served as its own web app: the session's Crumb & Co site in the website app (`app/`), in the stack's Coder workspace. Several branches run side by side, one per worktree; `scripts/cleanup.sh` removes a session again. The vault is not in git. The [Deployment view](https://knifflig.github.io/osbase-cms/en/docs/architecture/deployment-view) and [Quality requirements](https://knifflig.github.io/osbase-cms/en/docs/architecture/quality-requirements) describe the environment and the tests.
 
 ### Releases
 
 To release, raise the version with `npm version <x.y.z> --no-git-tag-version` (it updates `manifest.json` and `versions.json` too) and add a section for it to [`CHANGELOG.md`](CHANGELOG.md). Check the release locally with `scripts/release-check.sh`: it builds the release files and installs them through BRAT in a throwaway vault. Then push a tag with exactly the version: the workflow [Release](.github/workflows/release.yml) runs only on a pushed tag, builds the plugin and publishes the release with that section as its description.
-
-### The project website
-
-[`docs/`](docs) is the project website: a copy of the [obase-cms-starter](https://github.com/knifflig/obase-cms-starter) template, kept as a git subtree. It is built from the published content in Supabase, not from files in this repository. The workflow [Website](.github/workflows/docs.yml) builds it and publishes it on GitHub Pages. It runs only by hand: **Actions → Website → Run workflow**, with the field **branch** naming the branch to build (`main` by default). Run it after the content or `docs/` changes.
-
-The template doesn't edit in realtime yet. The site shows the content as it was at the last build, so a changed note reaches the website only after the next run.
-
-It needs, once:
-
-- **Settings → Pages → Source: GitHub Actions.**
-- Three repository variables (**Settings → Secrets and variables → Actions → Variables**): `DOCS_SUPABASE_URL`, `DOCS_SUPABASE_PUBLISHABLE_KEY` (the public key) and `DOCS_CMS_SITE` (the site's name in the CMS). Until all three are set, the workflow only prints a notice.
-- A Supabase that GitHub's runners and visitors can reach, with the template's `cms-media` edge function for images ([its deploy guide](docs/docs/deploy.md)).
-- The site's address in the CMS settings: `https://knifflig.github.io/osbase-cms` while the site is on GitHub Pages. The site is served under the path of that address.
-
-`docs/` is this site's own copy: change it here (its design follows the osBase CMS brand kit). Template updates merge in with:
-
-```bash
-git subtree pull --prefix=docs https://github.com/knifflig/obase-cms-starter.git main --squash
-```
 
 ## License
 
