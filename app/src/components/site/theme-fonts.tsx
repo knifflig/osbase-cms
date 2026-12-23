@@ -9,36 +9,59 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { signer } from '@/media/signer';
 import type { Signable } from '@/media/sign';
 
-const FONT_FACE = /@font-face\s*\{[^{}]*\}/g;
-const MEDIA_URL = /url\(\s*(["'])cms-media:([^"'\\<>]+)\1\s*\)/;
+// the generated rules: one per line at the start of theme_css, before `:root{` (cms.theme_css); a
+// `cms-media:` anywhere else in the CSS is never signed
+const FONT_FACE = /^@font-face\{[^{}\n]*\}$/;
+// a Storage key: the characters of a URL path, nothing that could end the url() or the replacement
+const MEDIA_URL = /url\("cms-media:([A-Za-z0-9._~%/-]+)"\)/;
+// a key whose segments are all names (no empty, `.` or `..` segment)
+const validKey = (key: string) => key.split('/').every((s) => s !== '' && s !== '.' && s !== '..');
 // the bucket SupaBase Jump keeps the vault's files in (the contract of API 2.4)
 const BUCKET = 'vault-attachments';
 
+/** The generated @font-face rules at the start of the theme (the lines before the first other one). */
+function leadingFaces(css: string): string[] {
+	const rules: string[] = [];
+	for (const line of css.split('\n')) {
+		if (!FONT_FACE.test(line)) break;
+		rules.push(line);
+	}
+	return rules;
+}
+
+/** The vault font of a generated rule: the rule and its key, or null. */
+function vaultFont(rule: string): { url: string; key: string } | null {
+	const match = MEDIA_URL.exec(rule);
+	return match?.[1] && validKey(match[1]) ? { url: match[0], key: match[1] } : null;
+}
+
 /** The Storage keys of the vault fonts the theme names. */
 export function fontKeys(css: string): string[] {
-	return [...new Set((css.match(FONT_FACE) ?? []).flatMap((rule) => MEDIA_URL.exec(rule)?.[2] ?? []))];
+	return [...new Set(leadingFaces(css).flatMap((rule) => vaultFont(rule)?.key ?? []))];
 }
 
 /** The vault fonts' @font-face rules with their signed URLs (a font without one is left out). */
 export function fontFaces(css: string, url: (key: string) => string | null | undefined): string {
-	return (css.match(FONT_FACE) ?? [])
+	return leadingFaces(css)
 		.flatMap((rule) => {
-			const match = MEDIA_URL.exec(rule);
-			const signed = match?.[2] ? url(match[2]) : null;
-			if (!match || !signed) return [];
-			return [rule.replace(match[0], `url(${JSON.stringify(signed)})`)];
+			const font = vaultFont(rule);
+			const signed = font ? url(font.key) : null;
+			if (!font || !signed) return [];
+			// a function: `$'`, `$&` in the signed URL are text, not replacement patterns
+			return [rule.replace(font.url, () => `url(${JSON.stringify(signed)})`)];
 		})
 		.join('\n');
 }
 
-const row = (key: string): Signable => ({ key, download: `object/authenticated/${BUCKET}/${key}` });
+// the key's segments encoded where it goes into the Storage address
+export const fontRow = (key: string): Signable => ({ key, download: `object/authenticated/${BUCKET}/${key.split('/').map(encodeURIComponent).join('/')}` });
 
 export function ThemeFonts({ css }: { css: string }) {
 	const s = signer();
 	const keys = fontKeys(css);
 	const list = keys.join('\n');
 	useEffect(() => {
-		if (list) s.request(list.split('\n').map(row));
+		if (list) s.request(list.split('\n').map(fontRow));
 	}, [s, list]);
 	// the signed URLs, as one string: renders again only when one of them changes
 	const urls = useSyncExternalStore(
