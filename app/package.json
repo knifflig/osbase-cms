@@ -19,7 +19,8 @@
 		"size": "size-limit",
 		"test:e2e": "npm run build && node e2e/prepare.mjs && playwright test",
 		"publish:site": "node scripts/publish.mjs",
-		"test:published": "playwright test -c playwright.published.config.ts"
+		"test:published": "playwright test -c playwright.published.config.ts",
+		"test:published:fixture": "playwright test -c playwright.fixture.config.ts"
 	},
 	"engines": {
 		"node": ">=22.12.0"

@@ -55,6 +55,9 @@ jobs:
             # the performance budget (.size-limit.js) and only used components in the build
             - run: npm run size
             - run: npm run check:bundle
+            # a published site's failure cases, without a live CMS (the live checks stay out of CI)
+            - run: npx playwright install --with-deps chromium
+            - run: npm run test:published:fixture
 
     database:
         runs-on: ubuntu-latest

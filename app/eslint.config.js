@@ -13,7 +13,7 @@ const BARRELS = ['@/components/ui', '@/components/ui/index', '@/components/reui'
 }));
 
 export default tseslint.config(
-	{ ignores: ['dist', 'dist-e2e', 'test-results', 'playwright-report', 'node_modules', 'src/generated'] },
+	{ ignores: ['dist', 'dist-e2e', 'dist-published', 'test-results', 'playwright-report', 'node_modules', 'src/generated'] },
 	js.configs.recommended,
 	...tseslint.configs.strict,
 	reactHooks.configs.flat.recommended,

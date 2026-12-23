@@ -3,6 +3,8 @@
 // since the publish (editors watch their edits on the site), nothing shifts or flashes when the current
 // page takes the snapshot's place, a reader without JavaScript gets the page, and a CMS that does not
 // answer shows the snapshot after 3 s. Run with npm run test:published (playwright.published.config.ts).
+// The failure cases (a failed or empty first read, the give-up, a chunk that does not load) run without a
+// live CMS, in CI: e2e/published-fixture.spec.ts.
 // `today`: the same build as an app shell without snapshots (as deployed before), to compare the time to
 // content with.
 import { expect, test, type Page, type Route } from '@playwright/test';
@@ -75,6 +77,19 @@ test.describe('with JavaScript', () => {
 		await expect(page.locator('main [data-view="listing"]').first()).toBeVisible();
 		await page.locator(`main a[href$="${PAGE}"]`).first().click();
 		await expect(page).toHaveURL(new RegExp(`${PAGE}$`));
+		await expect(page.locator('main [data-view="entry"] h1').first()).toBeVisible();
+		await page.waitForTimeout(1000);
+		expect((await frames(page)).filter((f) => f.stale)).toEqual([]);
+	});
+
+	test('a changed second page is never shown as published, loaded as a document of its own', async ({ page }) => {
+		await watchFrames(page);
+		await page.goto('en/recipes');
+		await expect(page.locator('main [data-view="listing"]').first()).toBeVisible();
+		await staleSnapshot(page, PAGE);
+		const document = page.waitForRequest((r) => r.resourceType() === 'document' && r.url().endsWith(PAGE));
+		await page.goto(PAGE);
+		await document;
 		await expect(page.locator('main [data-view="entry"] h1').first()).toBeVisible();
 		await page.waitForTimeout(1000);
 		expect((await frames(page)).filter((f) => f.stale)).toEqual([]);

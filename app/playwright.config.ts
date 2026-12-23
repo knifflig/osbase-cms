@@ -19,8 +19,8 @@ export default defineConfig({
 	testDir: 'e2e',
 	// e2e/*.test.ts are vitest tests of the e2e scripts
 	testMatch: '**/*.spec.ts',
-	// a published site has its own config (playwright.published.config.ts)
-	testIgnore: '**/published.spec.ts',
+	// a published site has its own configs (playwright.published.config.ts, playwright.fixture.config.ts)
+	testIgnore: '**/published*.spec.ts',
 	globalSetup: './e2e/global-setup.ts',
 	fullyParallel: true,
 	retries: process.env.CI ? 1 : 0,
