@@ -40,6 +40,13 @@ window.localStorage?.setItem('k', 'v');`;
 		expect(scanSource(`const s = localStorage; s.setItem('a', 'b');`, 'src/v.ts').writesStorage).toBe(true);
 		expect(scanSource(`const { setItem } = localStorage;`, 'src/u.ts').writesStorage).toBe(true);
 	});
+	it("allows the plugin's repository as that one address only, not github.com in general", () => {
+		expect(hostsIn(['https://github.com/knifflig/osbase-cms'])).toEqual([]);
+		expect(hostsIn(['https://github.com/knifflig/osbase-cms/archive/main.zip'])).toEqual(['github.com']);
+		expect(hostsIn(['https://github.com/someone/else'])).toEqual(['github.com']);
+		expect(hostsIn(['https://github.com'])).toEqual(['github.com']);
+		expect(hostsIn(['https://github.com/knifflig/osbase-cms?x=1'])).toEqual(['github.com']);
+	});
 	it('takes class-like tokens from string literals and finds them as escaped selectors', () => {
 		expect([...classTokens(`cn("data-[state=open]:bg-muted size-4", 'hover:text-signal plain')`)]).toEqual(['data-[state=open]:bg-muted', 'size-4', 'hover:text-signal', 'plain']);
 		expect(cssEscape('data-[state=open]:bg-muted')).toBe('data-\\[state\\=open\\]\\:bg-muted');

@@ -25,11 +25,15 @@ const EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx']
 
 /**
  * Hosts an app module may name: identifiers, not requests: XML namespaces (SVG) and the JSON-LD
- * vocabulary (`"@context": "https://schema.org"`, src/seo/json-ld.ts), and github.com as the target of
- * the footer's "Star on GitHub" link (src/app/shell/site-footer.tsx), which the browser opens only on a
- * click: the app never fetches it.
+ * vocabulary (`"@context": "https://schema.org"`, src/seo/json-ld.ts).
  */
-export const ALLOWED_HOSTS = ['www.w3.org', 'schema.org', 'github.com'];
+export const ALLOWED_HOSTS = ['www.w3.org', 'schema.org'];
+/**
+ * Whole addresses an app module may name, exactly as written: the plugin's repository, the target of the
+ * footer's "Star on GitHub" link (src/app/shell/site-footer.tsx), which the browser opens only on a
+ * click: the app never fetches it. Any other address on github.com counts as a third-party host.
+ */
+export const ALLOWED_URLS = ['https://github.com/knifflig/osbase-cms'];
 /**
  * The only built modules that may write web storage: supabase-js keeps a signed-in reader's session
  * (src/cms/client.ts, storageKey). The auth package adds its own module here when it needs one.
@@ -87,11 +91,12 @@ export function scanSource(text, fileName = 'module.tsx') {
 	return { strings, writesStorage };
 }
 
-/** The third-party hosts in a list of strings (http and https URLs; this device and ALLOWED_HOSTS aside). */
+/** The third-party hosts in a list of strings (http and https URLs; this device, ALLOWED_HOSTS and ALLOWED_URLS aside). */
 export function hostsIn(strings) {
 	const hosts = new Set();
 	for (const text of strings) {
-		for (const match of text.matchAll(/\bhttps?:\/\/([^/\s'"`:?#\\]+)/gi)) {
+		for (const match of text.matchAll(/\bhttps?:\/\/([^/\s'"`:?#\\]+)[^\s'"`\\<>]*/gi)) {
+			if (ALLOWED_URLS.includes(match[0])) continue;
 			const host = match[1].toLowerCase();
 			if (!ALLOWED_HOSTS.includes(host) && !/^(localhost|127\.0\.0\.1)$/.test(host) && !host.includes('${')) hosts.add(host);
 		}
