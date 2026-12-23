@@ -34,7 +34,7 @@ The branch [`mockups`](https://github.com/knifflig/osbase-cms/tree/mockups) hold
 
 ## What you can do
 
-- **Pages, posts and menus.** Notes in `pages` become your site's pages. Notes in a content folder, such as `content/posts`, become posts. You set up the header and footer menus in the plugin's settings, each with its **Orientation** (left, middle or right). Pages show no title of their own unless you turn on **Show page titles**: each page writes its heading, such as `# About us`, in the note. The footer ends with a small "Built with osBase CMS" reference; **Hide plugin reference** on the footer menu hides it.
+- **Pages, posts and menus.** Notes in `pages` become your site's pages. Notes in a content folder, such as `content/posts`, become posts. You set up the header and footer menus in the plugin's settings, each with its **Orientation** (left, middle or right). Pages show no title of their own unless you turn on **Show page titles**: each page writes its heading, such as `# About us`, in the note. The footer ends with a small "Built with osBase CMS" reference; **Hide plugin reference** on the footer menu hides it. Both menus have a **Sign in** item for your readers' sign-in button: shown at the end of the header and hidden in the footer at first. Drag it to where you want it, or turn on **Hide**; it can't be deleted.
 - **Drafts and schedules.** A draft stays private. Give a note a date in the future and it goes online then; give it an end date and it goes offline again.
 - **Authors, categories and your own groups.** Link posts to collections such as authors, categories or "beginner" and "expert", and your website can list and filter by them.
 - **Images.** Covers, alternative text, captions and credits, with image sizes filled in for you.
@@ -91,7 +91,7 @@ Under **Website**, give your site a title and sync again. If **Sync plugin** sho
 - **New media note** adds alternative text, caption and credit to an image.
 - **Check this note** and **Check all content** list problems and how to fix them.
 - **Create dashboard** and **Repair dashboard**.
-- **Autosetup** creates the folders, home page and starter pages you are missing: Contact, Imprint and Privacy policy in `pages/footer` for an empty footer menu, and About us for an empty header menu.
+- **Autosetup** creates the folders, home page and starter pages you are missing: Contact, Imprint and Privacy policy in `pages/footer` for an empty footer menu, and About us for an empty header menu, before the menu's Sign in item.
 - **Show on website** (also the globe in every note's header) shows the note's page of your website beside it or in its tab; **Switch this tab between note and website**, **Show on website beside the note** and **Open website** (the home page) go with it.
 - **Show setup SQL**, **Show removal SQL** and **Show debug report** open a box to copy from.
 - **Open log**.

@@ -38,6 +38,8 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - Each menu has an **Orientation** (left, middle or right, middle by default): where its items line up on a wide screen
 - The footer shows "Built with osBase CMS in Obsidian", the plugin's version and a link to star it on GitHub (a link only: visitors make no request to GitHub). **Hide plugin reference** on the footer menu's page hides it
 - **Logo for dark mode** under Website → Logo, next to the **Logo** for light mode
+- A **Sign in** item in the header and footer menus: where your website's sign-in button sits. It is shown at the end of the header and hidden in the footer at first; drag it to another place, or turn on **Hide** on its page. It can't be deleted, and new items and Autosetup's pages go before it
+- The website app puts the sign-in button at the Sign in item of the header (in the menu sheet on a phone) and the footer. With a database before API 2.5 it keeps its one button at the end of the header
 - The theme's **Links** colour, **Text size**, **Heading scale** and **Line length**
 - Every colour's Custom takes any hex code: `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`, besides other CSS colours and `light-dark()`
 - A searchable font picker on Theme → Fonts, each font shown in itself, and **Custom fonts**: a font file of your vault (with **Import** from your device), served from your Supabase Storage, or a link to a `.woff2`, `.woff`, `.ttf` or `.otf` file (not a CSS file), each added with **Add to fonts**
@@ -46,9 +48,11 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 
 ### Changed
 
-- The website API is version 2.4: `cms_site` adds `logo_dark`, `show_titles` and `hide_reference`, `cms_shell` adds `menu_orientation`, and its `theme_css` may set `--link`, `--font-size-base`, `--type-ratio` and `--measure` and start with `@font-face` rules for custom fonts, a vault font file's source written as `cms-media:<Storage key>` for the website to sign
+- The website API is version 2.5: `cms_menus` (and `cms_shell`'s menus) add `kind`, `sign-in` for a menu's shown Sign in item, at its place, with no label, path or url. A hidden one has no row
+- The website app draws no empty placeholder where a category, a post or an author has no image: no cover slot beside the title (the title keeps its height and the text comes in with a short transition) and no round well beside an author's name
+- The website API is version 2.4 (2.5 above): `cms_site` adds `logo_dark`, `show_titles` and `hide_reference`, `cms_shell` adds `menu_orientation`, and its `theme_css` may set `--link`, `--font-size-base`, `--type-ratio` and `--measure` and start with `@font-face` rules for custom fonts, a vault font file's source written as `cms-media:<Storage key>` for the website to sign
 - `updated` is set by the database from each note's history. The property `updated` is no longer read (Check this note reports it as `not-registered`); remove it from your notes. Only `date` and `expires` decide when a note is public
-- The website API is version 2.3 (2.4 above). It adds `cms_shell` (site, menus and theme in one request), `cms_sitemap`, `cms_feed`, `cms_note_paths` (the address of every note, for the site's editors), `cms_site_key` (the key a vault's site is registered under, for its owner) and the change broadcasts
+- The website API is version 2.3 (2.4 and 2.5 above). It adds `cms_shell` (site, menus and theme in one request), `cms_sitemap`, `cms_feed`, `cms_note_paths` (the address of every note, for the site's editors), `cms_site_key` (the key a vault's site is registered under, for its owner) and the change broadcasts
 - The plugin now uses the network, for the website preview only: it downloads the website from the GitHub release once per version and checks its SHA-256, keeps it in the device's cache folder outside the vault (builds no vault on the device used for 30 days are removed), serves it on `127.0.0.1` on a computer (ports 47000–47999), and asks your Supabase project for the addresses of your notes through SupaBase Jump's sign-in. The README lists it under Network use
 - The setup SQL is one file per database version, and each new version updates the earlier ones in place
 - The settings page Features is now Other features; publishing has its own page

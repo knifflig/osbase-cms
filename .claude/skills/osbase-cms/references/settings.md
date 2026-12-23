@@ -40,13 +40,15 @@ becomes `type: list|single`, `site.icon` becomes `site.favicon`, and the area-wi
 `attachments`, default `_attachments`). The database normalises the same way (`cms.normalize_config`).
 
 **Defaults.** A fresh install has exactly these, and they can't be deleted or renamed: the main
-language (`en`), the menus `header` and `footer` (always first, in that order), the content base
+language (`en`), the menus `header` and `footer` (always first, in that order, each with its Sign in
+item), the content base
 `posts`, the collections `authors`, `categories`, `media`, the link properties `authors` and
 `category` of every content base, and the property `links` of every collection. Normalising puts a
 missing default back at the front of its list and keeps the user's order otherwise. On first run the
 plugin runs **Autosetup** (section 5): the folders, the home page `pages/home.md`, the draft footer
 pages `pages/footer/Contact.md`, `pages/footer/Imprint.md`, `pages/footer/Privacy policy.md`, listed in
-the footer menu, and the draft page `pages/About us.md`, listed in the header menu.
+the footer menu, and the draft page `pages/About us.md`, listed in the header menu, each before the
+menu's Sign in item.
 
 ## 2. Every setting and its default
 
@@ -66,7 +68,7 @@ the footer menu, and the draft page `pages/About us.md`, listed in the header me
 | `pages.properties[]` | none | Link properties of pages: `name`, `collection`, `type` (`single` or `list`). |
 | `pages.showTitles` | `false` | Pages (area `page`, home included) show their title above the text. Off: no title block; each page writes its own heading (`# About us`) in the note, the `title` property still names the page in browser tabs, search results and menus. `cms_site.show_titles`. A value that is no boolean is off. |
 | `menus[]` | `header`, `footer` | Each: `key` (websites ask for the menu by it), `orientation` (`left`, `middle` or `right`, default `middle`: where its items line up on a wide screen; `cms_shell.menu_orientation`), `items[]`; the footer menu also `hideReference` (default `false`; true hides the website's "Built with osBase CMS" reference, `cms_site.hide_reference`), the other menus don't have it. A menu shows exactly its items; nothing is added from folders. Of two menus with one key (version 2) the first gives `orientation` and `hideReference`. |
-| `menus[].items[]` | none | In list order (the order on the website): `target` (a note as vault path, wikilink or name; a content base's name; a public collection's name; or a URL), `label` (empty = the note's title, a listing's title in the menu's language from `names` (else the main language's, else its name), or the URL), `lang` (empty = every language), `items[]` (sub-items: `target`, `label`, as for items; they have their item's language). An item without target is left out with its sub-items. Items have no order number. |
+| `menus[].items[]` | the Sign in item | In list order (the order on the website): `target` (a note as vault path, wikilink or name; a content base's name; a public collection's name; or a URL), `label` (empty = the note's title, a listing's title in the menu's language from `names` (else the main language's, else its name), or the URL), `lang` (empty = every language), `items[]` (sub-items: `target`, `label`, as for items; they have their item's language). An item without target is left out with its sub-items. Items have no order number. **The Sign in item**: `{ "target": "@sign-in", "hidden": <boolean>, "label": "", "lang": "", "items": [] }`, where the website's sign-in button (**Sign in**, or **Account** once signed in) sits. Every default menu (`header`, `footer`) has exactly one; normalising adds a missing one last, `hidden: false` in the header and `hidden: true` in the footer, keeps the first one's place and `hidden` (not a boolean: the menu's default), drops any second one and any in another menu, and clears its label, language and sub-items. It can't be deleted. `hidden: true` leaves it out of the website (`cms_menus` has no row for it). Other items have no `hidden`. |
 | `content.folder` | `content` | Holds one folder per content base. |
 | `content.bases[]` | `posts` | Each: `name`, `names` (the listing's `title` and `description` per language code; none by default), `folder` (inside the content folder; default = name), `route` (address prefix; default = name in lower case), `attachments` (inside the base's folder; default `_attachments`, so `content/posts/_attachments`; empty: none), `properties[]` (link properties). |
 | base properties | `authors` → collection `authors`, `list`; `category` → `categories`, `single` | Every content base has them; their collection and type are fixed. |
@@ -104,10 +106,12 @@ A settings example (the menus part of `data.json`):
       { "target": "pages/Guide/Install.md", "label": "" },
       { "target": "pages/Guide/Bake.md", "label": "Bake your first loaf" }
     ] },
-    { "target": "posts", "label": "Blog", "lang": "", "items": [] }
+    { "target": "posts", "label": "Blog", "lang": "", "items": [] },
+    { "target": "@sign-in", "hidden": false, "label": "", "lang": "", "items": [] }
   ] },
   { "key": "footer", "items": [
-    { "target": "pages/Contact.md", "label": "", "lang": "", "items": [] }
+    { "target": "pages/Contact.md", "label": "", "lang": "", "items": [] },
+    { "target": "@sign-in", "hidden": true, "label": "", "lang": "", "items": [] }
   ] }
 ]
 ```
@@ -124,7 +128,10 @@ target that does not exist is also reported in `cms_issues` against the settings
 public collection as target links to its listing (`/en/posts`; with `languagePrefix: others`, `/posts`
 in the main language); a collection that is not public is left out. An item for one language
 (`lang`) appears only in that language's menu, its sub-items with it. Menus are made for every
-language of `site.languages`. Which folder a page is in never puts it in a menu.
+language of `site.languages`. Which folder a page is in never puts it in a menu. A shown Sign in item
+is a row of `kind` `sign-in` at its place (no label, path or url; API 2.5), in every language; a hidden
+one gives no row. To put the sign-in button elsewhere in a menu, drag the item; the docs keep it last
+in the header.
 
 **Autodiscover** (Settings → Pages → Menus → a menu → an item; a button with the Lucide icon
 `folder-search`, which turns while it works) fills an item's sub-items from the folder of its target
@@ -239,7 +246,10 @@ notes or images as you type and write their path.
   the menus themselves are not reordered; each menu's entry shows "N items, middle"; each menu: Key,
   **Orientation** (*Left*, *Middle*, *Right*), for the footer menu only toggle **Hide plugin reference**,
   list **Items** "The menu shows exactly these
-  items, in this order." (**Add item**, drag to reorder); each item: **Target** (suggests notes, content
+  items, in this order." (**Add item**, which puts a new item before a Sign in item that is last; drag to
+  reorder); the Sign in item shows as **Sign in** (entry "Shown" or "Hidden") with only the toggle
+  **Hide** (`menus[].items[].hidden`) and a note that it is a default: no Target, Label, Language or
+  sub-items, and deleting it is refused; each other item: **Target** (suggests notes, content
   bases and public collections as you type), **Label**, **Language** (*Every language* or one),
   **Autodiscover**, list **Sub-items** (empty for a new item; **Add sub-item**, drag to reorder; each:
   Target, Label, Delete), and Delete for the item with its sub-items).
@@ -358,7 +368,7 @@ Command palette names (prefix **osBase CMS:**):
 | **Check this note** | Lists the open note's problems. | open file is a note |
 | **Check all content** | Lists the problems of every note in the pages, content and collections folders. | always |
 | **Create content base**, **Create collection** | As **Add …** in the settings. | always |
-| **Autosetup** | Creates every folder the settings name that is missing (the three areas, each base and collection, every attachments folder, and with **Store attachments in folder** on each multipage post's own), each language's default home page (`pages/home.md`, `pages/home.<code>.md`, drafts) while its Home page setting is the default (or version 3's `[[home]]`) and leads nowhere, while the footer menu is empty, the draft pages `Contact`, `Imprint`, `Privacy policy` in the pages folder's subfolder `footer/` (if missing; a subfolder without a folder note keeps their addresses, `/contact`), listed in the footer menu, and while the header menu is empty, the draft page `About us` in the pages folder (if missing), listed last in the header menu. It never overwrites a file and adds nothing to a menu that has items. Says what it made ("Created 2 folders and the page pages/home.md."), or "Everything is set up." Also the button **Autosetup** on Pages, Content bases and Collections, and runs on the first start. | always |
+| **Autosetup** | Creates every folder the settings name that is missing (the three areas, each base and collection, every attachments folder, and with **Store attachments in folder** on each multipage post's own), each language's default home page (`pages/home.md`, `pages/home.<code>.md`, drafts) while its Home page setting is the default (or version 3's `[[home]]`) and leads nowhere, while the footer menu is empty, the draft pages `Contact`, `Imprint`, `Privacy policy` in the pages folder's subfolder `footer/` (if missing; a subfolder without a folder note keeps their addresses, `/contact`), listed in the footer menu, and while the header menu is empty, the draft page `About us` in the pages folder (if missing), listed in the header menu; a menu's Sign in item doesn't count, and the pages go before it. It never overwrites a file and adds nothing to a menu that has items. Says what it made ("Created 2 folders and the page pages/home.md."), or "Everything is set up." Also the button **Autosetup** on Pages, Content bases and Collections, and runs on the first start. | always |
 | **Create dashboard** | Creates `CMS.base` at the vault root (Obsidian Bases) unless it exists, and opens it: a view per content base (title, date, tags, its link properties), Pages (title, up, order), Drafts, Scheduled, each collection. Cards if Bases CMS is enabled, else tables; every view holds both the table columns and the Bases CMS card options. Views of pages and content show the formula `status`: **Draft** (`draft` is not false), **Scheduled** (not a draft, `date` still to come), **Expired** (`expires` has passed) or **Published**, from the note's own properties (an address taken by another note or a content note without a date shows only in Check all content). **Repair dashboard** also replaces the older three-value formula. | always |
 | **Repair dashboard** | Switches `CMS.base`'s views between cards and tables to match whether Bases CMS is enabled, adds the `status` formula (or replaces the older one without Expired) and gives table columns to views that have none; the user's own changes and views stay. Creates `CMS.base` if missing. Notice: "CMS.base now shows Bases CMS cards." / "… tables.", or "CMS.base is fine as it is." Also Other features → Dashboard → **Autosetup**. | always |
 | **Set property types** | Sets Obsidian's property types for the built-in and registered properties. | always |
