@@ -146,6 +146,10 @@ describe('schema', () => {
 		expect(new Set(names).size).toBe(names.length);
 		expect(names.every((n) => /^[A-Za-z]+$/.test(n))).toBe(true);
 	});
+	it("describes the properties in the user's words: for example, not e.g.", () => {
+		expect(PROPERTIES.filter((p) => /\be\.g\.|\bi\.e\./.test(p.description)).map((p) => p.name)).toEqual([]);
+		expect(PROPERTIES.find((p) => p.name === 'lang')?.description).toBe('Language (for example en, de). Defaults to the main language in the settings.');
+	});
 	// The docs live in the local synced vault (gitignored), so this runs only where it exists.
 	const buildingBlocks = new URL('../../../vault/pages/Docs/Architecture/Building block view.md', import.meta.url);
 	it.skipIf(!existsSync(buildingBlocks))('documents every property on the Architecture page Building block view', () => {

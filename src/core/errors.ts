@@ -286,7 +286,7 @@ export class WebsiteSetupError extends CmsError {
 				'This part of the website preview needs the desktop app.',
 			],
 			supabase: [
-				`SupaBase Jump has no ${detail === '' ? 'Supabase URL, publishable key or vault ID' : detail}.`,
+				`SupaBase Jump has no ${detail === '' ? 'Supabase URL, Anon key or vault ID' : detail}.`,
 				'The website reads from the Supabase project SupaBase Jump syncs with. Install SupaBase Jump and finish its setup first.',
 			],
 			unregistered: ['The vault is not registered as a site.', 'This vault has no website yet. Open the website preview and follow the setup helper to register it.'],

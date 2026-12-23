@@ -197,7 +197,7 @@ describe('the configuration comes from SupaBase Jump', () => {
 	test('says what is missing in SupaBase Jump', async ({ app, plugin }) => {
 		await expect(plugin.website.config()).rejects.toMatchObject({ code: 'website-supabase', message: 'SupaBase Jump has no Supabase URL.' });
 		app.enablePlugin('supabase-jump', '1.2.5', { settings: { supabaseUrl: 'https://abc.supabase.co' } });
-		await expect(plugin.website.config()).rejects.toMatchObject({ message: 'SupaBase Jump has no publishable key.' });
+		await expect(plugin.website.config()).rejects.toMatchObject({ message: 'SupaBase Jump has no Anon key.' });
 		app.enablePlugin('supabase-jump', '1.2.5', { settings: { supabaseUrl: 'https://abc.supabase.co', supabaseAnonKey: 'k' } });
 		const err = await plugin.website.config().catch((e: unknown) => e);
 		expect(err).toMatchObject({ message: 'SupaBase Jump has no vault ID.' });

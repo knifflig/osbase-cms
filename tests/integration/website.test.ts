@@ -308,6 +308,8 @@ describe('getting the build', () => {
 		for (const e of [new WebsiteSetupError('node-only', 'fs'), new WebsiteSetupError('supabase')]) {
 			expect(e.userMessage).not.toMatch(/npm|scripts\/|app\/dist|session\.sh/);
 		}
+		// SupaBase Jump's settings call the key Anon key
+		expect(new WebsiteSetupError('supabase').message).toBe('SupaBase Jump has no Supabase URL, Anon key or vault ID.');
 	});
 
 	test('outside esbuild there is no build information', () => {
