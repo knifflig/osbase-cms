@@ -3,7 +3,8 @@
 // the page is in (data-here) underlined in the signal colour, at the bar's bottom edge. An item with children opens a
 // panel with the item itself (a trigger is a button, so its page is the panel's first link) and its
 // children (Base UI's navigation menu: Enter/Space opens, arrows move, Escape closes). Links are plain
-// <a>: the router intercepts them (src/router/router.ts).
+// <a>: the router intercepts them (src/router/router.ts). The sign-in button at the Sign in item is a
+// NavigationMenuLink rendered as that button, so the arrow keys reach it like the links beside it.
 import { MenuLabel, newTab } from '@/components/site/menu-label';
 import {
 	NavigationMenu,
@@ -14,7 +15,7 @@ import {
 	NavigationMenuTrigger,
 	navigationMenuTriggerStyle,
 } from '@/components/ui/navigation-menu';
-import { currentSection, itemKey, type MenuItem, type SignInSlot } from '@/cms/menu';
+import { currentSection, itemKey, type MenuItem, type SignInProps, type SignInSlot } from '@/cms/menu';
 import { cn } from '@/lib/utils';
 
 const item = cn(
@@ -37,7 +38,8 @@ export function DesktopNav({ items, path, label, external, signIn }: { items: Me
 				{items.map((i, n) =>
 					i.kind === 'sign-in' ? (
 						<NavigationMenuItem key={itemKey(i)} data-sign-in="">
-							{signIn?.(item)}
+							{/* a member of the menu's focus group (arrow keys), drawn as the sign-in button */}
+							<NavigationMenuLink className={item} render={(props) => <>{signIn?.(String(props.className ?? item), props as SignInProps)}</>} />
 						</NavigationMenuItem>
 					) : i.children.length ? (
 						<NavigationMenuItem key={i.href + i.label}>

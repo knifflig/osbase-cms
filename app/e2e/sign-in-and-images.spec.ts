@@ -36,7 +36,8 @@ async function signInAt(page: Page, places: Partial<Record<'header' | 'footer', 
 					if (r.position >= position) r.position += 1;
 					if (r.parent !== null && r.parent >= position) r.parent += 1;
 				}
-				menus.push({ lang, menu, position, depth: 0, parent: null, label: null, path: null, url: null, target_lang: null, kind: 'sign-in' });
+				// the row as the CMS gives it (supabase/fixtures/cms-menus-sign-in.json)
+				menus.push({ lang, menu, position, depth: 0, parent: null, label: 'Sign in', path: null, url: null, target_lang: null, kind: 'sign-in' });
 			}
 		}
 		await route.fulfill({ response, json: { ...shell, menus, api_version: '2.5' } });
@@ -143,9 +144,26 @@ test.describe('Sign in in the menus', () => {
 		await expect(footer.nth(0)).not.toHaveAttribute('data-sign-in', '');
 		await shoot(page, 'sign-in-header', page.locator('header'));
 		await shoot(page, 'sign-in-footer', page.locator('footer'));
-		// it opens the account dialog
+		// it says it opens a dialog, and opens the account dialog; closed, focus is back on it
+		await expect(page.locator('button[data-auth]').first()).toHaveAttribute('aria-haspopup', 'dialog');
 		await items.last().locator('button').click();
 		await expect(page.getByRole('dialog')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(items.last().locator('button')).toBeFocused();
+	});
+
+	test('desktop: the arrow keys reach the sign-in button like the links beside it', async ({ page }) => {
+		await page.setViewportSize(DESKTOP);
+		await signInAt(page, { header: Infinity });
+		await page.goto('en/about');
+		const items = page.locator('header [data-nav-slot] nav > ul > li');
+		const button = items.last().locator('button[data-auth]');
+		await expect(button).toHaveText('Sign in');
+		const before = items.nth((await items.count()) - 2).locator('a, button').first();
+		await before.focus();
+		await page.keyboard.press('ArrowRight');
+		await expect(button).toBeFocused();
 	});
 
 	test('desktop: moved to the front of the header; hidden in the footer gives no button there', async ({ page }) => {
@@ -164,7 +182,7 @@ test.describe('Sign in in the menus', () => {
 		await page.goto('en/about');
 		await expect(page.locator('h1')).toBeVisible();
 		await expect(page.locator('header button[data-auth]:visible')).toHaveCount(0);
-		await page.locator('header button[aria-haspopup="dialog"]').click();
+		await page.locator('header [data-menu-trigger]').click();
 		const sheet = page.getByRole('dialog');
 		const tree = sheet.getByRole('navigation', { name: 'Main' }).locator(':scope > ul > li');
 		await expect(tree.last().locator('button[data-auth]')).toHaveText('Sign in');
@@ -174,6 +192,10 @@ test.describe('Sign in in the menus', () => {
 		await expect(page.getByRole('dialog')).toContainText(/sign in/i);
 		await expect(page.locator('[data-auth-form="password"] input[type="email"]')).toBeVisible();
 		await shoot(page, 'sign-in-dialog');
+		// the sheet closed and took the button along: focus returns to the menu button
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(page.locator('header [data-menu-trigger]')).toBeFocused();
 	});
 
 	for (const viewport of [DESKTOP, MOBILE])
@@ -200,6 +222,21 @@ test.describe('Sign in in the menus', () => {
 			await expect(page.locator('header [data-sign-in]')).toHaveCount(0);
 			await expect(page.locator('footer button[data-auth]')).toHaveCount(0);
 		});
+});
+
+test('the title text\'s slide (.cover-text): translate and opacity, and none with prefers-reduced-motion', async ({ page }) => {
+	await page.setViewportSize(DESKTOP);
+	const transition = () => page.locator('article header .cover-text').first().evaluate((e) => {
+		const style = getComputedStyle(e);
+		return { property: style.transitionProperty, duration: style.transitionDuration };
+	});
+	await page.goto('en/categories/bread');
+	await expect(page.locator('h1')).toContainText('Bread');
+	const moving = await transition();
+	expect(moving.property.split(', ').sort()).toEqual(['opacity', 'translate']);
+	expect(moving.duration.split(', ').every((d) => parseFloat(d) > 0), moving.duration).toBe(true);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	expect((await transition()).property).toBe('none');
 });
 
 for (const [size, viewport] of [

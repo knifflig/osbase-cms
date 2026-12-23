@@ -1,5 +1,7 @@
 // The sign-in Obsidian's preview lends (config.accessToken): used for every request, never stored, the
 // sign-in UI hidden, and a new token taken from the fragment without a reload.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -8,6 +10,7 @@ import { App } from '@/app/app';
 import { init } from '@/app/init';
 import { start } from '@/boot/launch';
 import { initCms } from '@/cms/client';
+import type { Shell } from '@/cms/contract';
 import { createPages } from '@/cms/pages';
 import { readerToken, select } from '@/cms/rest';
 import { loadMessages } from '@/i18n/messages';
@@ -65,6 +68,38 @@ describe('the lent sign-in', () => {
 		expect(localStorage.length).toBe(0);
 		expect(sessionStorage.length).toBe(0);
 		expect(document.cookie).toBe('');
+	});
+
+	it('leaves the menus\' Sign in items out in the preview: no empty slot in the header or the footer (API 2.5)', async () => {
+		lendToken('lent-1');
+		const { fetch } = cmsFetch();
+		vi.stubGlobal('fetch', fetch);
+		window.history.replaceState(null, '', '/en/about');
+		const answers = crumb.resolve as Record<string, unknown>;
+		const pages = createPages(config, { request: async (p: string) => ok(answers[p] ?? { kind: 'not-found' }) });
+		// the Sign in row as the CMS gives it (supabase/fixtures/cms-menus-sign-in.json), shown in both menus
+		const row = JSON.parse(readFileSync(join(process.cwd(), '../supabase/fixtures/cms-menus-sign-in.json'), 'utf8')) as Shell['menus'][number];
+		const rows = crumb.cms_menus as Shell['menus'];
+		const last = (menu: string) => Math.max(0, ...rows.filter((r) => r.lang === 'en' && r.menu === menu).map((r) => r.position)) + 1;
+		const menus = [...rows, { ...row, position: last('header') }, { ...row, menu: 'footer', position: last('footer') }];
+		const cms = initCms(config, crumbShell({ live: false, api_version: '2.5', menus }), pages);
+		const router = createRouter(window);
+		stops.push(router.start());
+		const prefetcher = startPrefetch(window, router, { prefetch: (p) => pages.prefetch(p), viewport: false });
+		stops.push(prefetcher.stop);
+		await loadMessages('en');
+		const element = document.createElement('div');
+		document.body.append(element);
+		root = createRoot(element);
+		await act(async () => root?.render(<App cms={cms} router={router} prefetcher={prefetcher} />));
+		await vi.waitFor(() => expect(element.querySelector('footer nav li')).not.toBeNull());
+		await act(async () => new Promise((r) => setTimeout(r, 50)));
+		expect(element.querySelector('[data-sign-in]')).toBeNull();
+		expect(element.querySelector('[data-auth]')).toBeNull();
+		// the same shell without a lent sign-in has the footer's slot
+		returnToken();
+		await act(async () => root?.render(<App cms={cms} router={router} prefetcher={prefetcher} />));
+		await vi.waitFor(() => expect(element.querySelector('footer [data-sign-in]')).not.toBeNull());
 	});
 
 	it('is the bearer of the boot script first two requests, before a stored session', async () => {

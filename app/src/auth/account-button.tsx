@@ -7,7 +7,7 @@
 //   closed mobile sheet, changes nothing): it connects a stored session or the answer of a sign-in link
 //   after the first paint, so the session stays fresh, and shows the account dialog (its own chunk, with
 //   supabase-js) when a button asks for it, after a reset link, or when a sign-in failed on its way back.
-import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useSyncExternalStore, type ComponentPropsWithRef } from 'react';
 import { useTranslations } from 'use-intl';
 import { cms } from '@/cms/client';
 import { borrowing } from './borrowed';
@@ -22,13 +22,15 @@ export function useAuth() {
 	return useSyncExternalStore(auth.subscribe, read, read);
 }
 
-// whether a button asked for the dialog (the host shows it)
+// whether a button asked for the dialog (the host shows it), and which one
 let asked = false;
+let opener: HTMLElement | null = null;
 const listeners = new Set<() => void>();
 const dialog = {
 	get: () => asked,
-	set(open: boolean) {
+	set(open: boolean, from: HTMLElement | null = null) {
 		asked = open;
+		if (open) opener = from;
 		for (const listener of listeners) listener();
 	},
 	subscribe(listener: () => void) {
@@ -37,14 +39,38 @@ const dialog = {
 	},
 };
 
-/** The button; `className` gives it the look of the place it sits in (a menu item, the footer's links). */
-export default function AccountButton({ className }: { className: string }) {
+/**
+ * Where focus goes once the dialog has closed: the button that opened it, or, when that button is gone
+ * (the menu sheet closed and took it along), the header's menu button that opens the sheet. Null: the
+ * dialog's own default (it opened by itself, or nothing is left to return to).
+ */
+export function returnFocusTarget(from: HTMLElement | null = opener, doc: Document = document): HTMLElement | null {
+	if (!from) return null;
+	if (from.isConnected) return from;
+	return doc.querySelector<HTMLElement>('[data-menu-trigger]');
+}
+
+/**
+ * The button; `className` gives it the look of the place it sits in (a menu item, the footer's links), and
+ * `props` (from a menu's focus group: ref, tab index, focus handlers) go on it too.
+ */
+export default function AccountButton({ className, onClick, ...props }: { className: string } & ComponentPropsWithRef<'button'>) {
 	const t = useTranslations('Auth');
 	const { reader } = useAuth();
 	// the preview reads with the editor's sign-in from Obsidian: nothing to sign in to or out of here
 	if (borrowing()) return null;
 	return (
-		<button type="button" className={className} onClick={() => dialog.set(true)} data-auth={reader ? 'signed-in' : 'signed-out'}>
+		<button
+			type="button"
+			{...props}
+			className={className}
+			aria-haspopup="dialog"
+			onClick={(e) => {
+				onClick?.(e);
+				dialog.set(true, e.currentTarget);
+			}}
+			data-auth={reader ? 'signed-in' : 'signed-out'}
+		>
 			{reader ? t('account') : t('signIn')}
 		</button>
 	);
@@ -63,7 +89,14 @@ export function AccountHost() {
 	if (!open && !recovery && !(error && !reader)) return null;
 	return (
 		<Suspense>
-			<AccountDialog onClose={() => dialog.set(false)} />
+			<AccountDialog
+				onClose={() => {
+					const target = returnFocusTarget();
+					dialog.set(false);
+					// after the dialog has gone (its own return of focus finds no button when the sheet took it along)
+					if (target) requestAnimationFrame(() => target.focus());
+				}}
+			/>
 		</Suspense>
 	);
 }

@@ -21,6 +21,8 @@ export function MobileNav({ labels, dir, menu, children }: { labels: Labels; dir
 				className={buttonVariants({ variant: 'ghost', size: 'icon' })}
 				aria-expanded={open}
 				aria-haspopup="dialog"
+				// where focus returns after the account dialog opened from the sheet (src/auth/account-button.tsx)
+				data-menu-trigger=""
 				onClick={() => {
 					setWanted(true);
 					setOpen(true);

@@ -12,6 +12,7 @@ import { HeaderBar } from '@/components/site/header-bar';
 import { MobileNav } from '@/components/site/mobile-nav';
 import { ThemeToggle } from '@/components/site/theme-toggle';
 import { buttonVariants } from '@/components/ui/button-variants';
+import { borrowing } from '@/auth/borrowed';
 import type { Shell } from '@/cms/contract';
 import { HEADER_MENU, menuOrientation, menuTree, signInInMenus, type Orientation } from '@/cms/menu';
 import { homePath, siteFor } from '@/cms/site';
@@ -32,9 +33,10 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 	const t = useTranslations('Shell');
 	const router = useRouter();
 	const site = siteFor(shell, lang);
-	// API 2.5: the sign-in button sits at the menu's Sign in item (in the bar and in the sheet)
+	// API 2.5: the sign-in button sits at the menu's Sign in item (in the bar and in the sheet); the
+	// preview (a lent sign-in) has no button, so its Sign in item is left out, slot and all
 	const inMenus = signInInMenus(shell);
-	const items = menuTree(shell.menus, lang, HEADER_MENU, router.href, inMenus);
+	const items = menuTree(shell.menus, lang, HEADER_MENU, router.href, inMenus && !borrowing());
 	const wordmark = !!site?.logo && !!site.logo_wordmark;
 	const title = site?.title ?? '';
 	const orientation = menuOrientation(shell, HEADER_MENU);

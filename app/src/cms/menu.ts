@@ -1,5 +1,5 @@
 // The CMS menus (cms_menus rows, from the shell) as trees; ported from lib/cms/menu.ts.
-import type { ReactNode } from 'react';
+import type { ComponentPropsWithRef, ReactNode } from 'react';
 import type { Shell } from './contract';
 
 /** The two menus every CMS site has (cms_menus.menu), in the header and the footer. */
@@ -63,8 +63,13 @@ export function menuTree(rows: readonly MenuRow[], lang: string, menu: string, t
 	return roots;
 }
 
-/** Draws the sign-in button at a Sign in item, with the classes of the menu's items. */
-export type SignInSlot = (className: string) => ReactNode;
+/**
+ * Draws the sign-in button at a Sign in item, with the classes of the menu's items. `props` (a ref, the
+ * tab index and focus handlers) make it a member of the menu's keyboard focus group (the desktop menu's
+ * arrow keys); the button spreads them.
+ */
+export type SignInSlot = (className: string, props?: SignInProps) => ReactNode;
+export type SignInProps = ComponentPropsWithRef<'button'>;
 
 /** A key for an item among its siblings. */
 export const itemKey = (i: MenuItem): string => i.kind ?? i.href + i.label;

@@ -50,7 +50,7 @@ export const shellMenuItem = z.looseObject({
 	path: text,
 	url: text,
 	target_lang: text,
-	// API 2.5: 'sign-in' for the menu's Sign in item while it is shown (no label, path or url); null else
+	// API 2.5: 'sign-in' for the menu's Sign in item while it is shown (label 'Sign in', no path or url); null else
 	kind: z.optional(text),
 });
 

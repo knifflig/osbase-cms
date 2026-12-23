@@ -7,14 +7,14 @@
 import { lazy, Suspense } from 'react';
 import { useTranslations } from 'use-intl';
 import { borrowing } from '@/auth/borrowed';
-import type { SignInSlot } from '@/cms/menu';
+import type { SignInProps, SignInSlot } from '@/cms/menu';
 import { cx } from '@/lib/cx';
 
 const AccountButton = lazy(() => import('@/auth/account-button'));
 const AccountHost = lazy(() => import('@/auth/account-button').then((m) => ({ default: m.AccountHost })));
 
-/** The button in the look of the place it sits in (`className`). */
-export function SignIn({ className }: { className: string }) {
+/** The button in the look of the place it sits in (`className`); `props` go on the button (see SignInSlot). */
+export function SignIn({ className, props }: { className: string; props?: SignInProps }) {
 	const t = useTranslations('Auth');
 	if (borrowing()) return null;
 	return (
@@ -25,7 +25,7 @@ export function SignIn({ className }: { className: string }) {
 				</span>
 			}
 		>
-			<AccountButton className={className} />
+			<AccountButton className={className} {...props} />
 		</Suspense>
 	);
 }
@@ -41,4 +41,4 @@ export function SignInHost() {
 }
 
 /** The sign-in button for a menu's Sign in item, in the look the menu gives it. */
-export const signInSlot: SignInSlot = (className) => <SignIn className={className} />;
+export const signInSlot: SignInSlot = (className, props) => <SignIn className={className} props={props} />;

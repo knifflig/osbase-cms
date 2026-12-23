@@ -126,7 +126,7 @@ export const menuRow = z.looseObject({
 	url: text,
 	// the language of the page the item leads to (null for a URL)
 	target_lang: text,
-	// API 2.5: 'sign-in' for the Sign in item (its label is null)
+	// API 2.5: 'sign-in' for the Sign in item (label 'Sign in'; the app shows its own words)
 	kind: z.optional(text),
 });
 export type MenuRow = z.infer<typeof menuRow>;

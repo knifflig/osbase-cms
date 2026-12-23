@@ -1,13 +1,14 @@
 'use no memo';
 // The footer (ported from the starter's components/site-footer.tsx, without its template and analytics
 // parts): the site's title linking the home page, then the CMS's menu "footer" in the page's language
-// (sub-items follow their item; its Sign in item, API 2.5, is the sign-in button), placed by the menu's orientation (cms_shell.menu_orientation), and on
+// (sub-items follow their item; its Sign in item, API 2.5, is the sign-in button, left out in the preview), placed by the menu's orientation (cms_shell.menu_orientation), and on
 // the right the reference to osBase CMS: the plugin's version and a link to star its repository. The link
 // is a plain link: no request goes to GitHub until it is clicked (no live star count, privacy rule).
 // The site hides the reference with the footer menu's "Hide plugin reference" (sites[].hide_reference).
 // Below md everything stacks.
 import { useTranslations } from 'use-intl';
 import { MenuLabel, newTab } from '@/components/site/menu-label';
+import { borrowing } from '@/auth/borrowed';
 import type { Shell } from '@/cms/contract';
 import { FOOTER_MENU, itemKey, menuOrientation, menuTree, signInInMenus, type Orientation } from '@/cms/menu';
 import { homePath, siteFor } from '@/cms/site';
@@ -23,7 +24,7 @@ export function SiteFooter({ shell, lang }: { shell: Shell; lang: string }) {
 	const t = useTranslations('Shell');
 	const router = useRouter();
 	const site = siteFor(shell, lang);
-	const items = menuTree(shell.menus, lang, FOOTER_MENU, router.href, signInInMenus(shell)).flatMap((i) => [i, ...i.children]);
+	const items = menuTree(shell.menus, lang, FOOTER_MENU, router.href, signInInMenus(shell) && !borrowing()).flatMap((i) => [i, ...i.children]);
 	const orientation = menuOrientation(shell, FOOTER_MENU);
 	return (
 		<footer className="mt-(--space-section) border-t text-sm">
