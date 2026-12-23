@@ -135,6 +135,8 @@ if [ -z "$devtools_port" ]; then
   save devtoolsPort="$devtools_port"
 fi
 
+# the Coder CLI first (a new worktree has none yet): load_stack reads Coder account secrets through it
+ensure_coder || true
 load_stack "$stack" || exit 1
 missing=$(missing_creds)
 # the vault syncs only when the session can also register its site (Coder gives the admin access)

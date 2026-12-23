@@ -78,8 +78,9 @@ else
       failed=1
     fi
   fi
-  # 3. the web app
-  if [ -n "$site_url" ]; then
+  # 3. the web app: whenever the session reached the stack (a first deploy that failed may have left a
+  # server, a folder and a port; webapp_remove is idempotent); a production stack never gets one
+  if [ -n "$registered$site_url" ] && [ "${DEVSTACK_PRODUCTION:-}" != 1 ]; then
     if webapp_remove "$id" > /dev/null 2>&1; then
       say "web app of session $id removed"
     else

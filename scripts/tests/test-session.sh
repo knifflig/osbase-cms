@@ -5,18 +5,25 @@
 # command in a stand-in workspace (a folder as its home). Checks: the vault is seeded from the pinned
 # commit once, a rerun keeps the session, the stack is fixed, the site is registered and the web app
 # (app/dist with its config.json) deployed only with access and never on a production stack, a rerun
-# keeps an unchanged web app, cleanup removes exactly its session and is idempotent, no secret is printed
-# or passed on a command line.
+# keeps an unchanged web app (a zombie or a recycled pid is not it), a deploy first removes the session's
+# old website app (~/sessions/<id>) and skips its ports, bad values never reach the workspace, cleanup
+# removes exactly its session (also after a failed first deploy, also a server that ignores TERM) and is
+# idempotent, no secret is printed or passed on a command line.
 # Run: scripts/tests/test-session.sh
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 tmp=$(mktemp -d)
 ws=$tmp/ws # the stand-in workspace's home
+# "STATE START" of a process: the fields after the last ")" of /proc/<pid>/stat (the name before it may
+# hold spaces and parentheses, as the stand-in server's does)
+pstat() { local s f; s=$(cat "/proc/$1/stat" 2> /dev/null) || return 1; read -ra f <<< "${s##*) }"; echo "${f[0]} ${f[19]}"; }
 # a process runs (a zombie, ended but not reaped by a parent, does not)
-alive() { local st; st=$(awk '{ print $3 }' "/proc/$1/stat" 2> /dev/null || true); [ -n "$st" ] && [ "$st" != Z ]; }
+alive() { local st; st=$(pstat "$1" | cut -d' ' -f1); [ -n "$st" ] && [ "$st" != Z ]; }
 # the servers the tests started run in process groups of their own: end them all
-stop_all() { find "$ws" -name '*.pid' -exec sh -c 'kill -- "-$(cat "$1")" 2> /dev/null' _ {} \; 2> /dev/null || true; }
-trap 'stop_all; [ -z "${old_pid:-}" ] || kill -- "-$old_pid" 2> /dev/null || true; rm -rf "$tmp"' EXIT
+stop_all() { find "$ws" -name '*.pid' -exec sh -c 'kill -9 -- "-$(cat "$1")" 2> /dev/null' _ {} \; 2> /dev/null || true; }
+others=() # other processes the tests started
+end_all() { local p; stop_all; for p in "${others[@]}"; do kill -9 -- "-$p" "$p" 2> /dev/null || true; done; rm -rf "$tmp"; }
+trap end_all EXIT
 fail() { echo "FAIL: $1"; echo "--- output"; echo "${out:-}"; echo "--- calls"; cat "$calls"; exit 1; }
 calls=$tmp/calls
 : > "$calls"
@@ -91,14 +98,22 @@ cat > "$tmp/bin/curl" << EOF
 data=""; for a in "\$@"; do case \$a in @-) data=\$(cat) ;; esac; done
 prev=""; for a in "\$@"; do [ "\$prev" = --data-binary ] && [ "\$a" != @- ] && data=\$a; prev=\$a; done
 echo "curl \$data" >> "$calls"
+# with $tmp/down the web app's server does not answer
+case "\$*" in *localhost*) [ ! -f "$tmp/down" ] || exit 7 ;; esac
 echo '[{"ok":true}]'
 EOF
-# the static server: records how it was started and runs until it is stopped
+# the static server: records how it was started and runs until it is stopped. Like npm's, its process
+# title holds spaces, and its name (a link to sleep) spaces and a ")". With $tmp/stubborn it ignores TERM.
+mkdir -p "$tmp/srv" && ln -s "$(command -v sleep)" "$tmp/srv/npm exec) serve"
 cat > "$tmp/bin/npx" << EOF
 #!/usr/bin/env bash
 echo "npx \$* in \$PWD" >> "$calls"
-exec sleep 600
+[ ! -f "$tmp/stubborn" ] || trap '' TERM
+exec -a "npm exec serve" "$tmp/srv/npm exec) serve" 600
 EOF
+# a Coder CLI of the pinned version on PATH: session.sh picks it (ensure_coder) without a download
+coder_version=$(grep -oE '^CODER_VERSION=.*:-[0-9.]+' "$root/scripts/lib/deps.sh" | grep -oE '[0-9.]+$')
+printf '#!/bin/sh\necho "Coder v%s+path"\n' "$coder_version" > "$tmp/bin/coder"
 # the Coder CLI: every argument goes to coder-argv (no secret may be there); `ssh WS -- bash -s -- ARGS`
 # runs the script on stdin and `ssh WS -- COMMAND` the command, both in the stand-in workspace
 cat > "$repo/scripts/coder" << EOF
@@ -130,6 +145,7 @@ case $id in feature-x-????) ;; *) fail "session id from the branch: $id" ;; esac
 grep -q "port=9450 id=crumb-$id" "$calls" || fail "first DevTools port and vault id crumb-<id>"
 grep -q "npm ci --no-audit --no-fund in app" "$calls" || fail "the website app's dependencies are installed"
 grep -q "npm run build in app" "$calls" || fail "the website app is built (Open website serves app/dist)"
+[ "$(cat "$repo/.setup-state/coder-bin")" = "$tmp/bin/coder" ] || fail "session.sh picks the Coder CLI (ensure_coder)"
 
 # 2. a rerun keeps the session and the vault's files
 echo changed > "$repo/mockups/note.md"
@@ -156,22 +172,36 @@ out=$(run "${creds[@]}" bash scripts/session.sh --stack other); code=$?
 set -e
 [ "$code" = 1 ] || fail "switching the stack is refused"
 
-# 4. with access: synced, registered, web app deployed
+# 4. with access: synced, registered, web app deployed. What the old website app deployed for this
+# session (~/sessions/<id>) goes first; the ports of the old app's other sessions are skipped.
+start_old() { # PIDFILE: an old app's server in a process group of its own
+  # shellcheck disable=SC2016 # $$ is the new process group's leader
+  setsid bash -c 'echo $$ > "$1"; exec sleep 600' _ "$1" > /dev/null 2>&1 < /dev/null &
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$1" ] && break; sleep 0.2; done
+  others+=("$(cat "$1")")
+}
+mkdir -p "$ws/sessions/$id"
+printf '%s 3100\nold-other 3190\n' "$id" > "$ws/sessions/ports"
+start_old "$ws/sessions/$id/site.pid"
+old_pid=$(cat "$ws/sessions/$id/site.pid")
 : > "$calls"
 out=$(run "${creds[@]}" T_CODER=tok bash scripts/session.sh)
 grep -q "vault wait-online" "$calls" || fail "it waits for the sync"
 grep -q "cms.register_site('crumb-$id', 'crumb-$id')" "$calls" || fail "it registers the site"
 app=$ws/osbase-sessions/$id/app
-grep -q "^npx -y serve@9.9.9 -s app -l tcp://0.0.0.0:3190 --no-clipboard in $ws/osbase-sessions/$id$" "$calls" ||
-  fail "it serves the session's web app with the pinned serve on the first port of SITE_PORTS"
+[ ! -e "$ws/sessions/$id" ] || fail "a deploy removes the session's old website app"
+! alive "$old_pid" || fail "and stops its server"
+[ "$(cat "$ws/sessions/ports")" = "old-other 3190" ] || fail "and frees only its old port"
+grep -q "^npx -y serve@9.9.9 -s app -l tcp://0.0.0.0:3191 --no-clipboard --no-port-switching in $ws/osbase-sessions/$id$" "$calls" ||
+  fail "it serves the session's web app with the pinned serve on the first free port of SITE_PORTS (3190 is the old app's), never on another"
 [ "$(cat "$app/index.html")" = "<p>app</p>" ] && [ -f "$app/assets/app.js" ] || fail "the web app is app/dist"
 config=$(node -p "JSON.stringify(require('$app/config.json'))")
 [ "$config" = '{"supabaseUrl":"https://db.example","key":"anon-k","site":"crumb-'"$id"'","router":"history"}' ] ||
   fail "config.json: the stack's Supabase, the session's site, the history router, no preview: $config"
-echo "$out" | grep -qxF "session: web app: https://3190--main--ws-dev--me.coder.zehe-gbr.de" || fail "it prints the web app's address"
-[ "$(node -p "require('$repo/.setup-state/session.json').siteUrl")" = "https://3190--main--ws-dev--me.coder.zehe-gbr.de" ] ||
+echo "$out" | grep -qxF "session: web app: https://3191--main--ws-dev--me.coder.zehe-gbr.de" || fail "it prints the web app's address"
+[ "$(node -p "require('$repo/.setup-state/session.json').siteUrl")" = "https://3191--main--ws-dev--me.coder.zehe-gbr.de" ] ||
   fail "session.json keeps the address"
-grep -qx "$id 3190" "$ws/osbase-sessions/ports" || fail "the port is the session's"
+grep -qx "$id 3191" "$ws/osbase-sessions/ports" || fail "the port is the session's"
 pid=$(cat "$ws/osbase-sessions/$id/serve.pid")
 alive "$pid" || fail "the server runs"
 echo "$out" | grep -qE "s3cret|anon-k" && fail "no secret in the output"
@@ -183,7 +213,7 @@ deploys() { grep -c "^npx" "$calls" || true; }
 : > "$calls"
 out=$(run "${creds[@]}" T_CODER=tok bash scripts/session.sh)
 [ "$(deploys)" = 0 ] || fail "an unchanged, running web app is not deployed again"
-echo "$out" | grep -q "web app: unchanged, https://3190--" || fail "the rerun says the web app is unchanged"
+echo "$out" | grep -q "web app: unchanged, https://3191--" || fail "the rerun says the web app is unchanged"
 alive "$pid" || fail "and keeps its server"
 echo '<p>app 2</p>' > "$repo/app/dist/index.html"
 : > "$calls"
@@ -206,6 +236,50 @@ grep -c . "$ws/osbase-sessions/ports" | grep -qx 1 || fail "a redeploy keeps the
 run "${creds[@]}" T_CODER=tok bash scripts/session.sh > /dev/null
 [ "$(deploys)" = 0 ] || fail "after --redeploy a rerun keeps the web app"
 pid=$(cat "$ws/osbase-sessions/$id/serve.pid")
+
+# 4b'. a pid that is no longer the server's: a zombie (the server ended, its parent did not reap it) and
+# a recycled pid (another process got it) are not running, and the other process is not stopped
+kill -9 -- "-$pid"
+sleep 0.3
+(bash -c '"$1" 0 & echo $! > "$2"; exec sleep 600' _ "$tmp/srv/npm exec) serve" "$tmp/zombie.pid" > /dev/null 2>&1 < /dev/null &)
+for _ in $(seq 50); do [ -s "$tmp/zombie.pid" ] && [ "$(pstat "$(cat "$tmp/zombie.pid")" | cut -d' ' -f1)" = Z ] && break; sleep 0.1; done
+zpid=$(cat "$tmp/zombie.pid")
+others+=("$(ps -o ppid= -p "$zpid" | tr -d ' ')")
+[ "$(pstat "$zpid" | cut -d' ' -f1)" = Z ] || fail "the test has its zombie"
+! alive "$zpid" || fail "alive: a zombie whose name holds spaces and a ')' does not run"
+echo "$zpid" > "$ws/osbase-sessions/$id/serve.pid"
+pstat "$zpid" | cut -d' ' -f2 > "$ws/osbase-sessions/$id/serve.pid.start"
+: > "$calls"
+out=$(run "${creds[@]}" T_CODER=tok bash scripts/session.sh)
+[ "$(deploys)" = 1 ] || fail "a zombie server is not running: the web app is deployed again"
+pid=$(cat "$ws/osbase-sessions/$id/serve.pid")
+kill -9 -- "-$pid"
+sleep 0.3
+sleep 600 &
+foreign=$!
+disown "$foreign"
+others+=("$foreign")
+echo "$foreign" > "$ws/osbase-sessions/$id/serve.pid" # serve.pid.start is still the server's
+: > "$calls"
+out=$(run "${creds[@]}" T_CODER=tok bash scripts/session.sh)
+[ "$(deploys)" = 1 ] || fail "a recycled pid is not the server: the web app is deployed again"
+alive "$foreign" || fail "the process that got the server's pid is not stopped"
+pid=$(cat "$ws/osbase-sessions/$id/serve.pid")
+
+# 4b''. values that would reach the workspace's shell are checked; webapp_deploy itself refuses a
+# production stack
+: > "$calls"
+out=$(run "${creds[@]}" T_CODER=tok SERVE_VERSION='1;touch x' bash scripts/session.sh)
+grep -q "bad SERVE_VERSION" "$repo/.setup-state/site-deploy.log" || fail "a bad SERVE_VERSION is refused"
+[ "$(deploys)" = 0 ] || fail "and nothing is deployed"
+alive "$pid" || fail "or stopped"
+set +e
+out=$(cd "$repo" && env -i PATH="$tmp/bin:$PATH" HOME="$tmp" DEVSTACK=prod DEVSTACK_PRODUCTION=1 DEVSTACK_WORKSPACE=ws-prod \
+  SERVE_VERSION=9.9.9 bash -c '. scripts/lib/env.sh; . scripts/lib/webapp.sh; webapp_deploy prod-1a2b crumb-prod-1a2b' 2>&1); code=$?
+set -e
+[ "$code" != 0 ] || fail "webapp_deploy refuses a production stack"
+echo "$out" | grep -q "refused, stack prod is production" || fail "and says why"
+[ ! -e "$ws/osbase-sessions/prod-1a2b" ] || fail "and deploys nothing there"
 
 # 4c. --reseed while syncing: the seed goes in through Obsidian (started if stopped), never with Jump's
 # wipe, which would drop the deletion records and let other devices upload removed files again
@@ -231,11 +305,9 @@ grep -q "vault apply-seed" "$calls" && fail "without sync --reseed replaces the 
 # 5. cleanup: exactly this session, then nothing. Another session's web app stays; what an older
 # checkout deployed for this session (~/sessions/<id>, the old website app) goes too.
 mkdir -p "$ws/osbase-sessions/other-1a2b/app" "$ws/sessions/$id"
-echo "other-1a2b 3191" >> "$ws/osbase-sessions/ports"
+echo "other-1a2b 3192" >> "$ws/osbase-sessions/ports"
 printf '%s 3100\nother-1a2b 3101\n' "$id" > "$ws/sessions/ports"
-# shellcheck disable=SC2016 # $$ is the new process group's leader
-setsid bash -c 'echo $$ > "$1"; exec sleep 600' _ "$ws/sessions/$id/site.pid" > /dev/null 2>&1 < /dev/null &
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$ws/sessions/$id/site.pid" ] && break; sleep 0.2; done
+start_old "$ws/sessions/$id/site.pid"
 old_pid=$(cat "$ws/sessions/$id/site.pid")
 : > "$calls"
 out=$(run "${creds[@]}" T_CODER=tok bash scripts/cleanup.sh)
@@ -244,7 +316,7 @@ grep -q "cms.unregister_site('crumb-$id')" "$calls" || fail "cleanup removes the
 [ ! -e "$ws/osbase-sessions/$id" ] || fail "cleanup removes the web app's folder"
 ! alive "$pid" || fail "cleanup stops the web app's server"
 grep -q "^$id " "$ws/osbase-sessions/ports" && fail "cleanup frees the web app's port"
-grep -qx "other-1a2b 3191" "$ws/osbase-sessions/ports" && [ -d "$ws/osbase-sessions/other-1a2b/app" ] ||
+grep -qx "other-1a2b 3192" "$ws/osbase-sessions/ports" && [ -d "$ws/osbase-sessions/other-1a2b/app" ] ||
   fail "cleanup keeps another session's web app"
 [ ! -e "$ws/sessions/$id" ] || fail "cleanup removes what the old website app deployed"
 ! alive "$old_pid" || fail "and stops its server"
@@ -269,6 +341,23 @@ id=$(node -p "require('$repo/.setup-state/session.json').id")
 [ -d "$ws/osbase-sessions/$id/app" ] || fail "and its web app"
 out=$(run "${creds[@]}" T_CODER=tok bash scripts/cleanup.sh) || fail "a later cleanup with access finishes the job"
 [ ! -e "$ws/osbase-sessions/$id" ] || fail "and removes the web app"
+
+# 6b. a first deploy whose server never answers leaves no server, folder or port behind after cleanup,
+# and a server that ignores TERM is killed
+touch "$tmp/down" "$tmp/stubborn"
+out=$(run "${creds[@]}" T_CODER=tok WEBAPP_WAIT=1 bash scripts/session.sh)
+rm "$tmp/down"
+echo "$out" | grep -q "the web app did not deploy" || fail "a deploy whose server does not answer fails"
+id=$(node -p "require('$repo/.setup-state/session.json').id")
+[ -z "$(node -p "require('$repo/.setup-state/session.json').siteUrl ?? ''")" ] || fail "and keeps no address"
+pid=$(cat "$ws/osbase-sessions/$id/serve.pid")
+alive "$pid" || fail "the failed deploy left its server (the case below means something)"
+grep -q "^$id " "$ws/osbase-sessions/ports" || fail "and its port"
+out=$(run "${creds[@]}" T_CODER=tok bash scripts/cleanup.sh) || fail "cleanup after a failed deploy"
+rm "$tmp/stubborn"
+[ ! -e "$ws/osbase-sessions/$id" ] || fail "cleanup removes the folder of a web app that never came up"
+! alive "$pid" || fail "cleanup stops its server, also one that ignores TERM"
+grep -q "^$id " "$ws/osbase-sessions/ports" && fail "cleanup frees its port"
 
 # 7. a production stack gets no session web app
 : > "$calls"

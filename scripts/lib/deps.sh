@@ -64,22 +64,28 @@ _install_coder() {
   [ -n "$sum" ] && [ "$sum" = "$got" ] || { say "checksum mismatch for $asset: not installed"; rm -rf "$tmp"; return 1; }
   # the archives hold the binary as "coder" (zip) or "./coder" (tar): unpack all, keep the binary
   mkdir -p "$tmp/x" "$state/bin"
-  if [ "$ext" = zip ]; then unzip -q "$tmp/$asset" -d "$tmp/x"; else tar -xzf "$tmp/$asset" -C "$tmp/x"; fi
-  install -m 755 "$tmp/x/coder" "$state/bin/coder"
+  if [ "$ext" = zip ]; then unzip -q "$tmp/$asset" -d "$tmp/x"; else tar -xzf "$tmp/$asset" -C "$tmp/x"; fi ||
+    { say "could not unpack $asset"; rm -rf "$tmp"; return 1; }
+  install -m 755 "$tmp/x/coder" "$state/bin/coder" || { say "could not install the Coder CLI from $asset"; rm -rf "$tmp"; return 1; }
   rm -rf "$tmp"
+  _coder_matches "$state/bin/coder" || { say "the Coder CLI in $asset is not $CODER_VERSION"; rm -f "$state/bin/coder"; return 1; }
 }
 
 ensure_coder() {
-  local state=.setup-state bin
+  local state=.setup-state bin main
   mkdir -p "$state"
   bin=$(cat "$state/coder-bin" 2> /dev/null || true)
   [ -n "$bin" ] && _coder_matches "$bin" && return 0
   bin=""
-  if command -v coder > /dev/null && _coder_matches "$(command -v coder)"; then
+  # the one the main checkout uses (a new worktree has no .setup-state of its own)
+  main=$(cat "$(git rev-parse --path-format=absolute --git-common-dir 2> /dev/null)/../$state/coder-bin" 2> /dev/null || true)
+  if [ -n "$main" ] && _coder_matches "$main"; then
+    bin=$main
+  elif command -v coder > /dev/null && _coder_matches "$(command -v coder)"; then
     bin=$(command -v coder)
   elif _coder_matches "$PWD/$state/bin/coder" || { say "installing the Coder CLI $CODER_VERSION"; _install_coder; }; then
     bin="$PWD/$state/bin/coder"
   fi
-  printf '%s' "$bin" > "$state/coder-bin"
+  if [ -n "$bin" ]; then printf '%s' "$bin" > "$state/coder-bin"; else rm -f "$state/coder-bin"; fi
   [ -n "$bin" ] || { say "could not install the Coder CLI $CODER_VERSION: no stack in this session"; return 1; }
 }

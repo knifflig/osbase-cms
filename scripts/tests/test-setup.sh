@@ -55,10 +55,12 @@ if [ -n "\$out" ] && [ "\$out" != /dev/stdout ]; then
   url=\${*: -1}
   echo "download \${url##*/}" >> "$calls"
   case \$url in
-    *checksums.txt) sum=\$(sha256sum "$tmp/coder-release.tar.gz" | cut -d' ' -f1)
+    *checksums.txt) sum=\$(sha256sum "$tmp/served" | cut -d' ' -f1)
       [ ! -f "$tmp/bad-sum" ] || sum=0000
       echo "\$sum  \$(cat "$tmp/asset")" > "\$out" ;;
-    *) echo "\${url##*/}" > "$tmp/asset"; cp "$tmp/coder-release.tar.gz" "\$out" ;;
+    *) echo "\${url##*/}" > "$tmp/asset"
+      if [ -f "$tmp/bad-archive" ]; then echo "not an archive" > "\$out"; else cp "$tmp/coder-release.tar.gz" "\$out"; fi
+      cp "\$out" "$tmp/served" ;;
   esac
   exit 0
 fi
@@ -140,6 +142,16 @@ grep -q "npm ci" "$calls" || fail "a changed lockfile reinstalls"
 out=$(run SETUP_SKIP_VAULT=1)
 grep -qE "^(session|download|curl)" "$calls" && fail "SETUP_SKIP_VAULT=1 must not touch the vault or the stack"
 
+# a download that does not unpack (its checksum matches) is not installed and not recorded
+rm -rf "$repo/.setup-state/bin" "$repo/.setup-state/coder-bin"
+touch "$tmp/bad-archive"
+: > "$calls"
+out=$(run "${creds[@]}")
+echo "$out" | grep -q "could not unpack" || fail "a broken archive is reported"
+[ ! -e "$repo/.setup-state/bin/coder" ] && [ ! -s "$repo/.setup-state/coder-bin" ] || fail "a broken archive installs and records no Coder CLI"
+grep -q "^session up$" "$calls" || fail "setup goes on without the Coder CLI"
+rm "$tmp/bad-archive"
+
 # a download whose checksum does not match is not installed
 rm -rf "$repo/.setup-state/bin" "$repo/.setup-state/coder-bin"
 touch "$tmp/bad-sum"
@@ -157,5 +169,38 @@ rm -f "$repo/.setup-state/coder-bin"
 out=$(run "${creds[@]}")
 [ "$(cat "$repo/.setup-state/coder-bin")" = "$tmp/bin/coder" ] || fail "a matching Coder CLI on PATH is used"
 grep -q "^download" "$calls" && fail "and nothing is downloaded"
+
+# scripts/coder: a new worktree (no .setup-state yet) uses the main checkout's Coder CLI, and so does
+# ensure_coder there (no download); a token in quotes in .env or .env.local is unquoted
+main=$tmp/main wt=$tmp/wt
+mkdir -p "$main/scripts/lib" "$main/.setup-state" "$tmp/plain"
+cp "$root/scripts/coder" "$main/scripts/" && cp "$root/scripts/lib/deps.sh" "$main/scripts/lib/"
+cat > "$tmp/fake-coder" << EOF
+#!/bin/sh
+case \$1 in
+  version) echo "Coder v$coder_version+fake" ;;
+  *) echo "args=\$* token=\$([ "\$CODER_SESSION_TOKEN" = tok-q ] && echo ok || echo bad)" ;;
+esac
+EOF
+printf '#!/bin/sh\necho download >> "%s"\nexit 1\n' "$calls" > "$tmp/plain/curl"
+chmod +x "$tmp/fake-coder" "$tmp/plain/curl"
+printf '%s' "$tmp/fake-coder" > "$main/.setup-state/coder-bin"
+printf '.setup-state\n' > "$main/.gitignore"
+git -C "$main" init -q -b main
+git -C "$main" add -A && git -C "$main" -c user.email=t@t -c user.name=t commit -q -m base
+git -C "$main" worktree add -q -b wt "$wt"
+plain=$tmp/plain:/usr/bin:/bin # no Coder CLI on it
+out=$(cd "$wt" && env -i PATH="$plain" HOME="$tmp" scripts/coder whoami 2>&1) || fail "scripts/coder in a new worktree"
+[ "$out" = "args=whoami token=bad" ] || fail "scripts/coder in a new worktree runs the main checkout's Coder CLI"
+: > "$calls"
+out=$(cd "$wt" && env -i PATH="$plain" HOME="$tmp" bash -c 'say() { echo "$*"; }; . scripts/lib/deps.sh; ensure_coder' 2>&1) ||
+  fail "ensure_coder in a new worktree"
+[ "$(cat "$wt/.setup-state/coder-bin")" = "$tmp/fake-coder" ] && [ ! -s "$calls" ] || fail "ensure_coder in a new worktree takes the main checkout's Coder CLI, without a download"
+echo 'CODER_SESSION_TOKEN="tok-q"' > "$main/.env"
+out=$(cd "$main" && env -i PATH="$plain" HOME="$tmp" scripts/coder whoami 2>&1)
+[ "$out" = "args=whoami token=ok" ] || fail "a token in double quotes in .env is unquoted"
+rm "$main/.env" && echo "CODER_SESSION_TOKEN='tok-q'" > "$main/.env.local"
+out=$(cd "$main" && env -i PATH="$plain" HOME="$tmp" scripts/coder whoami 2>&1)
+[ "$out" = "args=whoami token=ok" ] || fail "a token in single quotes in .env.local is unquoted"
 
 echo "setup script tests passed"
