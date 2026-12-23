@@ -14,7 +14,7 @@ import {
 	NavigationMenuTrigger,
 	navigationMenuTriggerStyle,
 } from '@/components/ui/navigation-menu';
-import { currentSection, type MenuItem } from '@/cms/menu';
+import { currentSection, itemKey, type MenuItem, type SignInSlot } from '@/cms/menu';
 import { cn } from '@/lib/utils';
 
 const item = cn(
@@ -24,7 +24,7 @@ const item = cn(
 
 type Current = 'page' | 'true' | undefined;
 
-export function DesktopNav({ items, path, label, external }: { items: MenuItem[]; path: string; label: string; external: string }) {
+export function DesktopNav({ items, path, label, external, signIn }: { items: MenuItem[]; path: string; label: string; external: string; signIn?: SignInSlot }) {
 	const here = (i: MenuItem): Current => (i.path === path ? 'page' : undefined);
 	const section = currentSection(items, path);
 	const current = (n: number, i: MenuItem): Current => (n === section ? (here(i) ?? 'true') : undefined);
@@ -35,7 +35,11 @@ export function DesktopNav({ items, path, label, external }: { items: MenuItem[]
 		<NavigationMenu aria-label={label} align="start">
 			<NavigationMenuList className="gap-1">
 				{items.map((i, n) =>
-					i.children.length ? (
+					i.kind === 'sign-in' ? (
+						<NavigationMenuItem key={itemKey(i)} data-sign-in="">
+							{signIn?.(item)}
+						</NavigationMenuItem>
+					) : i.children.length ? (
 						<NavigationMenuItem key={i.href + i.label}>
 							<NavigationMenuTrigger className={item} data-here={marked(n)} aria-current={current(n, i)}>
 								{i.label}

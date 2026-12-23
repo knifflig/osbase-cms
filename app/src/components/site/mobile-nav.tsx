@@ -5,13 +5,13 @@
 import MenuIcon from 'lucide-react/icons/menu';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { buttonVariants } from '@/components/ui/button-variants';
-import type { MenuItem } from '@/cms/menu';
+import type { MenuItem, SignInSlot } from '@/cms/menu';
 
 const MobileSheet = lazy(() => import('./mobile-sheet'));
 
 type Labels = { open: string; close: string; title: string; nav: string; external: string };
 
-export function MobileNav({ labels, dir, menu, children }: { labels: Labels; dir: 'ltr' | 'rtl'; menu: { items: MenuItem[]; path: string }; children: ReactNode }) {
+export function MobileNav({ labels, dir, menu, children }: { labels: Labels; dir: 'ltr' | 'rtl'; menu: { items: MenuItem[]; path: string; signIn?: SignInSlot }; children: ReactNode }) {
 	const [open, setOpen] = useState(false);
 	const [wanted, setWanted] = useState(false);
 	return (

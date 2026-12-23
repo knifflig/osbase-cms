@@ -1,26 +1,28 @@
 'use no memo';
 // The header bar (ported from the starter's components/site-header.tsx): the site's title (from the CMS,
-// per language) linking the language's home, the header menu, the languages and the colour
+// per language) linking the language's home, the header menu (with the sign-in button at its Sign in
+// item; a CMS before API 2.5 gets the button at the bar's end), the languages and the colour
 // scheme. From lg up everything sits in the bar; below, and whenever the menu does not fit the bar, a menu
 // button opens the whole menu in a sheet. The logo (a URL or a cms_media key, signed like every CMS image)
 // comes with the views' chunk (src/components/site/site-logo.tsx), and so does the favicon.
-import { lazy, Suspense, type ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { useTranslations } from 'use-intl';
 import { DesktopNavLazy } from '@/components/site/desktop-nav-lazy';
 import { HeaderBar } from '@/components/site/header-bar';
 import { MobileNav } from '@/components/site/mobile-nav';
 import { ThemeToggle } from '@/components/site/theme-toggle';
-import { borrowing } from '@/auth/borrowed';
+import { buttonVariants } from '@/components/ui/button-variants';
 import type { Shell } from '@/cms/contract';
-import { HEADER_MENU, menuOrientation, menuTree, type Orientation } from '@/cms/menu';
+import { HEADER_MENU, menuOrientation, menuTree, signInInMenus, type Orientation } from '@/cms/menu';
 import { homePath, siteFor } from '@/cms/site';
 import { textDirection } from '@/i18n/direction';
 import { useRouter } from '@/router/context';
 import { ErrorBoundary } from '../error-boundary';
 import { SiteFavicon, SiteLogo, ThemeFonts } from '@/views/registry';
+import { SignIn, SignInHost, signInSlot } from './sign-in';
 
-// sign-in: its own chunk, so the first page's JavaScript stays within its budget
-const AccountButton = lazy(() => import('@/auth/account-button'));
+// the header's own sign-in button, against a CMS before API 2.5 (no Sign in item in the menus)
+const OWN_BUTTON = buttonVariants({ variant: 'ghost', size: 'sm', className: 'shrink-0' });
 
 // the menu's place in the room between the title and the controls (the settings' Orientation); "safe"
 // keeps the start reachable when the items do not fit (the bar then collapses into the menu button)
@@ -28,10 +30,11 @@ const PLACE: Record<Orientation, string> = { left: 'justify-start', middle: 'jus
 
 export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lang: string; path: string; languages: ReactNode }) {
 	const t = useTranslations('Shell');
-	const auth = useTranslations('Auth');
 	const router = useRouter();
 	const site = siteFor(shell, lang);
-	const items = menuTree(shell.menus, lang, HEADER_MENU, router.href);
+	// API 2.5: the sign-in button sits at the menu's Sign in item (in the bar and in the sheet)
+	const inMenus = signInInMenus(shell);
+	const items = menuTree(shell.menus, lang, HEADER_MENU, router.href, inMenus);
 	const wordmark = !!site?.logo && !!site.logo_wordmark;
 	const title = site?.title ?? '';
 	const orientation = menuOrientation(shell, HEADER_MENU);
@@ -66,7 +69,7 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 				<div className="hidden min-w-0 flex-1 items-center justify-between gap-6 lg:flex">
 					{/* room for the focus outline at the edges; hidden (and out of the tab order) when it overflows */}
 					<div data-nav-slot data-orientation={orientation} className={`-mx-1 -my-1 flex min-w-0 flex-1 ${PLACE[orientation]} [scrollbar-width:none] overflow-x-auto px-1 py-1 group-data-collapsed/bar:invisible`}>
-						<DesktopNavLazy items={items} path={path} label={t('mainNav')} external={t('externalLink')} />
+						<DesktopNavLazy items={items} path={path} label={t('mainNav')} external={t('externalLink')} signIn={signInSlot} />
 					</div>
 					<div className="flex items-center gap-3">
 						{languages}
@@ -77,7 +80,7 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 					<MobileNav
 						dir={textDirection(lang)}
 						labels={{ open: t('openMenu'), close: t('closeMenu'), title: t('menu'), nav: t('mainNav'), external: t('externalLink') }}
-						menu={{ items, path }}
+						menu={{ items, path, signIn: signInSlot }}
 					>
 						<div className="flex flex-wrap items-center justify-between gap-4 border-t pt-6">
 							{languages}
@@ -85,13 +88,9 @@ export function SiteHeader({ shell, lang, path, languages }: { shell: Shell; lan
 						</div>
 					</MobileNav>
 				</div>
-				{/* its place is kept while its chunk loads, so the controls beside it do not move; the
-				    preview (a lent sign-in) has no button */}
-				{!borrowing() && (
-					<Suspense fallback={<span aria-hidden="true" className="invisible inline-flex h-7 shrink-0 items-center border border-transparent px-2.5 text-[0.8rem] font-medium whitespace-nowrap">{auth('signIn')}</span>}>
-						<AccountButton />
-					</Suspense>
-				)}
+				{/* a CMS before 2.5: the header's own button at its end */}
+				{!inMenus && <SignIn className={OWN_BUTTON} />}
+				<SignInHost />
 			</HeaderBar>
 		</header>
 	);

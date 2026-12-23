@@ -121,11 +121,13 @@ export const menuRow = z.looseObject({
 	position: z.number(),
 	depth: z.number(),
 	parent: num,
-	label: z.string(),
+	label: text,
 	path: text,
 	url: text,
 	// the language of the page the item leads to (null for a URL)
 	target_lang: text,
+	// API 2.5: 'sign-in' for the Sign in item (its label is null)
+	kind: z.optional(text),
 });
 export type MenuRow = z.infer<typeof menuRow>;
 

@@ -36,4 +36,16 @@ describe('the cover slot beside the title', () => {
 		root.unmount();
 		stop();
 	});
+
+	it('without a cover draws no slot and no placeholder: only the text', async () => {
+		window.history.replaceState(null, '', '/en/a');
+		const router = createRouter(window);
+		const element = document.createElement('div');
+		const root = createRoot(element);
+		await act(async () => root.render(<RouterContext value={router}><TitleBlock title="Bread" cover={null} /></RouterContext>));
+		expect(element.querySelector('.cover-slot')).toBeNull();
+		expect(element.querySelector('.bg-raised')).toBeNull();
+		expect(element.querySelector('[data-cover-block="empty"] > .cover-text h1')?.textContent).toBe('Bread');
+		root.unmount();
+	});
 });

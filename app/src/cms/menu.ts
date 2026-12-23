@@ -1,4 +1,5 @@
 // The CMS menus (cms_menus rows, from the shell) as trees; ported from lib/cms/menu.ts.
+import type { ReactNode } from 'react';
 import type { Shell } from './contract';
 
 /** The two menus every CMS site has (cms_menus.menu), in the header and the footer. */
@@ -15,7 +16,19 @@ export function menuOrientation(shell: Pick<Shell, 'menu_orientation'>, menu: st
 	return value === 'left' || value === 'right' ? value : 'middle';
 }
 
+/**
+ * Whether the CMS says where the sign-in button goes: API 2.5 gives the menus' Sign in item a row of
+ * kind 'sign-in' (none while it is hidden). An older CMS has no such rows; the header then keeps its own
+ * button at its end.
+ */
+export function signInInMenus(shell: Pick<Shell, 'api_version'>): boolean {
+	const [major, minor] = shell.api_version.split('.').map(Number);
+	return (major ?? 0) > 2 || ((major ?? 0) === 2 && (minor ?? 0) >= 5);
+}
+
 export type MenuItem = {
+	/** 'sign-in': the place of the sign-in button (no label, href or children) */
+	kind?: 'sign-in';
 	label: string;
 	href: string;
 	/** the CMS address of a site page (null for a URL elsewhere) */
@@ -26,11 +39,18 @@ export type MenuItem = {
 	children: MenuItem[];
 };
 
-/** One menu of one language as a tree (`parent` = position of the item above), in display order. */
-export function menuTree(rows: readonly MenuRow[], lang: string, menu: string, toHref: (path: string) => string): MenuItem[] {
+/**
+ * One menu of one language as a tree (`parent` = position of the item above), in display order. With
+ * `signIn`, a row of kind 'sign-in' is an item of that kind at its place; without, it is left out.
+ */
+export function menuTree(rows: readonly MenuRow[], lang: string, menu: string, toHref: (path: string) => string, signIn = false): MenuItem[] {
 	const byPosition = new Map<number, MenuItem>();
 	const roots: MenuItem[] = [];
 	for (const row of rows.filter((r) => r.lang === lang && r.menu === menu).sort((a, b) => a.position - b.position)) {
+		if (row.kind === 'sign-in') {
+			if (signIn && row.depth === 0) roots.push({ kind: 'sign-in', label: '', href: '', path: null, external: false, children: [] });
+			continue;
+		}
 		const href = row.path ? toHref(row.path) : row.url;
 		const label = row.label ?? row.path ?? row.url;
 		if (!href || !label) continue;
@@ -42,6 +62,12 @@ export function menuTree(rows: readonly MenuRow[], lang: string, menu: string, t
 	}
 	return roots;
 }
+
+/** Draws the sign-in button at a Sign in item, with the classes of the menu's items. */
+export type SignInSlot = (className: string) => ReactNode;
+
+/** A key for an item among its siblings. */
+export const itemKey = (i: MenuItem): string => i.kind ?? i.href + i.label;
 
 /** Whether `pathname` is the address `path` or one below it; a language's home (/<lang>) only itself. */
 function within(path: string, pathname: string) {

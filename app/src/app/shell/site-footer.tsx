@@ -1,7 +1,7 @@
 'use no memo';
 // The footer (ported from the starter's components/site-footer.tsx, without its template and analytics
 // parts): the site's title linking the home page, then the CMS's menu "footer" in the page's language
-// (sub-items follow their item), placed by the menu's orientation (cms_shell.menu_orientation), and on
+// (sub-items follow their item; its Sign in item, API 2.5, is the sign-in button), placed by the menu's orientation (cms_shell.menu_orientation), and on
 // the right the reference to osBase CMS: the plugin's version and a link to star its repository. The link
 // is a plain link: no request goes to GitHub until it is clicked (no live star count, privacy rule).
 // The site hides the reference with the footer menu's "Hide plugin reference" (sites[].hide_reference).
@@ -9,9 +9,10 @@
 import { useTranslations } from 'use-intl';
 import { MenuLabel, newTab } from '@/components/site/menu-label';
 import type { Shell } from '@/cms/contract';
-import { FOOTER_MENU, menuOrientation, menuTree, type Orientation } from '@/cms/menu';
+import { FOOTER_MENU, itemKey, menuOrientation, menuTree, signInInMenus, type Orientation } from '@/cms/menu';
 import { homePath, siteFor } from '@/cms/site';
 import { useRouter } from '@/router/context';
+import { SignIn } from './sign-in';
 
 const quiet = 'text-muted-foreground transition-colors duration-(--duration-fast) hover:text-foreground';
 export const REPOSITORY = 'https://github.com/knifflig/osbase-cms';
@@ -22,7 +23,7 @@ export function SiteFooter({ shell, lang }: { shell: Shell; lang: string }) {
 	const t = useTranslations('Shell');
 	const router = useRouter();
 	const site = siteFor(shell, lang);
-	const items = menuTree(shell.menus, lang, FOOTER_MENU, router.href).flatMap((i) => [i, ...i.children]);
+	const items = menuTree(shell.menus, lang, FOOTER_MENU, router.href, signInInMenus(shell)).flatMap((i) => [i, ...i.children]);
 	const orientation = menuOrientation(shell, FOOTER_MENU);
 	return (
 		<footer className="mt-(--space-section) border-t text-sm">
@@ -35,8 +36,10 @@ export function SiteFooter({ shell, lang }: { shell: Shell; lang: string }) {
 						<nav aria-label={t('footerNav')}>
 							<ul className="flex flex-wrap gap-x-6 gap-y-2">
 								{items.map((i) => (
-									<li key={i.href + i.label}>
-										{i.external ? (
+									<li key={itemKey(i)} data-sign-in={i.kind === 'sign-in' ? '' : undefined}>
+										{i.kind === 'sign-in' ? (
+											<SignIn className={quiet} />
+										) : i.external ? (
 											<a href={i.href} {...newTab} className={quiet}>
 												<MenuLabel item={i} external={t('externalLink')} />
 											</a>

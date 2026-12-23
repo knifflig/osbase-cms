@@ -287,6 +287,42 @@ describe('the views', () => {
 		expect(document.getElementById('cms-theme')?.textContent).not.toContain('cms-media:');
 	});
 
+	it('puts the sign-in button at the Sign in row of the header and footer menus (API 2.5), and has no button of its own', async () => {
+		const signIn = (menu: string, lang: string, position: number) => ({ lang, menu, position, depth: 0, parent: null, label: null, path: null, url: null, target_lang: null, kind: 'sign-in' });
+		// the header's Sign in after About us (position 2, before Baking guide); the footer's after Imprint
+		const menus = crumb.cms_menus.map((m) => {
+			const after = (m.menu === 'header' && m.position >= 2) || (m.menu === 'footer' && m.position >= 3);
+			return { ...m, kind: null, position: after ? m.position + 1 : m.position, parent: m.parent !== null && m.parent >= 2 && m.menu === 'header' ? m.parent + 1 : m.parent };
+		});
+		const shell = crumbShell({ api_version: '2.5', menus: [...menus, signIn('header', 'en', 2), signIn('footer', 'en', 3)] as never });
+		const { element } = await mount('/en/nope', shell);
+		await vi.waitFor(() => expect(element.querySelector('header nav [data-sign-in] button')).not.toBeNull(), { timeout: 5000 });
+		const header = [...element.querySelectorAll('header [data-nav-slot] nav > ul > li')];
+		expect(header.map((li) => (li.hasAttribute('data-sign-in') ? 'sign-in' : text(li)))).toEqual(['About us', 'sign-in', 'Baking guide', 'Journal', 'Recipes']);
+		expect(text(element.querySelector('header nav [data-sign-in] button'))).toBe('Sign in');
+		await vi.waitFor(() => expect(element.querySelector('footer nav [data-sign-in] button')).not.toBeNull());
+		expect([...element.querySelectorAll('footer nav li')].map((li) => (li.hasAttribute('data-sign-in') ? 'sign-in' : text(li)))).toEqual(['Contact', 'Imprint', 'sign-in', 'Privacy policy']);
+		// no button outside the menus
+		expect(element.querySelectorAll('header button[data-auth]')).toHaveLength(1);
+		// a click opens the account dialog
+		await act(async () => element.querySelector<HTMLButtonElement>('footer [data-sign-in] button')?.click());
+		await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull(), { timeout: 5000 });
+	});
+
+	it('with no shown Sign in row (API 2.5) no sign-in button; an older CMS keeps the header\'s own button at its end', async () => {
+		const { element } = await mount('/en/nope', crumbShell({ api_version: '2.5' }));
+		await vi.waitFor(() => expect(element.querySelector('footer [data-orientation]')).not.toBeNull());
+		await new Promise((r) => setTimeout(r, 50));
+		expect(element.querySelector('button[data-auth]')).toBeNull();
+		act(() => root?.unmount());
+		document.body.innerHTML = '';
+		const older = await mount('/en/nope', crumbShell({ api_version: '2.4' }));
+		await vi.waitFor(() => expect(older.element.querySelector('header button[data-auth]')).not.toBeNull(), { timeout: 5000 });
+		expect(older.element.querySelector('header nav [data-sign-in]')).toBeNull();
+		expect(older.element.querySelector('header [data-nav-slot] button[data-auth]')).toBeNull();
+		expect(older.element.querySelector('footer button[data-auth]')).toBeNull();
+	});
+
 	it('a collection entry shows its body when the read of the posts linking to it fails', async () => {
 		const path = '/en/authors/mia';
 		const answer = { ...dough, entry: { ...dough.entry, area: 'collection', base: 'authors', path, post: null, prev: null, next: null, title: 'Mia', body: 'Mia bakes the bread.' } };

@@ -50,6 +50,8 @@ export const shellMenuItem = z.looseObject({
 	path: text,
 	url: text,
 	target_lang: text,
+	// API 2.5: 'sign-in' for the menu's Sign in item while it is shown (no label, path or url); null else
+	kind: z.optional(text),
 });
 
 /**
@@ -62,6 +64,7 @@ export const shellMenuItem = z.looseObject({
  * - api_version: cms_api_version()
  * - menu_orientation (2.4): { header: 'left' | 'middle' | 'right', footer: … }
  * - sites[].logo_dark, show_titles, hide_reference (2.4)
+ * - menus[].kind (2.5): 'sign-in' where the sign-in button goes
  * theme_css may set (2.4) --link, --font-size-base and --type-ratio, --measure, and @font-face rules.
  * An unknown site answers { sites: [], menus: [], theme_css: '', live: false, api_version }.
  */

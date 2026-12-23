@@ -2,9 +2,10 @@
 // columns 3–12); ported from the starter's components/site/page-header.tsx.
 // A page that may have a cover (a listing, a category, an author, a post) gets it in a fixed square slot
 // left of the title and description (`cover`: the row, or null for none). The title's top never depends
-// on the cover: the slot is no taller than the title and description boxes. Between such pages (a blog's
-// "All" and a category, a post with a cover and one without) the change animates: the slot fades and
-// grows in, the text slides aside (transforms only, so nothing counts as a layout shift; not with
+// on the cover: the slot is no taller than the title and description boxes. Without a cover there is no
+// slot at all (no empty placeholder). Between such pages (a blog's "All" and a category, a post with a
+// cover and one without) the change animates: the slot fades and grows in, the text slides aside and
+// fades in (transforms and opacity only, so nothing counts as a layout shift; not with
 // prefers-reduced-motion). The pages are separate mounts, so the state of the route on screen is kept
 // here and handed on at every route change: a block animates only from the route right before it (a page
 // without a slot in between, or no title block at all, means no animation).
