@@ -95,12 +95,13 @@ function hold(url: string): () => void {
 }
 
 describe('the page', () => {
-	test('sits above Logging, with the sections Preview and App settings in their order', ({ plugin }) => {
+	test('sits above Logging, with the sections Preview, Website and App settings in their order', ({ plugin }) => {
 		const tab = tabOf(plugin);
 		const names = tab.getSettingDefinitions().map((i) => (i as Item)['name'] ?? (i as Item)['heading']);
 		expect(names.slice(-2)).toEqual(['Publishing', 'Logging']);
-		expect(children(page(tab)).map((i) => i['heading'])).toEqual(['Preview', 'App settings']);
-		expect(children(group(tab, 'Preview')).map((i) => i['name'])).toEqual(['Previews', 'Show on website', 'Address on this computer', 'Live update']);
+		expect(children(page(tab)).map((i) => i['heading'])).toEqual(['Preview', 'Website', 'App settings']);
+		expect(children(group(tab, 'Preview')).map((i) => i['name'])).toEqual(['Previews', 'Show on website', 'Address on this computer']);
+		expect(children(group(tab, 'Website')).map((i) => i['name'])).toEqual(['Live update']);
 		expect(children(group(tab, 'App settings')).map((i) => i['name'])).toEqual(['Theme', 'Use custom app', 'Custom app repository', 'Custom app status']);
 		expect(row(tab, 'Previews')['control']).toMatchObject({ type: 'toggle', key: 'website.previews' });
 		expect(row(tab, 'Show on website')['control']).toMatchObject({ type: 'dropdown', key: 'website.place' });
@@ -115,7 +116,7 @@ describe('the page', () => {
 
 	test('Previews off hides the rest of the Preview section; on shows it again', async ({ plugin }) => {
 		const tab = tabOf(plugin);
-		const rest = ['Show on website', 'Address on this computer', 'Live update'];
+		const rest = ['Show on website', 'Address on this computer'];
 		for (const name of rest) expect(shown(tab, name)).toBe(true);
 		const updates = tab.updates;
 		await tab.setControlValue('website.previews', false);
@@ -123,7 +124,8 @@ describe('the page', () => {
 		expect(shown(tab, 'Previews')).toBe(true);
 		for (const name of rest) expect(shown(tab, name)).toBe(false);
 		expect(value(page(tab)['displayValue'])).toBe('Previews off');
-		// the App settings stay
+		// Live update stays: it is the website's online too; and the App settings stay
+		expect(shown(tab, 'Live update')).toBe(true);
 		expect(shown(tab, 'Theme')).toBe(true);
 		expect(shown(tab, 'Use custom app')).toBe(true);
 		await tab.setControlValue('website.previews', true);

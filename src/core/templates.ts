@@ -15,10 +15,22 @@ const START: Readonly<Record<NoteKind, readonly string[]>> = {
 
 const LISTS = new Set(['tags', 'aliases', 'same']);
 
+const pad = (n: number) => String(n).padStart(2, '0');
+
 /** YYYY-MM-DDTHH:MM in local time, as Obsidian's date-and-time property writes it. */
 export function localDateTime(d: Date): string {
-	const pad = (n: number) => String(n).padStart(2, '0');
 	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/**
+ * The `date` a new note starts with: now, written without a zone as Obsidian's date-and-time property
+ * has it, and never in the future wherever it is read. The database reads a date without a zone as UTC
+ * (cms.to_date), Obsidian as local time; east of UTC the local clock is ahead, so the UTC time is
+ * written there (a fresh post would else be Scheduled for hours), the local time everywhere else.
+ */
+export function newNoteDate(d: Date): string {
+	if (d.getTimezoneOffset() >= 0) return localDateTime(d);
+	return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
 
 /**
@@ -39,7 +51,7 @@ export function newFrontmatter(
 	for (const key of START[kind]) {
 		if (key === 'title') fm[key] = title;
 		else if (key === 'draft') fm[key] = true;
-		else if (key === 'date') fm[key] = localDateTime(now);
+		else if (key === 'date') fm[key] = newNoteDate(now);
 		else fm[key] = LISTS.has(key) ? [] : null;
 	}
 	for (const p of links) fm[p.name] = p.type === 'list' ? [] : null;

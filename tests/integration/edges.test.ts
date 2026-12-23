@@ -2,6 +2,7 @@
 import { describe, vi } from 'vitest';
 import { folderNotesMismatch, pluginState, setPropertyTypes } from '../../src/adapters/internals';
 import { deviceId, vaultLogIO } from '../../src/adapters/logfiles';
+import { writeFrontmatterAndIndex } from '../../src/adapters/vault';
 import { checkNote } from '../../src/features/check/check';
 import { confirmAction } from '../../src/ui/modals/confirm';
 import { NameModal } from '../../src/ui/modals/name';
@@ -171,5 +172,36 @@ describe('log files', () => {
 		await plugin.logs.file.flush();
 		expect(plugin.logs.file.pendingCount).toBeGreaterThan(0);
 		expect(plugin.logs.recent().some((r) => r.category === 'osbase-cms.log' && r.level === 'warning')).toBe(true);
+	});
+});
+
+describe('writeFrontmatterAndIndex', () => {
+	test("waits for the metadataCache's changed event of the note, and gives up after a while", async ({ app }) => {
+		const note = await app.note('pages/a.md', { draft: true });
+		const other = await app.note('pages/b.md', { draft: true });
+		app.metadataCache.lag = true;
+		let done = false;
+		const write = writeFrontmatterAndIndex(app as never, note as never, (fm) => {
+			fm['draft'] = false;
+		}, 10_000).then(() => (done = true));
+		await settle();
+		// another note's event is not the one it waits for
+		app.metadataCache.trigger('changed', other);
+		await settle();
+		expect(done).toBe(false);
+		app.metadataCache.index();
+		await write;
+		expect(app.metadataCache.getFileCache(note)?.frontmatter?.['draft']).toBe(false);
+		// no event: it waits no longer than asked
+		await writeFrontmatterAndIndex(app as never, note as never, (fm) => {
+			fm['draft'] = true;
+		}, 5);
+		expect(app.metadataCache.listeners('changed')).toBe(0);
+		// a failed write is the write's error, and leaves no listener behind
+		app.fileManager.processFrontMatter = async () => {
+			throw new Error('YAMLParseError');
+		};
+		await expect(writeFrontmatterAndIndex(app as never, note as never, () => undefined, 10_000)).rejects.toMatchObject({ code: 'frontmatter-write' });
+		expect(app.metadataCache.listeners('changed')).toBe(0);
 	});
 });

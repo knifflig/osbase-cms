@@ -63,7 +63,7 @@ describe('pages and menus', () => {
 		const tab = tabOf(plugin);
 		const row = find(tab.getSettingDefinitions(), 'Show page titles');
 		expect(keyOf(row)).toBe('pages.showTitles');
-		expect(row['desc']).toBe('Off: each page writes its own heading, e.g. # About us. On: the website shows the title above the text.');
+		expect(row['desc']).toBe('Off: each page writes its own heading, for example # About us. On: the website shows the title above the text.');
 		expect(tab.getControlValue('pages.showTitles')).toBe(false);
 		await tab.setControlValue('pages.showTitles', true);
 		expect(plugin.settings.pages.showTitles).toBe(true);

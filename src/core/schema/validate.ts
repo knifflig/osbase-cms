@@ -115,7 +115,7 @@ export function validateNote(
 	if (!settings.features.multipage) {
 		for (const name of MULTIPAGE_PROPERTIES) {
 			if (known.has(name) && text(Array.isArray(frontmatter[name]) ? (frontmatter[name] as unknown[]).join(' ') : frontmatter[name]) !== null) {
-				issues.push({ code: 'multipage-off', message: `${name} needs the feature Multipage content (Settings → Features); it is ignored.` });
+				issues.push({ code: 'multipage-off', message: `${name} needs the feature Multipage content (Settings → Other features); it is ignored.` });
 			}
 		}
 	}

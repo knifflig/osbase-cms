@@ -7,7 +7,7 @@ import { locate } from '../../../src/core/location/locate';
 import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
 import { SETUP_SQL } from '../../../src/core/sql/bundle';
 import { absentReason, BLOCKING_ISSUES } from '../../../src/core/website/absent';
-import { apiVersionOf, compareVersions, customAppCheck, fixesOf, isUnreachable, SETUP_STEPS, setupProgress, shellChecks, type StepCheck, UNREACHABLE } from '../../../src/core/website/setup';
+import { apiVersionOf, compareVersions, customAppCheck, fixesOf, homeCheck, isUnreachable, SETUP_STEPS, setupProgress, shellChecks, type StepCheck, UNREACHABLE } from '../../../src/core/website/setup';
 
 describe('the setup helper: steps and the next step', () => {
 	it('runs in a fixed order', () => {
@@ -58,6 +58,11 @@ describe('the setup helper: steps and the next step', () => {
 		expect(current('database', 'unreachable')).toEqual([]);
 		expect(current('site', 'unregistered')).toEqual(['register-sql']);
 		expect(current('site', 'no-home')).toEqual(['autosetup']);
+		// a Home page setting that Autosetup does not answer: the settings, not Autosetup
+		expect(current('site', 'home-setting')).toEqual(['home-setting']);
+		// Autosetup's home page is a draft: publishing it, not Autosetup again, finishes the step
+		expect(current('site', 'home-draft')).toEqual(['publish-home', 'open-home']);
+		expect(current('site', 'home-not-synced')).toEqual(['open-home']);
 		expect(fixesOf({ id: 'installed', status: 'done', hint: null, reason: null })).toEqual([]);
 		expect(fixesOf({ id: 'site', status: 'waiting', hint: null, reason: null })).toEqual([]);
 	});
@@ -141,6 +146,11 @@ describe('the setup helper: the database', () => {
 		expect(shellChecks(shell({ sites: [{ main: true, home_path: null }] }), '2.2')[1]).toEqual({ id: 'site', ok: false, hint: 'no-home' });
 		expect(shellChecks(shell({ sites: [{ main: true, home_path: '' }] }), '2.2')[1]).toEqual({ id: 'site', ok: false, hint: 'no-home' });
 		expect(shellChecks(shell({ sites: [null] }), '2.2')[1]).toEqual({ id: 'site', ok: false, hint: 'no-home' });
+		// the vault tells why the database has none
+		expect(homeCheck('missing')).toEqual({ id: 'site', ok: false, hint: 'no-home' });
+		expect(homeCheck('not-set')).toEqual({ id: 'site', ok: false, hint: 'home-setting' });
+		expect(homeCheck('draft')).toEqual({ id: 'site', ok: false, hint: 'home-draft' });
+		expect(homeCheck('published')).toEqual({ id: 'site', ok: false, hint: 'home-not-synced' });
 	});
 });
 
@@ -191,6 +201,22 @@ describe('why a note is not on the website', () => {
 		expect(why('pages/a.md', { draft: false, date: new Date('2027-02-01T00:00:00Z') }).state).toBe('scheduled');
 		expect(why('pages/a.md', { draft: false, date: '2026-01-01', expires: '2027-01-01' }).state).toBeNull();
 		expect(why('pages/a.md', { draft: false, date: 'soon', expires: 3 }).state).toBeNull();
+	});
+
+	it('reads a date and time without a zone as UTC, as the database does (cms.to_date), in any time zone', () => {
+		const saved = process.env['TZ'];
+		try {
+			for (const zone of ['America/New_York', 'Asia/Tokyo', 'UTC']) {
+				process.env['TZ'] = zone;
+				expect(why('pages/a.md', { draft: false, date: '2026-12-22 11:30' }).state).toBeNull();
+				expect(why('pages/a.md', { draft: false, date: '2026-12-22T12:30' }).state).toBe('scheduled');
+				expect(why('pages/a.md', { draft: false, expires: '2026-12-22T12:30:00' }).state).toBeNull();
+				expect(why('pages/a.md', { draft: false, expires: '2026-12-22 11:59' }).state).toBe('expired');
+			}
+		} finally {
+			if (saved === undefined) delete process.env['TZ'];
+			else process.env['TZ'] = saved;
+		}
 	});
 
 	it('a problem that keeps it off comes before a draft or a date', () => {
