@@ -3,7 +3,9 @@
 // folder <out>, for a static host that serves `x.html` for `/x` and 404.html for any other address
 // (GitHub Pages from a branch). Reads the CMS anonymously (the publishable key), needs API 2.5 or later.
 // - every public page of cms_paths as an HTML snapshot (src/export/render.tsx, built into
-//   dist/export/render.js), and a copy of each image the snapshots show (media/<hash>.<ext>)
+//   dist/export/render.js), and a copy of each image the snapshots show (media/<hash>.<ext>); an SVG is
+//   never copied (a file of the site's origin would run its scripts there): the snapshots carry it as a
+//   data: URL, and the app signs it as on any page
 // - the app's build (assets), config.json, 404.html (noindex), robots.txt, .nojekyll, sitemap.xml
 //   (cms_sitemap) and feed-<lang>.xml (cms_feed), on the site's own address from the CMS
 // The CMS:  PUBLISH_SUPABASE_URL, PUBLISH_SUPABASE_KEY (the publishable key), PUBLISH_CMS_SITE.
@@ -46,14 +48,18 @@ export async function publish({ out, dist, env, siteUrl: override, fetchFn = fet
 		} catch (cause) {
 			throw new Error(`${what}: no answer from the CMS (${cause instanceof Error ? cause.message : String(cause)})`, { cause });
 		}
-		if (!response.ok) throw new Error(`${what}: HTTP ${response.status}`);
+		if (!response.ok) throw Object.assign(new Error(`${what}: HTTP ${response.status}`), { status: response.status });
 		return response;
 	};
 	const rpc = (name, args) => ask(name, `/rest/v1/rpc/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args) }).then((r) => r.json());
 
 	const r = await loadRenderer();
-	const version = await rpc('cms_api_version', {});
-	if (!apiAtLeast(version)) throw new Error(`The CMS speaks API ${version}; publishing needs ${MIN_API.join('.')} or later: run the latest setup SQL`);
+	const tooOld = (speaks) => new Error(`The CMS ${speaks}; publishing needs API ${MIN_API.join('.')} or later: run the latest setup SQL`);
+	// an older CMS has no cms_api_version at all (PostgREST answers 404)
+	const version = await rpc('cms_api_version', {}).catch((error) => {
+		throw error?.status === 404 ? tooOld('has no API version (cms_api_version)') : error;
+	});
+	if (!apiAtLeast(version)) throw tooOld(`speaks API ${version}`);
 	const shell = await rpc('cms_shell', { p_site: config.site });
 	const main = (shell.sites ?? []).find((s) => s.main) ?? shell.sites?.[0];
 	if (!main) throw new Error(`The CMS has no site "${config.site}"`);
@@ -76,15 +82,17 @@ export async function publish({ out, dist, env, siteUrl: override, fetchFn = fet
 	for (const [file, content] of Object.entries(r.STATIC_FILES)) write(out, file, content);
 
 	const renderer = await r.createRenderer(makeWindow(`${origin}${base}`), config, template, origin, base);
+	const claim = r.fileClaims();
 	const media = new Map();
+	const svgs = new Map();
+	const pages = [];
 	const failed = [];
-	let written = 0;
 	let redirects = 0;
 	for (const path of paths) {
 		try {
 			const page = await renderer.render(path);
 			if (page.kind === 'redirect') {
-				write(out, r.fileOf(path), r.redirectPage(template, `${base}${page.to.replace(/^\/+/, '')}`));
+				write(out, claim(r.fileOf(path), path), r.redirectPage(template, `${base}${page.to.replace(/^\/+/, '')}`));
 				redirects++;
 				continue;
 			}
@@ -92,41 +100,54 @@ export async function publish({ out, dist, env, siteUrl: override, fetchFn = fet
 				log(`publish: ${path} left out (${page.reason})`);
 				continue;
 			}
-			write(out, r.fileOf(path), page.html);
+			const files = [claim(r.fileOf(path), path)];
 			const below = r.folderIndexOf(path);
-			if (below && paths.some((p) => p.startsWith(`${path}/`))) write(out, below, page.html);
+			if (below && paths.some((p) => p.startsWith(`${path}/`))) files.push(claim(below, path));
+			pages.push({ files, html: page.html });
 			for (const row of page.media) media.set(r.copyName(row.key, row.version), row);
-			written++;
+			for (const row of page.svgs ?? []) svgs.set(r.svgToken(row.key, row.version), row);
 		} catch (error) {
 			failed.push(`${path}: ${error instanceof Error ? error.message : String(error)}`);
 		}
 	}
 
-	// the images: signed for a minute (anonymous, under the CMS's read policy) and downloaded once
+	// the images: signed for ten minutes (anonymous, under the CMS's read policy) and downloaded once; a
+	// copy is written as a file, an SVG is read into the pages as a data: URL
+	const svgData = new Map();
 	const byBucket = new Map();
-	for (const [file, row] of media) {
+	for (const [name, row] of [...media, ...svgs]) {
 		const object = r.storageObject(row);
 		if (!object) {
 			failed.push(`${row.key}: no storage address`);
 			continue;
 		}
-		byBucket.set(object.bucket, [...(byBucket.get(object.bucket) ?? []), { file, object }]);
+		byBucket.set(object.bucket, [...(byBucket.get(object.bucket) ?? []), { name, object, svg: svgs.has(name) }]);
 	}
+	const objectUrl = (path) => path.split('/').map(encodeURIComponent).join('/');
 	for (const [bucket, list] of byBucket) {
 		for (let i = 0; i < list.length; i += 50) {
 			const part = list.slice(i, i + 50);
-			const signed = await ask(`sign ${bucket}`, `/storage/v1/object/sign/${encodeURIComponent(bucket)}`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ expiresIn: 600, paths: part.filter((x) => !x.object.public).map((x) => x.object.path) }),
-			}).then((x) => x.json());
+			const unsigned = part.filter((x) => !x.object.public).map((x) => x.object.path);
+			const signed = unsigned.length
+				? await ask(`sign ${bucket}`, `/storage/v1/object/sign/${encodeURIComponent(bucket)}`, {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ expiresIn: 600, paths: unsigned }),
+					}).then((x) => x.json())
+				: [];
 			const urls = new Map((Array.isArray(signed) ? signed : []).map((s) => [s.path, s.signedURL]));
 			await Promise.all(
-				part.map(async ({ file, object }) => {
-					const url = object.public ? `/storage/v1/object/public/${bucket}/${object.path}` : urls.get(object.path) ? `/storage/v1${urls.get(object.path).replace(/^\/?/, '/')}` : null;
+				part.map(async ({ name, object, svg }) => {
+					const url = object.public ? `/storage/v1/object/public/${encodeURIComponent(bucket)}/${objectUrl(object.path)}` : urls.get(object.path) ? `/storage/v1${urls.get(object.path).replace(/^\/?/, '/')}` : null;
 					if (!url) return void failed.push(`${object.path}: could not be signed`);
 					try {
-						write(out, file, Buffer.from(await (await ask(`image ${object.path}`, url)).arrayBuffer()));
+						if (svg) {
+							const data = await r.svgDataUrl(`${config.supabaseUrl}${url}`, (u) => fetchFn(u, { headers }));
+							if (!data.startsWith('data:')) throw new Error(`image ${object.path}: not an SVG file of at most ${r.SVG_MAX / 1024} KB`);
+							svgData.set(name, data);
+						} else {
+							write(out, name, Buffer.from(await (await ask(`image ${object.path}`, url)).arrayBuffer()));
+						}
 					} catch (error) {
 						failed.push(error instanceof Error ? error.message : String(error));
 					}
@@ -134,6 +155,11 @@ export async function publish({ out, dist, env, siteUrl: override, fetchFn = fet
 			);
 		}
 	}
+	for (const { files, html } of pages) {
+		const shown = html.replace(/cms-svg:[0-9a-f]{20}/g, (token) => svgData.get(token) ?? '');
+		for (const file of files) write(out, file, shown);
+	}
+	const written = pages.length;
 
 	// sitemap and feeds, as the CMS writes them; with --site-url on that address instead
 	const onSite = (text) => (siteUrl === cmsUrl ? text : text.split(cmsUrl).join(siteUrl));
@@ -142,9 +168,9 @@ export async function publish({ out, dist, env, siteUrl: override, fetchFn = fet
 		write(out, r.feedFile(lang), onSite(await ask(`cms_feed ${lang}`, `/rest/v1/rpc/cms_feed?site=${encodeURIComponent(config.site)}&lang=${encodeURIComponent(lang)}`).then((x) => x.text())));
 	}
 
-	log(`publish: ${written} pages, ${redirects} redirects, ${media.size} images for ${siteUrl} (CMS API ${version})`);
+	log(`publish: ${written} pages, ${redirects} redirects, ${media.size + svgs.size} images for ${siteUrl} (CMS API ${version})`);
 	if (failed.length) throw new Error(`${failed.length} failed:\n${failed.join('\n')}`);
-	return { pages: written, redirects, images: media.size, siteUrl, cmsUrl, version };
+	return { pages: written, redirects, images: media.size + svgs.size, siteUrl, cmsUrl, version };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

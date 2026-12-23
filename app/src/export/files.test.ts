@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { basePath, copyName, feedFile, fileOf, folderIndexOf, lazyImages, notFoundPage, redirectPage, robotsTxt, scriptJson, siteUrlOf, snapshotPage, WAIT, withBase } from './files';
+import { basePath, copyName, feedFile, fileClaims, fileOf, svgToken, folderIndexOf, lazyImages, notFoundPage, redirectPage, robotsTxt, scriptJson, siteUrlOf, snapshotPage, WAIT, withBase } from './files';
 
 const TEMPLATE = `<!doctype html>
 <html lang="en">
@@ -24,6 +24,26 @@ describe('the files of a published site', () => {
 		expect(folderIndexOf('/en/docs')).toBe('en/docs/index.html');
 		expect(folderIndexOf('/')).toBeNull();
 		expect(() => fileOf('/en/../../etc')).toThrow('Not a publishable address');
+	});
+
+	it('refuses an address whose file the site needs for something else', () => {
+		expect(() => fileOf('/404')).toThrow("/404 would be the site's not-found page (404.html)");
+		expect(() => fileOf('/index')).toThrow('/index would be index.html, the file of /');
+		expect(() => fileOf('/en/docs/index')).toThrow('/en/docs/index would be en/docs/index.html, the file of /en/docs');
+		expect(fileOf('/en/404')).toBe('en/404.html');
+		expect(fileOf('/en/indexes')).toBe('en/indexes.html');
+	});
+
+	it('refuses two addresses for one file, naming both', () => {
+		const claim = fileClaims();
+		expect(claim('en.html', '/en')).toBe('en.html');
+		expect(claim('en.html', '/en')).toBe('en.html');
+		expect(() => claim('en.html', '/en/')).toThrow('/en/ and /en would both be published as en.html');
+	});
+
+	it('stands in for an SVG with a token, never a file name', () => {
+		expect(svgToken('u/s/logo.svg', '"1"')).toMatch(/^cms-svg:[0-9a-f]{20}$/);
+		expect(svgToken('u/s/logo.svg', '"2"')).not.toBe(svgToken('u/s/logo.svg', '"1"'));
 	});
 
 	it('takes the base path and the site address from the CMS, and says what to do without one', () => {

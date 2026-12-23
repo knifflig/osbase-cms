@@ -11,7 +11,8 @@ describe('published copies', () => {
 		expect(copyOf(row('u/s/a.jpg', '"v1"'))).toBe('media/a1.jpg');
 		// changed since the publish: signed as usual
 		expect(copyOf(row('u/s/a.jpg', '"v2"'))).toBeUndefined();
-		expect(copyOf(row('u/s/b.svg', null))).toBe('media/b.svg');
+		// an SVG is never copied (a file of the site's origin would run its scripts there): signed as usual
+		expect(copyOf(row('u/s/b.svg', null))).toBeUndefined();
 		expect(copyOf(row('u/s/c.jpg', null))).toBeUndefined();
 	});
 

@@ -6,13 +6,13 @@
 // caller passes a Window (happy-dom in Node), set up here as the globals the app uses.
 // The snapshot is for readers without JavaScript; in a browser the app renders the current page over it
 // (src/app/reveal.ts). Images are published copies (src/media/copies.ts) whose names come from
-// copyName; the caller writes the files of `media`.
+// copyName; the caller writes the files of `media`, and puts each SVG of `svgs` in as a data: URL.
 // Own code: no upstream renderer knows the CMS's views; checked: Vite's SSR build (used here), React's
 // prerender (used here) and hydration, which this app does not use (it would show the snapshot first).
 import type { RenderConfig, Renderer } from './snapshot';
 
 export * from './files';
-export { storageObject } from '@/media/sign';
+export { storageObject, svgDataUrl, SVG_MAX } from '@/media/sign';
 export type { RenderConfig, Rendered, Renderer } from './snapshot';
 
 /** The names the app reads from the global scope, taken from `win` (Node has none of them, or its own navigator). */

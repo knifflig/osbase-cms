@@ -13,14 +13,17 @@
 // first: an SVG fills in on its own when it has been read, so a slow one never holds back a photo.
 // Copies: a published site (app/src/export) carries a copy of each image its pages showed when it was
 // published, next to its pages; `copy` names the copy of a file whose content has not changed since
-// (src/media/copies.ts), and such a file is never signed: its address never expires, and the browser has
-// it cached from the published page already.
+// (src/media/copies.ts), and such a file is never signed: its address never expires (the page's own
+// snapshot images load lazily inside the hidden snapshot, so the app's render is what loads the copy).
+// SVGs are never copied (a copy would be a file of the site's origin): a published page signs them as
+// above, and its snapshot carries them as data: URLs (scripts/publish.mjs).
 import type { MediaRow } from '@/cms/schemas';
 
 export type Signable = Pick<MediaRow, 'key' | 'download'> & { mime?: string | null; version?: string | null };
 
 export const SVG_MAX = 256 * 1024;
-const isSvg = (row: { key: string; mime?: string | null }) => row.mime === 'image/svg+xml' || /\.svg$/i.test(row.key);
+/** Whether a file is an SVG (by its type, else its name). */
+export const isSvg = (row: { key: string; mime?: string | null }) => row.mime === 'image/svg+xml' || /\.svg$/i.test(row.key);
 
 /** An SVG file at `url` as a data: URL of type image/svg+xml; `url` itself when it cannot be read or is too large. */
 export async function svgDataUrl(url: string, fetchFn: typeof fetch, max = SVG_MAX): Promise<string> {

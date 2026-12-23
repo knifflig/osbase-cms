@@ -18,11 +18,11 @@ let resolve = (row: Signable): string | undefined => {
 /** The copy that stands in for a file, if any. */
 export const copyOf = (row: Signable): string | undefined => resolve(row);
 
-/** Adds copies (a page's list); a wrong shape adds nothing. */
+/** Adds copies (a page's list); a wrong shape adds nothing, nor does an SVG (never copied: src/media/sign.ts). */
 export function addCopies(copies: unknown): void {
 	if (!copies || typeof copies !== 'object') return;
 	for (const [key, value] of Object.entries(copies)) {
-		if (Array.isArray(value) && typeof value[0] === 'string' && typeof value[1] === 'string' && /^media\/[\w.-]+$/.test(value[1])) known.set(key, [value[0], value[1]]);
+		if (Array.isArray(value) && typeof value[0] === 'string' && typeof value[1] === 'string' && /^media\/[\w.-]+$/.test(value[1]) && !/\.svg$/i.test(value[1])) known.set(key, [value[0], value[1]]);
 	}
 }
 

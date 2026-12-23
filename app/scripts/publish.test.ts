@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as files from '../src/export/files';
-import { storageObject } from '../src/media/sign';
+import { storageObject, svgDataUrl, SVG_MAX } from '../src/media/sign';
 // @ts-expect-error: a plain module without types
 import { apiAtLeast, publish } from './publish.mjs';
 
@@ -14,6 +14,8 @@ const KEY = 'sb_publishable_SECRETLOOKINGKEY';
 const ENV = { PUBLISH_SUPABASE_URL: 'https://cms.example/', PUBLISH_SUPABASE_KEY: KEY, PUBLISH_CMS_SITE: 'docs' };
 const TEMPLATE = '<!doctype html>\n<html lang="en"><head><base href="/" /><title>Website</title><!-- cms:site-head --><script>boot</script></head><body><div id="root"><div class="boot-bar"></div><div class="boot-line"></div></div></body></html>';
 const IMAGE = { key: 'u/docs/aW1n.jpg', version: '"1"', download: 'storage/v1/object/authenticated/vault-attachments/u/docs/aW1n.jpg' };
+const SVG = { key: 'u/docs/bG9nbw.svg', version: '"2"', download: 'storage/v1/object/authenticated/vault-attachments/u/docs/bG9nbw.svg' };
+const PUBLIC = { key: 'u/docs/a b.png', version: '"3"', download: 'storage/v1/object/public/open files/u/docs/a b.png' };
 
 function dist() {
 	const dir = mkdtempSync(join(tmpdir(), 'publish-dist-'));
@@ -27,14 +29,14 @@ function dist() {
 	return dir;
 }
 
-function cms({ version = '2.5', url = 'https://knifflig.github.io/osbase-cms', failPage = '' } = {}) {
+function cms({ version = '2.5' as string | null, url = 'https://knifflig.github.io/osbase-cms', failPage = '', extraPaths = [] as string[], images = [IMAGE] as (typeof IMAGE)[], svgs = [] as (typeof SVG)[] } = {}) {
 	const seen: string[] = [];
 	const fetchFn = async (input: string, init?: RequestInit) => {
 		const u = new URL(input);
 		seen.push(`${init?.method ?? 'GET'} ${u.pathname}`);
 		expect(new Headers(init?.headers).get('apikey')).toBe(KEY);
 		const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-		if (u.pathname === '/rest/v1/rpc/cms_api_version') return json(version);
+		if (u.pathname === '/rest/v1/rpc/cms_api_version') return version === null ? json({ code: 'PGRST202', message: 'Could not find the function' }, 404) : json(version);
 		if (u.pathname === '/rest/v1/rpc/cms_shell') return json({ sites: [{ lang: 'en', main: true, url }, { lang: 'de', main: false, url }], menus: [], theme_css: '' });
 		if (u.pathname === '/rest/v1/cms_paths')
 			return json([
@@ -43,12 +45,15 @@ function cms({ version = '2.5', url = 'https://knifflig.github.io/osbase-cms', f
 				{ path: '/en/docs/setup', kind: 'entry', access: 'public' },
 				{ path: '/en/members', kind: 'entry', access: 'members' },
 				{ path: '/en/gone', kind: 'entry', access: 'public' },
+				...extraPaths.map((path) => ({ path, kind: 'entry', access: 'public' })),
 			]);
 		if (init?.method === 'POST' && u.pathname.startsWith('/storage/v1/object/sign/')) {
 			const { paths } = JSON.parse(String(init?.body)) as { paths: string[] };
 			return json(paths.map((p) => ({ path: p, signedURL: `/object/sign/vault-attachments/${p}?token=t` })));
 		}
+		if (u.pathname.endsWith('.svg')) return new Response('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
 		if (u.pathname.startsWith('/storage/v1/object/sign/vault-attachments/')) return new Response('JPEG');
+		if (u.pathname === '/storage/v1/object/public/open%20files/u/docs/a%20b.png') return new Response('PNG');
 		if (u.pathname === '/rest/v1/rpc/cms_sitemap') return new Response(`<urlset><url><loc>${url}/en</loc></url></urlset>`);
 		if (u.pathname === '/rest/v1/rpc/cms_feed') return new Response(`<rss>${u.searchParams.get('lang')}</rss>`);
 		return json({ message: 'no' }, 404);
@@ -56,12 +61,15 @@ function cms({ version = '2.5', url = 'https://knifflig.github.io/osbase-cms', f
 	const renderer = {
 		...files,
 		storageObject,
+		svgDataUrl,
+		SVG_MAX,
 		createRenderer: async () => ({
 			render: async (path: string) => {
 				if (path === '/') return { kind: 'redirect', to: '/en' };
 				if (path === '/en/gone') return { kind: 'skip', reason: 'not-found' };
 				if (path === failPage) throw new Error('cms_resolve: HTTP 500');
-				return { kind: 'page', html: `<html>${path}</html>`, media: [IMAGE], noindex: false };
+				const tokens = svgs.map((row) => `<img src="${files.svgToken(row.key, row.version)}">`).join('');
+				return { kind: 'page', html: `<html>${path}${tokens}</html>`, media: images, svgs, noindex: false };
 			},
 		}),
 	};
@@ -110,7 +118,7 @@ describe('publish', () => {
 	});
 
 	it('fails on a CMS before API 2.5, a site without an address and any page that failed, without the key', async () => {
-		await expect((await run({ version: '2.4' })).result).rejects.toThrow('The CMS speaks API 2.4; publishing needs 2.5 or later');
+		await expect((await run({ version: '2.4' })).result).rejects.toThrow('The CMS speaks API 2.4; publishing needs API 2.5 or later');
 		await expect((await run({ url: '' })).result).rejects.toThrow(/no address in the CMS/);
 		const failed = await run({ failPage: '/en/docs/setup' });
 		const error = await failed.result.catch((e: Error) => e);
@@ -123,5 +131,35 @@ describe('publish', () => {
 		expect(apiAtLeast('2.10')).toBe(true);
 		expect(apiAtLeast('3.0')).toBe(true);
 		expect(apiAtLeast('2.4')).toBe(false);
+	});
+
+	it('says what to do when the CMS has no API version at all', async () => {
+		await expect((await run({ version: null })).result).rejects.toThrow('The CMS has no API version (cms_api_version); publishing needs API 2.5 or later: run the latest setup SQL');
+	});
+
+	it('never copies an SVG next to the pages: the snapshot carries it as a data: URL', async () => {
+		const { out, result } = await run({ svgs: [SVG] });
+		expect(await result).toMatchObject({ images: 2 });
+		const html = readFileSync(join(out, 'en.html'), 'utf8');
+		expect(html).toMatch(/<img src="data:image\/svg\+xml,%3Csvg/);
+		expect(html).not.toContain('cms-svg:');
+		const names = readdirSync(join(out, 'media'));
+		expect(names.some((n) => n.endsWith('.svg'))).toBe(false);
+		expect(names).toEqual([files.copyName(IMAGE.key, IMAGE.version).slice('media/'.length)]);
+	});
+
+	it('signs nothing for public files, and asks for them by their encoded address', async () => {
+		const { out, result, seen } = await run({ images: [PUBLIC] });
+		await result;
+		expect(seen.filter((l) => l.startsWith('POST /storage/'))).toEqual([]);
+		expect(readFileSync(join(out, files.copyName(PUBLIC.key, PUBLIC.version)), 'utf8')).toBe('PNG');
+	});
+
+	it('refuses addresses whose file the site needs, and two addresses for one file, naming them', async () => {
+		const reserved = await (await run({ extraPaths: ['/404', '/en/docs/index'] })).result.catch((e: Error) => String(e));
+		expect(reserved).toContain("/404: Not a publishable address: /404 would be the site's not-found page (404.html)");
+		expect(reserved).toContain('/en/docs/index: Not a publishable address: /en/docs/index would be en/docs/index.html, the file of /en/docs');
+		const twice = await (await run({ extraPaths: ['/en/'] })).result.catch((e: Error) => String(e));
+		expect(twice).toContain('/en/ and /en would both be published as en.html');
 	});
 });

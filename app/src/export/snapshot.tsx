@@ -16,16 +16,17 @@ import { faviconOf } from '@/components/site/site-favicon';
 import { textDirection } from '@/i18n/direction';
 import { loadMessages } from '@/i18n/messages';
 import { setCopyResolver } from '@/media/copies';
-import type { Signable } from '@/media/sign';
+import { isSvg, type Signable } from '@/media/sign';
 import { createRouter } from '@/router/router';
 import { applyHead, buildHead } from '@/seo/apply';
-import { copyName, snapshotPage } from './files';
+import { copyName, snapshotPage, svgToken } from './files';
 
 
 export type RenderConfig = Pick<Config, 'supabaseUrl' | 'key' | 'site'>;
 
 export type Rendered =
-	| { kind: 'page'; html: string; media: Signable[]; noindex: boolean }
+	/** `media`: the files to copy next to the pages; `svgs`: the SVG files, whose svgToken in `html` the caller replaces with a data: URL */
+	| { kind: 'page'; html: string; media: Signable[]; svgs: Signable[]; noindex: boolean }
 	| { kind: 'redirect'; to: string }
 	| { kind: 'skip'; reason: string };
 
@@ -56,7 +57,12 @@ export async function startRenderer(win: Window & { happyDOM?: { setURL(url: str
 		const lang = 'lang' in page && typeof page.lang === 'string' ? page.lang : langOf(shell, path);
 		await Promise.all([loadMessages(lang), loadMessages('en')]);
 		const used = new Map<string, Signable>();
+		const svgs = new Map<string, Signable>();
 		setCopyResolver((row) => {
+			if (isSvg(row)) {
+				svgs.set(row.key, row);
+				return svgToken(row.key, row.version);
+			}
 			used.set(row.key, row);
 			return copyName(row.key, row.version);
 		});
@@ -83,7 +89,7 @@ export async function startRenderer(win: Window & { happyDOM?: { setURL(url: str
 		scratch.getElementById('cms-theme')?.remove();
 		const copies = Object.fromEntries([...used.values()].map((row) => [row.key, [row.version ?? '', copyName(row.key, row.version)] as [string, string]]));
 		const html = snapshotPage(template, { lang, dir: textDirection(lang), head: scratch.head.innerHTML, theme, body, copies });
-		return { kind: 'page', html, media: [...used.values()], noindex: spec.robots !== null };
+		return { kind: 'page', html, media: [...used.values()], svgs: [...svgs.values()], noindex: spec.robots !== null };
 	}
 
 	return { shell, render };
