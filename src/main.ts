@@ -21,7 +21,7 @@ import { registerLog } from './features/log/commands';
 import { registerNoteCommands } from './features/notes/commands';
 import { registerSetupCommands } from './features/setup/commands';
 import { registerStructureCommands } from './features/structure/commands';
-import { autosetup } from './features/structure/manage';
+import { autosetupMade, madeText } from './features/structure/manage';
 import { BUILD_INFO } from './features/website/build-info';
 import { CustomCssWatcher } from './features/website/custom-css';
 import { WebsitePreview } from './features/website/preview';
@@ -121,8 +121,16 @@ export default class OsbaseCmsPlugin extends Plugin {
 			log.debug('Settings normalized; saving them back.', { firstRun: raw === null });
 			await runAction('settings', 'Save settings', () => this.saveSettings());
 		}
-		// first run: create the folders of the default pages, content base and collections
-		if (raw === null) this.app.workspace.onLayoutReady(() => void runAction('structure', 'Autosetup', async () => new Notice(await autosetup(this))));
+		// first run: create the folders of the default pages, content base and collections, and say so
+		// only if it made something (a vault that has them all gets no "Everything is set up.")
+		if (raw === null) {
+			this.app.workspace.onLayoutReady(() =>
+				void runAction('structure', 'Autosetup', async () => {
+					const made = await autosetupMade(this);
+					if (made.folders > 0 || made.pages.length > 0) new Notice(madeText(made.folders, made.pages));
+				}),
+			);
+		}
 	}
 
 	/** data.json changed on disk, e.g. synced from another device. */

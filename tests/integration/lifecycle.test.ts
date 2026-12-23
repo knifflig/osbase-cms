@@ -63,6 +63,16 @@ describe('onload', () => {
 		plugin.unload();
 	});
 
+	test('first run in a vault that has every folder and page: no notice', async ({ app }) => {
+		(await load(app, null)).unload();
+		expect(Notice.shown.filter((n) => n.startsWith('Created '))).toHaveLength(1);
+		Notice.shown.length = 0;
+		// the settings are gone (a new device, a reinstall), the vault's folders and pages are there
+		const plugin = await load(app, null);
+		expect(Notice.shown).toEqual([]);
+		plugin.unload();
+	});
+
 	test('older settings are normalized and saved back', async ({ app }) => {
 		const plugin = await load(app, { contentRoot: 'content' });
 		expect((plugin as unknown as { data: unknown }).data).toEqual(DEFAULT_SETTINGS);

@@ -49,6 +49,12 @@ function postAttachmentFolders(plugin: OsbaseCmsPlugin): string[] {
  * files are never overwritten, and a menu the user changed gets nothing again. Says what it made.
  */
 export async function autosetup(plugin: OsbaseCmsPlugin): Promise<string> {
+	const made = await autosetupMade(plugin);
+	return madeText(made.folders, made.pages);
+}
+
+/** Autosetup, returning what it made: the number of folders and the paths of the pages. */
+export async function autosetupMade(plugin: OsbaseCmsPlugin): Promise<{ folders: number; pages: string[] }> {
 	const { app, settings } = plugin;
 	let made = 0;
 	for (const folder of [...configuredFolders(settings), ...postAttachmentFolders(plugin)]) {
@@ -82,7 +88,7 @@ export async function autosetup(plugin: OsbaseCmsPlugin): Promise<string> {
 		await plugin.saveSettings();
 	}
 	log.info('Autosetup: created {folders} folders, {pages} pages.', { folders: made, pages: pages.length, paths: pages });
-	return madeText(made, pages);
+	return { folders: made, pages };
 }
 
 /**
