@@ -2032,7 +2032,7 @@ begin
   -- as validateNote in src/core/schema/validate.ts: chapter navigation needs the feature Multipage content
   if not v_media and not cms.j_bool(c #> '{features,multipage}', false) then
     perform cms.add_issue(s, f.id, f.path, 'note', 'multipage-off',
-                          format('%s needs the feature Multipage content (Settings → Features); it is ignored.', k))
+                          format('%s needs the feature Multipage content (Settings → Other features); it is ignored.', k))
     from unnest(array['next', 'prev', 'same']) k
     where exists (select 1 from cms.prop_values(fm, k) v where btrim(v.value) <> '');
   end if;

@@ -58,7 +58,7 @@ describe('Check', () => {
 		await run('check-all');
 		const text = rows(mocked(lastModal(FindingsModal)).contentEl).join('\n');
 		expect(text).not.toContain('start page');
-		expect(text).toContain('next needs the feature Multipage content (Settings → Features); it is ignored. (multipage-off)');
+		expect(text).toContain('next needs the feature Multipage content (Settings → Other features); it is ignored. (multipage-off)');
 		expect(text).toContain('same needs the feature Multipage content');
 		expect(text).not.toContain('prev needs');
 		expect(text).not.toContain('"Nowhere" does not exist');
