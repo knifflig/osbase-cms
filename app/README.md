@@ -102,17 +102,20 @@ The app also runs in a sandboxed frame without `allow-same-origin` (an opaque or
 The folder holds:
 
 - an HTML file for every public address of `cms_paths` (`/en/docs` → `en/docs.html`, and `en/docs/index.html` as well when pages sit below it), with the page as the app draws it and its full head: title, description, canonical, hreflang, Open Graph, JSON-LD and the theme. It is rendered by `src/export/render.tsx` with the app's own views (`vite.export.config.ts` builds it into `dist/export/render.js`, outside the first page and its budgets);
-- a copy of each image those pages show, in `media/<hash>.<ext>`. The bucket SupaBase Jump uploads to is not public (`/storage/v1/object/public/` answers 400), so a page can't point at Storage without a signature that expires;
+- a copy of each image those pages show, in `media/<hash>.<ext>`. The bucket SupaBase Jump uploads to is not public (`/storage/v1/object/public/` answers 400), so a page can't point at Storage without a signature that expires. SVGs are never copied: a file on the site's own origin would run its scripts there when opened. The snapshot carries each as a `data:` URL instead, and the app signs it as on any page;
 - the app's assets, `config.json`, `404.html` (the app, with `noindex`: it shows a page made after the publish), `robots.txt`, `.nojekyll`, and `sitemap.xml` and `feed-<lang>.xml` from `cms_sitemap` and `cms_feed`.
 
-The base path comes from the site's address in the CMS (**Settings → osBase CMS → Website**); without one the publish fails and says so. It fails on any CMS error, after naming every page that failed, and never prints the key.
+The base path comes from the site's address in the CMS (**Settings → osBase CMS → Website**); without one the publish fails and says so. It also fails on an address whose file the site needs for something else (`/404`, `/index`, any `…/index`), on two addresses that would be the same file, and on any CMS error, after naming every page that failed. It never prints the key.
 
 **What a reader sees.** The snapshot in each file is for readers without JavaScript: search engines, link previews, readers who turned it off. A browser with JavaScript never shows it, because the content has usually changed since the publish (editors write in Obsidian and watch the site):
 
 - an inline script right after the boot script marks the page as waiting before the first paint, which takes the snapshot out of the page (`display: none`; its images load lazily, so they take no bandwidth from the app). The page's background already has the theme's colours;
-- the app renders the current page into a hidden container (`src/main.tsx`) and waits until it has settled: the view committed, no read on its way, no image to sign, no skeleton (`src/app/reveal.ts`). Then it shows its render in the snapshot's place, in one frame. The warm-up waits until then;
+- the app renders the current page into a hidden container (`src/main.tsx`) and waits until it has settled: the view committed, no read on its way, no image to sign, no skeleton, no lazy part still loading (`src/app/reveal.ts`). Then it shows its render in the snapshot's place, in one frame. A first page that ends in a message (a read that failed, a page the CMS no longer has, redirects in a circle) counts as settled once the message is in: the current error is truer than an old page. The warm-up waits until then;
 - an image whose file is unchanged since the publish shows its copy, the file the snapshot names, and is never signed; a file changed since is signed as usual (`src/media/copies.ts`);
-- only when the CMS answers with an error, gives no answer within 3 s, or the app hasn't started within 10 s does the snapshot show, with a warning in the console. The app's render takes its place once it has settled.
+- one deadline a reader can see: when the page has not settled 3 s after its load began, the snapshot shows, with a warning in the console, whatever held the app back (no answer from the CMS, a script that didn't load). The inline script counts it, so it holds when no script of the app runs at all; a part of the waiting state that doesn't load, or an app that can't start, shows the snapshot at once. While the snapshot is shown its links are the browser's: a click loads that address's own published page, never a page of the hidden app. The app's render takes the snapshot's place as soon as it has settled after all;
+- after its first page is in, the app waits at most 10 s for it to settle (an image that never answers), then shows its render as it is.
+
+3 s is the plan's figure: long enough for the CMS's two first answers and the page's reads on a slow connection, short enough that a reader without the CMS gets the page before they give up. The 10 s is no deadline a reader sees, since the snapshot already shows by then.
 
 The page comes complete in one step instead of the page's own answer first and its other reads (authors, cards) after it, so it appears later than the first content of the app shell, and about when the app shell is complete. `npm run test:published` measures both (`e2e/published.spec.ts`):
 
@@ -122,6 +125,8 @@ PUBLISHED_DIR=/tmp/site npm run test:published
 ```
 
 It serves the folder the way GitHub Pages serves a branch (`e2e/pages-server.mjs`) and checks, on every frame, that a page whose snapshot no longer matches the CMS is never seen; that nothing shifts; that the page's images are copies; the page without JavaScript, every address of the sitemap and an unknown one; and the snapshot after 3 s without a CMS. `PUBLISHED_TODAY_DIR` (the build with `<base href="/today/">` and a `config.json`) adds the time-to-content comparison.
+
+The failure cases run without a live CMS, also in CI: `npm run test:published:fixture` (after `npm run build`) publishes the Crumb & Co fixture (`src/cms/fixtures/crumb.json`, `e2e/fixture-cms.mjs`) into `dist-published/` and answers the app's CMS requests from it (`e2e/published-fixture.spec.ts`): an entry, a listing, the home page and a second published page never seen as published; a first read that fails or finds nothing; no answer, the snapshot's links, the late answer and the give-up; a part of the waiting state that doesn't load.
 
 ## Design and theme
 
