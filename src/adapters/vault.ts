@@ -68,6 +68,29 @@ export async function writeFrontmatter(app: App, file: TFile, change: (fm: Recor
 }
 
 /**
+ * writeFrontmatter, then waits until the metadataCache has read the note again (its `changed` event,
+ * at most `waitMs`): Obsidian updates the cache after processFrontMatter has returned, so a check that
+ * reads the properties right after the write would still see the old ones.
+ */
+export async function writeFrontmatterAndIndex(app: App, file: TFile, change: (fm: Record<string, unknown>) => void, waitMs = 2000): Promise<void> {
+	let done!: () => void;
+	const indexed = new Promise<void>((resolve) => {
+		done = resolve;
+	});
+	const ref = app.metadataCache.on('changed', (changed) => {
+		if (changed.path === file.path) done();
+	});
+	const timer = window.setTimeout(done, waitMs);
+	try {
+		await writeFrontmatter(app, file, change);
+		await indexed;
+	} finally {
+		window.clearTimeout(timer);
+		app.metadataCache.offref(ref);
+	}
+}
+
+/**
  * Moves a folder to a new path, so that its notes go along (Obsidian rewrites the links to them).
  * Nothing to do if `from` is no folder or the paths are the same; fails if `to` is taken.
  */

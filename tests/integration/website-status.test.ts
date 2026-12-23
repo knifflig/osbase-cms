@@ -293,8 +293,15 @@ describe('the setup helper', () => {
 		expect(app.workspace.opened.at(-1)).toBe('pages/home.md');
 		// in a new tab: the setup helper stays
 		expect(app.workspace.made.at(-1)).toBe('tab');
+		// as in Obsidian, the metadataCache reads the note again only after processFrontMatter has returned:
+		// the check after Publish home page waits for it
+		app.metadataCache.lag = true;
 		await click(view, 'Publish home page');
+		expect(app.metadataCache.getFileCache(home)?.frontmatter?.['draft']).toBe(true);
+		app.metadataCache.index();
+		await settle();
 		expect(app.metadataCache.getFileCache(home)?.frontmatter?.['draft']).toBe(false);
+		expect(app.metadataCache.listeners('changed')).toBe(0);
 		expect(Notice.shown.at(-1)).toBe('Published your home page pages/home.md. Give SupaBase Jump a moment to sync it.');
 		// published in the vault, not in the database yet: wait for the sync
 		expect(currentStep(view)).toContain("Your home page hasn't reached your website yet. Give SupaBase Jump a moment to sync.");

@@ -10,7 +10,7 @@
 import { Notice, type TFile } from 'obsidian';
 import { enablePluginAndSave, openPluginPage, openSettingsTab, pluginState } from '../../adapters/internals';
 import { getJumpStatus, hasJumpClient, JUMP_ID, jumpAccessToken, readShell } from '../../adapters/jump';
-import { linkedNote, openFile, writeFrontmatter } from '../../adapters/vault';
+import { linkedNote, openFile, writeFrontmatterAndIndex } from '../../adapters/vault';
 import { customAppActive } from '../../core/settings/defaults';
 import { mainLanguage } from '../../core/settings/names';
 import { SETUP_SQL } from '../../core/sql/bundle';
@@ -169,7 +169,8 @@ export class WebsiteSetup {
 			case 'publish-home': {
 				const home = this.homeNote();
 				if (home === null) return;
-				await writeFrontmatter(app, home, (fm) => {
+				// the check that follows reads the draft property from the metadataCache: wait until it has the new one
+				await writeFrontmatterAndIndex(app, home, (fm) => {
 					fm['draft'] = false;
 				});
 				log.info('Published the home page {path}.', { path: home.path });
