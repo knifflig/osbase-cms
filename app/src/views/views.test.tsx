@@ -10,6 +10,7 @@ import { startPrefetch } from '@/router/prefetch';
 import { createRouter } from '@/router/router';
 import { cmsFetch, config, crumb, crumbShell, json, ok } from '@/test/cms';
 import { resetQueries } from './data';
+import { adoptedCss } from '@/components/site/theme-fonts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -283,7 +284,10 @@ describe('the views', () => {
 	it('signs the theme\'s vault fonts and writes their rules with the signed URLs', async () => {
 		const shell = { ...crumbShell(), theme_css: '@font-face{font-family:"Lora";src:url("cms-media:u/site/TG9yYQ.woff2") format("woff2");font-display:swap}\n:root{--font-display:"Lora", serif}' };
 		await mount('/en/nope', shell);
-		await vi.waitFor(() => expect(document.getElementById('cms-fonts')?.textContent).toContain('/storage/v1/object/sign/vault-attachments/u/site/TG9yYQ.woff2?token=t'), { timeout: 5000 });
+		await vi.waitFor(() => expect(adoptedCss(document)).toContain('/storage/v1/object/sign/vault-attachments/u/site/TG9yYQ.woff2?token=t'), { timeout: 5000 });
+		expect(adoptedCss(document)).toContain('font-family');
+		// a constructed stylesheet, no <style> element (Obsidian's community scanner refuses one)
+		expect(document.querySelectorAll('style#cms-fonts')).toHaveLength(0);
 		expect(document.getElementById('cms-theme')?.textContent).not.toContain('cms-media:');
 	});
 

@@ -78,6 +78,8 @@ describe('the files of a published site', () => {
 		// the waiting state right after the boot script, before anything is drawn
 		expect(html.indexOf(WAIT)).toBe(html.indexOf('window.__cms={}</script>') + 'window.__cms={}</script>'.length);
 		expect(html).toContain('[data-cms-wait] #root{display:none}');
+		// the app's hidden render (src/main.tsx): laid out like the page, invisible until it takes #root's place
+		expect(html).toContain('#cms-app{position:absolute;top:0;left:0;width:100%;visibility:hidden}');
 		expect(html).toContain('<div id="root"><main><h1>Brot</h1><img src="media/a.jpg" loading="lazy"></main></div>');
 		expect(html).not.toContain('boot-bar"></div>');
 		// nothing in the theme or the list can end its element

@@ -31,10 +31,10 @@ const published = element && document.documentElement.hasAttribute('data-cms-sna
 if (element) {
 	let target = element;
 	if (published) {
-		// laid out like the page (so measuring works) but invisible, in front of the snapshot, so that
-		// lookups by id and the first <main> find the app's own elements
+		// laid out like the page (so measuring works) but invisible (the page's CSS for #cms-app,
+		// src/export/files.ts WAIT), in front of the snapshot, so that lookups by id and the first <main>
+		// find the app's own elements
 		target = Object.assign(document.createElement('div'), { id: 'cms-app' });
-		target.style.cssText = 'position:absolute;top:0;left:0;width:100%;visibility:hidden';
 		element.before(target);
 		element.setAttribute('data-router-ignore', '');
 	}

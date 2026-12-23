@@ -5,8 +5,9 @@ import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 export type Preload = { preload: () => Promise<unknown> };
 export type LazyView<P> = LazyExoticComponent<ComponentType<P>> & Preload;
 
-// the same constraint as React.lazy's own signature
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function lazyView<T extends ComponentType<any>>(load: () => Promise<{ default: T }>): LazyExoticComponent<T> & Preload {
+/** What React.lazy accepts, read from its own signature (so this file needs no `any` of its own). */
+type Lazyable = Awaited<ReturnType<Parameters<typeof lazy>[0]>>['default'];
+
+export function lazyView<T extends Lazyable>(load: () => Promise<{ default: T }>): LazyExoticComponent<T> & Preload {
 	return Object.assign(lazy(load), { preload: load });
 }

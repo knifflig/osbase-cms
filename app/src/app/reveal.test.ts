@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GIVE_UP_MS, settled, showSnapshot, swap, waitForPage, WAIT_MS } from './reveal';
+import { WAIT } from '@/export/files';
 import type { Router } from '@/router/router';
 
 vi.mock('@/views/data', () => ({ reading: () => false }));
 
 function page() {
-	document.body.innerHTML = '<div id="cms-app" style="position:absolute;visibility:hidden"><h2 id="fresh">Fresh</h2></div><div id="root"><h2 id="fresh">Old</h2></div>';
+	// the published page's CSS (its inline script is left out: these tests stand in for it)
+	document.head.innerHTML = WAIT.replace(/<script>[\s\S]*<\/script>/, '');
+	document.body.innerHTML = '<div id="cms-app"><h2 id="fresh">Fresh</h2></div><div id="root"><h2 id="fresh">Old</h2></div>';
 	document.documentElement.setAttribute('data-cms-wait', '');
 	return { app: document.getElementById('cms-app') as HTMLElement, snapshot: document.querySelector('#root') as HTMLElement };
 }
@@ -18,6 +21,7 @@ afterEach(() => {
 	delete window.__cmsShowSnapshot;
 	document.documentElement.removeAttribute('data-cms-wait');
 	document.body.innerHTML = '';
+	document.head.innerHTML = '';
 });
 
 describe('the waiting state of a published page', () => {
@@ -43,10 +47,15 @@ describe('the waiting state of a published page', () => {
 		const { app, snapshot } = page();
 		const scroll = vi.fn();
 		(app.querySelector('h2') as HTMLElement).scrollIntoView = scroll;
+		// laid out but invisible until the swap, and never hidden by an inline style
+		expect(getComputedStyle(app).visibility).toBe('hidden');
+		expect(getComputedStyle(app).position).toBe('absolute');
 		swap(window, snapshot, app, router('fresh').location());
 		expect(document.querySelectorAll('#root')).toHaveLength(1);
 		expect(document.getElementById('root')).toBe(app);
 		expect(app.getAttribute('style')).toBeNull();
+		expect(getComputedStyle(app).visibility).not.toBe('hidden');
+		expect(getComputedStyle(app).position).not.toBe('absolute');
 		expect(document.body.textContent).toBe('Fresh');
 		expect(document.documentElement.hasAttribute('data-cms-wait')).toBe(false);
 		expect(scroll).toHaveBeenCalled();

@@ -19,7 +19,11 @@ describe('the renderer of a published site', () => {
 	it('renders a page complete, with its head and its images as copies, and nothing to wait for', async () => {
 		const { fetch } = cmsFetch([(url) => (url.pathname.endsWith('/cms_media') ? json(media) : undefined)]);
 		vi.stubGlobal('fetch', fetch);
+		document.head.append(document.createElement('title'));
 		const renderer = await startRenderer(window, config, TEMPLATE, location.origin, '/s/');
+		// the renderer's document starts with the site's <base> alone in its head
+		expect(document.head.innerHTML).toBe('<base href="/s/">');
+		expect(document.baseURI).toBe(`${location.origin}/s/`);
 		const page = await renderer.render(PAGE);
 		if (page.kind !== 'page') throw new Error(`not a page: ${page.kind}`);
 		expect(page.html).toContain('data-cms-snapshot=""');

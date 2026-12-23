@@ -18,6 +18,7 @@
 // src/views/data.ts on its way, the signer idle, and no skeleton, image placeholder or lazy chunk's mark
 // (src/app/skeletons.tsx ChunkPending) in the render.
 import type { Location, Router } from '@/router/router';
+import { warn } from './warn';
 
 /** How long, from the start of the page load, the page may take to settle before the snapshot shows meanwhile. */
 export const WAIT_MS = 3000;
@@ -39,9 +40,7 @@ export function showSnapshot(win: Window, reason: string): void {
 	const html = win.document.documentElement;
 	if (!html.hasAttribute('data-cms-wait')) return;
 	html.removeAttribute('data-cms-wait');
-	// the app has no logger; a warning in the console is what a site owner can see
-	// eslint-disable-next-line no-console
-	console.warn(`osBase CMS: ${reason}: showing the page as published`);
+	warn(`${reason}: showing the page as published`);
 }
 
 export type Settled = {
@@ -65,7 +64,7 @@ export async function settled(win: Window, app: Element, { reading, signing }: S
 /** Puts the app's render where the snapshot was, in one frame, and goes to the address's anchor. */
 export function swap(win: Window, snapshot: HTMLElement, app: HTMLElement, location: Location | null): void {
 	snapshot.remove();
-	app.removeAttribute('style');
+	// the page's CSS keeps #cms-app invisible (src/export/files.ts WAIT); as #root it shows
 	app.id = 'root';
 	win.document.documentElement.removeAttribute('data-cms-wait');
 	const target = location?.anchor ? win.document.getElementById(location.anchor) : null;
@@ -88,8 +87,7 @@ export async function waitForPage(win: Window, snapshot: HTMLElement, app: HTMLE
 	const done = await settled(win, app, { reading, signing });
 	win.clearTimeout(late);
 	if (!done) {
-		// eslint-disable-next-line no-console
-		console.warn(`osBase CMS: the page did not settle within ${GIVE_UP_MS / 1000} s: showing it as it is`);
+		warn(`the page did not settle within ${GIVE_UP_MS / 1000} s: showing it as it is`);
 	}
 	swap(win, snapshot, app, router.location());
 }

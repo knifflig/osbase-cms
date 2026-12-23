@@ -395,7 +395,10 @@ test('a custom font from the vault is signed like a CMS file; its cms-media: add
 		shell.theme_css = `@font-face{font-family:"Vault Probe";src:url("cms-media:${key}") format("woff2");font-display:swap}\n:root{--font-display:"Vault Probe", serif}`;
 	});
 	await page.reload();
-	await expect.poll(() => page.evaluate(() => document.getElementById('cms-fonts')?.textContent ?? '')).toContain('/storage/v1/object/sign/vault-attachments/');
+	// the vault fonts' rules are a constructed stylesheet of the document (src/components/site/theme-fonts.tsx)
+	await expect
+		.poll(() => page.evaluate(() => document.adoptedStyleSheets.flatMap((s) => [...s.cssRules].map((r) => r.cssText)).join('\n')))
+		.toContain('/storage/v1/object/sign/vault-attachments/');
 	expect(await page.evaluate(() => document.getElementById('cms-theme')?.textContent ?? '')).not.toContain('cms-media:');
 	expect(asked.filter((u) => u.startsWith('cms-media:'))).toEqual([]);
 });

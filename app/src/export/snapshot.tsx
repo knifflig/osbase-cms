@@ -37,7 +37,10 @@ export type Renderer = { shell: Shell; render(path: string): Promise<Rendered> }
  * site's origin (`https://knifflig.github.io`). Fails when the CMS does not answer.
  */
 export async function startRenderer(win: Window & { happyDOM?: { setURL(url: string): void } }, config: RenderConfig, template: string, origin: string, base: string): Promise<Renderer> {
-	win.document.head.innerHTML = `<base href="${base}">`;
+	// the head holds only the site's <base> (built as an element: no HTML is parsed)
+	const baseTag = win.document.createElement('base');
+	baseTag.setAttribute('href', base);
+	win.document.head.replaceChildren(baseTag);
 	const shell = await loadShell(config as Config, rpc(config, 'cms_shell', { p_site: config.site }, null));
 	if (!shell.sites.length) throw new Error(`The CMS has no site "${config.site}"`);
 	const pages = createPages(config as Config, { max: 4096, scoped: scopedPage });

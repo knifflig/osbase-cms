@@ -2,7 +2,7 @@
 // with their `cms-media:` address.
 import { afterEach, describe, expect, it } from 'vitest';
 import { injectTheme, withoutVaultFonts } from '@/boot/start';
-import { fontFaces, fontKeys, fontRow } from './theme-fonts';
+import { adoptedCss, adoptSheet, fontFaces, fontKeys, fontRow } from './theme-fonts';
 
 const KEY = 'u/site/TG9yYS53b2ZmMg.woff2';
 const CSS = [
@@ -71,5 +71,16 @@ describe('the theme\'s vault fonts', () => {
 		expect(theme).not.toContain('cms-media:');
 		expect(theme).toContain('https://fonts.example/dm-sans.woff2');
 		expect(theme).toContain('--font-display:"Lora", sans-serif');
+	});
+
+	it('adds the signed rules as a constructed stylesheet, without a <style> element, and takes them away again', () => {
+		const before = document.adoptedStyleSheets.length;
+		const remove = adoptSheet(document, '@font-face{font-family:"Lora";src:url("https://x/a.woff2") format("woff2")}');
+		expect(document.adoptedStyleSheets).toHaveLength(before + 1);
+		expect(adoptedCss(document)).toContain('https://x/a.woff2');
+		expect(document.querySelectorAll('style')).toHaveLength(0);
+		remove();
+		expect(document.adoptedStyleSheets).toHaveLength(before);
+		expect(adoptedCss(document)).not.toContain('https://x/a.woff2');
 	});
 });

@@ -36,6 +36,8 @@ export default tseslint.config(
 			'no-restricted-imports': ['error', { paths: BARRELS, patterns: [{ group: ['@/views/*', '@/app/*', '@/components/*'], message: 'src/cms must not import the views, the app or components: pass what it needs in.' }] }],
 		},
 	},
+	// the app's warnings to a site owner (src/app/warn.ts): the only console output
+	{ files: ['src/app/warn.ts'], rules: { 'no-console': ['error', { allow: ['warn'] }] } },
 	{ files: ['scripts/**', 'vite.config.ts', 'vite/**', '.size-limit.js', 'e2e/**', 'playwright.config.ts'], languageOptions: { globals: { ...globals.node } } },
 	{
 		files: VENDORED,

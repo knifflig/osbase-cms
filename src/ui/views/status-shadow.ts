@@ -20,10 +20,13 @@ import { hostCss } from '../../core/website/shadow-css';
 /** The website's design for a shadow root, rewritten once. */
 let appCss: string | null = null;
 
+/** A window with its own CSSStyleSheet constructor (a pop-out window has another than the main one). */
+type SheetWindow = Window & { CSSStyleSheet: typeof CSSStyleSheet };
+
 /** The website's design as a constructed stylesheet, one per window: every status page of a window shares it. */
 const appSheets = new WeakMap<Window, CSSStyleSheet>();
 
-function appSheet(win: Window & typeof globalThis): CSSStyleSheet {
+function appSheet(win: SheetWindow): CSSStyleSheet {
 	let sheet = appSheets.get(win);
 	if (sheet === undefined) {
 		sheet = new win.CSSStyleSheet();
@@ -55,7 +58,7 @@ export class StatusShadow {
 	 * a view moved to a pop-out (or back) gets that window's: its app sheet and a new theme sheet.
 	 */
 	private adopt(): CSSStyleSheet {
-		const win = this.host.win as Window & typeof globalThis;
+		const win = this.host.win as SheetWindow;
 		if (this.theme !== null && win === this.win) return this.theme;
 		this.win = win;
 		const theme = new win.CSSStyleSheet();

@@ -81,8 +81,7 @@ export function AccountHost() {
 	const open = useSyncExternalStore(dialog.subscribe, dialog.get, dialog.get);
 	useEffect(() => {
 		if (!borrowing() && (reader || hasAuthReturn())) import('./session').then((m) => m.connectAuth()).catch(() => undefined);
-		// once, after the first paint; later sign-ins load it themselves
-		// eslint-disable-next-line react-hooks/exhaustive-deps
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- once, after the first paint; later sign-ins load it themselves
 	}, []);
 	if (borrowing()) return null;
 	// a reset link or a sign-in that failed on its way back opens the dialog by itself

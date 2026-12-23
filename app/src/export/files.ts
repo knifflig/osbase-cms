@@ -94,7 +94,8 @@ export function withBase(html: string, base: string): string {
  * requests, window.__cms). Before the first paint it marks the page as waiting, which takes the snapshot
  * (#root) out of the page (display: none: nothing of it is laid out, and its lazy images do not load and
  * take no bandwidth from the app's own files); the page's background already has the theme's colours.
- * The app lays out its own render in a hidden container (src/main.tsx) and shows it in the snapshot's
+ * The app lays out its own render in a hidden container (src/main.tsx, #cms-app: laid out like the page,
+ * so measuring works, but invisible, by this CSS) and shows it in the snapshot's
  * place once it has settled (src/app/reveal.ts). The script's one deadline is the app's: 3 s after the
  * page load began (WAIT_MS) the snapshot shows, once and with a warning, unless the app's render has
  * taken its place, whatever held it back (no answer from the CMS, a script that did not load or failed,
@@ -102,7 +103,7 @@ export function withBase(html: string, base: string): string {
  * Readers without JavaScript never run it and see the snapshot.
  */
 export const WAIT = [
-	'<style>[data-cms-wait] #root{display:none}</style>',
+	'<style>[data-cms-wait] #root{display:none}#cms-app{position:absolute;top:0;left:0;width:100%;visibility:hidden}</style>',
 	'<script>!function(w,h){h.setAttribute("data-cms-wait","");var s=w.__cmsShowSnapshot=function(m){h.hasAttribute("data-cms-wait")&&(h.removeAttribute("data-cms-wait"),console.warn("osBase CMS: "+m+": showing the page as published"))};setTimeout(function(){s("the page did not settle within 3 s")},Math.max(0,3e3-w.performance.now()))}(window,document.documentElement)</script>',
 ].join('');
 

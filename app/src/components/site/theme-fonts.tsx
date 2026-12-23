@@ -1,7 +1,9 @@
 // The site's custom fonts that are files in the vault. theme_css (cms_shell, API 2.4) names such a font's
 // file as `src:url("cms-media:<Storage key>")` in its @font-face rule: the database cannot sign, so the
-// app does, the way it signs every CMS file (src/media/signer.ts), and writes those rules with the signed
-// URLs into a <style id="cms-fonts"> of their own. The app leaves them out of the theme itself
+// app does, the way it signs every CMS file (src/media/signer.ts), and adopts those rules with the signed
+// URLs as a constructed stylesheet of their own (document.adoptedStyleSheets: Obsidian's community scanner,
+// which lints this app too, refuses a <style> element; every browser of the es2023 target has it, and
+// the plugin's preview runs the app in an iframe, a document of its own). The app leaves them out of the theme itself
 // (withoutVaultFonts, src/boot/start.ts), so the browser never asks for a `cms-media:` address; until
 // the fonts are signed the tokens' fallback faces show. A font that cannot be signed is left out. A font from an https address
 // stays in the theme as it is. In the views' chunk, like the logo and the favicon.
@@ -53,6 +55,21 @@ export function fontFaces(css: string, url: (key: string) => string | null | und
 		.join('\n');
 }
 
+/** Adds the CSS to the document as a constructed stylesheet; the function returned takes it away again. */
+export function adoptSheet(doc: Document, css: string): () => void {
+	const sheet = new (doc.defaultView ?? window).CSSStyleSheet();
+	sheet.replaceSync(css);
+	doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+	return () => {
+		doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((s) => s !== sheet);
+	};
+}
+
+/** The text of the document's constructed stylesheets (the vault fonts' rules), for tests and checks. */
+export function adoptedCss(doc: Document): string {
+	return doc.adoptedStyleSheets.flatMap((s) => [...s.cssRules].map((r) => r.cssText)).join('\n');
+}
+
 // the key's segments encoded where it goes into the Storage address
 export const fontRow = (key: string): Signable => ({ key, download: `object/authenticated/${BUCKET}/${key.split('/').map(encodeURIComponent).join('/')}` });
 
@@ -71,10 +88,7 @@ export function ThemeFonts({ css }: { css: string }) {
 	);
 	const faces = list ? fontFaces(css, (key) => urls.split('\n')[keys.indexOf(key)] || null) : '';
 	useEffect(() => {
-		if (!faces) return;
-		const style = Object.assign(document.createElement('style'), { id: 'cms-fonts', textContent: faces });
-		document.head.append(style);
-		return () => style.remove();
+		if (faces) return adoptSheet(document, faces);
 	}, [faces]);
 	return null;
 }
