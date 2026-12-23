@@ -107,6 +107,7 @@ const HINT_TEXT: Record<SetupHint, string> = {
 	unreachable: UNREACHABLE_TEXT,
 	unregistered: "Run the registration SQL in your project's SQL editor. It makes this vault a website.",
 	'no-home': 'Your website needs a home page. Autosetup creates it; then give SupaBase Jump a moment to sync.',
+	'home-setting': 'Your website needs a home page, and the Home page setting names no note in your vault. Choose your home page in the CMS settings: Website, then Home page.',
 	'home-draft': "Your home page is a draft, so your website can't show it yet. Publish it (untick draft in its properties), then give SupaBase Jump a moment to sync.",
 	'home-not-synced': "Your home page hasn't reached your website yet. Give SupaBase Jump a moment to sync. If its date is in the future or it has expired, change that first.",
 };
@@ -118,6 +119,7 @@ const FIX: Record<SetupFix, { text: string; icon: string }> = {
 	'setup-sql': { text: 'Copy setup SQL', icon: 'copy' },
 	'register-sql': { text: 'Copy registration SQL', icon: 'copy' },
 	autosetup: { text: 'Run Autosetup', icon: 'wand-sparkles' },
+	'home-setting': { text: 'Open CMS settings', icon: 'settings' },
 	'publish-home': { text: 'Publish home page', icon: 'send' },
 	'open-home': { text: 'Open home page', icon: 'file-text' },
 	'app-check': { text: 'Check again', icon: 'refresh-cw' },

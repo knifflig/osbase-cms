@@ -21,7 +21,7 @@ import { siteKey } from '../../core/website/url';
 import { logger } from '../../log/logger';
 import type OsbaseCmsPlugin from '../../main';
 import { copySql } from '../setup/setup';
-import { autosetup } from '../structure/manage';
+import { autosetup, hasDefaultHome } from '../structure/manage';
 import type { SiteKeys } from './site-key';
 
 const log = logger('website');
@@ -99,10 +99,13 @@ export class WebsiteSetup {
 		return lang === undefined ? null : linkedNote(app, lang.home);
 	}
 
-	/** Whether the home page is in the vault, and whether it is a draft (its properties, through the metadataCache). */
+	/**
+	 * Whether the home page is in the vault, whether Autosetup creates it if not (only while the Home
+	 * page setting is the default), and whether it is a draft (its properties, through the metadataCache).
+	 */
 	private homeState(): HomeNote {
 		const file = this.homeNote();
-		if (file === null) return 'missing';
+		if (file === null) return hasDefaultHome(this.plugin.settings, mainLanguage(this.plugin.settings)) ? 'missing' : 'not-set';
 		const frontmatter = this.plugin.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
 		return isDraft(frontmatter['draft'], 'page') ? 'draft' : 'published';
 	}
@@ -165,6 +168,9 @@ export class WebsiteSetup {
 			}
 			case 'autosetup':
 				new Notice(await autosetup(this.plugin));
+				return;
+			case 'home-setting':
+				openSettingsTab(app, this.plugin.manifest.id);
 				return;
 			case 'publish-home': {
 				const home = this.homeNote();

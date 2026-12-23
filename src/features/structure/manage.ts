@@ -11,7 +11,7 @@ import { defaultHome, FOOTER_FOLDER, FOOTER_MENU, FOOTER_PAGES, HEADER_MENU, HEA
 import { locate } from '../../core/location/locate';
 import { join } from '../../core/location/paths';
 import { mainLanguage } from '../../core/settings/names';
-import type { Collection, ContentBase } from '../../core/settings/types';
+import type { CmsSettings, Collection, ContentBase } from '../../core/settings/types';
 import { logger } from '../../log/logger';
 import type OsbaseCmsPlugin from '../../main';
 
@@ -102,6 +102,17 @@ function existingPage(plugin: OsbaseCmsPlugin, dir: string, title: string): stri
 }
 
 /**
+ * Whether a language's Home page setting is still the default (the path, or version 3's [[home]] link):
+ * only then does Autosetup create the home page it names (ensureLanguageHome).
+ */
+export function hasDefaultHome(settings: CmsSettings, code: string): boolean {
+	const lang = settings.site.languages.find((l) => l.code === code);
+	const main = code === mainLanguage(settings);
+	const name = main ? HOME_NOTE : `${HOME_NOTE}.${code}`;
+	return lang !== undefined && (lang.home === defaultHome(code, main, settings.pages.folder) || lang.home === `[[${name}]]`);
+}
+
+/**
  * A language's default home page, pages/home.md (main language) or pages/home.<code>.md (a translation
  * of home, in that language), as a draft: only while the language's Home page setting is still the
  * default (the path, or version 3's [[home]] link) and nothing answers it. Returns its path if it was created.
@@ -111,8 +122,7 @@ export async function ensureLanguageHome(plugin: OsbaseCmsPlugin, code: string):
 	const lang = settings.site.languages.find((l) => l.code === code);
 	const main = code === mainLanguage(settings);
 	const name = main ? HOME_NOTE : `${HOME_NOTE}.${code}`;
-	const isDefault = lang !== undefined && (lang.home === defaultHome(code, main, settings.pages.folder) || lang.home === `[[${name}]]`);
-	if (!isDefault || linkedNote(app, lang.home) !== null) {
+	if (lang === undefined || !hasDefaultHome(settings, code) || linkedNote(app, lang.home) !== null) {
 		log.debug('No home page needed for {code}.', { code });
 		return null;
 	}

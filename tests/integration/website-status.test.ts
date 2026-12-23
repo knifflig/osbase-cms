@@ -15,6 +15,7 @@ import { SETUP_SQL } from '../../src/core/sql/bundle';
 import { checksumUrl, zipUrl } from '../../src/core/website/release';
 import { fromBase64url } from '../../src/core/website/url';
 import { LOOKUP_FAILED, WebsitePreview } from '../../src/features/website/preview';
+import { autosetup } from '../../src/features/structure/manage';
 import { REQUIRED_API } from '../../src/features/website/setup-steps';
 import { FindingsModal } from '../../src/features/check/findings-modal';
 import type OsbaseCmsPlugin from '../../src/main';
@@ -271,6 +272,30 @@ describe('the setup helper', () => {
 		expect(logged.map((r) => r.props['step'])).toContain('database');
 		expect(JSON.stringify(logged)).not.toContain('abc.supabase.co');
 		expect((await fileLog()).some((r) => r.message === 'The website is set up.')).toBe(true);
+		await plugin.website.stop();
+	});
+
+	test('no home page, and a Home page setting Autosetup creates no page for (empty, or another note): the helper points to the setting', async ({ app, plugin }) => {
+		fakeServer(plugin);
+		const tabs = settingsWindow(app);
+		const j = jump();
+		j.state.shell = { data: { ...SHELL, sites: [{ main: true, home_path: null }] }, error: null };
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		for (const home of ['', 'pages/start.md']) {
+			plugin.settings.site.languages[0]!.home = home;
+			// Autosetup would create nothing for it
+			await autosetup(plugin);
+			expect(app.vault.getFileByPath('pages/home.md')).toBeNull();
+			expect(app.vault.getFileByPath('pages/start.md')).toBeNull();
+			const view = await openPreview(app, null);
+			expect(currentStep(view)).toContain('Your website needs a home page, and the Home page setting names no note in your vault. Choose your home page in the CMS settings: Website, then Home page.');
+			expect(button(view, 'Run Autosetup')).toBeNull();
+			expect(button(view, 'Open CMS settings')?.cls).toBe(CTA);
+			tabs.length = 0;
+			await click(view, 'Open CMS settings');
+			expect(tabs).toEqual(['open', MANIFEST.id]);
+			view.leaf.detach();
+		}
 		await plugin.website.stop();
 	});
 

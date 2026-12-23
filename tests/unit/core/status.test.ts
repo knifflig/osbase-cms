@@ -58,6 +58,8 @@ describe('the setup helper: steps and the next step', () => {
 		expect(current('database', 'unreachable')).toEqual([]);
 		expect(current('site', 'unregistered')).toEqual(['register-sql']);
 		expect(current('site', 'no-home')).toEqual(['autosetup']);
+		// a Home page setting that Autosetup does not answer: the settings, not Autosetup
+		expect(current('site', 'home-setting')).toEqual(['home-setting']);
 		// Autosetup's home page is a draft: publishing it, not Autosetup again, finishes the step
 		expect(current('site', 'home-draft')).toEqual(['publish-home', 'open-home']);
 		expect(current('site', 'home-not-synced')).toEqual(['open-home']);
@@ -146,6 +148,7 @@ describe('the setup helper: the database', () => {
 		expect(shellChecks(shell({ sites: [null] }), '2.2')[1]).toEqual({ id: 'site', ok: false, hint: 'no-home' });
 		// the vault tells why the database has none
 		expect(homeCheck('missing')).toEqual({ id: 'site', ok: false, hint: 'no-home' });
+		expect(homeCheck('not-set')).toEqual({ id: 'site', ok: false, hint: 'home-setting' });
 		expect(homeCheck('draft')).toEqual({ id: 'site', ok: false, hint: 'home-draft' });
 		expect(homeCheck('published')).toEqual({ id: 'site', ok: false, hint: 'home-not-synced' });
 	});
