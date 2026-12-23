@@ -16,3 +16,9 @@ export function headingsOf(tree: Hast): Heading[] {
 		return [{ depth: node.tagName === 'h2' ? 2 : 3, text: textOf(node).trim(), id } satisfies Heading];
 	});
 }
+
+const hasH1In = (nodes: readonly (ElementContent | Hast['children'][number])[]): boolean =>
+	nodes.some((node) => node.type === 'element' && (node.tagName === 'h1' || hasH1In(node.children)));
+
+/** Whether the body has an h1 of its own (`# …`, or one in its HTML), anywhere in it. */
+export const hasH1 = (tree: Hast): boolean => hasH1In(tree.children);

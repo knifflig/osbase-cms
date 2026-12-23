@@ -148,6 +148,18 @@ describe('the views', () => {
 		await vi.waitFor(() => expect(document.title).toContain('About us'));
 	});
 
+	it("gives a page without its title block and without a `# …` of its own an h1 for screen readers: the entry's title", async () => {
+		const page = { ...dough, entry: { ...dough.entry, area: 'page', base: 'pages', path: '/en/about', title: 'About us', post: null, prev: null, next: null, cover: null, banner: null, body: 'We bake bread.\n\n## Our story\n\nEvery day.' } };
+		const shell = crumbShell();
+		shell.sites = shell.sites.map((s) => ({ ...s, show_titles: false }));
+		const { element } = await mount('/en/about', shell, { extra: { '/en/about': page } });
+		await vi.waitFor(() => expect(element.querySelector('[data-view="entry"] .prose h2')).not.toBeNull(), { timeout: 5000 });
+		const h1s = element.querySelectorAll('main h1');
+		expect(h1s).toHaveLength(1);
+		expect(text(h1s[0])).toBe('About us');
+		expect(h1s[0]?.classList.contains('sr-only')).toBe(true);
+	});
+
 	it('shows the title block when show_titles is true or absent (a CMS before API 2.4)', async () => {
 		const page = { ...dough, entry: { ...dough.entry, area: 'page', base: 'pages', path: '/en/about', title: 'About us', post: null, prev: null, next: null, cover: null, banner: null, body: 'Every day.' } };
 		const { element } = await mount('/en/about', crumbShell(), { extra: { '/en/about': page } });
@@ -250,6 +262,9 @@ describe('the views', () => {
 		});
 		expect(text(reference)).toContain('Built with osBase CMS in Obsidian');
 		expect(text(reference)).toContain(`v${__APP_VERSION__}`);
+		// a label only on an element that may have one (a <p> may not): a named group
+		expect(reference.getAttribute('role')).toBe('group');
+		expect(reference.getAttribute('aria-label')).toBeTruthy();
 		const star = reference.querySelector('a');
 		expect(star?.getAttribute('href')).toBe('https://github.com/knifflig/osbase-cms');
 		expect(star?.getAttribute('target')).toBe('_blank');

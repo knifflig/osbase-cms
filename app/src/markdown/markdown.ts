@@ -3,7 +3,7 @@
 // with its own stylesheet (prose.css).
 import './prose.css';
 export { MarkdownBody } from './body';
-export { headingsOf, type Heading } from './headings';
+export { hasH1, headingsOf, type Heading } from './headings';
 export { hasHtml, parse, type MarkdownLabels } from './pipeline';
 
 // HTML in notes: its own chunk (an HTML parser and the sanitizer), loaded once, only for a body with HTML

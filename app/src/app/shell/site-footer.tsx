@@ -61,7 +61,7 @@ export function SiteFooter({ shell, lang }: { shell: Shell; lang: string }) {
 function Reference() {
 	const t = useTranslations('Shell');
 	return (
-		<p data-reference="" aria-label={t('reference')} className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+		<p data-reference="" role="group" aria-label={t('reference')} className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
 			<span>{t('builtWith')}</span>
 			<span aria-hidden="true">·</span>
 			<span className="font-mono tabular-nums">{t('version', { version: __APP_VERSION__ })}</span>

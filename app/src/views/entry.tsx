@@ -72,7 +72,7 @@ function useBody(entry: EntryRow, links: LinkRow[], media: ReadonlyMap<string, M
 	// HTML in the note: its plugins' chunk first (only for such a body)
 	const html = markdown.hasHtml(body) ? use(markdown.loadHtml()).htmlPlugins([...media.values()]) : undefined;
 	const tree = markdown.parse(body, links, { footnotes: t('footnotes'), backToContent: t('backToContent') }, html);
-	return { tree, headings: markdown.headingsOf(tree), Body: markdown.MarkdownBody };
+	return { tree, headings: markdown.headingsOf(tree), hasH1: markdown.hasH1(tree), Body: markdown.MarkdownBody };
 }
 
 type Parsed = ReturnType<typeof useBody>;
@@ -358,7 +358,11 @@ function Page({ entry, links, media, shell }: Props) {
 				<PageHeader title={entry.title} description={entry.description} size={isHome ? 'display' : 'page'} badge={badge} />
 			) : (
 				// the room above the body that the title block's top had; an editor's status badge stays
-				<div className="page-grid pt-(--space-title) pb-4">{badge && <p className="-ms-3 lg:col-start-3 lg:col-end-13">{badge.node}</p>}</div>
+				<div className="page-grid pt-(--space-title) pb-4">
+					{/* a page always has an h1: the entry's title, for screen readers, when the note has no `# …` */}
+					{!parsed?.hasH1 && <h1 className="sr-only">{entry.title}</h1>}
+					{badge && <p className="-ms-3 lg:col-start-3 lg:col-end-13">{badge.node}</p>}
+				</div>
 			)}
 			{/* the image (if any) and its gap to the body; without one the body follows the title block */}
 			<div className="page-grid [&:has(*)]:pb-8">
