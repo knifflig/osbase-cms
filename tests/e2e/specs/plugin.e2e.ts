@@ -322,19 +322,31 @@ describe('osBase CMS', function () {
 		await browser.executeObsidian(async ({ app }, text) => {
 			if (app.vault.getFileByPath('theme.css') === null) await app.vault.create('theme.css', text);
 		}, css);
-		// the page title's back arrow (WebDriver finds it not interactable, so it is clicked in the page)
-		// Obsidian 1.16 draws the page above a moment after the click: wait for its rows, so a second
-		// back does not click the old page's arrow again
-		const rowsShown = () => browser.execute(() => Array.from(document.querySelectorAll<HTMLElement>('.setting-item-name')).filter((e) => e.getClientRects().length > 0).map((e) => e.textContent).join('|'));
-		const back = async () => {
-			const before = await rowsShown();
+		// the page title's back arrow (WebDriver finds it not interactable, so it is clicked in the page).
+		// Obsidian 1.16 takes the page away a moment after the click: wait until the clicked arrow itself
+		// is detached or hidden (a changed set of rows can be both pages mid-slide), then for a row of the
+		// page it leads to, so a second back does not click the old page's arrow again
+		const back = async (to: string) => {
 			const clicked = await browser.execute(() => {
 				const shown = Array.from(document.querySelectorAll<HTMLElement>('.setting-page-back-button, .modal-setting-back-button')).filter((b) => b.getClientRects().length > 0);
-				shown[shown.length - 1]?.click();
+				const button = shown[shown.length - 1];
+				button?.setAttribute('data-osbase-e2e-back', '');
+				button?.click();
 				return shown.length;
 			});
 			if (clicked === 0) throw new Error('no back button on screen');
-			await browser.waitUntil(async () => (await rowsShown()) !== before, { timeout: 5000 });
+			await browser.waitUntil(
+				() =>
+					browser.execute(() => {
+						const button = document.querySelector<HTMLElement>('[data-osbase-e2e-back]');
+						if (button === null) return true;
+						if (button.getClientRects().length > 0) return false;
+						button.removeAttribute('data-osbase-e2e-back');
+						return true;
+					}),
+				{ timeout: 5000, timeoutMsg: 'the clicked back button stayed on screen' },
+			);
+			await browser.$(`.setting-item-name=${to}`).waitForDisplayed();
 		};
 		// a redraw replaces the rows; a click on a replaced row is tried again
 		const clickIn = (name: string, selector: string) =>
@@ -365,8 +377,8 @@ describe('osBase CMS', function () {
 			await browser.$('.vertical-tab-content input[type=color]').waitForExist();
 			await browser.$('.vertical-tab-content input[type=text]').setValue('#0b5f8a');
 			await shot('colour-custom');
-			await back();
-			await back();
+			await back('Accent');
+			await back('Fonts');
 			await browser.$('.setting-item-name=Fonts').click();
 			// each font row's button opens the searchable picker, each font with a sample line in itself
 			await row('Headings').$('.osbase-cms-font-button').waitForClickable();
@@ -392,7 +404,7 @@ describe('osBase CMS', function () {
 			await shot('custom-fonts');
 			await clickIn('Use custom fonts', '.checkbox-container');
 			await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => !plugins.osbaseCms.settings.theme.customFonts.enabled));
-			await back();
+			await back('Line length');
 			await browser.$('.setting-item-name=Line length').scrollIntoView();
 			await shot('theme-text');
 			await browser.$('.setting-item-name=From a file in the vault').waitForDisplayed();
