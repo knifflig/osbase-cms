@@ -60,6 +60,11 @@ load_stack() {
   local ws_var="stack_${id}_WORKSPACE"
   [ -n "${!ws_var:-}" ] || { echo "env: unknown stack '$DEVSTACK' (no stack_${id}_WORKSPACE in scripts/devstack.conf)" >&2; return 2; }
   export DEVSTACK_WORKSPACE=${!ws_var}
+  # a production stack (stack_<name>_PRODUCTION=1, scripts/devstack.conf) says so every time it is loaded
+  local prod_var="stack_${id}_PRODUCTION"
+  if [ "${!prod_var:-}" = 1 ]; then
+    echo "env: stack '$DEVSTACK' is PRODUCTION. Only its docs vault (the live osBase CMS documentation) is of interest, never a testing ground; its plugin comes from the Obsidian registry or a BRAT draft, never from source. See scripts/devstack.conf." >&2
+  fi
 
   # target name -> name of the variable that holds it for this stack
   declare -A src=()

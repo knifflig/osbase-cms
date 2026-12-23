@@ -25,6 +25,7 @@ stack_two_KEY_VAR=
 stack_two_EMAIL_VAR=TWO_EMAIL
 stack_two_PASSWORD_VAR=TWO_PASSWORD
 stack_two_CODER_TOKEN_VAR=TWO_CODER
+stack_two_PRODUCTION=1
 EOF
 # the stub Coder CLI: `whoami` works with a token; `ssh WS -- bash -s -- NAMES` runs the script in a
 # "workspace" whose environment is the file $tmp/ws-<WS>.env
@@ -62,6 +63,11 @@ case "$out" in *"missing=[]"*) ;; *) fail "nothing missing with a token: $out" ;
 # the environment still beats the Coder secret
 out=$(probe one ONE_URL=u ONE_KEY=k ONE_CODER=tok ONE_PASSWORD=from-env)
 case "$out" in *"pw=from-env"*) ;; *) fail "environment beats Coder secret: $out" ;; esac
+
+# a production stack says so on stderr every time it is loaded; others don't
+notice() { (cd "$tmp/repo" && env -i PATH="$PATH" HOME="$tmp" bash -c '. scripts/lib/env.sh; load_stack '"$1"' 2>&1 >/dev/null' | grep -c 'is PRODUCTION' || true); }
+[ "$(notice two)" = 1 ] || fail "a production stack prints its notice"
+[ "$(notice one)" = 0 ] || fail "a stack that is not production prints no notice"
 
 # the token itself may come from .env.local
 printf 'ONE_CODER=tok\n' >> "$tmp/repo/.env.local"
