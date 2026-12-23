@@ -4,7 +4,8 @@
 #   1. `npm run build`, and the release files release.yml would upload: main.js, manifest.json and
 #      styles.css when there is one, and the website app (app/) as website-<version>.zip with its
 #      .sha256 file, its hash written into main.js; the same checks: the CHANGELOG.md section of the
-#      version (the release's description) and its entry in versions.json
+#      version (the release's description) and its entry in versions.json; and the community directory's
+#      automated review, which blocks installation on any Error (scripts/scan-like-obsidian.mjs)
 #   2. a throwaway vault from the pinned seed (MOCKUPS_REF) with BRAT and without this plugin, in its
 #      own Obsidian on its own DevTools port, not synced
 #   3. BRAT installs the version in manifest.json as a frozen version; its GitHub requests are answered
@@ -32,6 +33,9 @@ load_conf
 # 1. the release files
 ensure_deps || die "the build failed"
 ensure_app || die "the website app's build failed"
+scan=$(node scripts/scan-like-obsidian.mjs) || die "Obsidian's community scanner would find Errors:
+$scan"
+say "${scan##*$'\n'}"
 version=$(node -p 'require("./manifest.json").version')
 id=$(node -p 'require("./manifest.json").id')
 bash scripts/release-notes.sh "$version" > /dev/null || die "CHANGELOG.md has no section for $version (release.yml needs it)"

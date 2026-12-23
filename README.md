@@ -128,6 +128,8 @@ npm install
 npm run lint && npm run build && npm test
 ```
 
+`npm run lint:obsidian` lints the whole repository, the website app included, the way the community directory's automated review does, and fails on the Errors that would block a release.
+
 `scripts/setup.sh` sets up a development session: Obsidian with SupaBase Jump and this plugin built from source, on the Crumb & Co vault, with its own CMS site and website. It needs the credentials listed in `.env.example`. The [Deployment view](https://knifflig.github.io/osbase-cms/en/docs/architecture/deployment-view/) describes the environment. The [Quality requirements](https://knifflig.github.io/osbase-cms/en/docs/architecture/quality-requirements/) describe the tests. The website app has [its own README](app/README.md).
 
 osBase CMS follows semantic versioning. A breaking change to the settings, the properties or the public `cms_*` views gets a new major version. Each database version has its own setup SQL in `supabase/versions/`. **Show setup SQL** always gives you the latest one: it sets up a new database and updates an older one in place. The [CHANGELOG](CHANGELOG.md) lists every release.
