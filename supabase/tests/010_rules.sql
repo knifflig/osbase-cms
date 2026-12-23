@@ -147,17 +147,19 @@ select is(cms.normalize_config('{"menus": [{"key": "footer", "lang": "", "items"
     {"key": " "}]}') -> 'menus',
   '[{"key": "header", "items": [{"label": "", "target": "[[C]]", "lang": "", "items": []}, {"label": "", "target": "[[B]]", "lang": "", "items": []},
       {"label": "", "target": "", "lang": "", "items": []}, {"label": "", "target": "[[D]]", "lang": "de", "items": []},
-      {"label": "", "target": "[[E]]", "lang": "fr", "items": []}], "orientation": "middle"},
-    {"key": "footer", "items": [{"label": "A", "target": "[[A]]", "lang": "", "items": []}], "orientation": "middle", "hideReference": false}]',
+      {"label": "", "target": "[[E]]", "lang": "fr", "items": []}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}], "orientation": "middle"},
+    {"key": "footer", "items": [{"label": "A", "target": "[[A]]", "lang": "", "items": []}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}], "orientation": "middle", "hideReference": false}]',
   'menus: version 3''s main is header, items sorted by their old order (same keys merged, lang from the old menu), header before footer');
 select is(cms.normalize_config('{"menus": [{"key": "main", "items": [{"target": "a"}]}, {"key": "header", "items": [{"target": "pages/x.md",
     "items": [{"label": "S", "target": "pages/x/y.md"}, "bad", {"target": 3}]}]}]}') -> 'menus',
-  '[{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "pages/x.md", "lang": "", "items": [{"label": "S", "target": "pages/x/y.md"}, {"label": "", "target": ""}, {"label": "", "target": ""}]}]},
-    {"key": "footer", "orientation": "middle", "hideReference": false, "items": []}, {"key": "main", "orientation": "middle", "items": [{"label": "", "target": "a", "lang": "", "items": []}]}]',
+  '[{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "pages/x.md", "lang": "", "items": [{"label": "S", "target": "pages/x/y.md"}, {"label": "", "target": ""}, {"label": "", "target": ""}]}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]},
+    {"key": "footer", "orientation": "middle", "hideReference": false, "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}, {"key": "main", "orientation": "middle", "items": [{"label": "", "target": "a", "lang": "", "items": []}]}]',
   'menus: main stays main next to a header; sub-items kept in order, wrong types empty (as subItems); other menus after the defaults');
-select is(cms.normalize_config('{"menus": []}') -> 'menus', '[{"key": "header", "orientation": "middle", "items": []}, {"key": "footer", "orientation": "middle", "hideReference": false, "items": []}]', 'the menus header and footer are always there');
+select is(cms.normalize_config('{"menus": []}') -> 'menus', '[{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]},
+    {"key": "footer", "orientation": "middle", "hideReference": false, "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}]', 'the menus header and footer are always there, each with its Sign in item');
 select is(cms.normalize_config('{"menus": [{"key": "x"}, {"key": "footer"}, {"key": "header", "pages": false}]}') -> 'menus',
-  '[{"key": "header", "orientation": "middle", "items": []}, {"key": "footer", "orientation": "middle", "hideReference": false, "items": []}, {"key": "x", "orientation": "middle", "items": []}]', 'header and footer first, in that order; the old pages switch is gone');
+  '[{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]}, {"key": "footer", "orientation": "middle", "hideReference": false, "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]},
+    {"key": "x", "orientation": "middle", "items": []}]', 'header and footer first, in that order; the old pages switch is gone');
 select is(cms.normalize_config('{"site": {"languages": [{"code": "de"}, {"code": "en", "home": ""}, {"code": "fr", "home": "[[Accueil]]"}]}}') #> '{site,languages}',
   '[{"code": "de", "name": "", "title": "", "description": "", "home": "pages/home.md"}, {"code": "en", "name": "", "title": "", "description": "", "home": ""},
     {"code": "fr", "name": "", "title": "", "description": "", "home": "[[Accueil]]"}]',

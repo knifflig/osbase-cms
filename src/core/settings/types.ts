@@ -80,6 +80,12 @@ export interface MenuItem extends MenuSubItem {
 	/** Language code; empty = every language. */
 	lang: string;
 	items: MenuSubItem[];
+	/**
+	 * The Sign in item only (target SIGN_IN_TARGET): whether the website leaves it out. Every default
+	 * menu has exactly one Sign in item (shown in the header, hidden in the footer by default); it can't
+	 * be deleted, has no label, language or sub-items, and other items don't have this field.
+	 */
+	hidden?: boolean;
 }
 
 /** Where a menu's items line up on a wide screen: at the start, in the middle or at the end of their bar. */

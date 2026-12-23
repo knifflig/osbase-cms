@@ -25,20 +25,15 @@
   },
   {
     "why": "menus: each has an orientation (middle unless left or right); only the footer has hideReference",
-    "in": {"menus": [{"key": "side", "orientation": "left", "hideReference": true}, {"key": "footer", "orientation": "up", "hideReference": true},
-                     {"key": "header", "orientation": "right"}]},
+    "in": {"menus": [{"key": "side", "orientation": "left", "hideReference": true}, {"key": "footer", "orientation": "up", "hideReference": true}, {"key": "header", "orientation": "right"}]},
     "path": ["menus"],
-    "out": [{"key": "header", "orientation": "right", "items": []}, {"key": "footer", "orientation": "middle", "hideReference": true, "items": []},
-            {"key": "side", "orientation": "left", "items": []}]
+    "out": [{"key": "header", "orientation": "right", "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]}, {"key": "footer", "orientation": "middle", "hideReference": true, "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}, {"key": "side", "orientation": "left", "items": []}]
   },
   {
     "why": "menus: of two menus with one key (version 2) the first gives the orientation; hideReference must be a boolean",
-    "in": {"menus": [{"key": "footer", "orientation": "left", "hideReference": "yes", "items": [{"target": "a"}]},
-                     {"key": "footer", "orientation": "right", "hideReference": true, "items": [{"target": "b"}]}]},
+    "in": {"menus": [{"key": "footer", "orientation": "left", "hideReference": "yes", "items": [{"target": "a"}]}, {"key": "footer", "orientation": "right", "hideReference": true, "items": [{"target": "b"}]}]},
     "path": ["menus"],
-    "out": [{"key": "header", "orientation": "middle", "items": []},
-            {"key": "footer", "orientation": "left", "hideReference": false, "items": [{"label": "", "target": "a", "lang": "", "items": []},
-                                                                                       {"label": "", "target": "b", "lang": "", "items": []}]}]
+    "out": [{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]}, {"key": "footer", "orientation": "left", "hideReference": false, "items": [{"label": "", "target": "a", "lang": "", "items": []}, {"label": "", "target": "b", "lang": "", "items": []}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}]
   },
   {
     "why": "features: JavaScript is still to come and stays off",
@@ -48,17 +43,32 @@
   },
   {
     "why": "the theme's new settings inside the whole settings",
-    "in": {"theme": {"colors": {"link": "#8c3b19"}, "typeScale": {"base": 17, "ratio": 1.25}, "measure": 72,
-                     "customFonts": {"enabled": true, "fonts": [{"name": "Lora", "file": "pages/_attachments/Lora.woff2"}]},
-                     "fonts": {"headings": "custom:Lora"}}},
+    "in": {"theme": {"colors": {"link": "#8c3b19"}, "typeScale": {"base": 17, "ratio": 1.25}, "measure": 72, "customFonts": {"enabled": true, "fonts": [{"name": "Lora", "file": "pages/_attachments/Lora.woff2"}]}, "fonts": {"headings": "custom:Lora"}}},
     "path": ["theme", "customFonts"],
     "out": {"enabled": true, "fonts": [{"name": "Lora", "source": "file", "file": "pages/_attachments/Lora.woff2", "url": ""}]}
   },
   {
     "why": "a custom font's file must be a font file, and font names collide without case",
-    "in": {"theme": {"customFonts": {"enabled": true, "fonts": [{"name": "Report", "file": "pages/_attachments/report.pdf"},
-                                                                {"name": "REPORT", "file": "pages/_attachments/Report.woff2"}]}}},
+    "in": {"theme": {"customFonts": {"enabled": true, "fonts": [{"name": "Report", "file": "pages/_attachments/report.pdf"}, {"name": "REPORT", "file": "pages/_attachments/Report.woff2"}]}}},
     "path": ["theme", "customFonts"],
     "out": {"enabled": true, "fonts": [{"name": "Report", "source": "file", "file": "", "url": ""}]}
+  },
+  {
+    "why": "sign in: a default menu without one gets it last, shown in the header and hidden in the footer",
+    "in": {"menus": [{"key": "header", "items": [{"target": "a"}]}, {"key": "footer", "items": [{"target": "b"}]}]},
+    "path": ["menus"],
+    "out": [{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "a", "lang": "", "items": []}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]}, {"key": "footer", "orientation": "middle", "hideReference": false, "items": [{"label": "", "target": "b", "lang": "", "items": []}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}]
+  },
+  {
+    "why": "sign in: a moved one keeps its place and hidden; only the first one stays; no label, language or sub-items; hidden not a boolean is the menu's default",
+    "in": {"menus": [{"key": "header", "items": [{"target": " @sign-in ", "label": "Log in", "lang": "de", "hidden": true, "items": [{"target": "x"}]}, {"target": "a"}, {"target": "@sign-in", "hidden": false}]}, {"key": "footer", "items": [{"target": "b"}, {"target": "@sign-in", "hidden": "no"}, {"target": "c"}]}]},
+    "path": ["menus"],
+    "out": [{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}, {"label": "", "target": "a", "lang": "", "items": []}]}, {"key": "footer", "orientation": "middle", "hideReference": false, "items": [{"label": "", "target": "b", "lang": "", "items": []}, {"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}, {"label": "", "target": "c", "lang": "", "items": []}]}]
+  },
+  {
+    "why": "sign in: the target is reserved, other menus have none",
+    "in": {"menus": [{"key": "side", "items": [{"target": "@sign-in"}, {"target": "a"}]}]},
+    "path": ["menus"],
+    "out": [{"key": "header", "orientation": "middle", "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]}, {"key": "footer", "orientation": "middle", "hideReference": false, "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}, {"key": "side", "orientation": "middle", "items": [{"label": "", "target": "a", "lang": "", "items": []}]}]
   }
 ]

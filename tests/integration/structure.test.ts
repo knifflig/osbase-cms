@@ -48,8 +48,8 @@ describe('Autosetup', () => {
 		expect(app.frontmatter('pages/footer/Imprint.md')).toEqual({ title: 'Imprint', description: null, draft: true });
 		expect(app.frontmatter('pages/About us.md')).toEqual({ title: 'About us', description: null, draft: true });
 		expect(app.vault.getFolderByPath('content/posts/_attachments')).not.toBeNull();
-		expect(plugin.settings.menus.find((m) => m.key === 'footer')?.items.map((i) => i.target)).toEqual(['pages/footer/Contact.md', 'pages/footer/Imprint.md', 'pages/footer/Privacy policy.md']);
-		expect(plugin.settings.menus.find((m) => m.key === 'header')?.items.map((i) => i.target)).toEqual(['pages/About us.md']);
+		expect(plugin.settings.menus.find((m) => m.key === 'footer')?.items.map((i) => i.target)).toEqual(['pages/footer/Contact.md', 'pages/footer/Imprint.md', 'pages/footer/Privacy policy.md', '@sign-in']);
+		expect(plugin.settings.menus.find((m) => m.key === 'header')?.items.map((i) => i.target)).toEqual(['pages/About us.md', '@sign-in']);
 		// the footer folder is a plain subfolder of the pages folder: its pages are pages (their address stays /contact: cms.rebuild, supabase/tests/040_structure.sql)
 		expect(locate('pages/footer/Contact.md', plugin.settings)).toEqual({ area: 'page', name: 'pages', rel: 'footer/Contact.md', post: null });
 		await run('autosetup');
@@ -65,14 +65,16 @@ describe('Autosetup', () => {
 		expect(app.frontmatter('pages/footer/Contact.md')).toEqual({ title: 'Write to us' });
 		expect(app.frontmatter('pages/About us.md')).toEqual({ title: 'Our story', draft: false });
 		// listed all the same
-		expect(plugin.settings.menus.find((m) => m.key === 'header')?.items.map((i) => i.target)).toEqual(['pages/About us.md']);
+		expect(plugin.settings.menus.find((m) => m.key === 'header')?.items.map((i) => i.target)).toEqual(['pages/About us.md', '@sign-in']);
 		// the user replaced About us in the header with their own items: a later Autosetup leaves the menu as it is
 		plugin.settings.menus.find((m) => m.key === 'header')!.items = [{ label: 'Blog', target: 'posts', lang: '', items: [] }];
-		plugin.settings.menus.find((m) => m.key === 'footer')!.items = [];
+		// a footer with only its Sign in item (here shown) counts as empty
+		plugin.settings.menus.find((m) => m.key === 'footer')!.items = [{ label: '', target: '@sign-in', lang: '', items: [], hidden: false }];
 		await autosetup(plugin);
 		expect(plugin.settings.menus.find((m) => m.key === 'header')?.items.map((i) => i.target)).toEqual(['posts']);
-		// the emptied footer is filled again, the user's Contact kept
-		expect(plugin.settings.menus.find((m) => m.key === 'footer')?.items).toHaveLength(3);
+		// the emptied footer is filled again before its Sign in item, the user's Contact kept
+		expect(plugin.settings.menus.find((m) => m.key === 'footer')?.items.map((i) => i.target)).toEqual(['pages/footer/Contact.md', 'pages/footer/Imprint.md', 'pages/footer/Privacy policy.md', '@sign-in']);
+		expect(plugin.settings.menus.find((m) => m.key === 'footer')?.items[3]?.hidden).toBe(false);
 		expect(app.frontmatter('pages/footer/Contact.md')).toEqual({ title: 'Write to us' });
 	});
 
@@ -83,8 +85,8 @@ describe('Autosetup', () => {
 		// a collection entry of that name is no page: not reused
 		await app.note('collections/people/Contact.md', { title: 'Contact' });
 		const text = await autosetup(plugin);
-		expect(plugin.settings.menus.find((m) => m.key === 'footer')?.items.map((i) => i.target)).toEqual(['pages/footer/Contact.md', 'pages/Imprint.md', 'pages/Privacy policy.md']);
-		expect(plugin.settings.menus.find((m) => m.key === 'header')?.items.map((i) => i.target)).toEqual(['pages/team/About us.md']);
+		expect(plugin.settings.menus.find((m) => m.key === 'footer')?.items.map((i) => i.target)).toEqual(['pages/footer/Contact.md', 'pages/Imprint.md', 'pages/Privacy policy.md', '@sign-in']);
+		expect(plugin.settings.menus.find((m) => m.key === 'header')?.items.map((i) => i.target)).toEqual(['pages/team/About us.md', '@sign-in']);
 		expect(app.vault.getFileByPath('pages/footer/Imprint.md')).toBeNull();
 		expect(app.vault.getFileByPath('pages/footer/Privacy policy.md')).toBeNull();
 		expect(app.vault.getFileByPath('pages/About us.md')).toBeNull();

@@ -51,7 +51,7 @@ async function rich(app: MockApp, plugin: { settings: typeof DEFAULT_SETTINGS })
 	s.pages.properties.push({ name: 'team', collection: 'gone', type: 'list' });
 	await app.note('pages/About.md', { title: 'About us' });
 	await app.note('pages/Plain.md', {});
-	s.menus[0]!.items.push(
+	s.menus[0]!.items.unshift(
 		{ label: '', target: 'pages/About.md', lang: '', items: [{ label: '', target: 'pages/Plain.md' }, { label: 'Same', target: '' }, { label: 'Same', target: '' }] },
 		{ label: '', target: '[[Plain]]', lang: 'de', items: [] },
 		{ label: '', target: '[[Missing|Shown#h]]', lang: '', items: [] },
@@ -105,7 +105,9 @@ describe('definitions', () => {
 		await settle();
 		for (const m of Modal.opened) if (m instanceof ConfirmationModal) m.buttons[0]!.click();
 		await settle();
-		expect(plugin.settings.menus[0]!.items).toHaveLength(7);
+		// the Sign in item is one of them, still last: Add item puts a new item before it
+		expect(plugin.settings.menus[0]!.items).toHaveLength(8);
+		expect(plugin.settings.menus[0]!.items.at(-1)?.target).toBe('@sign-in');
 		expect(plugin.settings.pages.properties.map((p) => p.name)).not.toContain('team');
 	});
 
@@ -425,7 +427,7 @@ describe('values', () => {
 
 	test('a sub-item round-trips through its keys', async ({ plugin }) => {
 		const tab = tabOf(plugin);
-		plugin.settings.menus[0]!.items.push({ label: '', target: 'pages/a.md', lang: '', items: [{ label: '', target: '' }] });
+		plugin.settings.menus[0]!.items.unshift({ label: '', target: 'pages/a.md', lang: '', items: [{ label: '', target: '' }] });
 		await tab.setControlValue('menus.0.items.0.items.0.target', 'pages/a/b.md');
 		await tab.setControlValue('menus.0.items.0.items.0.label', ' B ');
 		// labels keep their spaces, like titles

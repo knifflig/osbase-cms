@@ -7,7 +7,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 select plan(19);
 
-select is(public.cms_api_version(), '2.4', 'the API version this file pins');
+select is(public.cms_api_version(), '2.5', 'the API version this file pins');
 
 select set_eq($$select table_name::text from information_schema.views where table_schema = 'public' and table_name like 'cms\_%'$$,
   array['cms_collections', 'cms_entries', 'cms_issues', 'cms_links', 'cms_logs', 'cms_media', 'cms_menus', 'cms_paths', 'cms_redirects',
@@ -39,7 +39,7 @@ select columns_are('public', 'cms_links', array['site', 'source', 'kind', 'posit
 select columns_are('public', 'cms_media', array['site', 'key', 'name', 'mime', 'kind', 'bytes', 'alt', 'caption', 'credit', 'width',
   'height', 'download', 'render', 'version'], 'cms_media');
 select columns_are('public', 'cms_menus', array['site', 'lang', 'menu', 'position', 'depth', 'parent', 'label', 'path', 'url',
-  'target_lang'], 'cms_menus');
+  'target_lang', 'kind'], 'cms_menus');
 select columns_are('public', 'cms_paths', array['site', 'lang', 'path', 'kind', 'area', 'base', 'access', 'title', 'description'], 'cms_paths');
 select columns_are('public', 'cms_redirects', array['site', 'from_path', 'to_path', 'status', 'lang'], 'cms_redirects');
 select columns_are('public', 'cms_relations', array['site', 'lang', 'source', 'property', 'position', 'target'], 'cms_relations');
@@ -51,7 +51,7 @@ select columns_are('public', 'cms_tags', array['site', 'lang', 'tag', 'entries']
 
 -- the answers of cms_resolve that need no data
 select is(public.cms_resolve('nowhere', '/'), '{"kind": "not-found"}', 'cms_resolve: not-found for an unknown site');
-select is(public.cms_shell('nowhere'), '{"sites": [], "menus": [], "menu_orientation": {}, "theme_css": "", "live": false, "api_version": "2.4"}',
+select is(public.cms_shell('nowhere'), '{"sites": [], "menus": [], "menu_orientation": {}, "theme_css": "", "live": false, "api_version": "2.5"}',
   'cms_shell: empty for an unknown site');
 select is(public.cms_site_key('nowhere'), null, 'cms_site_key: null for a vault that is no site');
 

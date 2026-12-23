@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(82);
+select plan(83);
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test');
 
@@ -150,11 +150,14 @@ select results_eq($$select lang, name, position, main, title, description, url, 
   $$values ('en', 'English', 1, true, 'Example', 'An example site', 'https://example.com', '["https://social.example/me"]'::jsonb, '🚀', null::text),
            ('de', 'Deutsch', 2, false, 'Beispiel', 'An example site', 'https://example.com', '["https://social.example/me"]'::jsonb, '🚀', null)$$,
   'cms_site: one row per language entry, with the main language''s values where a language has none');
-select results_eq($$select position, depth, parent, label, path, url from public.cms_menus where menu = 'header' and lang = 'en' order by position$$,
-  $$values (1, 0, null::integer, 'Blog', '/posts', null::text), (2, 0, null, 'Guide', '/guide', null),
-           (3, 1, 2, 'Install', '/guide/install', null), (4, 1, 2, 'Setup', '/guide/configure', null),
-           (5, 0, null, 'authors', '/authors', null), (6, 0, null, 'RSS', null, 'https://example.com/rss.xml')$$,
-  'menus: exactly the items of the settings in their order, sub-items below their item; a base or public collection is its listing, a URL; unpublished, missing and non-public targets left out, with their sub-items; an item without target too');
+select results_eq($$select position, depth, parent, label, path, url, kind from public.cms_menus where menu = 'header' and lang = 'en' order by position$$,
+  $$values (1, 0, null::integer, 'Blog', '/posts', null::text, null::text), (2, 0, null, 'Guide', '/guide', null, null),
+           (3, 1, 2, 'Install', '/guide/install', null, null), (4, 1, 2, 'Setup', '/guide/configure', null, null),
+           (5, 0, null, 'authors', '/authors', null, null), (6, 0, null, 'RSS', null, 'https://example.com/rss.xml', null),
+           (7, 0, null, null, null, null, 'sign-in')$$,
+  'menus: exactly the items of the settings in their order, sub-items below their item; a base or public collection is its listing, a URL; unpublished, missing and non-public targets left out, with their sub-items; an item without target too; the Sign in item, added last, is a row of kind sign-in');
+select results_eq($$select count(*) from public.cms_menus where menu = 'footer' and kind is not null$$, $$values (0::bigint)$$,
+  'the footer''s Sign in item is hidden by default: no row');
 select results_eq($$select position, label, path, target_lang from public.cms_menus where menu = 'footer' and lang = 'en' order by position$$,
   $$values (1, 'About us', '/about', 'en'), (2, 'Hello', '/posts/hello', 'en')$$, 'a menu whose folder has no pages: its items only; an item whose note is not published or does not exist is left out; the link''s label counts');
 select results_eq($$select position, label, path, target_lang from public.cms_menus where menu = 'footer' and lang = 'de' order by position$$,
@@ -163,7 +166,7 @@ select results_eq($$select position, label, path, target_lang from public.cms_me
 select results_eq($$select position, depth, label, path, url, target_lang from public.cms_menus where menu = 'header' and lang = 'de' order by position$$,
   $$values (1, 0, 'Blog', '/de/posts', null::text, 'de'), (2, 0, 'Guide', '/guide', null, 'en'), (3, 1, 'Install', '/guide/install', null, 'en'),
            (4, 1, 'Setup', '/guide/configure', null, 'en'), (5, 0, 'authors', '/de/authors', null, 'de'),
-           (6, 0, 'RSS', null, 'https://example.com/rss.xml', null), (7, 0, 'Hallo', '/de/posts/hallo', null, 'de')$$,
+           (6, 0, 'RSS', null, 'https://example.com/rss.xml', null), (7, 0, 'Hallo', '/de/posts/hallo', null, 'de'), (8, 0, null, null, null, null)$$,
   'a menu per language: the items for every language and its own; listings with the language prefix');
 select results_eq($$select tag, entries from public.cms_tags$$, $$values ('db', 1)$$, 'tags with counts');
 select set_eq($$select from_path, to_path from public.cms_redirects$$,
@@ -289,7 +292,7 @@ set local role anon;
 select is(public.cms_resolve('site', '/en/club'), '{"kind": "login-required"}', 'cms_resolve: an old address of a members-only note too');
 select is(public.cms_resolve('site', '/nope'), '{"kind": "not-found"}', 'cms_resolve: nothing');
 select is(public.cms_resolve(null, null), '{"kind": "not-found"}', 'cms_resolve: no input is nothing, no error');
-select is(public.cms_api_version(), '2.4', 'the API has a version');
+select is(public.cms_api_version(), '2.5', 'the API has a version');
 reset role;
 select pg_temp.put('content/posts/Related.md', '{"title": "Related", "date": "2020-01-01", "draft": false, "authors": ["[[Ada]]", "[[About]]"], "category": "[[Databases]]"}');
 set local role anon;

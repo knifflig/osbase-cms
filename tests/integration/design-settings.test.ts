@@ -79,16 +79,50 @@ describe('pages and menus', () => {
 		const orientation = children(header!)[1]!;
 		expect(keyOf(orientation)).toBe('menus.0.orientation');
 		expect((orientation['control'] as { options: Record<string, string> }).options).toEqual({ left: 'Left', middle: 'Middle', right: 'Right' });
-		expect(value(header!['displayValue'])).toBe('0 items, middle');
+		expect(value(header!['displayValue'])).toBe('1 item, middle');
 		const updates = tab.updates;
 		await tab.setControlValue('menus.0.orientation', 'right');
 		expect(plugin.settings.menus[0]!.orientation).toBe('right');
 		expect(tab.updates).toBe(updates + 1);
-		expect(value(header!['displayValue'])).toBe('0 items, right');
+		expect(value(header!['displayValue'])).toBe('1 item, right');
 		expect(keyOf(children(footer!)[2]!)).toBe('menus.1.hideReference');
 		expect(tab.getControlValue('menus.1.hideReference')).toBe(false);
 		await tab.setControlValue('menus.1.hideReference', true);
 		expect(plugin.settings.menus[1]!.hideReference).toBe(true);
+	});
+
+	test('Sign in: in each default menu as "Sign in" with Hide and no target; it can be dragged, never deleted', async ({ plugin }) => {
+		const tab = tabOf(plugin);
+		const [header, footer] = children(find(tab.getSettingDefinitions(), 'Menus'));
+		const itemsOf = (m: Item) => children(m).find((i) => i['heading'] === 'Items')!;
+		for (const [m, n, shown] of [[header!, 0, 'Shown'], [footer!, 1, 'Hidden']] as const) {
+			const page = children(itemsOf(m))[0]!;
+			expect(page['name']).toBe('Sign in');
+			expect(value(page['displayValue'])).toBe(shown);
+			expect(children(page).map((i) => i['name'])).toEqual(['Hide', 'Default']);
+			expect(keyOf(children(page)[0]!)).toBe(`menus.${n}.items.0.hidden`);
+		}
+		await tab.setControlValue('menus.1.items.0.hidden', false);
+		expect(plugin.settings.menus[1]!.items[0]!.hidden).toBe(false);
+		// deleting it is refused with a notice, nothing is asked
+		plugin.settings.menus[0]!.items.unshift({ label: '', target: 'posts', lang: '', items: [] });
+		let list = itemsOf(children(find(tab.getSettingDefinitions(), 'Menus'))[0]!);
+		(list['onDelete'] as (i: number) => void)(1);
+		await settle();
+		expect(Notice.shown.at(-1)).toBe("Sign in is a default and can't be deleted.");
+		expect(Modal.opened).toHaveLength(0);
+		expect(plugin.settings.menus[0]!.items.map((i) => i.target)).toEqual(['posts', '@sign-in']);
+		// dragged to the front, it stays there
+		(list['onReorder'] as (a: number, b: number) => void)(1, 0);
+		await settle();
+		expect(plugin.settings.menus[0]!.items.map((i) => i.target)).toEqual(['@sign-in', 'posts']);
+		// Add item puts a new item before a Sign in item that is last, else at the end
+		list = itemsOf(children(find(tab.getSettingDefinitions(), 'Menus'))[0]!);
+		(list['addItem'] as { action: () => void }).action();
+		expect(plugin.settings.menus[0]!.items.map((i) => i.target)).toEqual(['@sign-in', 'posts', '']);
+		const footerList = itemsOf(children(find(tab.getSettingDefinitions(), 'Menus'))[1]!);
+		(footerList['addItem'] as { action: () => void }).action();
+		expect(plugin.settings.menus[1]!.items.map((i) => i.target)).toEqual(['', '@sign-in']);
 	});
 
 	test('a new menu is centred and has no plugin reference setting', async ({ plugin }) => {

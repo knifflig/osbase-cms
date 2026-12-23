@@ -6,7 +6,7 @@ import { cleanFolder, isFolderNote } from '../../../src/core/location/paths';
 import { noteTargets } from '../../../src/core/location/targets';
 import { codeProblem, nameProblem } from '../../../src/core/rules/names';
 import { valueFits } from '../../../src/core/rules/values';
-import { appRepo, customAppActive, DEFAULT_RELEASE_REPO, DEFAULT_SETTINGS, DEFAULT_WEBSITE, isDefault, PLUGIN_ONLY_SETTINGS, newBase, newCollection, newLanguage, newMenu } from '../../../src/core/settings/defaults';
+import { appRepo, customAppActive, DEFAULT_RELEASE_REPO, DEFAULT_SETTINGS, DEFAULT_WEBSITE, isDefault, isSignIn, PLUGIN_ONLY_SETTINGS, newBase, newCollection, newLanguage, newMenu, signInItem } from '../../../src/core/settings/defaults';
 import { languageName, listTitle, mainLanguage } from '../../../src/core/settings/names';
 import { normalizeFeatures, normalizeLogging, normalizeSettings, normalizeWebsite } from '../../../src/core/settings/normalize';
 import { CUSTOM_FONT_SOURCES, DEFAULT_THEME, normalizeTheme, THEME_COLORS, TYPE_RATIOS, THEME_CSS_SOURCES, THEME_DENSITIES, THEME_FONT_STACKS, THEME_FONT_TOKENS, THEME_FONT_TYPES, THEME_FONTS, THEME_PRESETS, themeColor, themeLength } from '../../../src/core/settings/theme';
@@ -148,9 +148,10 @@ describe('normalizeSettings', () => {
 	it('installs exactly the defaults', () => {
 		const s = DEFAULT_SETTINGS;
 		expect(s.site.languages.map((l) => l.code)).toEqual(['en']);
+		// each default menu has its Sign in item: shown in the header, hidden in the footer
 		expect(s.menus).toEqual([
-			{ key: 'header', orientation: 'middle', items: [] },
-			{ key: 'footer', orientation: 'middle', hideReference: false, items: [] },
+			{ key: 'header', orientation: 'middle', items: [{ label: '', target: '@sign-in', lang: '', items: [], hidden: false }] },
+			{ key: 'footer', orientation: 'middle', hideReference: false, items: [{ label: '', target: '@sign-in', lang: '', items: [], hidden: true }] },
 		]);
 		expect(s.pages.showTitles).toBe(false);
 		expect(s.site.logoDark).toBe('');
@@ -190,13 +191,32 @@ describe('normalizeSettings', () => {
 		expect(s.pages.properties).toEqual([{ name: 'audience', collection: 'audience', type: 'single' }]);
 		// version 3: main is the header; items sorted by their old order, which is then dropped
 		expect(s.menus).toEqual([
-			{ key: 'header', orientation: 'middle', items: [{ label: '', target: '[[Home]]', lang: '', items: [] }, { label: '', target: 'https://e.com', lang: '', items: [] }] },
-			{ key: 'footer', orientation: 'middle', hideReference: false, items: [] },
+			{ key: 'header', orientation: 'middle', items: [{ label: '', target: '[[Home]]', lang: '', items: [] }, { label: '', target: 'https://e.com', lang: '', items: [] }, signInItem('header')] },
+			{ key: 'footer', orientation: 'middle', hideReference: false, items: [signInItem('footer')] },
 		]);
 		expect(s.collections.items.find((c) => c.name === 'audience')).toMatchObject({ kind: 'entries', public: false, properties: [{ name: 'links', type: 'multitext' }, { name: 'level', type: 'text' }] });
 		// only the collection named media is the media collection
 		expect(s.collections.items.find((c) => c.name === 'media')).toMatchObject({ kind: 'media', public: false });
 		expect(s.collections.items.find((c) => c.name === 'tags')).toMatchObject({ kind: 'entries' });
+	});
+	it('Sign in: missing → added last; moved → kept with its hidden; a second one and one in another menu dropped; never sub-items', () => {
+		const missing = normalizeSettings({ menus: [{ key: 'header', items: [{ target: 'a' }] }, { key: 'footer', items: [] }] });
+		expect(missing.menus[0]?.items.map((i) => [i.target, i.hidden])).toEqual([['a', undefined], ['@sign-in', false]]);
+		expect(missing.menus[1]?.items).toEqual([signInItem('footer')]);
+		const moved = normalizeSettings({
+			menus: [
+				{ key: 'header', items: [{ target: '@sign-in', hidden: true, label: 'Log in', items: [{ target: 'x' }] }, { target: 'a' }, { target: '@sign-in' }] },
+				{ key: 'footer', items: [{ target: 'b' }, { target: ' @sign-in ', hidden: false }] },
+				{ key: 'side', items: [{ target: '@sign-in' }] },
+			],
+		});
+		expect(moved.menus[0]?.items).toEqual([{ label: '', target: '@sign-in', lang: '', items: [], hidden: true }, { label: '', target: 'a', lang: '', items: [] }]);
+		expect(moved.menus[1]?.items.map((i) => [i.target, i.hidden])).toEqual([['b', undefined], ['@sign-in', false]]);
+		expect(moved.menus[2]?.items).toEqual([]);
+		// normalising again changes nothing
+		expect(normalizeSettings(moved)).toEqual(moved);
+		expect(isSignIn({ target: ' @sign-in ' })).toBe(true);
+		expect(isSignIn({ target: '@sign-in-x' })).toBe(false);
 	});
 	it('migrates version 2: the site title becomes the main language entry, menus are merged', () => {
 		const s = normalizeSettings({
@@ -207,7 +227,7 @@ describe('normalizeSettings', () => {
 		expect(s.version).toBe(4);
 		expect(mainLanguage(s)).toBe('en');
 		expect(s.site.languages).toEqual([{ code: 'en', name: '', title: 'Demo', description: 'A demo', home: 'pages/home.md' }, { code: 'de', name: '', title: 'Demo DE', description: '', home: 'pages/home.de.md' }]);
-		expect(s.menus.find((m) => m.key === 'header')?.items).toEqual([{ label: '', target: '[[Home]]', lang: 'de', items: [] }, { label: 'Blog', target: 'posts', lang: 'de', items: [] }]);
+		expect(s.menus.find((m) => m.key === 'header')?.items).toEqual([{ label: '', target: '[[Home]]', lang: 'de', items: [] }, { label: 'Blog', target: 'posts', lang: 'de', items: [] }, signInItem('header')]);
 	});
 	it('gives a base or collection without a route its name in lower case as route, as newBase does', () => {
 		const s = normalizeSettings({ content: { bases: [{ name: 'Recipes' }] }, collections: { items: [{ name: 'Audience', public: true }] } });
@@ -246,7 +266,7 @@ describe('normalizeSettings', () => {
 		expect('attachments' in s.content || 'attachments' in s.collections).toBe(false);
 		// order 10, 20, then c at its old place (3 * 10 = 30); main is header, defaults first
 		expect(s.menus.map((m) => m.key)).toEqual(['header', 'footer', 'sidebar']);
-		expect(s.menus[0]?.items.map((i) => i.target)).toEqual(['a', 'b', 'c']);
+		expect(s.menus[0]?.items.map((i) => i.target)).toEqual(['a', 'b', 'c', '@sign-in']);
 		expect(s.menus[0]?.items.every((i) => !('order' in i))).toBe(true);
 	});
 	it('keeps a menu main next to a header, and sub-items in their order', () => {
@@ -282,7 +302,8 @@ describe('defaults', () => {
 		expect(newBase('News')).toEqual({ name: 'News', names: {}, folder: 'News', route: 'news', attachments: '_attachments', properties: s.content.bases[0]?.properties });
 		expect(newCollection('audience')).toEqual({ name: 'audience', names: {}, folder: 'audience', kind: 'entries', public: false, route: 'audience', nested: false, attachments: '_attachments', properties: [{ name: 'links', type: 'multitext' }] });
 		expect(newMenu('sidebar')).toEqual({ key: 'sidebar', orientation: 'middle', items: [] });
-		expect(newMenu('footer')).toEqual({ key: 'footer', orientation: 'middle', hideReference: false, items: [] });
+		expect(newMenu('header')).toEqual({ key: 'header', orientation: 'middle', items: [{ label: '', target: '@sign-in', lang: '', items: [], hidden: false }] });
+		expect(newMenu('footer')).toEqual({ key: 'footer', orientation: 'middle', hideReference: false, items: [{ label: '', target: '@sign-in', lang: '', items: [], hidden: true }] });
 	});
 });
 

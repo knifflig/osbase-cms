@@ -3,7 +3,7 @@ import { Notice, setIcon, type SettingDefinitionItem, type SettingDefinitionPage
 import { linkedNote } from '../../adapters/vault';
 import { cmsRoots } from '../../core/location/folders';
 import { cleanFolder } from '../../core/location/paths';
-import { FOOTER_MENU, isDefault, newMenu, newMenuItem } from '../../core/settings/defaults';
+import { FOOTER_MENU, isDefault, isSignIn, newMenu, newMenuItem } from '../../core/settings/defaults';
 import { nameProblem } from '../../core/rules/names';
 import { type Menu, type MenuItem, MENU_ORIENTATIONS, type MenuOrientation } from '../../core/settings/types';
 import { autodiscover } from '../../features/structure/menus';
@@ -14,8 +14,12 @@ import { autosetupRow, count, linkPropertyList } from './shared';
 import { isNote, withPathSuggest } from './suggest';
 import type { OsbaseCmsSettingTab } from './tab';
 
+/** The Sign in item's name in the settings (the website labels it in the reader's language). */
+export const SIGN_IN_NAME = 'Sign in';
+
 /** Shown name of a menu item: its label, else the target's title, else the target itself. */
 export function itemTitle(tab: OsbaseCmsSettingTab, target: string, label: string): string {
+	if (isSignIn({ target })) return SIGN_IN_NAME;
 	if (label.trim() !== '') return label.trim();
 	const t = target.trim();
 	if (t === '') return 'New item';
@@ -92,6 +96,28 @@ function autodiscoverRow(tab: OsbaseCmsSettingTab, item: () => MenuItem | undefi
 				});
 			});
 		},
+	};
+}
+
+/**
+ * The Sign in item: where the website's sign-in (or account) button sits in the menu. It has no target,
+ * label, language or sub-items, only Hide; it can be dragged like any item but not deleted.
+ */
+function signInPage(tab: OsbaseCmsSettingTab, m: Menu, i: number, j: number): SettingDefinitionPage {
+	const live = () => tab.plugin.settings.menus[i]?.items[j];
+	return {
+		type: 'page',
+		name: SIGN_IN_NAME,
+		displayValue: () => (live()?.hidden === true ? 'Hidden' : 'Shown'),
+		items: [
+			{
+				name: 'Hide',
+				desc: `Leaves the Sign in button out of the menu ${m.key}. Readers can still sign in wherever another menu shows it. Drag the item in the list to choose where it appears.`,
+				aliases: ['sign in', 'login', 'account'],
+				control: { type: 'toggle', key: `menus.${i}.items.${j}.hidden` },
+			},
+			{ name: 'Default', desc: "Sign in is part of every default menu: it can't be deleted. Hide it instead." },
+		],
 	};
 }
 
@@ -184,10 +210,10 @@ function menuPage(tab: OsbaseCmsSettingTab, m: Menu, i: number): SettingDefiniti
 				heading: 'Items',
 				desc: 'The menu shows exactly these items, in this order. Drag to reorder.',
 				emptyState: 'No items.',
-				items: m.items.map((item, j) => itemPage(tab, m, i, item, j, names[j] ?? String(j + 1))),
+				items: m.items.map((item, j) => (isSignIn(item) ? signInPage(tab, m, i, j) : itemPage(tab, m, i, item, j, names[j] ?? String(j + 1)))),
 				onDelete: tab.listDelete(
 					(j) => names[j] ?? 'the item',
-					() => false,
+					(j) => isSignIn(live()?.items[j] ?? { target: '' }),
 					(j) => `Remove ${names[j] ?? 'the item'} and its sub-items from the menu ${m.key}.`,
 					(j) => tab.removeAt(live()?.items ?? [], j),
 				),
@@ -195,7 +221,11 @@ function menuPage(tab: OsbaseCmsSettingTab, m: Menu, i: number): SettingDefiniti
 				addItem: {
 					name: 'Add item',
 					action: () => {
-						live()?.items.push(newMenuItem());
+						// a new item goes before a Sign in item that is last, so Sign in stays at the end
+						const items = live()?.items;
+						if (items === undefined) return;
+						const last = items[items.length - 1];
+						items.splice(last !== undefined && isSignIn(last) ? items.length - 1 : items.length, 0, newMenuItem());
 						tab.changed();
 					},
 				},

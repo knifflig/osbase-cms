@@ -5,7 +5,7 @@
 import { DEFAULT_FEATURES, isLockedFeature, OPTIONAL_FEATURES } from '../features';
 import { cleanFolder } from '../location/paths';
 import { normalizeTheme } from './theme';
-import { DEFAULT_BASE_PROPERTIES, DEFAULT_COLLECTION_PROPERTIES, DEFAULT_LOGGING, ATTACHMENTS, DEFAULT_RELEASE_REPO, DEFAULT_SETTINGS, DEFAULT_WEBSITE, defaultHome, FOOTER_MENU, HEADER_MENU } from './defaults';
+import { DEFAULT_BASE_PROPERTIES, DEFAULT_COLLECTION_PROPERTIES, DEFAULT_LOGGING, ATTACHMENTS, DEFAULT_RELEASE_REPO, DEFAULT_SETTINGS, DEFAULT_MENUS, DEFAULT_WEBSITE, defaultHome, FOOTER_MENU, HEADER_MENU, isSignIn, SIGN_IN_TARGET, signInItem } from './defaults';
 import {
 	type CmsSettings,
 	type Collection,
@@ -125,6 +125,30 @@ function subItems(v: unknown): MenuSubItem[] {
 		.map((i) => ({ label: str(i['label'], ''), target: str(i['target'], '') }));
 }
 
+/** One item; the Sign in item has only its target and `hidden` (undefined here: the menu's default). */
+function menuItem(i: Record<string, unknown>, lang: string): MenuItem {
+	const target = str(i['target'], '');
+	if (isSignIn({ target })) return { label: '', target: SIGN_IN_TARGET, lang: '', items: [], hidden: typeof i['hidden'] === 'boolean' ? i['hidden'] : undefined };
+	return { label: str(i['label'], ''), target, lang: name(i['lang'] ?? lang).toLowerCase(), items: subItems(i['items']) };
+}
+
+/**
+ * A default menu has exactly one Sign in item: the first one keeps its place and `hidden` (missing:
+ * shown in the header, hidden in the footer); one that is missing is added last. Any other menu has
+ * none (the target is reserved).
+ */
+function withSignIn(menu: Menu): Menu {
+	const own = (DEFAULT_MENUS as readonly string[]).includes(menu.key);
+	let seen = false;
+	const items = menu.items.flatMap((i): MenuItem[] => {
+		if (!isSignIn(i)) return [i];
+		if (!own || seen) return [];
+		seen = true;
+		return [signInItem(menu.key, i.hidden)];
+	});
+	return { ...menu, items: own && !seen ? [...items, signInItem(menu.key)] : items };
+}
+
 /**
  * A menu's items in list order. Version 3 placed items by an order number: they are sorted by it
  * (stable; an item without one keeps its place as (index + 1) * 10, as version 2 had no order).
@@ -136,7 +160,7 @@ function menuItems(v: unknown, lang = ''): MenuItem[] {
 			const order = Number(i['order']);
 			return {
 				at: Number.isFinite(order) && i['order'] !== undefined && i['order'] !== '' && i['order'] !== null ? order : (n + 1) * 10,
-				item: { label: str(i['label'], ''), target: str(i['target'], ''), lang: name(i['lang'] ?? lang).toLowerCase(), items: subItems(i['items']) },
+				item: menuItem(i, lang),
 			};
 		})
 		.map((x, n) => ({ ...x, n }))
@@ -268,7 +292,7 @@ export function normalizeSettings(raw: unknown): CmsSettings {
 		menus: [
 			...d.menus.map((m) => merged.get(m.key) ?? structuredClone(m)),
 			...[...merged.values()].filter((m) => !d.menus.some((x) => x.key === m.key)),
-		],
+		].map(withSignIn),
 		content: {
 			folder: cleanFolder(str(content['folder'], d.content.folder)),
 			bases: unique(withDefaults(bases, d.content.bases, (b) => b), (b) => b.name),

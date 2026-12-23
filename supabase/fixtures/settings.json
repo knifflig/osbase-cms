@@ -34,13 +34,29 @@
     {
       "key": "header",
       "orientation": "middle",
-      "items": []
+      "items": [
+        {
+          "label": "",
+          "target": "@sign-in",
+          "lang": "",
+          "items": [],
+          "hidden": false
+        }
+      ]
     },
     {
       "key": "footer",
       "orientation": "middle",
       "hideReference": false,
-      "items": []
+      "items": [
+        {
+          "label": "",
+          "target": "@sign-in",
+          "lang": "",
+          "items": [],
+          "hidden": true
+        }
+      ]
     }
   ],
   "content": {

@@ -1,4 +1,4 @@
--- The website's API 2.4: cms_shell (everything a site needs to start, as the reader may see it), the
+-- The website's API 2.5: cms_shell (everything a site needs to start, as the reader may see it), the
 -- theme (normalising as src/core/settings/theme.ts, the CSS, its cleaning), cms_sitemap and cms_feed
 -- (XML; drafts, members-only and noindex never appear) and the change broadcasts (the public topic
 -- never names what only editors or members read; the editors' topic and its policy; the setting live;
@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(102);
+select plan(108);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -170,7 +170,7 @@ select is((select array_agg(x ->> 'lang' order by o) from jsonb_array_elements(p
   array['en', 'de'], 'every language, the main one first');
 select is(public.cms_shell('web') #>> '{sites,0,title}', 'Crumb & Co', 'as cms_site has them');
 select is((select array_agg(x ->> 'path' order by x ->> 'lang') from jsonb_array_elements(public.cms_shell('web') -> 'menus') x
-           where x ->> 'menu' = 'header'),
+           where x ->> 'menu' = 'header' and x ->> 'kind' is null),
   array['/de/ueber', '/en/about'], 'the menus as an anonymous reader may see them (the members-only page is left out)');
 select ok(public.cms_shell('web') ->> 'theme_css' like ':root{--ground:light-dark(#f7f8f3, #141c17);%--signal:#a63d12;%--radius:4px}%',
   'the theme: the preset''s tokens, the colours and the radius over them');
@@ -178,8 +178,8 @@ select ok(public.cms_shell('web') ->> 'theme_css' like '%h1 { color: red; backgr
           and public.cms_shell('web') ->> 'theme_css' not like '%example%',
   'and the custom CSS, without anything from another host');
 select is(public.cms_shell('web') -> 'live', 'true', 'live updates are on by default');
-select is(public.cms_shell('web') ->> 'api_version', '2.4', 'with the API version');
-select is(public.cms_shell('nowhere'), '{"sites": [], "menus": [], "menu_orientation": {}, "theme_css": "", "live": false, "api_version": "2.4"}',
+select is(public.cms_shell('web') ->> 'api_version', '2.5', 'with the API version');
+select is(public.cms_shell('nowhere'), '{"sites": [], "menus": [], "menu_orientation": {}, "theme_css": "", "live": false, "api_version": "2.5"}',
   'an unknown site: empty');
 select is(public.cms_shell('web') -> 'menu_orientation', '{"header": "middle", "footer": "middle"}', 'every menu in the middle by default');
 select is((select array_agg(x ->> 'show_titles' || ',' || (x ->> 'hide_reference') || ',' || coalesce(x ->> 'logo_dark', 'null'))
@@ -188,10 +188,38 @@ select is((select array_agg(x ->> 'show_titles' || ',' || (x ->> 'hide_reference
 reset role;
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
 set local role authenticated;
-select is((select count(*) from jsonb_array_elements(public.cms_shell('web') -> 'menus') x where x ->> 'menu' = 'header'), 4::bigint,
+select is((select count(*) from jsonb_array_elements(public.cms_shell('web') -> 'menus') x where x ->> 'menu' = 'header' and x ->> 'kind' is null), 4::bigint,
   'a member''s menus also have the members-only page (row level security applies)');
 reset role;
 select pg_temp.sign_out();
+
+-- ---------------------------------------------------------------------------------------------
+-- API 2.5: the Sign in item of the menus (cms_menus.kind)
+-- ---------------------------------------------------------------------------------------------
+set local role anon;
+select is((select jsonb_agg(jsonb_build_object('lang', x -> 'lang', 'position', x -> 'position', 'kind', x -> 'kind') order by x ->> 'lang')
+           from jsonb_array_elements(public.cms_shell('web') -> 'menus') x where x ->> 'menu' = 'header' and x -> 'kind' <> 'null'),
+  '[{"lang": "de", "position": 2, "kind": "sign-in"}, {"lang": "en", "position": 2, "kind": "sign-in"}]',
+  'the header''s Sign in item, added last, is a row of kind sign-in in every language, after the items the reader may see');
+select is((select count(*) from public.cms_menus where site = 'web' and menu = 'footer'), 0::bigint,
+  'the footer''s Sign in item is hidden by default: no row');
+select is((select jsonb_agg(to_jsonb(m) - 'site' - 'lang' order by m.position) from public.cms_menus m where m.site = 'web' and m.lang = 'en' and m.menu = 'header'),
+  '[{"menu": "header", "position": 1, "depth": 0, "parent": null, "label": "About", "path": "/en/about", "url": null, "target_lang": "en", "kind": null},
+    {"menu": "header", "position": 2, "depth": 0, "parent": null, "label": null, "path": null, "url": null, "target_lang": null, "kind": "sign-in"}]',
+  'a Sign in row has no label, path, url or target language');
+reset role;
+-- moved to the front of the header and hidden; shown in the middle of the footer
+select pg_temp.settings(jsonb_set(pg_temp.config(), '{menus}',
+  '[{"key": "header", "items": [{"target": "@sign-in", "hidden": true}, {"label": "", "target": "pages/About.md", "lang": "", "items": []}]},
+    {"key": "footer", "items": [{"target": "pages/About.md"}, {"target": "@sign-in", "hidden": false}, {"target": "https://crumb.example/x"}]}]'));
+set local role anon;
+select is((select count(*) from public.cms_menus where site = 'web' and kind is not null and menu = 'header'), 0::bigint,
+  'a hidden Sign in item gives no row');
+select is((select array_agg(coalesce(kind, label) order by position) from public.cms_menus where site = 'web' and lang = 'en' and menu = 'footer'),
+  array['About', 'sign-in', 'https://crumb.example/x'], 'a shown one is a row at its place in the menu');
+reset role;
+select is((select count(*) from public.cms_issues where site = 'web' and message like 'Menu%'), 0::bigint, 'the Sign in item is never a broken link');
+select pg_temp.settings(pg_temp.config());
 
 -- ---------------------------------------------------------------------------------------------
 -- API 2.4: page titles, menu orientation, the plugin reference, the dark logo, custom fonts

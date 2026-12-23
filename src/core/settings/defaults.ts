@@ -18,6 +18,11 @@ export const HEADER_MENU = 'header';
 export const FOOTER_MENU = 'footer';
 /** The menus a fresh install has, in this order; they can't be deleted. */
 export const DEFAULT_MENUS = [HEADER_MENU, FOOTER_MENU] as const;
+/**
+ * The reserved target of the Sign in item: the website's sign-in (or account) button sits at its place
+ * in the menu. Every default menu has one; it can't be deleted (see signInItem).
+ */
+export const SIGN_IN_TARGET = '@sign-in';
 /** The pages Autosetup creates for the footer menu (in FOOTER_FOLDER of the pages folder, as drafts). */
 export const FOOTER_PAGES = ['Contact', 'Imprint', 'Privacy policy'] as const;
 /** The subfolder of the pages folder for the footer's pages; it does not change their addresses (/contact). */
@@ -71,9 +76,23 @@ export function newCollection(name: string): Collection {
 	return { name, names: {}, folder: name, kind: media ? 'media' : 'entries', public: false, route: name.toLowerCase(), nested: false, attachments: ATTACHMENTS, properties: structuredClone([...DEFAULT_COLLECTION_PROPERTIES]) };
 }
 
-/** A new menu: centred items, none yet; the footer menu also shows the osBase CMS reference. */
+/** Whether a menu item is the Sign in item (its target is SIGN_IN_TARGET, trimmed). */
+export function isSignIn(item: { target: string }): boolean {
+	return item.target.trim() === SIGN_IN_TARGET;
+}
+
+/** The Sign in item a default menu gets when it has none: shown in the header, hidden in the footer. */
+export function signInItem(menu: string, hidden = menu === FOOTER_MENU): MenuItem {
+	return { label: '', target: SIGN_IN_TARGET, lang: '', items: [], hidden };
+}
+
+/**
+ * A new menu: centred items; the default menus start with their Sign in item, and the footer menu
+ * also shows the osBase CMS reference.
+ */
 export function newMenu(key: string): Menu {
-	return key === FOOTER_MENU ? { key, orientation: 'middle', hideReference: false, items: [] } : { key, orientation: 'middle', items: [] };
+	const items = (DEFAULT_MENUS as readonly string[]).includes(key) ? [signInItem(key)] : [];
+	return key === FOOTER_MENU ? { key, orientation: 'middle', hideReference: false, items } : { key, orientation: 'middle', items };
 }
 
 /** A new menu item: no target yet, every language, no sub-items. */

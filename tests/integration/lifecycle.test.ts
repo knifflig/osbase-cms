@@ -48,8 +48,9 @@ describe('onload', () => {
 
 	test('first run: saves the defaults and creates the folders and default pages', async ({ app }) => {
 		const plugin = await load(app, null);
-		const footer = ['Contact', 'Imprint', 'Privacy policy'].map((t) => ({ label: '', target: `pages/footer/${t}.md`, lang: '', items: [] }));
-		const header = [{ label: '', target: 'pages/About us.md', lang: '', items: [] }];
+		// the starter pages go before each menu's Sign in item
+		const footer = [...['Contact', 'Imprint', 'Privacy policy'].map((t) => ({ label: '', target: `pages/footer/${t}.md`, lang: '', items: [] })), { label: '', target: '@sign-in', lang: '', items: [], hidden: true }];
+		const header = [{ label: '', target: 'pages/About us.md', lang: '', items: [] }, { label: '', target: '@sign-in', lang: '', items: [], hidden: false }];
 		expect((plugin as unknown as { data: unknown }).data).toEqual({ ...DEFAULT_SETTINGS, menus: [{ key: 'header', orientation: 'middle', items: header }, { key: 'footer', orientation: 'middle', hideReference: false, items: footer }] });
 		for (const f of ['pages', 'pages/_attachments', 'content/posts', 'content/posts/_attachments', 'collections/authors', 'collections/media/_attachments']) expect(app.vault.getFolderByPath(f)).not.toBeNull();
 		expect(app.vault.getFolderByPath('pages/main')).toBeNull();

@@ -375,6 +375,7 @@ create table cms.config_links (
   position    integer not null,                       -- menu: the item, from 1
   sub         integer,                                -- menu: the sub-item of that item, from 1; null for the item
   listing     text,                                   -- menu: a content base or public collection: its route
+  item        text check (item in ('sign-in')),       -- menu: a reserved item (the Sign in item, when shown); else null
   label       text,                                   -- font: the font's name
   target      text,
   heading     text,
@@ -754,8 +755,8 @@ $$;
 
 -- The plugin's DEFAULT_SETTINGS (= supabase/fixtures/settings.json). A fresh install has exactly
 -- these defaults, and normalize_config puts them back when they are missing: the menus header and
--- footer (always first, in that order), the content base posts, the link properties authors and
--- category in every base, the collections authors, categories and media, the typed property links in
+-- footer (always first, in that order, each with its Sign in item), the content base posts, the link
+-- properties authors and category in every base, the collections authors, categories and media, the typed property links in
 -- every collection.
 create function cms.default_config() returns jsonb
 language sql immutable set search_path = '' as $$
@@ -765,8 +766,10 @@ language sql immutable set search_path = '' as $$
              "languagePrefix": "all", "links": [],
              "favicon": "", "logo": {"name": "", "alt": "", "path": "", "wordmark": false}, "logoDark": "", "cover": "", "coverAlt": ""},
     "pages": {"folder": "pages", "attachments": "_attachments", "properties": [], "showTitles": false},
-    "menus": [{"key": "header", "orientation": "middle", "items": []},
-              {"key": "footer", "orientation": "middle", "hideReference": false, "items": []}],
+    "menus": [{"key": "header", "orientation": "middle",
+               "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": false}]},
+              {"key": "footer", "orientation": "middle", "hideReference": false,
+               "items": [{"label": "", "target": "@sign-in", "lang": "", "items": [], "hidden": true}]}],
     "content": {"folder": "content", "bases": [
       {"name": "posts", "names": {}, "folder": "posts", "route": "posts", "attachments": "_attachments", "properties": [
         {"name": "authors", "collection": "authors", "type": "list"},
@@ -1143,6 +1146,26 @@ language sql immutable set search_path = '' as $$
   select coalesce(array_to_string(array_remove(array[faces, vars, custom], null), E'\n'), '') from parts;
 $$;
 
+-- A menu's Sign in item (target '@sign-in', as src/core/settings/normalize.ts withSignIn): a default menu
+-- (p_default) has exactly one, the first keeps its place and its hidden (not a boolean: shown in the
+-- header, hidden in the footer), and one that is missing is added last; any other menu has none.
+create function cms.menu_sign_in(m jsonb, p_default boolean) returns jsonb
+language sql immutable set search_path = '' as $$
+  with items as (
+    select i, o, i ->> 'target' = '@sign-in' as sign_in,
+           min(o) filter (where i ->> 'target' = '@sign-in') over () as first_sign_in
+    from jsonb_array_elements(m -> 'items') with ordinality t(i, o)
+  )
+  select m || jsonb_build_object('items',
+    coalesce((select jsonb_agg(case when sign_in then i || jsonb_build_object('hidden', cms.j_bool(i -> 'hidden', m ->> 'key' = 'footer')) else i end
+                               order by o)
+              from items where not sign_in or (p_default and o = first_sign_in)), '[]')
+    || case when p_default and not exists (select 1 from items where sign_in)
+            then jsonb_build_array(jsonb_build_object('label', '', 'target', '@sign-in', 'lang', '', 'items', '[]'::jsonb,
+                                                      'hidden', m ->> 'key' = 'footer'))
+            else '[]' end);
+$$;
+
 create function cms.normalize_config(raw jsonb) returns jsonb
 language plpgsql immutable set search_path = '' as $$
 declare
@@ -1213,7 +1236,11 @@ begin
            'orientation', case when cms.j_str(f.m -> 'orientation', '') in ('left', 'middle', 'right') then f.m ->> 'orientation' else 'middle' end)
          || case when f.k = 'footer' then jsonb_build_object('hideReference', cms.j_bool(f.m -> 'hideReference', false)) else '{}' end
          || jsonb_build_object(
-           'items', (select coalesce(jsonb_agg(jsonb_build_object(
+           'items', (select coalesce(jsonb_agg(case when btrim(cms.j_str(cms.j_obj(i.x) -> 'target', '')) = '@sign-in'
+                              -- the Sign in item: its target and hidden only (cms.menu_sign_in completes it)
+                              then jsonb_build_object('label', '', 'target', '@sign-in', 'lang', '', 'items', '[]'::jsonb,
+                                                      'hidden', cms.j_obj(i.x) -> 'hidden')
+                              else jsonb_build_object(
                               'label', cms.j_str(cms.j_obj(i.x) -> 'label', ''),
                               'target', cms.j_str(cms.j_obj(i.x) -> 'target', ''),
                               'lang', lower(case when jsonb_typeof(cms.j_obj(i.x) -> 'lang') is distinct from 'null'
@@ -1223,7 +1250,7 @@ begin
                               'items', (select coalesce(jsonb_agg(jsonb_build_object(
                                                  'label', cms.j_str(cms.j_obj(si.x) -> 'label', ''),
                                                  'target', cms.j_str(cms.j_obj(si.x) -> 'target', '')) order by si.o), '[]')
-                                        from jsonb_array_elements(cms.j_list(cms.j_obj(i.x) -> 'items')) with ordinality si(x, o)))
+                                        from jsonb_array_elements(cms.j_list(cms.j_obj(i.x) -> 'items')) with ordinality si(x, o))) end
                             order by m.o, cms.j_order(cms.j_obj(i.x) -> 'order', i.io * 10), i.io), '[]')
                      from menus m cross join lateral jsonb_array_elements(cms.j_list(m.m -> 'items')) with ordinality i(x, io)
                      where m.k = f.k)) order by f.o), '[]')
@@ -1233,6 +1260,10 @@ begin
               from jsonb_array_elements(d -> 'menus') with ordinality t(dm, o))
           || (select coalesce(jsonb_agg(x order by o), '[]') from jsonb_array_elements(v_menus) with ordinality t(x, o)
               where not exists (select 1 from jsonb_array_elements(d -> 'menus') dm where dm ->> 'key' = x ->> 'key'));
+  -- every default menu has exactly one Sign in item, any other menu none
+  v_menus := (select coalesce(jsonb_agg(cms.menu_sign_in(x, exists (select 1 from jsonb_array_elements(d -> 'menus') dm
+                                                                    where dm ->> 'key' = x ->> 'key')) order by o), '[]')
+              from jsonb_array_elements(v_menus) with ordinality t(x, o));
 
   -- content bases: posts is always there (in front if it was missing); in every base the link
   -- properties authors and category, forced to the defaults (in front if they were missing)
@@ -2240,7 +2271,14 @@ begin
     select s.vault_id, s.key, s.user_id, m.o, m.x ->> 'key', coalesce(m.x ->> 'orientation', 'middle')
     from jsonb_array_elements(c -> 'menus') with ordinality m(x, o);
 
-    -- the items and sub-items of the menus, in list order. A target is a content base (its name: the
+    -- the Sign in item of each menu while it is shown (a hidden one gives no row): no target, no label
+    insert into cms.config_links (site, site_key, owner, kind, menu_no, menu, lang, position, item)
+    select s.vault_id, s.key, s.user_id, 'menu', m.o, m.x ->> 'key', '', i.o::int, 'sign-in'
+    from jsonb_array_elements(c -> 'menus') with ordinality m(x, o)
+    cross join lateral jsonb_array_elements(m.x -> 'items') with ordinality i(x, o)
+    where i.x ->> 'target' = '@sign-in' and not coalesce((i.x ->> 'hidden')::boolean, false);
+
+    -- the other items and sub-items of the menus, in list order. A target is a content base (its name: the
     -- base's listing), a public collection (its name: its listing; a collection that is not public is
     -- left out), a URL or a note (vault path, wikilink or name; resolved below). An item without a
     -- target is left out, and so are its sub-items. A sub-item has its item's language.
@@ -2254,7 +2292,7 @@ begin
       from jsonb_array_elements(c -> 'menus') with ordinality m(x, o)
       cross join lateral jsonb_array_elements(m.x -> 'items') with ordinality i(x, o)
       cross join lateral jsonb_array_elements(cms.j_list(i.x -> 'items')) with ordinality si(x, o)
-      where nullif(btrim(i.x ->> 'target'), '') is not null
+      where nullif(btrim(i.x ->> 'target'), '') is not null and i.x ->> 'target' <> '@sign-in'
     )
     insert into cms.config_links (site, site_key, owner, kind, menu_no, menu, lang, position, sub, listing,
                                   label, target, heading, url)
@@ -2272,7 +2310,7 @@ begin
                        from jsonb_array_elements(c #> '{collections,items}') y
                        where b.name is null and y ->> 'name' = btrim(i.target) limit 1) col on true
     left join lateral cms.parse_link(i.target) l on true
-    where nullif(btrim(i.target), '') is not null
+    where nullif(btrim(i.target), '') is not null and i.target <> '@sign-in'
       and (col.name is null or col.public)
       and (b.name is not null or col.name is not null or l.target is not null or l.url is not null);
 
@@ -2984,6 +3022,8 @@ create view public.cms_media with (security_invoker = on) as
 -- it its sub-items. position counts from 1 per menu and language; parent is the position of the item
 -- above; target_lang: the language of the page an item leads to (null for a URL). An item for a
 -- listing without a label shows the listing's title in the menu's language (see public.cms_paths).
+-- kind (API 2.5): 'sign-in' for the Sign in item while it is shown (no label, path, url or target_lang:
+-- the website puts its sign-in or account button there); null for every other item.
 create view public.cms_menus with (security_invoker = on) as
   with langs as (
     select m.site, m.site_key, m.menu_no, m.key as menu, i.lang, i.prefix, mi.lang as main_lang
@@ -2994,7 +3034,7 @@ create view public.cms_menus with (security_invoker = on) as
            coalesce(k.label, t.title,
                     nullif(lst.names #>> array[l.lang, 'title'], ''), nullif(lst.names #>> array[l.main_lang, 'title'], ''), lst.base) as label,
            case when k.listing is not null then l.prefix || '/' || k.listing else t.route end as path,
-           k.url, case when k.url is null then coalesce(t.locale, l.lang) end as target_lang
+           k.url, case when k.url is null and k.item is null then coalesce(t.locale, l.lang) end as target_lang, k.item
     from langs l
     join cms.config_links k on k.site = l.site and k.kind = 'menu' and k.menu_no = l.menu_no and k.lang in ('', l.lang)
     left join cms.entries n on n.file_id = k.target_file and k.listing is null and k.url is null
@@ -3008,7 +3048,7 @@ create view public.cms_menus with (security_invoker = on) as
         and (x.id = n.id or (x.translation_group = n.translation_group and x.locale = l.lang))
       order by x.locale = l.lang desc, x.id = n.id desc limit 1
     ) t on true
-    where k.listing is not null or k.url is not null or t.id is not null
+    where k.listing is not null or k.url is not null or t.id is not null or k.item is not null
   ), shown as (
     -- a sub-item only below an item that is shown
     select n.* from nodes n
@@ -3020,7 +3060,7 @@ create view public.cms_menus with (security_invoker = on) as
     from shown s
   )
   select n.site_key as site, n.lang, n.menu, n.pos as position, case when n.sub is null then 0 else 1 end as depth,
-         p.pos as parent, n.label, n.path, n.url, n.target_lang
+         p.pos as parent, n.label, n.path, n.url, n.target_lang, n.item as kind
   from numbered n
   left join numbered p on n.sub is not null and p.sub is null and p.site = n.site and p.menu_no = n.menu_no
                       and p.lang = n.lang and p.position = n.position;
@@ -3197,7 +3237,7 @@ grant execute on function cms.members_only_at(text, text) to anon, authenticated
 -- (a rename, a removal, a new meaning) raises MAJOR. A website checks MAJOR when it builds.
 -- supabase/tests/050_contract.sql pins the API to this version.
 create function public.cms_api_version() returns text
-language sql immutable set search_path = '' as $$ select '2.4' $$;
+language sql immutable set search_path = '' as $$ select '2.5' $$;
 grant execute on function public.cms_api_version() to anon, authenticated;
 
 -- What is at an address, in one call (supabase.rpc('cms_resolve', {p_site, p_path})). The address is

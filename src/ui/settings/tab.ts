@@ -234,7 +234,7 @@ export class OsbaseCmsSettingTab extends PluginSettingTab {
 		await this.plugin.saveSettings();
 		log.debug('Changed the setting {key}.', { key });
 		// list labels and visible rows follow these
-		if (/^site\.languages\.\d+\.name$|^logging\.debug$|^features\.|^website\.(app|useCustomApp|previews)$|^theme\.(preset|fonts\.|colorChoice\.|customCssFromFile$|customFonts\.enabled$|measure$)|^menus\.\d+\.orientation$/.test(key)) this.update();
+		if (/^site\.languages\.\d+\.name$|^logging\.debug$|^features\.|^website\.(app|useCustomApp|previews)$|^theme\.(preset|fonts\.|colorChoice\.|customCssFromFile$|customFonts\.enabled$|measure$)|^menus\.\d+\.orientation$|^menus\.\d+\.items\.\d+\.hidden$/.test(key)) this.update();
 		// the globes, commands, open previews and the local server follow Previews at once
 		if (key === 'website.previews') await this.plugin.places?.apply();
 		// started, not awaited: the toggle does not wait for the download

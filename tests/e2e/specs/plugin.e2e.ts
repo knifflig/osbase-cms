@@ -50,8 +50,8 @@ async function inSettings(body: () => Promise<void>): Promise<void> {
 describe('osBase CMS, first start', function () {
 	it('first run: settings saved, folders and default pages created', async function () {
 		// the first run creates them one after another once the layout is ready: wait for the last step,
-		// the header menu listing About us after the footer menu listed all three of its pages
-		await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.menus.find((m) => m.key === 'header')?.items.length === 1));
+		// the header menu listing About us (before its Sign in item) after the footer menu listed all three of its pages
+		await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.menus.find((m) => m.key === 'header')?.items.length === 2));
 		const folders = ['pages', 'pages/_attachments', 'content/posts', 'content/posts/_attachments', 'collections/authors', 'collections/authors/_attachments', 'collections/media', 'collections/media/_attachments'];
 		const state = await browser.executeObsidian(({ app, plugins }, want) => ({
 			folders: want.filter((f) => app.vault.getFolderByPath(f) !== null),
@@ -63,7 +63,7 @@ describe('osBase CMS, first start', function () {
 		expect(state).toEqual({
 			folders,
 			pages: ['pages/home.md', 'pages/footer/Contact.md', 'pages/footer/Imprint.md', 'pages/footer/Privacy policy.md', 'pages/About us.md'],
-			menus: ['header: pages/About us.md', 'footer: pages/footer/Contact.md, pages/footer/Imprint.md, pages/footer/Privacy policy.md'],
+			menus: ['header: pages/About us.md, @sign-in', 'footer: pages/footer/Contact.md, pages/footer/Imprint.md, pages/footer/Privacy policy.md, @sign-in'],
 			debug: false,
 			foreign: false,
 		});
@@ -202,6 +202,23 @@ describe('osBase CMS', function () {
 		await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.menus[0]!.items[0]!.items.length === 2), { timeout: 5000 });
 		const subs = await browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.menus[0]!.items[0]!.items.map((i) => i.target));
 		expect(subs).toEqual(['pages/Guide/Install.md', 'pages/Guide/Use.md']);
+	});
+
+	it('Sign in: the header menu lists it as Sign in, with Hide and no target; Hide saves', async function () {
+		await browser.executeObsidian(async ({ plugins }) => {
+			plugins.osbaseCms.settings.menus[0]!.items = [{ label: 'Blog', target: 'posts', lang: '', items: [] }, { label: '', target: '@sign-in', lang: '', items: [], hidden: false }];
+			await plugins.osbaseCms.saveSettings();
+		});
+		await inSettings(async () => {
+			await browser.$('.setting-item-name=Pages').click();
+			await browser.$('.setting-item-name=header').click();
+			await browser.$('.setting-item-name=Sign in').waitForExist();
+			await browser.$('.setting-item-name=Sign in').click();
+			await browser.$('.setting-item-name=Hide').waitForExist();
+			expect(await browser.$('.setting-item-name=Target').isExisting()).toBe(false);
+			await browser.$('.setting-item-name=Hide').parentElement().parentElement().$('.checkbox-container').click();
+		});
+		await browser.waitUntil(() => browser.executeObsidian(({ plugins }) => plugins.osbaseCms.settings.menus[0]!.items[1]!.hidden === true), { timeout: 5000 });
 	});
 
 	it('Other features: Multipage content needs Folder notes; while off its commands are not offered', async function () {

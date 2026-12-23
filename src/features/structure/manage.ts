@@ -7,7 +7,7 @@ import { normalizePath, TFolder } from 'obsidian';
 import { filesIn } from '../../adapters/folders';
 import { createFile, ensureFolder, linkedNote } from '../../adapters/vault';
 import { attachmentsFolder, configuredFolders, homeFolder, postAttachmentsFolder } from '../../core/location/folders';
-import { defaultHome, FOOTER_FOLDER, FOOTER_MENU, FOOTER_PAGES, HEADER_MENU, HEADER_PAGES, HOME_NOTE, newBase, newCollection, newMenuItem } from '../../core/settings/defaults';
+import { defaultHome, FOOTER_FOLDER, FOOTER_MENU, FOOTER_PAGES, HEADER_MENU, HEADER_PAGES, HOME_NOTE, isSignIn, newBase, newCollection, newMenuItem } from '../../core/settings/defaults';
 import { locate } from '../../core/location/locate';
 import { join } from '../../core/location/paths';
 import { mainLanguage } from '../../core/settings/names';
@@ -39,9 +39,10 @@ function postAttachmentFolders(plugin: OsbaseCmsPlugin): string[] {
 /**
  * Autosetup: creates every folder the settings name that is missing (attachments folders included,
  * and each multipage post's own one while that option is on), the default home pages, and the starter
- * pages of the menus: while the footer menu is empty, the draft footer pages (Contact, Imprint, Privacy
- * policy) in the pages folder's footer/ subfolder, listed in the footer menu; while the header menu is
- * empty, the draft page About us in the pages folder, listed last in the header menu. A subfolder
+ * pages of the menus: while the footer menu is empty (but for its Sign in item), the draft footer pages
+ * (Contact, Imprint, Privacy policy) in the pages folder's footer/ subfolder, listed in the footer menu;
+ * while the header menu is empty, the draft page About us in the pages folder, listed in the header
+ * menu. Both go before the Sign in item. A subfolder
  * without a folder note does not change a page's address (cms.rebuild), so they keep /contact etc.
  * A note of that name the pages folder holds already (an older vault's pages/Imprint.md, or About us
  * in another subfolder) is listed instead of a new one, so no two notes claim one address. Existing
@@ -64,7 +65,8 @@ export async function autosetup(plugin: OsbaseCmsPlugin): Promise<string> {
 	// the menus' pages only while a menu is empty: never again once the user listed or removed them
 	for (const [key, folder, titles] of [[FOOTER_MENU, FOOTER_FOLDER, FOOTER_PAGES], [HEADER_MENU, '', HEADER_PAGES]] as const) {
 		const menu = settings.menus.find((m) => m.key === key);
-		if (menu === undefined || menu.items.length > 0) continue;
+		// the Sign in item does not count, and the pages go before it (it stays last)
+		if (menu === undefined || menu.items.some((i) => !isSignIn(i))) continue;
 		const dir = join(settings.pages.folder, folder);
 		for (const title of titles) {
 			let path = existingPage(plugin, dir, title);
@@ -74,7 +76,8 @@ export async function autosetup(plugin: OsbaseCmsPlugin): Promise<string> {
 				await createFile(app, path, `---\ntitle: ${title}\ndescription: \ndraft: true\n---\n`);
 				pages.push(path);
 			}
-			menu.items.push(newMenuItem(path));
+			const at = menu.items.findIndex(isSignIn);
+			menu.items.splice(at === -1 ? menu.items.length : at, 0, newMenuItem(path));
 		}
 		await plugin.saveSettings();
 	}
