@@ -1,9 +1,14 @@
 #!/usr/bin/env node
 // npm run ui:sync [-- --apply] [-- --overwrite <file>...]
 //
-// Puts every ReUI component (the @reui registry of components.json: its registry:ui and registry:hook
-// items) and the shadcn primitives they need into the source, so they can be tried out in the gallery
-// (/_ui). Only what the app imports reaches the build (scripts/check-bundle.mjs checks that).
+// npm run ui:sync [-- --apply] -- @reui/<name>...   (adds those components)
+//
+// Updates the components in the source: the ReUI components (the @reui registry of components.json: its
+// registry:ui and registry:hook items) whose files are all in src/, and the shadcn primitives in
+// src/components/ui, with what they need. Named items are added instead. The source holds only the
+// components the app uses (Obsidian's community scanner lints the whole repository, vendored code
+// included), so add one when the app is about to import it; the gallery (/_ui) shows them, and only
+// what the app imports reaches the build (scripts/check-bundle.mjs checks that).
 //
 // What was checked first: the shadcn CLI (pinned dev dependency, `npx --no-install shadcn`) does the
 // resolving, the alias rewriting and the dependency list, so this script only drives it. The CLI cannot
@@ -36,7 +41,14 @@ async function registryItems() {
 	const response = await fetch(url, { redirect: 'follow' });
 	if (!response.ok) throw new Error(`The ReUI registry (${url}) answered HTTP ${response.status}`);
 	const registry = await response.json();
-	return registry.items.filter((i) => i.type === 'registry:ui' || i.type === 'registry:hook').map((i) => `@reui/${i.name}`);
+	return registry.items.filter((i) => i.type === 'registry:ui' || i.type === 'registry:hook');
+}
+
+/** The registry items already in the source: the ReUI items whose files are all there, and the shadcn primitives. */
+async function presentItems() {
+	const reui = (await registryItems()).filter((i) => i.files?.length && i.files.every((f) => existsSync(join(root, 'src', f.target ?? f.path))));
+	const primitives = readdirSync(join(root, 'src/components/ui')).filter((f) => f.endsWith('.tsx')).map((f) => f.replace(/\.tsx$/, ''));
+	return [...reui.map((i) => `@reui/${i.name}`), ...primitives];
 }
 
 function files(dir, base = dir) {
@@ -63,7 +75,7 @@ function deps(pkg) {
 }
 
 const items = args.filter((a, i) => a.startsWith('@') && args[i - 1] !== '--overwrite');
-const wanted = items.length ? items : await registryItems();
+const wanted = items.length ? items : await presentItems();
 log(`ui:sync: ${wanted.length} registry items${apply ? '' : ' (dry run: nothing is written; --apply writes)'}`);
 
 const scratch = mkdtempSync(join(tmpdir(), 'ui-sync-'));

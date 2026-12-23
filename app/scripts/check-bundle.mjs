@@ -2,8 +2,9 @@
 // npm run check:bundle (after npm run build): only components the app uses reach the build, and the
 // build keeps the privacy rule.
 //
-// The component library (src/components/ui, src/components/reui, src/hooks: everything npm run ui:sync
-// puts in the source) is there to be tried out in the gallery (/_ui). This check fails when
+// The component library (src/components/ui, src/components/reui, src/hooks: what npm run ui:sync puts in
+// the source) holds only what the app and the plugin's status pages use; the gallery (/_ui) shows it. A
+// module the gallery lists but the app does not import must still stay out of the build. This check fails when
 // - JavaScript: a library module that nothing outside the gallery imports is in a built chunk (read from
 //   Vite's manifest, dist/.vite/manifest.json, and each chunk's source map, which lists its modules);
 // - CSS: a class that only such unused modules use is in the built CSS (vite/tailwind-sources.ts limits

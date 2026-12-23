@@ -145,7 +145,7 @@
   @apply bg-signal;
 }
 
-/* the steps: the markers of the website's Stepper (components/reui/stepper.tsx), the current step on a Card's surface */
+/* the steps: the markers of ReUI's Stepper, the current step on a Card's surface */
 .osbase-cms-status-steps {
   @apply mt-5 w-full list-none p-0;
 }
@@ -166,7 +166,7 @@
   @apply bg-primary;
 }
 
-/* the Card (components/ui/card.tsx) */
+/* the Card (shadcn's Card) */
 .osbase-cms-status-step.is-current {
   @apply my-1 bg-card pt-3 pb-4 text-card-foreground ring-1 ring-foreground/10;
 }

@@ -99,11 +99,13 @@ describe('check-bundle, on a real build', () => {
 		expect(tracked.problems.some((p) => p.includes('src/main.tsx writes localStorage or sessionStorage'))).toBe(true);
 		writeFileSync(main, original);
 
-		// a static import of the gallery: what a forgotten import.meta.env.DEV guard would do
+		// a static import of the gallery: what a forgotten import.meta.env.DEV guard would do; the gallery
+		// lists every library module, so a component the app does not use (the source holds none) is built with it
+		writeFileSync(join(dir, 'src/components/ui/probe.tsx'), `export function Probe() {\n\treturn <div className="rotate-[13deg] tracking-[0.37em]" />;\n}\n`);
 		writeFileSync(main, `${readFileSync(main, 'utf8')}\nimport Gallery from '@/gallery/gallery';\n(window as unknown as { g: unknown }).g = Gallery;\n`);
 		const leaked = await run();
 		expect(leaked.problems.some((p) => p.includes('the gallery (src/gallery/gallery.tsx) is built'))).toBe(true);
-		expect(leaked.problems.some((p) => /src\/components\/ui\/card\.tsx is built, but nothing outside the gallery imports it/.test(p))).toBe(true);
-		expect(leaked.problems.some((p) => p.startsWith('CSS: classes only src/components/ui/'))).toBe(true);
+		expect(leaked.problems.some((p) => /src\/components\/ui\/probe\.tsx is built, but nothing outside the gallery imports it/.test(p))).toBe(true);
+		expect(leaked.problems.some((p) => p.startsWith('CSS: classes only src/components/ui/probe.tsx uses are built: rotate-[13deg]'))).toBe(true);
 	}, 240_000);
 });

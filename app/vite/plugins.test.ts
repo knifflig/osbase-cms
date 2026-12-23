@@ -28,7 +28,8 @@ describe('Tailwind sources', () => {
 		expect(rel).toContain('src/main.tsx');
 		expect(rel).toContain('src/components/ui/button-variants.ts');
 		expect(rel.some((m) => m.startsWith('src/gallery/'))).toBe(false);
-		expect(rel).not.toContain('src/components/ui/card.tsx');
+		// the Icon tile is in the source for the plugin's status pages (vite/status-css.ts), not for the app
+		expect(rel).not.toContain('src/components/reui/icon-tile.tsx');
 		expect(sourcesCss(modules.slice(0, 1))).toMatch(/^\/\* generated[^\n]*\n@source "\.\.\/\.\.\/index\.html";\n@source "\.\.\/[^"]+";\n$/);
 	}, 60_000);
 

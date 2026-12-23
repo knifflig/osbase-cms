@@ -203,10 +203,10 @@ Supabase's client, sign-in, live updates and the component gallery load in their
 
 ## Components
 
-Every ReUI component and the shadcn primitives they need are in the source (`src/components/ui`, `src/components/reui`, `src/hooks`), so you can try them in the gallery. Only the ones the app imports are built:
+The source holds only the ReUI components and shadcn primitives the app uses (`src/components/ui`, `src/components/reui`), and the Icon tile the plugin's status pages take their look from (`vite/status-css.ts`): Obsidian's community scanner lints the whole repository, vendored code included (`npm run lint:obsidian` in the repository's root does the same). The gallery shows them. Only the ones the app imports are built:
 
 - Import each component from its own file (`@/components/ui/button`); there are no barrel files. Import icons one by one from `lucide-react`.
 - Tailwind scans only the modules of the production build (`vite/tailwind-sources.ts`), so unused components add no CSS.
 - `npm run check:bundle` fails when an unused component's module or classes reach `dist/`.
 
-`npm run ui:sync` adds new or changed ReUI components with the pinned shadcn CLI. It writes nothing without `--apply`: first it shows the plan and a diff for every file that differs. A file you changed is kept unless you name it with `--overwrite <file>`. Parts the site builds from these components go in `src/components/site/`.
+`npm run ui:sync` updates the components in the source with the pinned shadcn CLI, and `npm run ui:sync -- @reui/<name>` adds one when the app is about to use it. It writes nothing without `--apply`: first it shows the plan and a diff for every file that differs. A file you changed is kept unless you name it with `--overwrite <file>`. Parts the site builds from these components go in `src/components/site/`.
