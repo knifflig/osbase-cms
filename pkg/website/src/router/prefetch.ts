@@ -31,7 +31,8 @@ export function startPrefetch(
 	const onIntent = (event: Event) => {
 		const link = (event.target as Element | null)?.closest?.('a');
 		const path = link && pathOf(link);
-		if (path) prefetch(path);
+		// a hint: a prefetch that fails anyway is no unhandled rejection; opening the page reads it again
+		if (path) prefetch(path).catch(() => undefined);
 	};
 	doc.addEventListener('pointerover', onIntent, { passive: true });
 	doc.addEventListener('focusin', onIntent);

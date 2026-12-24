@@ -14,7 +14,7 @@ let state: State | undefined;
 const listeners = new Set<() => void>();
 
 /** The reader of a stored session (its refresh token keeps it alive even when the access token expired). */
-export function storedReader(supabaseUrl: string, storage: () => Pick<Storage, 'getItem'> = () => localStorage): Reader | null {
+export function storedReader(supabaseUrl: string, storage: () => Pick<Storage, 'getItem'> = () => window.localStorage): Reader | null {
 	try {
 		const session = JSON.parse(storage().getItem(sessionKey(supabaseUrl)) ?? 'null') as { refresh_token?: unknown; user?: { email?: unknown } } | null;
 		if (typeof session?.refresh_token !== 'string') return null;

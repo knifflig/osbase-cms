@@ -4,6 +4,7 @@
 // data-cms-head and are replaced as a group.
 import { jsonLdText } from './json-ld';
 import type { HeadSpec } from './head';
+import { element } from '@/lib/dom';
 
 // one chunk for the head manager: the builder comes with it
 export { buildHead } from './head';
@@ -25,7 +26,7 @@ function meta(doc: Document, attr: 'name' | 'property', key: string, content: st
 	upsert(
 		doc,
 		`meta[${attr}="${key}"]`,
-		() => doc.createElement('meta'),
+		() => element(doc, 'meta'),
 		content === null
 			? null
 			: (el) => {
@@ -36,7 +37,7 @@ function meta(doc: Document, attr: 'name' | 'property', key: string, content: st
 }
 
 function link(doc: Document, selector: string, attrs: Record<string, string> | null): void {
-	upsert(doc, selector, () => doc.createElement('link'), attrs && ((el) => Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v))));
+	upsert(doc, selector, () => element(doc, 'link'), attrs && ((el) => Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v))));
 }
 
 export function applyHead(spec: HeadSpec, doc: Document = document): void {
@@ -46,7 +47,7 @@ export function applyHead(spec: HeadSpec, doc: Document = document): void {
 	link(doc, 'link[rel="canonical"]', spec.canonical ? { rel: 'canonical', href: spec.canonical } : null);
 	for (const el of doc.head.querySelectorAll('link[rel="alternate"][hreflang]')) el.remove();
 	for (const { lang, href } of spec.alternates) {
-		const el = doc.createElement('link');
+		const el = element(doc, 'link');
 		Object.entries({ rel: 'alternate', hreflang: lang, href, 'data-cms-head': '' }).forEach(([k, v]) => el.setAttribute(k, v));
 		doc.head.append(el);
 	}
@@ -55,7 +56,7 @@ export function applyHead(spec: HeadSpec, doc: Document = document): void {
 	upsert(
 		doc,
 		'script[type="application/ld+json"]',
-		() => doc.createElement('script'),
+		() => element(doc, 'script'),
 		spec.jsonLd &&
 			((el) => {
 				el.setAttribute('type', 'application/ld+json');

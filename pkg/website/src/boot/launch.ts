@@ -3,6 +3,8 @@
 // as its own chunk only when that script did not run. Plain fetch only, no libraries: it must stay about
 // a kilobyte. Nothing here validates: src/boot/config.ts and src/cms/ parse what it fetches.
 import { cmsPath, configFromHash, failed, injectTheme, rpc, storedToken, trustsFragment, type Boot, type Fetch } from './start';
+import { http } from '@/lib/http';
+import { element } from '@/lib/dom';
 
 /**
  * The raw config: where trustsFragment allows it (the plugin's preview, which passes it only this way)
@@ -11,7 +13,7 @@ import { cmsPath, configFromHash, failed, injectTheme, rpc, storedToken, trustsF
  * removed and ignored: a link could otherwise point a deployed site, and a signed-in reader's token, at
  * someone else's server.
  */
-export async function readConfig(win: Window, fetchFn: Fetch = fetch): Promise<unknown> {
+export async function readConfig(win: Window, fetchFn: Fetch = http): Promise<unknown> {
 	const loc = win.location;
 	const fromHash = configFromHash(loc.hash);
 	if (fromHash) {
@@ -26,7 +28,7 @@ export async function readConfig(win: Window, fetchFn: Fetch = fetch): Promise<u
 
 /** Adds <link rel="preconnect"> to the Supabase origin, so the connection is open before the bundle asks. */
 export function preconnect(supabaseUrl: string, doc: Document): void {
-	doc.head.append(Object.assign(doc.createElement('link'), { rel: 'preconnect', href: new URL(supabaseUrl).origin, crossOrigin: '' }));
+	doc.head.append(element(doc, 'link', { rel: 'preconnect', href: new URL(supabaseUrl).origin, crossOrigin: '' }));
 }
 
 type Raw = { supabaseUrl: string; key: string; site: string; router?: string; accessToken?: string };
@@ -35,7 +37,7 @@ type Raw = { supabaseUrl: string; key: string; site: string; router?: string; ac
  * Reads the config and starts cms_shell and cms_resolve in parallel, before the app's bundle loads. The
  * theme goes in as soon as the shell answers, so the first paint has the site's colours.
  */
-export function start(win: Window, fetchFn: Fetch = fetch): Boot {
+export function start(win: Window, fetchFn: Fetch = http): Boot {
 	const doc = win.document;
 	const config = readConfig(win, fetchFn);
 	const ready = (config as Promise<Raw>).then((raw) => {

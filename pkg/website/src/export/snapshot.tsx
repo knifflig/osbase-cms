@@ -20,6 +20,7 @@ import { isSvg, type Signable } from '@/media/sign';
 import { createRouter } from '@/router/router';
 import { applyHead, buildHead } from '@/seo/apply';
 import { copyName, snapshotPage, svgToken } from './files';
+import { element } from '@/lib/dom';
 
 
 export type RenderConfig = Pick<Config, 'supabaseUrl' | 'key' | 'site'>;
@@ -38,13 +39,13 @@ export type Renderer = { shell: Shell; render(path: string): Promise<Rendered> }
  */
 export async function startRenderer(win: Window & { happyDOM?: { setURL(url: string): void } }, config: RenderConfig, template: string, origin: string, base: string): Promise<Renderer> {
 	// the head holds only the site's <base> (built as an element: no HTML is parsed)
-	const baseTag = win.document.createElement('base');
+	const baseTag = element(win.document, 'base');
 	baseTag.setAttribute('href', base);
 	win.document.head.replaceChildren(baseTag);
-	const shell = await loadShell(config as Config, rpc(config, 'cms_shell', { p_site: config.site }, null));
+	const shell = await loadShell(config, rpc(config, 'cms_shell', { p_site: config.site }, null));
 	if (!shell.sites.length) throw new Error(`The CMS has no site "${config.site}"`);
-	const pages = createPages(config as Config, { max: 4096, scoped: scopedPage });
-	const cms = initCms(config as Config, shell, pages);
+	const pages = createPages(config, { max: 4096, scoped: scopedPage });
+	const cms = initCms(config, shell, pages);
 	const prefetcher = { observe: () => undefined, stop: () => undefined };
 
 	async function render(path: string): Promise<Rendered> {
@@ -83,10 +84,10 @@ export async function startRenderer(win: Window & { happyDOM?: { setURL(url: str
 		page = pages.peek(path) ?? page;
 
 		const spec = buildHead({ shell, lang, path, page, config: cms.config, href: router.href, baseURI: win.document.baseURI });
-		const scratch = new (win as unknown as typeof globalThis).DOMParser().parseFromString('<!doctype html><html><head></head><body></body></html>', 'text/html');
+		const scratch = new (win as typeof window).DOMParser().parseFromString('<!doctype html><html><head></head><body></body></html>', 'text/html');
 		applyHead(spec, scratch);
 		const favicon = faviconOf(siteFor(shell, lang)?.favicon);
-		if (favicon) scratch.head.append(Object.assign(scratch.createElement('link'), { rel: 'icon', href: favicon }));
+		if (favicon) scratch.head.append(element(scratch, 'link', { rel: 'icon', href: favicon }));
 		injectTheme(withoutVaultFonts(shell.theme_css), scratch);
 		const theme = scratch.getElementById('cms-theme')?.textContent ?? '';
 		scratch.getElementById('cms-theme')?.remove();

@@ -50,7 +50,7 @@ export type ImageWarmer = {
 	reset(): void;
 };
 
-export function imageWarmer({ load, idle, busy, slow, wait = (ms) => new Promise((r) => setTimeout(r, ms)), limits, concurrency = 2 }: Options): ImageWarmer {
+export function imageWarmer({ load, idle, busy, slow, wait = (ms) => new Promise((r) => window.setTimeout(r, ms)), limits, concurrency = 2 }: Options): ImageWarmer {
 	const queue: ImageJob[] = [];
 	const seen = new Set<string>();
 	let stopped = false;
@@ -157,7 +157,7 @@ export const estimateBytes = (row: { width?: number | null; height?: number | nu
 export function loadImage(url: string, win: Window): Promise<number | null> {
 	if (Array.from(win.document.querySelectorAll('img')).some((img) => img.complete && img.naturalWidth > 0 && img.currentSrc === url)) return Promise.resolve(null);
 	return new Promise((resolve, reject) => {
-		let img: HTMLImageElement | null = new (win as Window & typeof globalThis).Image();
+		let img: HTMLImageElement | null = new (win as typeof window).Image();
 		const done = (ok: boolean) => {
 			if (img) img.onload = img.onerror = null;
 			img = null;

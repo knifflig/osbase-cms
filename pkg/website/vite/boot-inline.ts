@@ -10,8 +10,12 @@ import { build, type Plugin } from 'vite';
 const ENTRY = fileURLToPath(new URL('../src/boot/inline.ts', import.meta.url));
 const MARK = '<!--cms:boot-->';
 
-/** The boot script's budget: bytes minified and gzipped (as served); it sits in every page's HTML. */
-export const BOOT_BUDGET = { minified: 2400, gzip: 1536 };
+/**
+ * The boot script's budget: bytes minified and gzipped (as served); it sits in every page's HTML. 2450
+ * minified since its requests and elements go through src/lib/http.ts and src/lib/dom.ts (2404 bytes,
+ * about 1300 gzipped, at the change).
+ */
+export const BOOT_BUDGET = { minified: 2450, gzip: 1536 };
 
 export async function compileBoot(): Promise<string> {
 	const output = await build({

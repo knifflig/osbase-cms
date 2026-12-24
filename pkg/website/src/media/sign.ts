@@ -18,6 +18,7 @@
 // SVGs are never copied (a copy would be a file of the site's origin): a published page signs them as
 // above, and its snapshot carries them as data: URLs (scripts/publish.mjs).
 import type { MediaRow } from '@/cms/schemas';
+import { http } from '@/lib/http';
 
 export type Signable = Pick<MediaRow, 'key' | 'download'> & { mime?: string | null; version?: string | null };
 
@@ -69,7 +70,7 @@ export type SignerOptions = {
 
 export type Signer = ReturnType<typeof createSigner>;
 
-export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetchFn = (...args) => fetch(...args), expiresIn = 6 * 3600, now = Date.now, copy = () => undefined }: SignerOptions) {
+export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetchFn = http, expiresIn = 6 * 3600, now = Date.now, copy = () => undefined }: SignerOptions) {
 	const base = supabaseUrl.replace(/\/+$/, '');
 	const signed = new Map<string, Signed>();
 	const queued = new Map<string, Signable>();

@@ -36,9 +36,9 @@ export default function AccountDialog({ onClose }: { onClose: () => void }) {
 						)}
 						<Button
 							variant="outline"
-							onClick={() =>
-								signOut().then(close, (error: unknown) => setFailed(error instanceof Error ? error.message : String(error)))
-							}
+							onClick={() => {
+								void signOut().then(close, (error: unknown) => setFailed(error instanceof Error ? error.message : String(error)));
+							}}
 						>
 							{t('signOut')}
 						</Button>

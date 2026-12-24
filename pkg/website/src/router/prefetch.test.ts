@@ -20,6 +20,23 @@ describe('prefetch', () => {
 		document.getElementById('a')?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
 		expect(prefetch.mock.calls).toEqual([['/en/journal'], ['/en/journal']]);
 	});
+	it('takes a prefetch that rejects on hover as a hint: no unhandled rejection', async () => {
+		window.history.replaceState(null, '', '/en');
+		document.body.innerHTML = '<a id="a" href="/en/journal"></a>';
+		// a plain function: a vi.fn would watch (and so handle) the promise it returns
+		const asked: string[] = [];
+		const prefetch = (path: string) => (asked.push(path), Promise.reject(new Error('offline')));
+		const p = startPrefetch(window, createRouter(window), { prefetch, viewport: false });
+		stop = p.stop;
+		const unhandled: unknown[] = [];
+		const note = (reason: unknown) => unhandled.push(reason);
+		process.on('unhandledRejection', note);
+		document.getElementById('a')?.dispatchEvent(new Event('pointerover', { bubbles: true }));
+		await new Promise((r) => setTimeout(r, 10));
+		process.off('unhandledRejection', note);
+		expect(asked).toEqual(['/en/journal']);
+		expect(unhandled).toEqual([]);
+	});
 	it('fetches links that come into the viewport, each once', async () => {
 		const observed: Element[] = [];
 		let callback: IntersectionObserverCallback = () => undefined;

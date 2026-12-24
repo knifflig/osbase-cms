@@ -2,7 +2,7 @@
 // The sign-in form (shadcn's Input and Button; the flow is supabase-js auth, src/auth/session.ts):
 // e-mail with a password or with a magic link, a password reset link, and one button per OAuth provider
 // the stack turned on. A new password after a reset link: NewPasswordForm.
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode, type SubmitEvent } from 'react';
 import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,7 +17,7 @@ const detailOf = (error: unknown) => (error instanceof Error ? error.message : S
 
 function useSubmit(run: () => Promise<void>) {
 	const [status, setStatus] = useState<Status>({ kind: 'idle' });
-	const submit = (event: FormEvent) => {
+	const submit = (event: SubmitEvent) => {
 		event.preventDefault();
 		setStatus({ kind: 'busy' });
 		run().then(
@@ -116,7 +116,9 @@ export function SignInForm() {
 				<div className="grid gap-2 border-t pt-4">
 					<p className="text-xs text-muted-foreground">{t('or')}</p>
 					{providers.map((provider) => (
-						<Button key={provider} variant="outline" onClick={() => signInWithProvider(provider).catch((error: unknown) => auth.set({ error: detailOf(error) }))}>
+						<Button key={provider} variant="outline" onClick={() => {
+							void signInWithProvider(provider).catch((error: unknown) => auth.set({ error: detailOf(error) }));
+						}}>
 							{t('provider', { provider: provider.charAt(0).toUpperCase() + provider.slice(1) })}
 						</Button>
 					))}

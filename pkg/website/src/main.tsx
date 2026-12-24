@@ -13,6 +13,7 @@ import { getBoot } from '@/boot/index';
 import { App } from '@/app/app';
 import { ErrorBoundary } from '@/app/error-boundary';
 import { guessLang, init } from '@/app/init';
+import { element as newElement } from '@/lib/dom';
 import './styles.css';
 
 // only loaded when boot fails
@@ -34,7 +35,7 @@ if (element) {
 		// laid out like the page (so measuring works) but invisible (the page's CSS for #cms-app,
 		// src/export/files.ts WAIT), in front of the snapshot, so that lookups by id and the first <main>
 		// find the app's own elements
-		target = Object.assign(document.createElement('div'), { id: 'cms-app' });
+		target = newElement(document, 'div', { id: 'cms-app' });
 		element.before(target);
 		element.setAttribute('data-router-ignore', '');
 	}

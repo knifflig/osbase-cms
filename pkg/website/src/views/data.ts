@@ -40,10 +40,12 @@ function track<T>(promise: Promise<T>): Promise<T> {
 	// block bodies: returning p itself would make the handler's promise adopt (and re-raise) its outcome
 	p.then(
 		(value) => {
-			Object.assign(p, { status: 'fulfilled', value });
+			p.status = 'fulfilled';
+			p.value = value;
 		},
 		(reason: unknown) => {
-			Object.assign(p, { status: 'rejected', reason });
+			p.status = 'rejected';
+			p.reason = reason;
 		},
 	);
 	return p;
@@ -51,7 +53,7 @@ function track<T>(promise: Promise<T>): Promise<T> {
 
 // one promise each for empty answers: use() needs the same promise on every render
 const NO_ENTRIES: Promise<ListEntry[]> = track(Promise.resolve([]));
-const NO_MEDIA: Promise<Map<string, MediaRow>> = track(Promise.resolve(new Map()));
+const NO_MEDIA: Promise<Map<string, MediaRow>> = track(Promise.resolve(new Map<string, MediaRow>()));
 export { NO_ENTRIES };
 
 /** This history entry (the router keeps a key in history.state): answers revalidate across navigations. */
@@ -158,7 +160,7 @@ export function entries(filter: EntryFilter): Promise<ListEntry[]> {
 	const where = Object.entries(filter)
 		.filter(([, v]) => v !== undefined)
 		.sort(([a], [b]) => a.localeCompare(b))
-		.map(([k, v]) => `${k}=${eq(v as string | number | null)}`)
+		.map(([k, v]) => `${k}=${eq(v)}`)
 		.join('&');
 	return cached(`entries?${where}`, () => read('cms_entries', entryRow, `select=${LIST_COLUMNS}&${where}&order=position`, withoutBody));
 }

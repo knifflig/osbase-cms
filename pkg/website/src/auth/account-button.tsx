@@ -28,12 +28,13 @@ let opener: HTMLElement | null = null;
 const listeners = new Set<() => void>();
 const dialog = {
 	get: () => asked,
-	set(open: boolean, from: HTMLElement | null = null) {
+	set: (open: boolean, from: HTMLElement | null = null) => {
 		asked = open;
 		if (open) opener = from;
 		for (const listener of listeners) listener();
 	},
-	subscribe(listener: () => void) {
+	// arrows, not methods: useSyncExternalStore calls them detached from `dialog`
+	subscribe: (listener: () => void) => {
 		listeners.add(listener);
 		return () => listeners.delete(listener);
 	},
@@ -93,7 +94,7 @@ export function AccountHost() {
 					const target = returnFocusTarget();
 					dialog.set(false);
 					// after the dialog has gone (its own return of focus finds no button when the sheet took it along)
-					if (target) requestAnimationFrame(() => target.focus());
+					if (target) window.requestAnimationFrame(() => target.focus());
 				}}
 			/>
 		</Suspense>
