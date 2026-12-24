@@ -1,15 +1,16 @@
 name: Prerelease web app
 
 # Every push to the branch webapp (a merge too) publishes a prerelease of the web app:
-#  - the version is package.json's; the run fails when webapp-<version> is released already (raise the
-#    version in package.json and CHANGELOG.md first);
+#  - the version is package.json's; when webapp-<version> is released already the run only notes that
+#    and skips everything else (raise the version in package.json and CHANGELOG.md for a new prerelease);
+#    any other problem fails the run;
 #  - the tag is webapp-<version>-pre.<n>, n the highest existing for that version plus 1
 #    (scripts/prerelease-tag.sh), made on the pushed commit by gh release create;
 #  - the assets are website-<version>.zip (scripts/website-zip.mjs: deterministic, dist/ and
 #    status/status.css) and website-<version>.zip.sha256, with an attestation of the zip; the notes are
 #    the version's section of CHANGELOG.md (scripts/release-notes.sh).
 # A published prerelease, not a draft: prerelease builds of the plugin download it. The plugin's
-# workflow promote-webapp.yml (on main) turns one into the release webapp-<version> with the same files.
+# workflow promote.yml (on main, target webapp) turns one into the release webapp-<version> with the same files.
 # Tags never start this workflow (only the branch filter is set), so the tags it makes start nothing.
 on:
     push:
@@ -37,40 +38,47 @@ jobs:
               run: |
                   version="$(jq -r .version package.json)"
                   if gh release view "webapp-$version" >/dev/null 2>&1; then
-                      echo "::error::webapp-$version is released already: raise the version in package.json and CHANGELOG.md"
-                      exit 1
+                      echo "::notice::webapp-$version is released already, so no prerelease: raise the version in package.json and CHANGELOG.md for one"
+                      echo "skip=true" >> "$GITHUB_OUTPUT"
+                      exit 0
                   fi
                   tag="$(bash scripts/prerelease-tag.sh "$version")"
                   # the notes first: a missing changelog section fails before anything is made
                   bash scripts/release-notes.sh "$version" > "$RUNNER_TEMP/notes.md"
+                  echo "skip=false" >> "$GITHUB_OUTPUT"
                   echo "version=$version" >> "$GITHUB_OUTPUT"
                   echo "tag=$tag" >> "$GITHUB_OUTPUT"
                   echo "::notice::Prerelease $tag of $GITHUB_SHA"
 
-            - uses: actions/setup-node@v6
+            - if: steps.version.outputs.skip != 'true'
+              uses: actions/setup-node@v6
               with:
                   node-version-file: .nvmrc
                   cache: 'npm'
 
-            - name: Build
+            - if: steps.version.outputs.skip != 'true'
+              name: Build
               run: |
                   npm ci
                   npm test
                   npm run build
 
-            - name: Zip
+            - if: steps.version.outputs.skip != 'true'
+              name: Zip
               env:
                   VERSION: ${{ steps.version.outputs.version }}
               run: |
                   node scripts/website-zip.mjs --out release --version "$VERSION"
                   (cd release && sha256sum -c "website-$VERSION.zip.sha256")
 
-            - name: Attest build provenance
+            - if: steps.version.outputs.skip != 'true'
+              name: Attest build provenance
               uses: actions/attest@v4
               with:
                   subject-path: release/website-${{ steps.version.outputs.version }}.zip
 
-            - name: Create prerelease
+            - if: steps.version.outputs.skip != 'true'
+              name: Create prerelease
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   VERSION: ${{ steps.version.outputs.version }}
