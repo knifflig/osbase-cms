@@ -97,7 +97,7 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - The setup SQL is in `supabase/versions/`: `cms.v4.sql` is 1.0.3, frozen by `SHA256SUMS`, and `cms.v5.sql` ships. `npm run test:db` updates each released version to the latest; new pgTAP suites cover dates, sharing and the website API.
 - `pkg/website/scripts/publish.mjs` publishes a site as static files: a snapshot page for every public address (for search engines, link previews and readers without JavaScript), copies of the images they show, `sitemap.xml`, the feeds, `robots.txt` and a `404.html`. A reader with JavaScript sees the current content, never a stale snapshot. The workflow **Website** publishes this project's documentation that way.
 - `docs/`, the old website, is removed.
-- `npm run lint:obsidian` lints the repository like the community directory's automated review: its source-code scan, with only the root's dependencies installed, and its CSS lint for Obsidian 1.11.4's Chromium. It reports no Errors and no warnings.
+- `npm run lint:obsidian` lints the repository like the community directory's automated review: its source-code scan, with only the root's dependencies installed, and its CSS lint for Obsidian 1.11.4's Chromium. It reports no Errors and no warnings. The website app gets the same scan with its types (`npm run lint:obsidian` in `pkg/website`), also with no warnings; the few rules that ask for Obsidian-only APIs the website can't use, or reject Tailwind's input syntax, are listed with their reasons in `pkg/website/scanner-exceptions.json`. Checks and `scripts/release-check.sh` fail on any warning.
 
 ## [1.0.3] - 2026-12-21
 
