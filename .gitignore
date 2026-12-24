@@ -1,0 +1,8 @@
+node_modules
+dist
+tsconfig.tsbuildinfo
+public/config.json
+dist-e2e
+dist-published
+test-results
+playwright-report
