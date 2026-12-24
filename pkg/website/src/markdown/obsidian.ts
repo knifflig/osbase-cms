@@ -118,7 +118,7 @@ export function remarkCmsObsidian({ links }: Options) {
 		visit(tree as Nodes, (node: Nodes, index: number | undefined, parent: Parent | undefined): VisitorResult => {
 			if (!parent || index === undefined) return;
 			const replace = (...nodes: RootContent[]): VisitorResult => {
-				parent.children.splice(index, 1, ...(nodes as typeof parent.children));
+				parent.children.splice(index, 1, ...nodes);
 				return [SKIP, index + nodes.length] as [typeof SKIP, number];
 			};
 			switch (node.type) {
@@ -178,7 +178,7 @@ function toCallout(node: Blockquote): Blockquote | null {
 		type: 'blockquote',
 		data: { hName: foldable ? 'details' : 'aside', hProperties: { className: ['callout'], dataCallout: type, open: fold === '+' || undefined } },
 		children: [
-			{ type: 'paragraph', data: { hName: foldable ? 'summary' : 'p', hProperties: { className: ['callout-title'] } }, children: title.length ? title : [text(type.charAt(0).toUpperCase() + type.slice(1))] } as Paragraph,
+			{ type: 'paragraph', data: { hName: foldable ? 'summary' : 'p', hProperties: { className: ['callout-title'] } }, children: title.length ? title : [text(type.charAt(0).toUpperCase() + type.slice(1))] } satisfies Paragraph,
 			...blocks,
 		] as Blockquote['children'],
 	};

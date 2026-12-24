@@ -5,7 +5,8 @@
 // on screen swaps without a flash, only when it changed), reloads the shell when a menu item changed, and
 // tells listings which bases changed (src/live/bus.ts). After a joined channel dropped, the page on
 // screen and the shell are fetched again as soon as it joins again, or when the window gets the focus.
-import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import type { RealtimeChannel } from '@supabase/supabase-js';
+import type { Supabase } from '@/auth/supabase';
 import { cmsPath } from '@/boot/start';
 import { borrowing } from '@/auth/borrowed';
 import { getSupabase, type Cms } from '@/cms/client';
@@ -28,7 +29,7 @@ export function applyBatch(cms: Cms, batch: Batch): void {
 	else if (batch.bases.length) emitListingChange(batch.bases);
 }
 
-export function connect(cms: Cms, win: Window = window, supabaseOf: () => Promise<SupabaseClient> = getSupabase): () => void {
+export function connect(cms: Cms, win: Window = window, supabaseOf: () => Promise<Supabase> = getSupabase): () => void {
 	const { site } = cms.config;
 	const queue = createChangeQueue((batch) => applyBatch(cms, batch));
 	let stopped = false;
@@ -39,7 +40,7 @@ export function connect(cms: Cms, win: Window = window, supabaseOf: () => Promis
 	const dropped = new Set<string>();
 	let editor: RealtimeChannel | null = null;
 	let pub: RealtimeChannel | null = null;
-	let client: SupabaseClient | null = null;
+	let client: Supabase | null = null;
 
 	const reload = () => {
 		cms.pages.invalidate([cmsPath(win.location, win.document.baseURI, cms.config.router === 'hash')]);
@@ -64,7 +65,7 @@ export function connect(cms: Cms, win: Window = window, supabaseOf: () => Promis
 			missed = true;
 		}
 	};
-	const join = (supabase: SupabaseClient, topic: string) =>
+	const join = (supabase: Supabase, topic: string) =>
 		supabase
 			.channel(topic, { config: { private: true } })
 			.on('broadcast', { event: topics.event }, ({ payload }) => {

@@ -145,7 +145,7 @@ export function createRouter(win: Window, mode: Mode = 'history') {
 		navigate,
 		/** The current location (the same object until it changes: for useSyncExternalStore). */
 		location: (): Location => current,
-		subscribe(listener: () => void): () => void {
+		subscribe: (listener: () => void): (() => void) => {
 			listeners.add(listener);
 			return () => listeners.delete(listener);
 		},

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Supabase } from '@/auth/supabase';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { initCms } from '@/cms/client';
 import { createPages } from '@/cms/pages';
@@ -37,7 +37,7 @@ function fakeSupabase() {
 			},
 		},
 	};
-	return { client: client as unknown as SupabaseClient, channels, signIn: (s: unknown) => authListener?.('SIGNED_IN', s), removeChannel: client.removeChannel };
+	return { client: client as unknown as Supabase, channels, signIn: (s: unknown) => authListener?.('SIGNED_IN', s), removeChannel: client.removeChannel };
 }
 
 function setup() {

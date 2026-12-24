@@ -3,14 +3,15 @@
 // of reader reloads every cached page, every other CMS read (src/views/data.ts) and the shell, and forgets
 // the signed media URLs, so members-only pages, drafts, menus and files follow; the CMS requests carry the stored token from then on (src/cms/rest.ts readerToken).
 // Uses supabase-js's own auth (auth-js) for every step; own code only wires its events to the app.
-import type { AuthChangeEvent, Session, SupabaseClient } from '@supabase/supabase-js';
+import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
+import type { Supabase } from './supabase';
 import { cms, getSupabase } from '@/cms/client';
 import { clearSignedMedia } from '@/media/signer';
 import { clearQueries } from '@/views/data';
 import { auth, type Reader } from './state';
 import { arm, pendingAuthReturn } from './storage';
 
-let wired: Promise<SupabaseClient> | undefined;
+let wired: Promise<Supabase> | undefined;
 
 const readerOf = (session: Session | null): Reader | null => (session ? { email: session.user.email ?? null } : null);
 
@@ -30,7 +31,7 @@ export function onAuthChange(event: AuthChangeEvent, session: Session | null): v
 }
 
 /** supabase-js with its auth events wired to the app (once). */
-export function connectAuth(): Promise<SupabaseClient> {
+export function connectAuth(): Promise<Supabase> {
 	wired ??= getSupabase().then(async (supabase) => {
 		// the callback must not await supabase calls (auth-js holds its lock while it runs)
 		supabase.auth.onAuthStateChange((event, session) => {
@@ -48,7 +49,7 @@ export function connectAuth(): Promise<SupabaseClient> {
  * link, which opens the new-password form); an error (an expired link, a refused OAuth sign-in, a failed
  * exchange) is shown in the sign-in form.
  */
-export async function completeSignIn(supabase: SupabaseClient, answer: URLSearchParams | null): Promise<void> {
+export async function completeSignIn(supabase: Supabase, answer: URLSearchParams | null): Promise<void> {
 	const failed = answer?.get('error_description') ?? answer?.get('error');
 	if (failed) {
 		auth.set({ error: failed });
@@ -64,7 +65,7 @@ export async function completeSignIn(supabase: SupabaseClient, answer: URLSearch
 /** The address a sign-in link or OAuth leads back to: this very address, the hash route included. */
 const here = () => window.location.href;
 
-async function client(): Promise<SupabaseClient['auth']> {
+async function client(): Promise<Supabase['auth']> {
 	arm();
 	auth.set({ error: null });
 	return (await connectAuth()).auth;

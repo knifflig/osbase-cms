@@ -37,5 +37,5 @@ export function parse(body: string, links: readonly LinkRow[], labels: MarkdownL
 		.use(html ?? [])
 		.use(rehypeSlug);
 	const markdown = stripComments(body);
-	return processor.runSync(processor.parse(markdown), markdown) as Hast;
+	return processor.runSync(processor.parse(markdown), markdown);
 }

@@ -1,6 +1,6 @@
 // The app's one CMS client: the config, the shell and the page cache, set up once at boot. Views, auth
 // and live updates reach it through cms() and getSupabase() instead of passing it down.
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Supabase } from '@/auth/supabase';
 import type { Config } from '@/boot/config';
 import type { Shell } from './contract';
 import { createPages, type Pages } from './pages';
@@ -10,14 +10,14 @@ export type Cms = {
 	config: Config;
 	pages: Pages;
 	/** the shell now (menus, languages, theme) */
-	shell(): Shell;
+	shell: () => Shell;
 	/** fetches the shell again (live updates: a menu or a setting changed); subscribers re-render */
 	reloadShell(): Promise<Shell>;
-	subscribeShell(listener: () => void): () => void;
+	subscribeShell: (listener: () => void) => () => void;
 };
 
 let current: Cms | undefined;
-let supabase: Promise<SupabaseClient> | undefined;
+let supabase: Promise<Supabase> | undefined;
 
 export function initCms(config: Config, shell: Shell, pages: Pages = createPages(config)): Cms {
 	let value = shell;
@@ -34,7 +34,7 @@ export function initCms(config: Config, shell: Shell, pages: Pages = createPages
 			}
 			return value;
 		},
-		subscribeShell(listener) {
+		subscribeShell: (listener) => {
 			listeners.add(listener);
 			return () => listeners.delete(listener);
 		},
@@ -53,7 +53,7 @@ export function cms(): Cms {
  * media signing. A dynamic import, so it is its own chunk and never in the first page's JavaScript;
  * created once. It stores a session only after someone signs in (src/auth/storage.ts).
  */
-export function getSupabase(): Promise<SupabaseClient> {
+export function getSupabase(): Promise<Supabase> {
 	const { config } = cms();
 	// its own chunk with supabase-js: the session key the boot script reads, a storage that writes nothing
 	// before someone signs in (src/auth/supabase.ts)

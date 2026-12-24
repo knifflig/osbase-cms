@@ -190,7 +190,7 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 	return {
 		request,
 		/** The URL of a file: a string, null when it cannot be loaded, undefined while it is being signed. */
-		get(key: string): string | null | undefined {
+		get: (key: string): string | null | undefined => {
 			// an expired URL stays until its new one arrives; a file read again after expiring or after
 			// clear() is asked for here (request() skips files already on their way)
 			const s = signed.get(key);
@@ -211,7 +211,7 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 			return undefined;
 		},
 		/** The published copy of a file (see `copy`), for a render before request() has run. */
-		copyOf(row: Signable | undefined | null): string | undefined {
+		copyOf: (row: Signable | undefined | null): string | undefined => {
 			return row ? copy(row) : undefined;
 		},
 		/** Whether no file is waiting to be signed or read (a published page waits for this before it shows). */
@@ -232,7 +232,7 @@ export function createSigner({ supabaseUrl, key, token = () => null, fetch: fetc
 			clearListeners.add(listener);
 			return () => clearListeners.delete(listener);
 		},
-		subscribe(listener: () => void): () => void {
+		subscribe: (listener: () => void): (() => void) => {
 			listeners.add(listener);
 			return () => listeners.delete(listener);
 		},

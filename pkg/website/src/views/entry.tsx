@@ -498,7 +498,7 @@ function Properties({ data }: { data: EntryRow['data'] }) {
 	if (!rows.length) return null;
 	// a CMS property name, so not a known message key: looked up, else shown by name
 	const label = (key: string) => {
-		const id = `property.${key}` as Parameters<typeof t>[0];
+		const id = `property.${key}`;
 		return t.has(id) ? t(id) : sentenceCase(key);
 	};
 	return (

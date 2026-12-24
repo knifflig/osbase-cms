@@ -26,7 +26,7 @@ export async function resolveScoped(path: string, resolve: (path: string) => Pro
 	if (page.kind !== 'entry' || page.entry.area !== 'collection') return null;
 	const translations = scopedTranslations(page.entry.translations, match.base, { lang: match.lang, path }, rows, prefixOf);
 	const scope: Scope = { base: match.base, overview: match.overview, path, target: match.target, translations };
-	return { ...page, scope } as Resolved;
+	return { ...page, scope };
 }
 
 /** The posts of a content base in the category `target`, newest first (the list of a base-scoped page). */

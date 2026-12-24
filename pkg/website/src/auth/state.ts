@@ -28,7 +28,7 @@ export function storedReader(supabaseUrl: string, storage: () => Pick<Storage, '
 
 export const auth = {
 	/** The state now; `init` reads the stored session the first time. */
-	get(init: () => Reader | null): State {
+	get: (init: () => Reader | null): State => {
 		state ??= { reader: init(), recovery: false, error: null };
 		return state;
 	},
@@ -36,7 +36,7 @@ export const auth = {
 		state = { reader: null, recovery: false, error: null, ...state, ...next };
 		for (const listener of listeners) listener();
 	},
-	subscribe(listener: () => void): () => void {
+	subscribe: (listener: () => void): (() => void) => {
 		listeners.add(listener);
 		return () => listeners.delete(listener);
 	},

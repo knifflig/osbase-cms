@@ -168,7 +168,7 @@ export function createPages(
 			}
 			return this.load(path);
 		},
-		subscribe(listener: (path: string) => void): () => void {
+		subscribe: (listener: (path: string) => void): (() => void) => {
 			listeners.add(listener);
 			return () => listeners.delete(listener);
 		},

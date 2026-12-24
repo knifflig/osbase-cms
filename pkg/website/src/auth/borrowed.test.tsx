@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Supabase } from '@/auth/supabase';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -132,7 +133,8 @@ describe('the lent sign-in', () => {
 		vi.stubGlobal('fetch', fetch);
 		await select(config, 'cms_entries', 'select=*');
 		expect(bearer(calls.at(-1))).toBe(`Bearer ${config.key}`);
-		const supabase = createSupabase(config);
+		// untyped (the site's Database types no view): a view is read only to see which token supabase-js sends
+		const supabase: SupabaseClient = createSupabase(config);
 		await supabase.from('cms_entries').select('*');
 		expect(bearer(calls.at(-1))).toBe(`Bearer ${config.key}`);
 		const fresh = jwt(now + 300);
@@ -146,7 +148,8 @@ describe('the lent sign-in', () => {
 		lendToken('lent-1');
 		const { fetch, calls } = cmsFetch();
 		vi.stubGlobal('fetch', fetch);
-		const supabase = createSupabase(config);
+		// untyped (the site's Database types no view): a view is read only to see which token supabase-js sends
+		const supabase: SupabaseClient = createSupabase(config);
 		expect(() => supabase.auth.getSession()).toThrow(/accessToken option/);
 		await supabase.from('cms_entries').select('*');
 		expect(bearer(calls.at(-1))).toBe('Bearer lent-1');
@@ -169,7 +172,7 @@ describe('the lent sign-in', () => {
 			get auth(): never {
 				throw new Error('no auth client with the accessToken option');
 			},
-		} as unknown as SupabaseClient;
+		} as unknown as Supabase;
 		const cms = initCms(config, crumbShell());
 		stops.push(connect(cms, window, async () => client));
 		await vi.waitFor(() => expect(joined).toEqual([topics.public('crumb'), topics.editor('crumb')]));
