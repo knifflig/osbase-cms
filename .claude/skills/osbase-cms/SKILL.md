@@ -128,7 +128,7 @@ ordering: `references/cms-syntax.md`.
 - `references/checks.md`: **Check this note**, **Check all content**, and every issue code with its
   cause and fix. Read when something does not publish or a check reports a problem.
 - `references/website.md`: the `cms_*` views, their columns, the API version, visibility, images
-  through Storage, queries a website runs, the website app in `pkg/website/` and how **Show on website** shows it
+  through Storage, queries a website runs, the website app (branch `webapp`, pinned in `pkg/webapp/`) and how **Show on website** shows it
   in Obsidian. Read for anything about reading the content from a website.
 - `references/user-guide.md`: where the docs live (`vault/pages`: the landing page, `pages/Start/`
   for the tutorials and `pages/Docs/<Part>/` for How-to, Reference, Explanation and Architecture), how

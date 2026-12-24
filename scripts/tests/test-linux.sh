@@ -19,7 +19,7 @@ curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-$ar
 mkdir /work && cd /src
 apt-get install -y -q --no-install-recommends git > /dev/null
 tar -cf - --exclude ./node_modules --exclude ./.obsidian-cache --exclude ./.obsidian-userdata --exclude ./vault --exclude ./mockups \
-  --exclude ./pkg/website/node_modules --exclude ./pkg/website/dist \
+  --exclude ./webapp \
   --exclude ./.setup-state --exclude ./.env --exclude ./.env.local --exclude ./main.js . | tar -xf - --no-same-owner -C /work
 cd /work
 

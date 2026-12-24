@@ -11,13 +11,19 @@ A patch for the release itself. Nothing changes in the plugin's settings or in t
 
 ### Fixed
 
-- The released `main.js` can be rebuilt from source byte for byte. Obsidian's release check builds it with `npm ci && npm run build` and found a different file for 1.1.0, because the build wrote in the website's checksum from CI, the folder it was built in and the commit. It now takes the checksum from a committed file and nothing else.
-- The plugin's release carries only the three files Obsidian downloads: `main.js`, `manifest.json` and `styles.css`. The website moved to a release of its own, `website-<version>`, where the plugin downloads it from. A custom app made for 1.1.0, with the website on its release `<version>`, keeps working.
+- The released `main.js` can be rebuilt from source byte for byte. Obsidian's release check builds it with `npm ci && npm run build` and found a different file for 1.1.0, because the build wrote in the website's checksum from CI, the folder it was built in and the commit. It now depends on committed files only.
+- The plugin's release carries only the three files Obsidian downloads: `main.js`, `manifest.json` and `styles.css`.
+
+### Changed
+
+- The website has its own releases and version numbers, `webapp-<version>`. The plugin downloads the one it was built with, `website-<version>.zip` of that release, and checks it against the checksum in `main.js`. To put your website online, download the zip from the latest `webapp-<version>` release.
+- The website's footer shows the plugin's version next to its own.
+- A custom app keeps the contract of 1.1.0: `website-<version>.zip` on its repository's release of your plugin version.
 
 ### For developers
 
-- Merging a new version of the changelog into `main` makes its tag and both draft releases, `<version>` and `website-<version>`. Publish both, the website one first or together.
-- `npm run build` is the release build and gives the same `main.js` in any folder. `npm run build:dev` is the development build, which serves the website from `pkg/website/dist` and shows the commit. After a change in `pkg/website/` or a version bump, `npm run website:hash` updates the committed `pkg/website/website.sha256`.
+- The web app moved from `pkg/website/` to the orphan branch `webapp`, with its own version, changelog and checks. A checkout's `./webapp` is a worktree of it (made by `scripts/setup.sh`), and `npm run build:dev` serves its `webapp/dist`. `main` pins one web app release in `pkg/webapp/` with `npm run webapp:pin <version>`.
+- Every push to `main` publishes a plugin prerelease `<version>-pre.<n>` for BRAT, every push to `webapp` a web app prerelease `webapp-<version>-pre.<n>`. The workflows **Promote plugin** and **Promote web app** turn a prerelease into the release. A released plugin uses only released web apps.
 
 ## [1.1.0] - 2026-12-24
 

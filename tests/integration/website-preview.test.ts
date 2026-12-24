@@ -13,7 +13,7 @@ import { getJumpStatus, jumpAccessToken, readNotePaths } from '../../src/adapter
 import { buildStore, capacitorStore, diskStore, probeIsolation, type ProbeHost, readVaultFolder, toBase64, vaultStore } from '../../src/adapters/website-host';
 import { startWebsiteServer, type WebsiteServer } from '../../src/adapters/website-server';
 import { DEFAULT_RELEASE_REPO, DEFAULT_SETTINGS } from '../../src/core/settings/defaults';
-import { zipUrl } from '../../src/core/website/release';
+import { webappZip, zipUrl } from '../../src/core/website/release';
 import { fromBase64url } from '../../src/core/website/url';
 import { prepareBuild } from '../../src/features/website/build';
 import { WebsitePreview } from '../../src/features/website/preview';
@@ -107,7 +107,7 @@ async function openNote(app: MockApp, file: TFile): Promise<WorkspaceLeaf> {
 function fakeServer(plugin: OsbaseCmsPlugin): { started: string[]; config: () => unknown } {
 	const started: string[] = [];
 	let source: () => unknown = () => null;
-	plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, async (root, ports, config) => {
+	plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() }, async (root, ports, config) => {
 		started.push(root);
 		source = config;
 		return { port: ports[0]!, root, close: async () => undefined };
@@ -172,7 +172,7 @@ describe('the configuration comes from SupaBase Jump', () => {
 		const j = jump();
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
 		expect(getJumpStatus(app as never).anonKey).toBe('sb_publishable_k');
-		expect(await plugin.website.config()).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash', accessToken: 'tok-1' });
+		expect(await plugin.website.config()).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash', pluginVersion: MANIFEST.version, accessToken: 'tok-1' });
 		expect(await jumpAccessToken(app as never)).toEqual({ accessToken: 'tok-1', expiresAt: 2_000_000_000 });
 		await plugin.website.stop();
 	});
@@ -214,7 +214,7 @@ describe('the configuration comes from SupaBase Jump', () => {
 		const stop = plugin.website.onConfig((c) => got.push(c.accessToken));
 		await plugin.website.source();
 		await plugin.website.config();
-		expect(server.config()).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash' });
+		expect(server.config()).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash', pluginVersion: MANIFEST.version });
 		// unchanged at the first try: nothing sent
 		const asked = j.state.sessionCalls;
 		await vi.advanceTimersByTimeAsync(540_000);
@@ -245,7 +245,7 @@ describe('the site key is the one the vault is registered under', () => {
 	test('a vault registered as dev: the configuration and cms_note_paths use dev; asked once per vault id', async ({ app, plugin }) => {
 		const j = jump({ site: 'dev' });
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() });
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() });
 		expect((await plugin.website.config()).site).toBe('dev');
 		expect(await plugin.website.addressOf('content/posts/pretzels.md')).toBe('/en/posts/pretzels');
 		expect(j.state.rpcCalls).toBe(1);
@@ -262,7 +262,7 @@ describe('the site key is the one the vault is registered under', () => {
 	test('lookups at the same time share one request', async ({ app, plugin }) => {
 		const j = jump({ site: 'dev' });
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() });
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() });
 		expect(await Promise.all([plugin.website.siteKeys.key('Crumb & Co'), plugin.website.siteKeys.key('Crumb & Co')])).toEqual(['dev', 'dev']);
 		expect(j.state.siteKeyCalls).toBe(1);
 		// fresh: asked again
@@ -277,7 +277,7 @@ describe('the site key is the one the vault is registered under', () => {
 		plugin.logs.apply(plugin.settings.logging);
 		const j = jump({ siteKey: { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.cms_site_key' } } });
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() });
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() });
 		expect((await plugin.website.config()).site).toBe('crumb-co');
 		expect(await plugin.website.addressOf('pages/home.md')).toBe('/en/');
 		expect(j.state.siteKeyCalls).toBe(2);
@@ -302,7 +302,7 @@ describe('the site key is the one the vault is registered under', () => {
 	test('a failed fresh lookup keeps the key found for the same vault id', async ({ app, plugin }) => {
 		const j = jump({ site: 'dev' });
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() });
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() });
 		expect(await plugin.website.siteKeys.key('Crumb & Co')).toBe('dev');
 		// one timeout of cms_site_key
 		j.state.siteKey = { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
@@ -321,7 +321,7 @@ describe('the site key is the one the vault is registered under', () => {
 	test('not registered (null to the signed-in owner): no key at all, the key from the vault id is never used', async ({ app, plugin }) => {
 		const j = jump({ siteKey: { data: null, error: null } });
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() });
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() });
 		expect(await plugin.website.siteKeys.lookup('Crumb & Co')).toEqual({ state: 'unregistered' });
 		await expect(plugin.website.config()).rejects.toMatchObject({ code: 'website-unregistered' });
 		expect(await plugin.website.addressOf('pages/home.md')).toBeNull();
@@ -390,7 +390,7 @@ describe('note ↔ address', () => {
 		const j = jump();
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
 		let clock = 1_000_000;
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, undefined, undefined, () => clock);
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() }, undefined, undefined, () => clock);
 		expect(await plugin.website.addressOf('content/posts/pretzels.md')).toBe('/en/posts/pretzels');
 		expect(await plugin.website.noteAt('/en/posts/bread/')).toBe('content/posts/bread.md');
 		expect(j.state.rpcCalls).toBe(1);
@@ -409,7 +409,7 @@ describe('note ↔ address', () => {
 		const j = jump();
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
 		let clock = 0;
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, undefined, undefined, () => clock);
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() }, undefined, undefined, () => clock);
 		expect(await plugin.website.addressOf('pages/home.md')).toBe('/en/');
 		j.state.rpcError = { message: 'permission denied' };
 		clock += 60_000;
@@ -420,7 +420,7 @@ describe('note ↔ address', () => {
 		app.enablePlugin('supabase-jump', '1.2.5', { ...j.instance, connection: { client: { ...j.instance.connection.client, rpc: () => Promise.reject(new Error('offline')) } } });
 		await expect(readNotePaths(app as never, 'crumb-co')).rejects.toMatchObject({ code: 'website-lookup' });
 		app.enablePlugin('supabase-jump', '1.2.5', jump({ signedIn: false }).instance);
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() });
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() });
 		expect(await plugin.website.addressOf('content/posts/pretzels.md')).toBeNull();
 		app.plugins.plugins['supabase-jump'] = undefined;
 		expect(await plugin.website.addressOf('content/posts/pretzels.md')).toBeNull();
@@ -479,8 +479,8 @@ describe('the build on a phone or tablet', () => {
 		mobile();
 		const cap = fakeCapacitor();
 		const bytes = zip();
-		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bytes });
-		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '' }, undefined, undefined, undefined, probeOk);
+		responses.set(zipUrl(DEFAULT_RELEASE_REPO, webappZip(VERSION)), { status: 200, body: bytes });
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: await sha(bytes), devDist: '' }, undefined, undefined, undefined, probeOk);
 		expect(buildStore(app as never, MANIFEST.dir).where).toBe('cache');
 		// an old version in the cache is removed
 		fs.mkdirSync(path.join(cap.root, 'osbase-cms/website/knifflig__osbase-cms/0.9.0'), { recursive: true });
@@ -506,8 +506,8 @@ describe('the build on a phone or tablet', () => {
 		const cap = fakeCapacitor();
 		const a = app.vault.adapter;
 		const dev = `${MANIFEST.dir}/website-dev`;
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '/home/dev/app/dist' }, undefined, undefined, undefined, probeOk);
-		// not synced yet: the release of its version (here: not reachable), never a build command
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: 'a'.repeat(64), devDist: '/home/dev/app/dist' }, undefined, undefined, undefined, probeOk);
+		// not synced yet: the pinned web app (here: not reachable), never a build command
 		const missing = await plugin.website.source().catch((e: unknown) => e);
 		expect(missing).toMatchObject({ code: 'website-download' });
 		expect(requested.length).toBeGreaterThan(0);
@@ -556,8 +556,8 @@ describe('the build on a phone or tablet', () => {
 		const read = vi.spyOn(a, 'readBinary');
 		const exists = vi.spyOn(a, 'exists');
 		const bytes = zip();
-		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bytes });
-		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '' }, undefined, undefined, undefined, probeOk);
+		responses.set(zipUrl(DEFAULT_RELEASE_REPO, webappZip(VERSION)), { status: 200, body: bytes });
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: await sha(bytes), devDist: '' }, undefined, undefined, undefined, probeOk);
 		expect(await blobText((await plugin.website.source())!.base)).toContain('<title>Zipped</title>');
 		expect(read).not.toHaveBeenCalled();
 		expect(exists.mock.calls.some(([p]) => p.includes('website-dev'))).toBe(false);
@@ -567,8 +567,8 @@ describe('the build on a phone or tablet', () => {
 		mobile();
 		const cap = fakeCapacitor({ failWrite: true });
 		const bytes = zip();
-		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bytes });
-		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '' }, undefined, undefined, undefined, probeOk);
+		responses.set(zipUrl(DEFAULT_RELEASE_REPO, webappZip(VERSION)), { status: 200, body: bytes });
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: await sha(bytes), devDist: '' }, undefined, undefined, undefined, probeOk);
 		const err = await plugin.website.source().catch((e: unknown) => e);
 		expect(err).toMatchObject({ code: 'website-unpack' });
 		expect((err as { cause: unknown }).cause).toMatchObject({ code: 'website-host', context: { where: 'cache' } });
@@ -584,8 +584,8 @@ describe('the build on a phone or tablet', () => {
 		(globalThis as { Capacitor?: unknown }).Capacitor = { Plugins: {} };
 		expect(capacitorStore()).toBeNull();
 		const bytes = zip();
-		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bytes });
-		plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '' }, undefined, undefined, undefined, probeOk);
+		responses.set(zipUrl(DEFAULT_RELEASE_REPO, webappZip(VERSION)), { status: 200, body: bytes });
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: await sha(bytes), devDist: '' }, undefined, undefined, undefined, probeOk);
 		const dir = `${MANIFEST.dir}/website/knifflig__osbase-cms`;
 		await app.vault.adapter.mkdir(`${dir}/0.9.0`);
 		await app.vault.adapter.write(`${dir}/0.9.0/index.html`, 'old');
@@ -612,7 +612,7 @@ describe('the build on a phone or tablet', () => {
 	test('a development build on desktop is never pruned nor marked', async () => {
 		const dir = dist();
 		const store = { ...diskStore(), prune: vi.fn(async () => []), markUsed: vi.fn(async () => undefined) };
-		expect(await prepareBuild({ store, version: '1', repo: DEFAULT_RELEASE_REPO, info: { sha256: '', devDist: dir } })).toBe(dir);
+		expect(await prepareBuild({ store, version: '1', repo: DEFAULT_RELEASE_REPO, info: { webapp: MANIFEST.version, sha256: '', devDist: dir } })).toBe(dir);
 		expect(store.prune).not.toHaveBeenCalled();
 		expect(store.markUsed).not.toHaveBeenCalled();
 	});
@@ -632,9 +632,9 @@ describe('the build on a phone or tablet', () => {
 		const served = await startWebsiteServer(path.join(cache, '0.9.9'), [47999, 47998, 47997]);
 		try {
 			const bytes = zip();
-			responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION), { status: 200, body: bytes });
+			responses.set(zipUrl(DEFAULT_RELEASE_REPO, webappZip(VERSION)), { status: 200, body: bytes });
 			const store = { ...diskStore(), folder: (_repo: string, version: string) => path.join(cache, version) };
-			plugin.website = new WebsitePreview(plugin, { sha256: await sha(bytes), devDist: '' }, undefined, () => store);
+			plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: await sha(bytes), devDist: '' }, undefined, () => store);
 			const dir = await plugin.website.prepare();
 			expect(fs.readdirSync(cache).sort()).toEqual(['0.9.5', '0.9.9', VERSION].sort());
 			const first = Number(fs.readFileSync(path.join(dir, '.last-used'), 'utf8'));
@@ -644,7 +644,7 @@ describe('the build on a phone or tablet', () => {
 			await plugin.website.prepare();
 			expect(Number(fs.readFileSync(path.join(dir, '.last-used'), 'utf8'))).toBeGreaterThan(1);
 			// a use that can't be noted is no failure
-			await expect(prepareBuild({ store: { ...store, markUsed: async () => Promise.reject(new Error('read-only')) }, version: VERSION, repo: DEFAULT_RELEASE_REPO, info: { sha256: await sha(bytes), devDist: '' } })).resolves.toBe(dir);
+			await expect(prepareBuild({ store: { ...store, markUsed: async () => Promise.reject(new Error('read-only')) }, version: VERSION, repo: DEFAULT_RELEASE_REPO, info: { webapp: MANIFEST.version, sha256: await sha(bytes), devDist: '' } })).resolves.toBe(dir);
 		} finally {
 			await served.close();
 		}
@@ -654,7 +654,7 @@ describe('the build on a phone or tablet', () => {
 		app.enablePlugin('supabase-jump', '1.2.5', jump().instance);
 		mobile();
 		const stamp = JSON.stringify({ version: MANIFEST.version, sha256: '', repo: DEFAULT_RELEASE_REPO });
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '' }, undefined, () => ({ ...vaultStore(app as never, MANIFEST.dir), folder: () => 'b', readText: async (f: string) => (f.endsWith('.release.json') ? stamp : null), hasIndex: async () => true, markUsed: async () => undefined }));
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: '' }, undefined, () => ({ ...vaultStore(app as never, MANIFEST.dir), folder: () => 'b', readText: async (f: string) => (f.endsWith('.release.json') ? stamp : null), hasIndex: async () => true, markUsed: async () => undefined }));
 		const err = await plugin.website.source().catch((e: unknown) => e);
 		expect(err).toMatchObject({ code: 'website-host', context: { op: 'read the page', where: 'vault' } });
 		expect((err as { userMessage: string }).userMessage).toContain('Could not prepare the website on this device');
@@ -708,7 +708,7 @@ describe('Show on website', () => {
 		const first = parse(frame.src);
 		expect(first.base).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
 		expect(first.address).toBe('/en/posts/pretzels');
-		expect(first.config).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash', accessToken: 'tok-1' });
+		expect(first.config).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash', pluginVersion: MANIFEST.version, accessToken: 'tok-1' });
 		expect(view!.getDisplayText()).toBe('pretzels');
 		expect(view!.getState()).toEqual({ file: 'content/posts/pretzels.md', address: '/en/posts/pretzels', beside: true });
 
@@ -787,7 +787,7 @@ describe('Show on website', () => {
 		const { files } = await ready(app, plugin);
 		mobile();
 		(globalThis as { Capacitor?: unknown }).Capacitor = undefined;
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '' }, undefined, () => ({ ...vaultStore(app as never, MANIFEST.dir), folder: () => 'b', readText: async (f: string) => (f.endsWith('.release.json') ? JSON.stringify({ version: MANIFEST.version, sha256: '', repo: DEFAULT_RELEASE_REPO }) : '<head><title>W</title></head>'), hasIndex: async () => true, folderUrl: async () => 'app://b/' }), undefined, probeOk);
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: '' }, undefined, () => ({ ...vaultStore(app as never, MANIFEST.dir), folder: () => 'b', readText: async (f: string) => (f.endsWith('.release.json') ? JSON.stringify({ version: MANIFEST.version, sha256: '', repo: DEFAULT_RELEASE_REPO }) : '<head><title>W</title></head>'), hasIndex: async () => true, folderUrl: async () => 'app://b/' }), undefined, probeOk);
 		const p = plugin as unknown as { commands: Map<string, { checkCallback?: (c: boolean) => boolean }> };
 		expect(p.commands.get('show-website-beside')!.checkCallback!(true)).toBe(false);
 		const note = await openNote(app, files.pretzels);
@@ -898,7 +898,7 @@ describe('Show on website', () => {
 	test('the real server answers /config.json without the token', async ({ app, plugin }) => {
 		app.enablePlugin('supabase-jump', '1.2.5', jump().instance);
 		const servers: WebsiteServer[] = [];
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, async (root, ports, config) => {
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() }, async (root, ports, config) => {
 			const s = await startWebsiteServer(root, ports, config);
 			servers.push(s);
 			return s;
@@ -906,7 +906,7 @@ describe('Show on website', () => {
 		const source = (await plugin.website.source())!;
 		await plugin.website.config();
 		const body = (await (await fetch(`${source.base}config.json`)).json()) as Record<string, unknown>;
-		expect(body).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash' });
+		expect(body).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash', pluginVersion: MANIFEST.version });
 		expect(plugin.settings.website.port).toBe(servers[0]!.port);
 		await plugin.website.stop();
 	});
@@ -1148,7 +1148,7 @@ describe('the preview beside stays a preview', () => {
 		const { files } = await ready(app, plugin);
 		mobile();
 		(globalThis as { Capacitor?: unknown }).Capacitor = undefined;
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '' }, undefined, () => ({ ...vaultStore(app as never, MANIFEST.dir), folder: () => 'b', readText: async (f: string) => (f.endsWith('.release.json') ? JSON.stringify({ version: MANIFEST.version, sha256: '', repo: DEFAULT_RELEASE_REPO }) : '<head><title>W</title></head>'), hasIndex: async () => true, folderUrl: async () => 'app://b/' }), undefined, probeOk);
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: '' }, undefined, () => ({ ...vaultStore(app as never, MANIFEST.dir), folder: () => 'b', readText: async (f: string) => (f.endsWith('.release.json') ? JSON.stringify({ version: MANIFEST.version, sha256: '', repo: DEFAULT_RELEASE_REPO }) : '<head><title>W</title></head>'), hasIndex: async () => true, folderUrl: async () => 'app://b/' }), undefined, probeOk);
 		const note = await openNote(app, files.pretzels);
 		await run('show-on-website');
 		const view = note.view as unknown as WebsiteView;
@@ -1214,7 +1214,7 @@ describe('the edges of the places and the server', () => {
 		const a = dist();
 		const b = path.join(tmp, 'b');
 		fs.cpSync(a, b, { recursive: true });
-		const info = { sha256: '', devDist: a };
+		const info = { webapp: MANIFEST.version, sha256: '', devDist: a };
 		plugin.website = new WebsitePreview(plugin, info, start);
 		await plugin.website.source();
 		info.devDist = b;
@@ -1226,7 +1226,7 @@ describe('the edges of the places and the server', () => {
 		expect(closed).toEqual([a, b]);
 		expect(await plugin.website.source()).toBeNull();
 		// stopped while a server starts
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: a }, start);
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: a }, start);
 		const starting = plugin.website.source();
 		await settle();
 		await plugin.website.stop();
@@ -1280,7 +1280,7 @@ describe('the frame tells its route; the plugin never reads it', () => {
 		const { files } = await ready(app, plugin);
 		mobile();
 		const probe = vi.fn(probeOk);
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '' }, undefined, phoneStore(app), undefined, probe);
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: '' }, undefined, phoneStore(app), undefined, probe);
 		await openNote(app, files.pretzels);
 		await run('show-on-website');
 		const view = previews(app)[0]!;
@@ -1307,7 +1307,7 @@ describe('the frame tells its route; the plugin never reads it', () => {
 		(plugin as unknown as { data: unknown }).data = { ...structuredClone(plugin.settings), logging: { debug: true, levels: { console: 'off' } } };
 		await plugin.onExternalSettingsChange();
 		const probe = vi.fn(async () => ({ isolated: false, reason: 'the probe sent no message within 3000 ms' }));
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: '' }, undefined, phoneStore(app), undefined, probe);
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: '' }, undefined, phoneStore(app), undefined, probe);
 		await openNote(app, files.pretzels);
 		await run('show-on-website');
 		const view = previews(app)[0]!;
@@ -1357,7 +1357,7 @@ describe('the frame tells its route; the plugin never reads it', () => {
 	test('Previews off: no globes, no commands, open previews close, the server stops; on again: all back without a reload', async ({ app, plugin, run }) => {
 		const { files } = await ready(app, plugin);
 		const closed: string[] = [];
-		plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dist() }, async (root, ports) => ({ port: ports[0]!, root, close: async () => void closed.push(root) }));
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() }, async (root, ports) => ({ port: ports[0]!, root, close: async () => void closed.push(root) }));
 		const p = plugin as unknown as { commands: Map<string, { checkCallback?: (checking: boolean) => boolean }> };
 		const tabNote = await openNote(app, files.bread);
 		const note = await openNote(app, files.pretzels);

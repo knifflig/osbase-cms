@@ -14,8 +14,9 @@ if you want to view the source, please visit the github repository of this plugi
 // Three builds (package.json):
 //  - `npm run build` (production): the release build, the one release.yml uploads and Obsidian's release
 //    check makes again with `npm ci && npm run build`. It depends on committed files only, so it gives
-//    the same main.js on every machine and in every folder: the website's hash from
-//    pkg/website/website.sha256, no folder of this checkout, no commit.
+//    the same main.js on every machine and in every folder: the pinned web app from
+//    pkg/webapp/webapp.json, no folder of this checkout, no commit, nothing of manifest.json (a
+//    prerelease's manifest.json carries the stamped version <v>-pre.<n>, its main.js is the release's).
 //  - `npm run build:dev` (development): a development session's build (scripts/lib/deps.sh); one-shot
 //    like the release build, with the development values below.
 //  - `npm run dev` (no argument): the development values, rebuilt on every change.
@@ -27,21 +28,27 @@ if (!['production', 'development', 'watch'].includes(mode)) {
 const release = mode === 'production';
 const once = mode !== 'watch';
 
-// The website build (src/features/website/build-info.ts). A release build carries the SHA-256 of
-// website-<version>.zip (scripts/website-zip.mjs) from the committed pkg/website/website.sha256
-// (`npm run website:hash` writes it); the plugin downloads and checks that zip. A development build
-// carries no hash and serves this checkout's pkg/website/dist instead.
-function committedWebsiteHash() {
-	const file = new URL('./pkg/website/website.sha256', import.meta.url);
-	const hash = readFileSync(file, 'utf8').trim().toLowerCase();
-	if (!/^[0-9a-f]{64}$/.test(hash)) {
-		console.error('pkg/website/website.sha256 is not a SHA-256 (64 hex digits): run npm run website:hash');
+// The web app (src/features/website/build-info.ts, src/core/website/webapp.ts). Every build carries the
+// version and the SHA-256 of the web app pinned in the committed pkg/webapp/webapp.json
+// (`npm run webapp:pin <version>` writes it); the plugin downloads website-<v>.zip from the release
+// webapp-<version> and checks it against that hash. A development build serves the build of the
+// checkout's ./webapp worktree (branch webapp, gitignored) first, webapp/dist, and uses the pin only
+// where that is not there.
+function pinnedWebapp() {
+	try {
+		const pin = JSON.parse(readFileSync(new URL('./pkg/webapp/webapp.json', import.meta.url), 'utf8'));
+		if (/^\d+\.\d+\.\d+(-pre\.\d+)?$/.test(pin.version) && /^[0-9a-f]{64}$/.test(pin.sha256)) return pin;
+	} catch {
+		// reported below
+	}
+	if (release) {
+		console.error('pkg/webapp/webapp.json is no pin ({"version": "x.y.z[-pre.n]", "sha256": "<64 hex digits>"}): run npm run webapp:pin <version>');
 		process.exit(1);
 	}
-	return hash;
+	return { version: '', sha256: '' };
 }
-const websiteSha256 = release ? committedWebsiteHash() : '';
-const websiteDevDist = release ? '' : fileURLToPath(new URL('./pkg/website/dist', import.meta.url));
+const webapp = pinnedWebapp();
+const websiteDevDist = release ? '' : fileURLToPath(new URL('./webapp/dist', import.meta.url));
 
 // The commit a development build's settings show next to the version (src/core/version.ts): the short
 // hash of HEAD, or '' when HEAD carries the tag of manifest.json's version or git is not there. A
@@ -86,10 +93,11 @@ const context = await esbuild.context({
 	treeShaking: true,
 	outfile: 'main.js',
 	// the setup SQL (supabase/versions/cms.vN.sql) and cms.down.sql are bundled as text: one source for the plugin and the tests;
-	// so is the status pages' stylesheet, built from the website app's design (pkg/website/dist-status/status.css, src/ui/views/status.ts)
+	// so is the status pages' stylesheet, built from the website app's design (pkg/webapp/status.css, copied from the pinned web app's zip by npm run webapp:pin; src/ui/views/status.ts)
 	loader: { '.sql': 'text', '.css': 'text' },
 	define: {
-		__WEBSITE_SHA256__: JSON.stringify(websiteSha256),
+		__WEBAPP_VERSION__: JSON.stringify(webapp.version),
+		__WEBAPP_SHA256__: JSON.stringify(webapp.sha256),
 		__WEBSITE_DEV_DIST__: JSON.stringify(websiteDevDist),
 		__PLUGIN_COMMIT__: JSON.stringify(release ? '' : pluginCommit()),
 	},

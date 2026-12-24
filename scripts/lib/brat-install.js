@@ -6,11 +6,13 @@
 // module from a map that is not reachable from outside, so the IPC send is swapped for this run, for
 // GitHub URLs only, and restored afterwards.
 // Then the installed plugin gets its website build the way "Open website" does (plugin.website.prepare():
-// download of website-<version>.zip from the release website-<version>, SHA-256 check, unpack), checked
-// against the local build. As release.yml makes them, the plugin's release <version> carries only `files`
-// (what BRAT and Obsidian install) and the release website-<version> only `assets` (the zip and its
-// .sha256, binary). The placeholder in `const config` is replaced with
-// { repo, version, id, dir, dist, sha256, assets, files } before evaluation.
+// download of the pinned web app's website-<v>.zip from its release webapp-<pinned version>, SHA-256
+// check, unpack), checked against the zip's index.html. As the workflows make them, the plugin's release
+// (the prerelease <version>-pre.<n> of release.yml, or the release <version> of promote-plugin.yml)
+// carries only `files` (what BRAT and Obsidian install) and the web app's release only `assets` (the zip
+// and its .sha256, binary, in `webappDir`). The placeholder in `const config` is replaced with
+// { repo, version, prerelease, id, dir, webappTag, webappVersion, webappDir, index, sha256, assets, files }
+// before evaluation.
 (async () => {
 	const config = __CONFIG__;
 	const fs = require('fs');
@@ -25,16 +27,16 @@
 	const unexpected = [];
 	const api = `https://api.github.com/repos/${config.repo}`;
 	const download = (tag, name) => `https://github.com/${config.repo}/releases/download/${tag}/${name}`;
-	const asRelease = (tag, names, first) => ({
+	const asRelease = (tag, names, first, prerelease) => ({
 		tag_name: tag,
 		name: tag,
 		draft: false,
-		prerelease: false,
+		prerelease,
 		published_at: new Date().toISOString(),
 		assets: names.map((name, i) => ({ id: first + i, name, browser_download_url: download(tag, name), url: `${api}/releases/assets/${first + i}` })),
 	});
-	const release = asRelease(config.version, config.files, 1);
-	const websiteRelease = asRelease(`website-${config.version}`, config.assets, config.files.length + 1);
+	const release = asRelease(config.version, config.files, 1, config.prerelease);
+	const websiteRelease = asRelease(config.webappTag, config.assets, config.files.length + 1, /-pre\.\d+$/.test(config.webappTag));
 	const answer = (url) => {
 		const bare = url.split('?')[0];
 		if (bare === api) return [200, { full_name: config.repo, private: false }];
@@ -42,7 +44,7 @@
 		if (bare === `${api}/releases/tags/${config.version}`) return [200, release];
 		if (bare === `${api}/releases/tags/${websiteRelease.tag_name}`) return [200, websiteRelease];
 		const asset = [...release.assets, ...websiteRelease.assets].find((a) => a.browser_download_url === bare || a.url === bare);
-		if (asset) return [200, config.assets.includes(asset.name) ? new Uint8Array(fs.readFileSync(path.join(config.dir, asset.name))) : fs.readFileSync(path.join(config.dir, asset.name), 'utf8')];
+		if (asset) return [200, config.assets.includes(asset.name) ? new Uint8Array(fs.readFileSync(path.join(config.webappDir, asset.name))) : fs.readFileSync(path.join(config.dir, asset.name), 'utf8')];
 		if (/raw\.githubusercontent\.com\/obsidianmd\/obsidian-releases/.test(url)) return [200, []];
 		if (/(^|\.|\/)github(usercontent)?\.com/.test(url)) {
 			unexpected.push(url);
@@ -73,8 +75,8 @@
 		try {
 			const root = await app.plugins.plugins[config.id].website.prepare();
 			const stamp = JSON.parse(fs.readFileSync(path.join(root, '.release.json'), 'utf8'));
-			website.stamp = stamp.sha256 === config.sha256 && stamp.version === config.version;
-			website.index = fs.readFileSync(path.join(root, 'index.html'), 'utf8') === fs.readFileSync(path.join(config.dist, 'index.html'), 'utf8');
+			website.stamp = stamp.sha256 === config.sha256 && stamp.version === config.webappVersion;
+			website.index = fs.readFileSync(path.join(root, 'index.html'), 'utf8') === fs.readFileSync(config.index, 'utf8');
 		} catch (e) {
 			website.error = String(e);
 		}

@@ -12,7 +12,7 @@ import { enablePluginAndSave, openSettingsTab } from '../../src/adapters/interna
 import { readShell } from '../../src/adapters/jump';
 import { WebsiteServerError } from '../../src/core/errors';
 import { SETUP_SQL } from '../../src/core/sql/bundle';
-import { checksumUrl, zipUrl } from '../../src/core/website/release';
+import { checksumUrl, customAppZip, zipUrl } from '../../src/core/website/release';
 import { fromBase64url } from '../../src/core/website/url';
 import { LOOKUP_FAILED, WebsitePreview } from '../../src/features/website/preview';
 import { autosetup } from '../../src/features/structure/manage';
@@ -40,7 +40,7 @@ const ROWS = [
 	{ file_path: 'pages/home.md', path: '/en/', lang: 'en' },
 	{ file_path: 'content/posts/pretzels.md', path: '/en/posts/pretzels', lang: 'en' },
 ];
-/** The class of a page's main button: the app's primary Button (pkg/website/src/status/status.css). */
+/** The class of a page's main button: the app's primary Button (pkg/webapp/status.css, from the pinned web app). */
 const CTA = 'osbase-cms-status-button is-cta';
 const SHELL = { sites: [{ site: 'crumb-co', lang: 'en', main: true, home_path: '/en/' }], menus: [], theme_css: '', live: false, api_version: REQUIRED_API };
 
@@ -100,7 +100,7 @@ function fakeServer(plugin: OsbaseCmsPlugin, fail: { now: boolean } = { now: fal
 	const dir = path.join(tmp, 'dist');
 	fs.mkdirSync(dir, { recursive: true });
 	fs.writeFileSync(path.join(dir, 'index.html'), '<html><head><title>Website</title></head></html>');
-	plugin.website = new WebsitePreview(plugin, { sha256: '', devDist: dir }, async (root, ports) => {
+	plugin.website = new WebsitePreview(plugin, { webapp: '', sha256: '', devDist: dir }, async (root, ports) => {
 		if (fail.now) throw new WebsiteServerError('listen', new Error('EADDRINUSE'));
 		return { port: ports[0]!, root, close: async () => undefined };
 	}, undefined, now);
@@ -800,7 +800,7 @@ describe("the status pages in the website's design", () => {
 		// the page itself is drawn inside the shadow root, in the app's classes
 		expect(host.shadowRoot?.children[0]?.cls).toBe('osbase-cms-status-scope');
 		expect(host.shadowRoot?.find((e) => e.tag === 'h2')?.text).toBe('Set up your website');
-		// the app's stylesheet (pkg/website/dist-status/status.css), its :root tokens on the shadow root's host
+		// the app's stylesheet (pkg/webapp/status.css), its :root tokens on the shadow root's host
 		expect(design).toContain('.osbase-cms-status-step');
 		expect(design).toContain('Schibsted Grotesk Variable');
 		expect(design).toMatch(/:host\{[^}]*--ground:/);
@@ -901,18 +901,18 @@ describe('the setup helper: a custom app that does not work', () => {
 	 * .sha256 file, a download error) or working (a zip with an index.html and its hash).
 	 */
 	async function release(working: boolean, repo = REPO): Promise<void> {
-		responses.delete(checksumUrl(repo, VERSION));
-		responses.delete(zipUrl(repo, VERSION));
+		responses.delete(checksumUrl(repo, customAppZip(VERSION)));
+		responses.delete(zipUrl(repo, customAppZip(VERSION)));
 		if (!working) return;
 		const zip = zipSync({ 'index.html': new TextEncoder().encode('<html></html>') }, { level: 1 });
 		const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', zip)), (b) => b.toString(16).padStart(2, '0')).join('');
-		responses.set(checksumUrl(repo, VERSION), { status: 200, body: `${hash}  website-${VERSION}.zip` });
-		responses.set(zipUrl(repo, VERSION), { status: 200, body: zip });
+		responses.set(checksumUrl(repo, customAppZip(VERSION)), { status: 200, body: `${hash}  website-${VERSION}.zip` });
+		responses.set(zipUrl(repo, customAppZip(VERSION)), { status: 200, body: zip });
 	}
 
 	/** How often the release was checked: its .sha256 file asked for. */
 	function checks(repo = REPO): number {
-		return requested.filter((u) => u === checksumUrl(repo, VERSION)).length;
+		return requested.filter((u) => u === checksumUrl(repo, customAppZip(VERSION))).length;
 	}
 
 	/** Every step done; a custom app (`repo`) in use, or none. */
@@ -1017,8 +1017,8 @@ describe('the setup helper: a custom app that does not work', () => {
 		setup(app, plugin, 'someone/old');
 		let openOld: (v?: unknown) => void = () => undefined;
 		let openNew: (v?: unknown) => void = () => undefined;
-		gates.set(checksumUrl('someone/old', VERSION), new Promise((r) => (openOld = r)));
-		gates.set(checksumUrl('someone/new', VERSION), new Promise((r) => (openNew = r)));
+		gates.set(checksumUrl('someone/old', customAppZip(VERSION)), new Promise((r) => (openOld = r)));
+		gates.set(checksumUrl('someone/new', customAppZip(VERSION)), new Promise((r) => (openNew = r)));
 		const leaf: WorkspaceLeaf = app.workspace.getLeaf('tab');
 		const opening = leaf.setViewState({ type: WEBSITE_VIEW, state: { file: null, address: null, beside: false } });
 		await settle();

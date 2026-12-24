@@ -1,38 +1,76 @@
 # shellcheck shell=bash
-# The release files as .github/workflows/release.yml makes them, for scripts/release-check.sh:
-#   release_files VERSION DIR   the website zip and its .sha256 (scripts/website-zip.mjs) for the release
-#                               website-<version>, which must have the hash committed in
-#                               pkg/website/website.sha256; then the plain release build (`npm run build`,
-#                               which writes that hash into main.js), copied with manifest.json and
-#                               styles.css (when there is one) into DIR. Sets RELEASE_HASH. Afterwards,
-#                               also when a step fails or the script is interrupted, main.js is this
-#                               checkout's development build again (restore_dev_build, set as the EXIT
-#                               trap while the release build is in the checkout).
+# The release files as the workflows make them, for scripts/release-check.sh:
+#   release_files TAG DIR   the plain release build (`npm run build`, as release.yml and promote-plugin.yml
+#                           run it: it writes the pinned web app of pkg/webapp/webapp.json into main.js),
+#                           copied with styles.css into DIR, and manifest.json: with its version stamped
+#                           TAG for a prerelease (TAG is not manifest.json's version, release.yml), as
+#                           committed for the release. Sets RELEASE_HASH (the pinned zip's SHA-256).
+#                           Afterwards, also when a step fails or the script is interrupted, main.js is
+#                           this checkout's development build again (restore_dev_build, set as the EXIT
+#                           trap while the release build is in the checkout).
+#   release_webapp DIR      the pinned web app's release assets website-<v>.zip and .sha256 in DIR: the
+#                           zip WEBAPP_ZIP (a local file, e.g. one built on the branch webapp before its
+#                           release exists) or the download from the release webapp-<version> on GitHub
+#                           (RELEASE_REPO, default knifflig/osbase-cms); both must have the pinned hash.
+#                           Its index.html goes to DIR/index.html. Sets WEBAPP_VERSION, WEBAPP_TAG, WEBAPP_ZIP_NAME.
 # Expects the checkout's root as the working directory and a `say` function.
 
 restore_dev_build() {
   npm run build:dev > .setup-state/build.log 2>&1 || say "the development build failed (see .setup-state/build.log)"
 }
 
+_pin() { node -p "require('./pkg/webapp/webapp.json').$1" 2> /dev/null; }
+
 release_files() {
-  local version=$1 dir=$2 failed=0 committed
+  local tag=$1 dir=$2 failed=0 version
   mkdir -p .setup-state "$dir"
-  RELEASE_HASH=$(node scripts/website-zip.mjs --version "$version" --out "$dir") || { say "the website zip could not be made"; return 1; }
-  committed=$(tr -d '[:space:]' < pkg/website/website.sha256 2> /dev/null || true)
-  if [ "$committed" != "$RELEASE_HASH" ]; then
-    say "pkg/website/website.sha256 (${committed:-none}) is not the website's hash $RELEASE_HASH: run npm run website:hash and commit it"
-    return 1
-  fi
+  version=$(node -p 'require("./manifest.json").version')
+  RELEASE_HASH=$(_pin sha256) || { say "pkg/webapp/webapp.json is no pin: npm run webapp:pin <version>"; return 1; }
   trap restore_dev_build EXIT
   if ! npm run build > .setup-state/build.log 2>&1; then
-    say "the release build failed"; failed=1
+    say "the release build failed (see .setup-state/build.log)"; failed=1
   elif ! grep -q "$RELEASE_HASH" main.js; then
-    say "main.js does not carry the website's hash"; failed=1
+    say "main.js does not carry the pinned web app's hash"; failed=1
   else
-    cp main.js manifest.json "$dir/" || failed=1
+    cp main.js "$dir/" || failed=1
     [ ! -f styles.css ] || cp styles.css "$dir/" || failed=1
+    if [ "$tag" = "$version" ]; then
+      cp manifest.json "$dir/" || failed=1
+    else
+      node -e 'const m = require("./manifest.json"); m.version = process.argv[1]; process.stdout.write(JSON.stringify(m, null, "\t") + "\n")' "$tag" > "$dir/manifest.json" || failed=1
+    fi
   fi
   restore_dev_build
   trap - EXIT
   return "$failed"
+}
+
+release_webapp() {
+  local dir=$1 sha256 got listed
+  mkdir -p "$dir"
+  WEBAPP_VERSION=$(_pin version) || { say "pkg/webapp/webapp.json is no pin: npm run webapp:pin <version>"; return 1; }
+  sha256=$(_pin sha256)
+  WEBAPP_TAG="webapp-$WEBAPP_VERSION"
+  WEBAPP_ZIP_NAME="website-${WEBAPP_VERSION%-pre.*}.zip"
+  if [ -n "${WEBAPP_ZIP:-}" ]; then
+    cp "$WEBAPP_ZIP" "$dir/$WEBAPP_ZIP_NAME" || { say "WEBAPP_ZIP=$WEBAPP_ZIP can not be read"; return 1; }
+    if [ -f "$WEBAPP_ZIP.sha256" ]; then cp "$WEBAPP_ZIP.sha256" "$dir/$WEBAPP_ZIP_NAME.sha256"; else echo "$sha256  $WEBAPP_ZIP_NAME" > "$dir/$WEBAPP_ZIP_NAME.sha256"; fi
+  else
+    local url="https://github.com/${RELEASE_REPO:-knifflig/osbase-cms}/releases/download/$WEBAPP_TAG/$WEBAPP_ZIP_NAME"
+    if ! { curl -fsSL -o "$dir/$WEBAPP_ZIP_NAME" "$url" && curl -fsSL -o "$dir/$WEBAPP_ZIP_NAME.sha256" "$url.sha256"; }; then
+      say "could not download $url (and its .sha256): is the release $WEBAPP_TAG there? WEBAPP_ZIP=<file> takes a local zip"
+      return 1
+    fi
+  fi
+  got=$(node -e 'process.stdout.write(require("crypto").createHash("sha256").update(require("fs").readFileSync(process.argv[1])).digest("hex"))' "$dir/$WEBAPP_ZIP_NAME")
+  listed=$(awk '{ print tolower($1); exit }' "$dir/$WEBAPP_ZIP_NAME.sha256")
+  [ "$got" = "$sha256" ] || { say "$WEBAPP_ZIP_NAME has SHA-256 $got, pkg/webapp/webapp.json pins $sha256"; return 1; }
+  [ "$listed" = "$sha256" ] || { say "$WEBAPP_ZIP_NAME.sha256 says $listed, pkg/webapp/webapp.json pins $sha256"; return 1; }
+  node --input-type=module -e '
+    import fs from "node:fs";
+    import { unzipSync } from "fflate";
+    const [zip, out] = process.argv.slice(1);
+    const f = unzipSync(new Uint8Array(fs.readFileSync(zip)), { filter: (e) => e.name === "index.html" })["index.html"];
+    if (f === undefined) process.exit(1);
+    fs.writeFileSync(out, f);' "$dir/$WEBAPP_ZIP_NAME" "$dir/index.html" || { say "$WEBAPP_ZIP_NAME has no index.html"; return 1; }
 }

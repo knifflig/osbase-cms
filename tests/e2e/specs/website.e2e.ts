@@ -2,7 +2,7 @@
  * The website preview in real Obsidian: the globe opens the note's page beside it, the preview follows
  * the next note, the same tab switches between note and page, and "Edit note" opens the note of the page
  * shown. The frame loads the website build from the plugin's local server (this is a development build:
- * pkg/website/dist of the checkout, so build it first: `npm ci && npm run build` in pkg/website/). SupaBase Jump is not
+ * webapp/dist of the checkout's ./webapp worktree, branch webapp, so build it first: `npm ci && npm run build` in webapp/; scripts/setup.sh does). SupaBase Jump is not
  * installed in the test vault: it is stood in for in memory, installed, turned on and signed in, with its
  * settings and its client (cms_note_paths, and cms_shell for the setup helper's database check).
  */
@@ -10,7 +10,7 @@ import * as fs from 'node:fs';
 import { $, browser, expect } from '@wdio/globals';
 import { obsidianPage } from 'wdio-obsidian-service';
 
-const DIST_INDEX = new URL('../../../pkg/website/dist/index.html', import.meta.url);
+const DIST_INDEX = new URL('../../../webapp/dist/index.html', import.meta.url);
 
 /** The title of the website build, as its index.html has it. */
 function builtTitle(): string {

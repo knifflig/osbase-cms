@@ -369,9 +369,10 @@ export type WebsiteBuildOp = 'download' | 'checksum' | 'unpack' | 'not-zip' | 'n
 export class WebsiteBuildError extends CmsError {
 	readonly code: `website-${WebsiteBuildOp}`;
 
-	constructor(op: WebsiteBuildOp, context: { url: string; version: string; repo: string }, cause?: unknown) {
+	/** `zip`: the zip's file name, when it is not `website-<version>.zip` (the delivered app's, src/core/website/release.ts). */
+	constructor(op: WebsiteBuildOp, context: { url: string; version: string; repo: string; zip?: string }, cause?: unknown) {
 		const { version, repo } = context;
-		const zip = `website-${version}.zip`;
+		const zip = context.zip ?? `website-${version}.zip`;
 		const fix = `Ask the app's maker for a fixed release, or turn off ${CUSTOM_APP_SETTING} to use the app osBase CMS delivers.`;
 		const messages: Record<WebsiteBuildOp, readonly [string, string]> = {
 			download: [

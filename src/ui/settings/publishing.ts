@@ -135,7 +135,7 @@ export function publishingPage(tab: OsbaseCmsSettingTab): SettingDefinitionPage 
 					},
 					{
 						name: 'Custom app repository',
-						desc: "The repository as owner/name. Its release website-<version> (or, as before 1.1.1, the release of the version itself) needs the website as a zip with a .sha256 file next to it, which only shows the download arrived whole, not who made it. Empty: the app osBase CMS delivers.",
+						desc: "The repository as owner/name. Its release of this plugin version needs the website as a zip with a .sha256 file next to it, which only shows the download arrived whole, not who made it. Empty: the app osBase CMS delivers.",
 						visible: useCustomApp,
 						control: { type: 'text', key: 'website.app', placeholder: 'owner/name', validate: (v: string) => (v.trim() === '' || isRepo(v) ? undefined : 'Enter the repository as owner/name, for example me/my-website, or leave it empty.') },
 					},

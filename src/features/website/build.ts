@@ -1,18 +1,21 @@
 /**
  * Getting the website build. A development build takes the first that exists: its checkout's
- * `pkg/website/dist` (on the computer it was built on), the copy in the plugin's `website-dev/` folder
- * (scripts/dev-vault.mjs puts it there, SupaBase Jump syncs it to every device), copied into the
- * store under a stamp with its content hash, and else the release download, like a release build. So
- * a development build synced to another device still shows the website, and no message ever asks the
- * user to build anything. A release
- * downloads `website-<version>.zip` of its own version from the release `website-<version>` of the app
- * osBase CMS delivers (DEFAULT_RELEASE_REPO) or of the custom app's repository (website.app, appRepo),
- * which may also have it on its release `<version>`, as 1.1.0 did (websiteTags) (requestUrl), checks
- * its SHA-256 (the hash written into main.js for the delivered app, else the release's `.sha256` file),
- * and unpacks it (fflate) into a build store (src/adapters/website-host.ts: the computer's cache
- * folder, the app's cache folder on mobile, or the plugin's folder). A stamp there says which release
- * it holds, so the next open needs no network; a new plugin version downloads again and removes the
- * builds no vault on this device used for 30 days.
+ * `webapp/dist` (the build of the `./webapp` worktree of branch `webapp`, on the computer it was built
+ * on), the copy in the plugin's `website-dev/` folder (scripts/dev-vault.mjs puts it there, SupaBase
+ * Jump syncs it to every device), copied into the store under a stamp with its content hash, and else
+ * the pinned web app's download, like a release build. So a development build synced to another device
+ * still shows the website, and no message ever asks the user to build anything.
+ *
+ * A release downloads the app osBase CMS delivers from the web app's own release: the version pinned
+ * in main.js (pkg/webapp/webapp.json, build-info.ts), `website-<v>.zip` of the release
+ * `webapp-<version>` of DEFAULT_RELEASE_REPO, checked against the hash in main.js. A custom app
+ * (website.app, appRepo) keeps 1.1.0's contract: `website-<plugin version>.zip` of its repository's
+ * release `<plugin version>`, checked against that release's `.sha256` file. The zip is downloaded
+ * (requestUrl) and unpacked (fflate) into a build store (src/adapters/website-host.ts: the computer's
+ * cache folder, the app's cache folder on mobile, or the plugin's folder), the delivered app under its
+ * web app version, a custom app under the plugin version. A stamp there says which release it holds, so
+ * the next open needs no network; a new build downloads again and removes the builds no vault on this
+ * device used for 30 days.
  *
  * checkCustomApp tells the Publishing settings whether a custom app's release for this version can be
  * used. It downloads the `.sha256` first: a build of that hash already in the store needs nothing more.
@@ -24,7 +27,7 @@ import { requestUrl } from 'obsidian';
 import type { BuildStore } from '../../adapters/website-host';
 import { asCmsError, type ErrorCode, WebsiteBuildError } from '../../core/errors';
 import { DEFAULT_RELEASE_REPO } from '../../core/settings/defaults';
-import { checksumUrl, checkZip, MAX_WEBSITE_BYTES, parseChecksum, parseStamp, toHex, unpackZip, websiteTag, websiteTags, type WebsiteStamp, ZipContentError, zipUrl } from '../../core/website/release';
+import { checksumUrl, checkZip, customAppZip, MAX_WEBSITE_BYTES, parseChecksum, parseStamp, toHex, unpackZip, webappZip, type WebsiteStamp, type ZipAt, ZipContentError, zipUrl } from '../../core/website/release';
 import { logger } from '../../log/logger';
 import type { BuildInfo } from './build-info';
 
@@ -88,67 +91,67 @@ async function prepareDev(req: BuildRequest, dev: DevWebsite): Promise<string | 
 	return dir;
 }
 
-type DownloadContext = { url: string; version: string; repo: string };
+type DownloadContext = { url: string; version: string; repo: string; zip?: string };
 
-/** A download; with `missingOk`, null for HTTP 404 (a release or file that isn't there). */
-async function download(url: string, ctx: DownloadContext): Promise<ArrayBuffer>;
-async function download(url: string, ctx: DownloadContext, missingOk: boolean): Promise<ArrayBuffer | null>;
-async function download(url: string, ctx: DownloadContext, missingOk = false): Promise<ArrayBuffer | null> {
+/** A download. Throws WebsiteBuildError (download, too-large). */
+async function download(url: string, ctx: DownloadContext): Promise<ArrayBuffer> {
 	let res;
 	try {
 		res = await requestUrl({ url, throw: false });
 	} catch (e) {
 		throw new WebsiteBuildError('download', ctx, e);
 	}
-	if (missingOk && res.status === 404) return null;
 	if (res.status !== 200) throw new WebsiteBuildError('download', { ...ctx, url: `${url} (HTTP ${res.status})` });
 	const bytes = res.arrayBuffer;
 	if (bytes.byteLength > MAX_WEBSITE_BYTES) throw new WebsiteBuildError('too-large', ctx);
 	return bytes;
 }
 
-/** Where a release's website is: the tag of the release that carries it, and the hash its zip must have. */
+/**
+ * Where a request's website is: the release's zip, the hash it must have, and the version it is kept
+ * under in the store (the web app's version for the delivered app, the plugin's for a custom app).
+ */
 interface WebsiteSource {
-	tag: string;
+	at: ZipAt;
 	sha256: string;
+	version: string;
 }
 
-/** The release `tag` as the website's source, by its `.sha256` file; with `missingOk`, null when it isn't there (HTTP 404). */
-async function sourceAt(req: Pick<BuildRequest, 'repo' | 'version'>, tag: string): Promise<WebsiteSource>;
-async function sourceAt(req: Pick<BuildRequest, 'repo' | 'version'>, tag: string, missingOk: true): Promise<WebsiteSource | null>;
-async function sourceAt(req: Pick<BuildRequest, 'repo' | 'version'>, tag: string, missingOk = false): Promise<WebsiteSource | null> {
-	const url = checksumUrl(req.repo, req.version, tag);
-	const ctx = { url, version: req.version, repo: req.repo };
-	const body = await download(url, ctx, missingOk);
-	if (body === null) {
-		log.debug('No {url}; trying the next release.', { url, repo: req.repo, version: req.version });
-		return null;
-	}
-	const hash = parseChecksum(new TextDecoder().decode(body));
-	if (hash === null) throw new WebsiteBuildError('checksum', ctx);
-	return { tag, sha256: hash };
+/** What an error about a source says: its zip's URL, the version and the repository. */
+function contextOf(repo: string, source: Pick<WebsiteSource, 'at' | 'version'>): DownloadContext {
+	return { url: zipUrl(repo, source.at), version: source.version, repo, zip: source.at.name };
+}
+
+/** Whether the request is for the app osBase CMS delivers (whose hash is in main.js). */
+function delivered(req: Pick<BuildRequest, 'repo'>): boolean {
+	return req.repo === DEFAULT_RELEASE_REPO;
 }
 
 /**
- * The release the website comes from and the hash its zip must have: for the plugin's own repository
- * with a hash in main.js, the release `website-<version>` and that hash; else the first release in
- * websiteTags whose `.sha256` file is there (a 404 tries the next; the last one's 404 is the error).
+ * The delivered app's source: the pinned web app (no network). Throws WebsiteBuildError (download)
+ * for a build without a pin, which esbuild.config.mjs never makes.
  */
-async function locate(req: Pick<BuildRequest, 'repo' | 'version' | 'info'>): Promise<WebsiteSource> {
-	if (req.repo === DEFAULT_RELEASE_REPO && req.info.sha256 !== '') return { tag: websiteTag(req.version), sha256: req.info.sha256 };
-	const tags = websiteTags(req.repo, req.version, DEFAULT_RELEASE_REPO);
-	const last = tags.pop() ?? websiteTag(req.version);
-	for (const tag of tags) {
-		const source = await sourceAt(req, tag, true);
-		if (source !== null) return source;
+function pinnedSource(req: Pick<BuildRequest, 'repo' | 'version' | 'info'>): WebsiteSource {
+	if (req.info.webapp === '' || req.info.sha256 === '') {
+		throw new WebsiteBuildError('download', { url: 'no web app pinned in this build', version: req.version, repo: req.repo });
 	}
-	return sourceAt(req, last);
+	return { at: webappZip(req.info.webapp), sha256: req.info.sha256, version: req.info.webapp };
+}
+
+/** A custom app's source, by its release's `.sha256` file. Throws WebsiteBuildError (download, checksum, too-large). */
+async function customSource(req: Pick<BuildRequest, 'repo' | 'version'>): Promise<WebsiteSource> {
+	const at = customAppZip(req.version);
+	const url = checksumUrl(req.repo, at);
+	const ctx = { url, version: req.version, repo: req.repo };
+	const hash = parseChecksum(new TextDecoder().decode(await download(url, ctx)));
+	if (hash === null) throw new WebsiteBuildError('checksum', ctx);
+	return { at, sha256: hash, version: req.version };
 }
 
 /** Whether the unpacked build is the one this request wants (no network needed). */
-function current(stamp: WebsiteStamp | null, req: BuildRequest): boolean {
-	if (stamp === null || stamp.version !== req.version || stamp.repo !== req.repo) return false;
-	return req.repo !== DEFAULT_RELEASE_REPO || req.info.sha256 === '' || stamp.sha256 === req.info.sha256;
+function current(stamp: WebsiteStamp | null, req: BuildRequest, version: string): boolean {
+	if (stamp === null || stamp.version !== version || stamp.repo !== req.repo) return false;
+	return !delivered(req) || stamp.sha256 === req.info.sha256;
 }
 
 /**
@@ -158,52 +161,54 @@ function current(stamp: WebsiteStamp | null, req: BuildRequest): boolean {
 export async function prepareBuild(req: BuildRequest): Promise<string> {
 	const { store } = req;
 	if (req.info.devDist !== '') {
-		// a development build's pkg/website/dist is a folder of the computer it was built on
+		// a development build's webapp/dist is a folder of the computer it was built on
 		if (store.where === 'disk' && (await store.hasIndex(req.info.devDist))) {
 			log.debug('Development build: the website comes from {dir}.', { dir: req.info.devDist });
 			return req.info.devDist;
 		}
 		const dev = req.dev === undefined ? null : await prepareDev(req, req.dev);
 		if (dev !== null) return dev;
-		log.debug('Development build: no website in {dist} or {folder}, so the release {version} is used.', {
+		log.debug('Development build: no website in {dist} or {folder}, so the pinned web app {webapp} is used.', {
 			dist: req.info.devDist,
 			folder: req.dev?.folder ?? '(none)',
-			version: req.version,
+			webapp: req.info.webapp,
 		});
 	}
-	const dir = store.folder(req.repo, req.version);
-	if (current(parseStamp(await store.readText(`${dir}/${STAMP}`)), req) && (await store.hasIndex(dir))) {
+	// the delivered app is kept under the pinned web app's version, a custom app under the plugin's
+	const version = delivered(req) ? req.info.webapp : req.version;
+	const dir = store.folder(req.repo, version);
+	if (version !== '' && current(parseStamp(await store.readText(`${dir}/${STAMP}`)), req, version) && (await store.hasIndex(dir))) {
 		await markUsed(store, dir);
 		return dir;
 	}
 
-	const { files, source } = await fetchRelease(req);
+	const source = delivered(req) ? pinnedSource(req) : await customSource(req);
+	const files = await fetchRelease(req.repo, source);
 	try {
-		await store.write(dir, files, { name: STAMP, text: JSON.stringify({ version: req.version, sha256: source.sha256, repo: req.repo } satisfies WebsiteStamp) });
+		await store.write(dir, files, { name: STAMP, text: JSON.stringify({ version, sha256: source.sha256, repo: req.repo } satisfies WebsiteStamp) });
 	} catch (e) {
-		throw new WebsiteBuildError('unpack', { url: zipUrl(req.repo, req.version, source.tag), version: req.version, repo: req.repo }, e);
+		throw new WebsiteBuildError('unpack', contextOf(req.repo, source), e);
 	}
-	log.info('Unpacked the website {version} ({count} files) into {dir}.', { version: req.version, count: files.size, dir, where: store.where });
+	log.info('Unpacked the website {version} ({count} files) into {dir}.', { version, count: files.size, dir, where: store.where });
 	await markUsed(store, dir);
 	await prune(store, dir);
 	return dir;
 }
 
 /** A ZipContentError as the WebsiteBuildError that says what is wrong with the zip. */
-function zipError(e: unknown, ctx: { url: string; version: string; repo: string }): WebsiteBuildError {
+function zipError(e: unknown, ctx: DownloadContext): WebsiteBuildError {
 	if (!(e instanceof ZipContentError)) return new WebsiteBuildError('not-zip', ctx, e);
 	return new WebsiteBuildError(e.problem === 'unsafe-entry' ? 'bad-entry' : e.problem, ctx, e);
 }
 
 /** The release's zip, downloaded and checked against its hash. Throws WebsiteBuildError (download, checksum, too-large). */
-async function downloadZip(req: Pick<BuildRequest, 'repo' | 'version'>, { tag, sha256 }: WebsiteSource): Promise<Uint8Array> {
-	const url = zipUrl(req.repo, req.version, tag);
-	const ctx = { url, version: req.version, repo: req.repo };
-	log.info('Downloading the website {version} from {repo}.', { version: req.version, repo: req.repo });
-	const zip = await download(url, ctx);
+async function downloadZip(repo: string, source: WebsiteSource): Promise<Uint8Array> {
+	const ctx = contextOf(repo, source);
+	log.info('Downloading the website {version} from {repo}.', { version: source.version, repo, url: ctx.url });
+	const zip = await download(ctx.url, ctx);
 	const got = toHex(await crypto.subtle.digest('SHA-256', zip));
-	if (got !== sha256) {
-		log.warning('The website {url} has SHA-256 {got}, expected {sha256}.', { url, got, sha256 });
+	if (got !== source.sha256) {
+		log.warning('The website {url} has SHA-256 {got}, expected {sha256}.', { url: ctx.url, got, sha256: source.sha256 });
 		throw new WebsiteBuildError('checksum', ctx);
 	}
 	return new Uint8Array(zip);
@@ -213,13 +218,12 @@ async function downloadZip(req: Pick<BuildRequest, 'repo' | 'version'>, { tag, s
  * The release's zip, downloaded, checked against its hash and unpacked in memory. Throws
  * WebsiteBuildError (download, checksum, not-zip, no-index, bad-entry, too-large).
  */
-async function fetchRelease(req: Pick<BuildRequest, 'repo' | 'version' | 'info'>): Promise<{ files: Map<string, Uint8Array>; source: WebsiteSource }> {
-	const source = await locate(req);
-	const zip = await downloadZip(req, source);
+async function fetchRelease(repo: string, source: WebsiteSource): Promise<Map<string, Uint8Array>> {
+	const zip = await downloadZip(repo, source);
 	try {
-		return { files: unpackZip(zip), source };
+		return unpackZip(zip);
 	} catch (e) {
-		throw zipError(e, { url: zipUrl(req.repo, req.version, source.tag), version: req.version, repo: req.repo });
+		throw zipError(e, contextOf(repo, source));
 	}
 }
 
@@ -228,24 +232,24 @@ export type CustomAppCheck = { ok: true } | { ok: false; code: ErrorCode; reason
 
 /**
  * Whether the custom app's release for this version can be used: its `website-<version>.zip.sha256`
- * (on the release `website-<version>`, else `<version>`) names a hash, and either the store holds a build of this repository and version stamped with that
- * hash (no zip downloaded), or the zip matches the hash, is at most 100 MB, and has an index.html at
- * its root (only that file is inflated). Nothing is kept. Never throws: a failure is the answer,
- * logged as a warning.
+ * (on the release `<version>`, as in 1.1.0) names a hash, and either the store holds a build of this
+ * repository and version stamped with that hash (no zip downloaded), or the zip matches the hash, is at
+ * most 100 MB, and has an index.html at its root (only that file is inflated). Nothing is kept. Never
+ * throws: a failure is the answer, logged as a warning.
  */
 export async function checkCustomApp(req: { repo: string; version: string; store?: BuildStore }): Promise<CustomAppCheck> {
 	try {
 		// a custom app is never checked against the hash in main.js: that is the delivered app's
-		const source = await locate({ ...req, info: { sha256: '', devDist: '' } });
+		const source = await customSource(req);
 		if (req.store !== undefined && (await holds(req.store, req.repo, req.version, source.sha256))) {
 			log.debug('The custom app {repo} for version {version} is in the build store already.', { repo: req.repo, version: req.version, where: req.store.where });
 			return { ok: true };
 		}
-		const zip = await downloadZip(req, source);
+		const zip = await downloadZip(req.repo, source);
 		try {
 			checkZip(zip);
 		} catch (e) {
-			throw zipError(e, { url: zipUrl(req.repo, req.version, source.tag), version: req.version, repo: req.repo });
+			throw zipError(e, contextOf(req.repo, source));
 		}
 		log.info('The custom app {repo} has a website for version {version}.', { repo: req.repo, version: req.version });
 		return { ok: true };

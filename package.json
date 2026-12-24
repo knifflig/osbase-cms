@@ -9,7 +9,7 @@
 		"dev": "node esbuild.config.mjs",
 		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
 		"build:dev": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs development",
-		"website:hash": "npm --prefix pkg/website run build && node scripts/website-zip.mjs --save",
+		"webapp:pin": "node scripts/webapp-pin.mjs",
 		"version": "node version-bump.mjs && git add manifest.json versions.json",
 		"lint": "eslint . && tsc -p tests/tsconfig.json && tsc -p tests/e2e/tsconfig.json",
 		"lint:obsidian": "node scripts/scan-like-obsidian.mjs --max-warnings 0",

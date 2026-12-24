@@ -23,8 +23,9 @@ export default defineConfig(
 		'supabase',
 		'vault',
 		'mockups',
-		// the website app (pkg/website): its own package with its own lint (.github/workflows/checks.yml, job website)
+		// the pinned web app's files (pkg/webapp) and the checkout's ./webapp worktree (branch webapp, its own lint)
 		'pkg',
+		'webapp',
 		'.worktrees',
 		'.obsidian-cache',
 		'.obsidian-userdata',

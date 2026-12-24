@@ -1,41 +1,45 @@
 /**
- * The website build of a plugin release: `website-<version>.zip` and its checksum file
- * `website-<version>.zip.sha256` (`sha256sum` output: the hex hash, then the file name), and the zip's
- * contents. Since 1.1.1 .github/workflows/release.yml attaches both to a release of their own, the
- * tag `website-<version>`, so the plugin's release carries only the files Obsidian downloads (main.js,
- * manifest.json, styles.css). Releases up to 1.1.0 had them on the plugin's release `<version>`: a
- * custom app's repository is looked up at `website-<version>` first and then at `<version>`
- * (websiteTags), so a custom app made the 1.1.0 way keeps working.
+ * Where a website build is released, and the zip's contents. A release is `website-<v>.zip` with its
+ * checksum file `website-<v>.zip.sha256` (`sha256sum` output: the hex hash, then the file name):
+ *  - the app osBase CMS delivers: the web app's own release `webapp-<version>` of knifflig/osbase-cms
+ *    (a prerelease `webapp-<v>-pre.<n>` or a release `webapp-<v>`; `<v>` without `-pre`, the same file
+ *    names in both; ./webapp.ts), the version pinned in pkg/webapp/webapp.json;
+ *  - a custom app: as in 1.1.0, the release `<plugin version>` of the custom app's repository with
+ *    `website-<plugin version>.zip`.
  */
 import { unzipSync } from 'fflate';
+import { releaseOf, webappTag } from './webapp';
 
 export function zipName(version: string): string {
 	return `website-${version}.zip`;
 }
 
-/** The tag of the release that carries a plugin version's website. */
-export function websiteTag(version: string): string {
-	return `website-${version}`;
+/** A release's website zip: the release tag and the zip's file name. */
+export interface ZipAt {
+	tag: string;
+	name: string;
 }
 
-/**
- * The release tags to look for a version's website at, in order: the plugin's own repository only
- * `website-<version>`; a custom app's repository also `<version>`, where 1.1.0 had it.
- */
-export function websiteTags(repo: string, version: string, ownRepo: string): string[] {
-	return repo === ownRepo ? [websiteTag(version)] : [websiteTag(version), version];
+/** The delivered app's zip of a web app version: `webapp-<version>/website-<v>.zip`. */
+export function webappZip(webappVersion: string): ZipAt {
+	return { tag: webappTag(webappVersion), name: zipName(releaseOf(webappVersion)) };
+}
+
+/** A custom app's zip for a plugin version: `<version>/website-<version>.zip`, as in 1.1.0. */
+export function customAppZip(pluginVersion: string): ZipAt {
+	return { tag: pluginVersion, name: zipName(pluginVersion) };
 }
 
 export function releaseAssetUrl(repo: string, tag: string, name: string): string {
 	return `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
 }
 
-export function zipUrl(repo: string, version: string, tag = websiteTag(version)): string {
-	return releaseAssetUrl(repo, tag, zipName(version));
+export function zipUrl(repo: string, at: ZipAt): string {
+	return releaseAssetUrl(repo, at.tag, at.name);
 }
 
-export function checksumUrl(repo: string, version: string, tag = websiteTag(version)): string {
-	return releaseAssetUrl(repo, tag, `${zipName(version)}.sha256`);
+export function checksumUrl(repo: string, at: ZipAt): string {
+	return releaseAssetUrl(repo, at.tag, `${at.name}.sha256`);
 }
 
 /** The hash in a checksum file (its first word, 64 hex digits, lower case); null if there is none. */

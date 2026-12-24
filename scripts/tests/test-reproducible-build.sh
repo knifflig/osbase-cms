@@ -3,8 +3,9 @@
 # check needs (it builds again with `npm ci && npm run build` and compares with the released main.js):
 # this checkout's files (committed and new, not ignored) are copied into two folders at different
 # paths, each its own git repository with a different commit and no tags, and built there. The two
-# main.js must be byte for byte the same, carry the hash in pkg/website/website.sha256 and neither
-# folder's path. Both copies use this checkout's node_modules (a link), so run `npm ci` first.
+# main.js must be byte for byte the same, carry the pinned web app of pkg/webapp/webapp.json (its
+# version and hash) and neither folder's path nor its commit; a manifest.json with a prerelease's
+# stamped version (release.yml) gives the same main.js. Both copies use this checkout's node_modules (a link), so run `npm ci` first.
 # Run: scripts/tests/test-reproducible-build.sh
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -31,8 +32,14 @@ for d in "$tmp/a" "$tmp/somewhere/else/b"; do
 done
 a=$tmp/a/main.js b=$tmp/somewhere/else/b/main.js
 cmp -s "$a" "$b" || fail "the two release builds differ: $(cmp "$a" "$b" || true)"
-hash=$(tr -d '[:space:]' < "$root/pkg/website/website.sha256")
-grep -q "$hash" "$a" || fail "main.js does not carry the hash in pkg/website/website.sha256"
+hash=$(node -p "require('$root/pkg/webapp/webapp.json').sha256")
+pinned=$(node -p "require('$root/pkg/webapp/webapp.json').version")
+grep -q "\"$hash\"" "$a" || fail "main.js does not carry the hash in pkg/webapp/webapp.json"
+grep -q "\"$pinned\"" "$a" || fail "main.js does not carry the pinned web app version $pinned"
 grep -q "$tmp" "$a" && fail "main.js carries the path of the folder it was built in"
 grep -q "\"$(git -C "$tmp/a" rev-parse --short HEAD)\"" "$a" && fail "main.js carries the commit"
+# a prerelease's manifest.json (its version stamped <v>-pre.<n>) changes nothing in main.js
+node -e 'const f = process.argv[1]; const m = require(f); m.version += "-pre.7"; require("fs").writeFileSync(f, JSON.stringify(m))' "$tmp/a/manifest.json"
+(cd "$tmp/a" && npm run build > build.log 2>&1) || { tail -20 "$tmp/a/build.log"; fail "npm run build failed with a stamped manifest.json"; }
+cmp -s "$a" "$b" || fail "main.js depends on manifest.json's version"
 echo "reproducible-build: ok ($(wc -c < "$a") bytes, the same in both folders)"
