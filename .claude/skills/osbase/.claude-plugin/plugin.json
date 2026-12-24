@@ -1,0 +1,9 @@
+{
+	"name": "osbase",
+	"version": "1.0.0",
+	"description": "osBase CMS project knowledge: the CMS (cms), its docs (docs, with the agents writer, lean and audience), releases (release), Obsidian plugin rules (obsidian), Diátaxis (diataxis) and the humanizer pass (humanizer).",
+	"author": {
+		"name": "knifflig",
+		"url": "https://github.com/knifflig"
+	}
+}

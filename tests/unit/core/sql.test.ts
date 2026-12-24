@@ -31,8 +31,10 @@ describe('versioned setup SQL', () => {
 		}
 	});
 
-	it('lists every version but the latest as released', () => {
+	// the latest is released too once its plugin version is (frozen until the next version starts as its copy)
+	it('lists every version as released, oldest first, but perhaps the latest', () => {
 		const released = readFileSync(new URL('SHA256SUMS', dir), 'utf8').trim().split('\n').map((l) => l.split(/\s+/)[1]);
-		expect(released).toEqual(versions.slice(0, -1).map((v) => `cms.v${v}.sql`));
+		const files = versions.map((v) => `cms.v${v}.sql`);
+		expect([files, files.slice(0, -1)]).toContainEqual(released);
 	});
 });
