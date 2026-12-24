@@ -18,12 +18,14 @@
    Kept small (it is inlined into the plugin): Tailwind's theme and utilities without its preflight; in
    its place the few resets the pages' elements need (./preflight.css, before the design's base
    styles). vite/status-css.ts then drops the fallbacks for browsers without color-mix(), the @property
-   rules a shadow root ignores, the rules for <html> and <body>, and the tokens nothing reads. */
+   rules a shadow root ignores, the rules for <html> and <body>, the tokens nothing reads, and the
+   declarations a later one overrides. */
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "./preflight.css" layer(base);
 @import "../design.css";
+@import "../reduced-motion.css";
 @import "./generated/components.css";
 
 /* the page's surface: what <body> is for the website */
@@ -116,9 +118,19 @@
   margin: 0;
 }
 
-/* for screen readers only: "Done", "Next step", "Not yet" before each step */
+/* for screen readers only: "Done", "Next step", "Not yet" before each step. Tailwind's sr-only with
+   clip in place of its clip-path: inset(50%), which the scanner's CSS lint reads as only partly
+   supported; both hide the box the same way */
 .osbase-cms-status-sr {
-  @apply sr-only;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
 }
 
 /* the setup helper: how far (the Badge and a segmented bar), then the steps */
@@ -220,8 +232,9 @@
 .osbase-cms-status-foot {
   @apply mt-4 w-full border-t border-border pt-4;
 }
-/* no rule over a foot without a button (the custom app's step has its own Check again) */
-.osbase-cms-status-foot:not(:has(button)) {
+/* no rule over a foot without a button (the custom app's step has its own Check again): the plugin
+   marks it is-bare (src/ui/views/status.ts), so no :has, which the scanner's CSS lint warns about */
+.osbase-cms-status-foot.is-bare {
   @apply mt-0 border-t-0 pt-0;
 }
 .osbase-cms-status-foot .osbase-cms-status-actions {

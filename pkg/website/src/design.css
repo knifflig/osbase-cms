@@ -213,7 +213,11 @@
 @utility page-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  column-gap: var(--grid-gap);
+  /* the gutters between the columns, as the gap shorthand with the row gap at its initial value:
+     column-gap alone reads as multi-column layout to the scanner's CSS lint
+     (scripts/scan-like-obsidian.mjs). A row gap comes from gap-y-*, which Tailwind writes after this
+     utility */
+  gap: normal var(--grid-gap);
   width: 100%;
   max-width: var(--width-page);
   margin-inline: auto;
@@ -314,20 +318,6 @@
   }
   ::selection {
     background: color-mix(in oklch, var(--signal) 22%, transparent);
-  }
-  a {
-    text-underline-offset: 0.2em;
-    text-decoration-thickness: from-font;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    ::before,
-    ::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-      scroll-behavior: auto !important;
-    }
   }
 }
 

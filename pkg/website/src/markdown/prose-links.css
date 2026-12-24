@@ -1,0 +1,15 @@
+/* The colour of the underline of links in a markdown body (./prose.css): the link's colour at 35 %, full
+   on hover. In a file of its own because text-decoration-color has no other form: every
+   text-decoration-* longhand, and the shorthand with a colour, reads as only partly supported to the
+   scanner's CSS lint (caniuse's "text-decoration styling" marks Chromium partial, note 5, for parts
+   nothing here uses), and an underline drawn another way (a background gradient) would lose the
+   browser's gaps around descenders. So this file is listed in ../../scanner-exceptions.json. Unlayered,
+   like ./prose.css: it wins over the typography plugin's `text-decoration: underline`. */
+.prose {
+  & :where(a) {
+    text-decoration-color: color-mix(in oklch, var(--link) 35%, transparent);
+  }
+  & :where(a:hover) {
+    text-decoration-color: currentColor;
+  }
+}

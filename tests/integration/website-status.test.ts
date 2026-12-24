@@ -170,6 +170,8 @@ describe('the setup helper', () => {
 			'osbase-cms-status-step is-waiting',
 		]);
 		expect(button(view, 'Install')?.cls).toBe(CTA);
+		// the foot holds the page's Check again: a rule over it, not is-bare
+		expect(find(view, (e) => e.cls === 'osbase-cms-status-foot')?.find((e) => e.tag === 'button')).not.toBeNull();
 		await click(view, 'Install');
 		expect(opened).toEqual(['obsidian://show-plugin?id=supabase-jump']);
 
@@ -951,7 +953,8 @@ describe('the setup helper: a custom app that does not work', () => {
 		expect(currentStep(view)).toMatch(/^Next step: {2}Custom app works .*Settings → osBase CMS → Publishing → Use custom app.* Check again Use the app osBase CMS delivers$/);
 		// the step's own Check again is the page's: no second one below
 		expect(button(view, 'Check again')?.cls).toBe(CTA);
-		expect(find(view, (e) => e.cls === 'osbase-cms-status-foot')?.find((e) => e.tag === 'button')).toBeNull();
+		// and its foot is-bare: no rule over it (status.css, without :has)
+		expect(find(view, (e) => e.cls === 'osbase-cms-status-foot is-bare')?.find((e) => e.tag === 'button')).toBeNull();
 		await click(view, 'Use the app osBase CMS delivers');
 		expect(plugin.settings.website.useCustomApp).toBe(false);
 		expect(((await plugin.loadData()) as { website: { useCustomApp: boolean; app: string } }).website).toMatchObject({ useCustomApp: false, app: REPO });
