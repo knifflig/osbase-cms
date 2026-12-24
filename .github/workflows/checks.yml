@@ -1,10 +1,10 @@
 name: Checks
 
+# Runs on main only (the owner, 2026-12-24); a feature branch is checked by hand: Actions -> Checks -> Run workflow.
 on:
     push:
-        branches: ['**']
-    pull_request:
-        branches: ['**']
+        branches: [main]
+    workflow_dispatch:
 
 jobs:
     plugin:
