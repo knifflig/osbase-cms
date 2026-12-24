@@ -11,20 +11,41 @@ if you want to view the source, please visit the github repository of this plugi
 */
 `;
 
-const prod = process.argv[2] === 'production';
-
-// The website build (src/features/website/build-info.ts). A release passes the SHA-256 of its
-// website-<version>.zip (scripts/website-zip.mjs) in WEBSITE_SHA256; the plugin downloads and checks
-// that zip. Without it this is a development build, which serves this checkout's pkg/website/dist instead.
-const websiteSha256 = (process.env.WEBSITE_SHA256 ?? '').trim().toLowerCase();
-if (websiteSha256 !== '' && !/^[0-9a-f]{64}$/.test(websiteSha256)) {
-	console.error('WEBSITE_SHA256 is not a SHA-256 (64 hex digits)');
+// Three builds (package.json):
+//  - `npm run build` (production): the release build, the one release.yml uploads and Obsidian's release
+//    check makes again with `npm ci && npm run build`. It depends on committed files only, so it gives
+//    the same main.js on every machine and in every folder: the website's hash from
+//    pkg/website/website.sha256, no folder of this checkout, no commit.
+//  - `npm run build:dev` (development): a development session's build (scripts/lib/deps.sh); one-shot
+//    like the release build, with the development values below.
+//  - `npm run dev` (no argument): the development values, rebuilt on every change.
+const mode = process.argv[2] ?? 'watch';
+if (!['production', 'development', 'watch'].includes(mode)) {
+	console.error(`esbuild.config.mjs: unknown build ${mode} (production, development or none)`);
 	process.exit(1);
 }
-const websiteDevDist = websiteSha256 === '' ? fileURLToPath(new URL('./pkg/website/dist', import.meta.url)) : '';
+const release = mode === 'production';
+const once = mode !== 'watch';
 
-// The commit the settings show next to the version (src/core/version.ts): the short hash of HEAD, or
-// '' when HEAD carries the tag of manifest.json's version (the release users get) or git is not there.
+// The website build (src/features/website/build-info.ts). A release build carries the SHA-256 of
+// website-<version>.zip (scripts/website-zip.mjs) from the committed pkg/website/website.sha256
+// (`npm run website:hash` writes it); the plugin downloads and checks that zip. A development build
+// carries no hash and serves this checkout's pkg/website/dist instead.
+function committedWebsiteHash() {
+	const file = new URL('./pkg/website/website.sha256', import.meta.url);
+	const hash = readFileSync(file, 'utf8').trim().toLowerCase();
+	if (!/^[0-9a-f]{64}$/.test(hash)) {
+		console.error('pkg/website/website.sha256 is not a SHA-256 (64 hex digits): run npm run website:hash');
+		process.exit(1);
+	}
+	return hash;
+}
+const websiteSha256 = release ? committedWebsiteHash() : '';
+const websiteDevDist = release ? '' : fileURLToPath(new URL('./pkg/website/dist', import.meta.url));
+
+// The commit a development build's settings show next to the version (src/core/version.ts): the short
+// hash of HEAD, or '' when HEAD carries the tag of manifest.json's version or git is not there. A
+// release build never carries one.
 function pluginCommit() {
 	const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 	try {
@@ -61,7 +82,7 @@ const context = await esbuild.context({
 	format: 'cjs',
 	target: 'es2021',
 	logLevel: 'info',
-	sourcemap: prod ? false : 'inline',
+	sourcemap: once ? false : 'inline',
 	treeShaking: true,
 	outfile: 'main.js',
 	// the setup SQL (supabase/versions/cms.vN.sql) and cms.down.sql are bundled as text: one source for the plugin and the tests;
@@ -70,12 +91,12 @@ const context = await esbuild.context({
 	define: {
 		__WEBSITE_SHA256__: JSON.stringify(websiteSha256),
 		__WEBSITE_DEV_DIST__: JSON.stringify(websiteDevDist),
-		__PLUGIN_COMMIT__: JSON.stringify(pluginCommit()),
+		__PLUGIN_COMMIT__: JSON.stringify(release ? '' : pluginCommit()),
 	},
-	minify: prod,
+	minify: once,
 });
 
-if (prod) {
+if (once) {
 	await context.rebuild();
 	process.exit(0);
 } else {

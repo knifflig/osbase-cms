@@ -150,6 +150,8 @@ case $id in feature-x-????) ;; *) fail "session id from the branch: $id" ;; esac
 grep -q "port=9450 id=crumb-$id" "$calls" || fail "first DevTools port and vault id crumb-<id>"
 grep -q "npm ci --no-audit --no-fund in website" "$calls" || fail "the website app's dependencies are installed"
 grep -q "npm run build in website" "$calls" || fail "the website app is built (Open website serves pkg/website/dist)"
+grep -q "^npm run build:dev in " "$calls" || fail "the plugin gets the development build (it serves pkg/website/dist and shows the commit)"
+grep -q "^npm run build in $(basename "$repo")\$" "$calls" && fail "the plugin never gets the release build in a session"
 [ "$(cat "$repo/.setup-state/coder-bin")" = "$tmp/bin/coder" ] || fail "session.sh picks the Coder CLI (ensure_coder)"
 
 # 2. a rerun keeps the session and the vault's files

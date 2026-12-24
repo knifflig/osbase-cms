@@ -377,6 +377,15 @@ describe('checkCustomApp', () => {
 		expect(app.vault.adapter.files.size).toBe(files);
 	});
 
+	test('a release made the 1.1.0 way (the website on the release <version>) works too', async () => {
+		const zip = zipSync({ 'index.html': new TextEncoder().encode('<html></html>') }, { level: 1 });
+		responses.set(checksumUrl(REPO, VERSION), { status: 404, body: 'Not Found' });
+		responses.set(checksumUrl(REPO, VERSION, VERSION), { status: 200, body: `${await sha(zip)}  website-${VERSION}.zip` });
+		responses.set(zipUrl(REPO, VERSION, VERSION), { status: 200, body: zip });
+		expect(await checkCustomApp({ repo: REPO, version: VERSION })).toEqual({ ok: true });
+		expect(requested).toEqual([checksumUrl(REPO, VERSION), checksumUrl(REPO, VERSION, VERSION), zipUrl(REPO, VERSION, VERSION)]);
+	});
+
 	test.for([
 		['no .sha256 file', async () => responses.set(zipUrl(REPO, VERSION), { status: 200, body: 'x' }), 'website-download'],
 		['a .sha256 file without a hash', async () => {

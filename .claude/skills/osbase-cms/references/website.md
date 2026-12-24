@@ -307,9 +307,11 @@ is in each note's header.
   put into the preview's tab group are never moved, and with such tabs there (the preview dragged among
   the notes) nothing is. All of it in the preview's own window, also a pop-out.
 
-- **Where the build comes from**: `website-<version>.zip` of the plugin's version from the release of
-  `knifflig/osbase-cms` (the app osBase CMS delivers), or of the repository set as a custom app
-  (`website.app`, while **Use custom app** is on), SHA-256 checked (built into the plugin for the delivered app, else the release's
+- **Where the build comes from**: `website-<version>.zip` of the plugin's version from the release
+  `website-<version>` (since 1.1.1; the plugin's release `<version>` carries only `main.js`,
+  `manifest.json`, `styles.css`) of `knifflig/osbase-cms` (the app osBase CMS delivers), or of the
+  repository set as a custom app (`website.app`, while **Use custom app** is on; tried at
+  `website-<version>`, then at `<version>`, where 1.1.0 had it), SHA-256 checked (built into the plugin for the delivered app, else the release's
   `.sha256`), unpacked outside the vault: desktop in the computer's cache folder
   (`<cache>/osbase-cms/website/<owner>__<repo>/<version>`), served on `http://127.0.0.1:<port>` (port
   fixed per vault, 47000–47999); mobile in the app's cache folder through Capacitor's Filesystem
@@ -317,7 +319,7 @@ is in each note's header.
   without Capacitor's Filesystem the plugin's own folder (synced by SupaBase Jump). After a new download,
   builds that no vault on the device used for 30 days are removed.
 - **Development build**: takes the first that exists: the checkout's `pkg/website/dist` (desktop, on the computer it was built on), `<plugin folder>/website-dev/` (copied there by `scripts/session.sh` / `node scripts/dev-vault.mjs website-dev`, synced by SupaBase Jump) into the store under a content-hash stamp, else the release download of its version, like a release build. A release build never reads `website-dev/`. No message ever asks the user to build anything: users get the default build with the plugin, and a rebuild a customisation needs is done by the plugin in the background.
-- **Version**: the settings start with an **osBase CMS** group, `Version: <version> <commit>`. esbuild writes the short commit (`__PLUGIN_COMMIT__`) and leaves it out for the release tag's own commit, so a test build is told apart from the release.
+- **Version**: the settings start with an **osBase CMS** group, `Version: <version> <commit>`. esbuild writes the short commit (`__PLUGIN_COMMIT__`) into a development build (`npm run build:dev`, `npm run dev`) and never into the release build (`npm run build`, which depends on committed files only, so Obsidian's release check rebuilds `main.js` byte for byte), so a test build is told apart from the release.
 - **Configuration**: the frame's URL is `#<address>&cms=<base64url JSON>` with `{supabaseUrl, key, site,
   preview: true, router: "hash"}` from SupaBase Jump (its Supabase URL, `supabaseAnonKey`, and the site key: the one the
   vault is registered under, from `cms_site_key` through Jump's sign-in, asked once per vault id and anew on

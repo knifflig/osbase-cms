@@ -1,7 +1,11 @@
 /**
  * The website build of a plugin release: `website-<version>.zip` and its checksum file
- * `website-<version>.zip.sha256` (`sha256sum` output: the hex hash, then the file name), attached to
- * the GitHub release of the plugin's version by .github/workflows/release.yml, and the zip's contents.
+ * `website-<version>.zip.sha256` (`sha256sum` output: the hex hash, then the file name), and the zip's
+ * contents. Since 1.1.1 .github/workflows/release.yml attaches both to a release of their own, the
+ * tag `website-<version>`, so the plugin's release carries only the files Obsidian downloads (main.js,
+ * manifest.json, styles.css). Releases up to 1.1.0 had them on the plugin's release `<version>`: a
+ * custom app's repository is looked up at `website-<version>` first and then at `<version>`
+ * (websiteTags), so a custom app made the 1.1.0 way keeps working.
  */
 import { unzipSync } from 'fflate';
 
@@ -9,16 +13,29 @@ export function zipName(version: string): string {
 	return `website-${version}.zip`;
 }
 
-export function releaseAssetUrl(repo: string, version: string, name: string): string {
-	return `https://github.com/${repo}/releases/download/${encodeURIComponent(version)}/${encodeURIComponent(name)}`;
+/** The tag of the release that carries a plugin version's website. */
+export function websiteTag(version: string): string {
+	return `website-${version}`;
 }
 
-export function zipUrl(repo: string, version: string): string {
-	return releaseAssetUrl(repo, version, zipName(version));
+/**
+ * The release tags to look for a version's website at, in order: the plugin's own repository only
+ * `website-<version>`; a custom app's repository also `<version>`, where 1.1.0 had it.
+ */
+export function websiteTags(repo: string, version: string, ownRepo: string): string[] {
+	return repo === ownRepo ? [websiteTag(version)] : [websiteTag(version), version];
 }
 
-export function checksumUrl(repo: string, version: string): string {
-	return releaseAssetUrl(repo, version, `${zipName(version)}.sha256`);
+export function releaseAssetUrl(repo: string, tag: string, name: string): string {
+	return `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
+}
+
+export function zipUrl(repo: string, version: string, tag = websiteTag(version)): string {
+	return releaseAssetUrl(repo, tag, zipName(version));
+}
+
+export function checksumUrl(repo: string, version: string, tag = websiteTag(version)): string {
+	return releaseAssetUrl(repo, tag, `${zipName(version)}.sha256`);
 }
 
 /** The hash in a checksum file (its first word, 64 hex digits, lower case); null if there is none. */

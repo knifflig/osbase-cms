@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # Simulates a release of this checkout locally, the way users and testers get it through BRAT, without
 # a tag, a push or CI (.github/workflows/release.yml runs only on a pushed tag):
-#   1. `npm run build`, and the release files release.yml would upload: main.js, manifest.json and
-#      styles.css when there is one, and the website app (pkg/website/) as website-<version>.zip with its
-#      .sha256 file, its hash written into main.js; the same checks: the CHANGELOG.md section of the
+#   1. the release files release.yml would upload: for the release website-<version> the website app
+#      (pkg/website/) as website-<version>.zip with its .sha256 file, whose hash must be the committed
+#      pkg/website/website.sha256; for the plugin's release <version> main.js (the plain `npm run build`,
+#      which writes that hash into it), manifest.json and styles.css when there is one; the same checks: the CHANGELOG.md section of the
 #      version (the release's description) and its entry in versions.json; and the community directory's
 #      automated review, which blocks installation on any Error; it must leave no warning either
 #      (scripts/scan-like-obsidian.mjs --max-warnings 0)
 #   2. a throwaway vault from the pinned seed (MOCKUPS_REF) with BRAT and without this plugin, in its
 #      own Obsidian on its own DevTools port, not synced
 #   3. BRAT installs the version in manifest.json as a frozen version; its GitHub requests are answered
-#      from the local release files (scripts/lib/brat-install.js)
+#      from the local release files, as the two releases (scripts/lib/brat-install.js)
 #   4. checks: BRAT added it, the plugin loads with that version, its files are the release files, it
-#      downloads its website zip from the release, the checksum matches and the unpacked index.html is
-#      the built one, no other GitHub request was made
+#      downloads its website zip from the release website-<version>, the checksum matches and the
+#      unpacked index.html is the built one, no other GitHub request was made
 # Run: scripts/release-check.sh [--keep]   (--keep leaves the throwaway vault and Obsidian running)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -46,14 +47,14 @@ repo=$(git remote get-url origin 2> /dev/null | sed -E 's#^(https://github.com/|
 [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || repo=knifflig/osbase-cms
 work=$here/.setup-state/release
 rm -rf "$work" && mkdir -p "$work/files"
-# as release.yml: the website zip, then main.js with its hash; afterwards this checkout's development
-# build again, also on a failure (scripts/lib/release.sh)
+# as release.yml: the website zip (its hash must be the committed one), then the plain release build;
+# afterwards this checkout's development build again, also on a failure (scripts/lib/release.sh)
 release_files "$version" "$work/files" || die "the release files could not be made"
 hash=$RELEASE_HASH
 assets=("website-$version.zip" "website-$version.zip.sha256")
 files=(main.js manifest.json)
 [ ! -f styles.css ] || files+=(styles.css)
-say "release $version of $repo: ${files[*]} ${assets[*]}"
+say "release $version of $repo: ${files[*]}; release website-$version: ${assets[*]}"
 
 # 2. the throwaway vault
 port=""
@@ -105,7 +106,7 @@ check "BRAT keeps it as a frozen version" 'r.frozen'
 check "the plugin loads" 'r.loaded'
 check "with version $version" "r.version === '$version'"
 check "its files are the release files" 'r.sameFiles'
-check "it downloads its website from the release" "r.requests.some((u) => u.endsWith('/website-$version.zip'))"
+check "it downloads its website from the release website-$version" "r.requests.some((u) => u.endsWith('/releases/download/website-$version/website-$version.zip'))"
 check "the website's checksum matches and it is unpacked" 'r.website.stamp === true'
 check "the unpacked index.html is the built one" 'r.website.index === true'
 check "no other GitHub request" 'r.unexpected.length === 0'

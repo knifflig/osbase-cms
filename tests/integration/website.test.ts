@@ -219,6 +219,28 @@ describe('getting the build', () => {
 		expect(requested).toHaveLength(2);
 	});
 
+	test('the delivered app comes from the release website-<version>, never from the plugin release <version>', async () => {
+		const zip = zipBytes();
+		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION, VERSION), { status: 200, body: zip });
+		responses.set(zipUrl(DEFAULT_RELEASE_REPO, VERSION, `website-${VERSION}`), { status: 200, body: zip });
+		await prepareBuild(req(DEFAULT_RELEASE_REPO, sha(zip)));
+		expect(requested).toEqual([`https://github.com/${DEFAULT_RELEASE_REPO}/releases/download/website-${VERSION}/website-${VERSION}.zip`]);
+	});
+
+	test('a custom app made the 1.1.0 way (website on the release <version>) still works', async () => {
+		const zip = zipBytes();
+		responses.set(checksumUrl('me/fork', VERSION), { status: 404, body: 'Not Found' });
+		responses.set(checksumUrl('me/fork', VERSION, VERSION), { status: 200, body: `${sha(zip)}  website-${VERSION}.zip\n` });
+		responses.set(zipUrl('me/fork', VERSION, VERSION), { status: 200, body: zip });
+		const root = await prepareBuild(req('me/fork', ''));
+		expect(fs.readFileSync(path.join(root, 'index.html'), 'utf8')).toBe('<title>Zipped</title>');
+		expect(requested).toEqual([checksumUrl('me/fork', VERSION), checksumUrl('me/fork', VERSION, VERSION), zipUrl('me/fork', VERSION, VERSION)]);
+		// neither release has it: the error names the last one tried
+		responses.set(checksumUrl('me/fork', VERSION, VERSION), { status: 404, body: 'Not Found' });
+		fs.rmSync(root, { recursive: true });
+		await expect(prepareBuild(req('me/fork', ''))).rejects.toMatchObject({ code: 'website-download', context: { url: `${checksumUrl('me/fork', VERSION, VERSION)} (HTTP 404)` } });
+	});
+
 	test('a missing or unreadable .sha256 file, a missing zip, no network', async () => {
 		await expect(prepareBuild(req('me/fork', ''))).rejects.toMatchObject({ code: 'website-download' });
 		responses.set(checksumUrl('me/fork', VERSION), { status: 200, body: 'not a hash' });

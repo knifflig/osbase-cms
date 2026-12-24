@@ -3,7 +3,8 @@
 # (a worktree has its own node_modules and its own build). Idempotent: npm ci only when
 # package-lock.json changed; the plugin is built every time (a few seconds), so the vault always gets
 # this checkout's source.
-#   ensure_deps          npm ci (when needed) and `npm run build` of the plugin
+#   ensure_deps          npm ci (when needed) and the development build of the plugin (`npm run build:dev`:
+#                        the website from pkg/website/dist, the commit in the settings; esbuild.config.mjs)
 #   ensure_app           npm ci (when needed) and `npm run build` of the website app (pkg/website/ → pkg/website/dist)
 #   ensure_coder         the Coder CLI for the stacks (scripts/coder runs it): the one on PATH if it matches
 #                        CODER_VERSION (the server's), else a pinned, checksum-verified download into
@@ -19,7 +20,7 @@ ensure_deps() {
     npm ci --no-audit --no-fund > "$state/npm.log" 2>&1 || { tail -20 "$state/npm.log"; return 1; }
     echo "$lock" > "$state/npm.lock"
   fi
-  npm run build > "$state/build.log" 2>&1 || { tail -20 "$state/build.log"; return 1; }
+  npm run build:dev > "$state/build.log" 2>&1 || { tail -20 "$state/build.log"; return 1; }
 }
 
 ensure_app() {

@@ -1,21 +1,46 @@
 name: Release Obsidian plugin
 
-# Publishes the version in manifest.json as a release, with its section of CHANGELOG.md as its description,
-# only when a tag is pushed on purpose (BRAT and Obsidian install from the release). Before tagging, check
-# the release locally with scripts/release-check.sh. A version that already has a release is skipped.
-# Next to main.js the release carries the website app (pkg/website/) as website-<version>.zip with its checksum
-# file; the zip's SHA-256 is written into main.js, which downloads and checks it on "Open website".
-# The release is a draft: nobody can download it (not Obsidian, BRAT or the plugin's website download)
-# until the owner has checked it and published it on GitHub, as a pre-release for testers or as the
-# release. To build a version again (another commit), delete its release and tag first: a version that
-# already has a release, a draft included, is skipped.
+# Publishes a version as two releases (BRAT and Obsidian install from them). Before merging or
+# tagging, check the release locally with scripts/release-check.sh. Two ways to start it:
+#  - a push to main: scripts/release-version.sh reads the newest released version in CHANGELOG.md (the
+#    first "## [x.y.z] - <date>", never [Unreleased]). If origin has no tag of it yet, it must be
+#    manifest.json's version with an entry in versions.json, and this run creates the tag <version>
+#    on the pushed commit, then builds both releases. If the tag exists, nothing happens. A tag
+#    created with GITHUB_TOKEN starts no workflow run, so the tag made here doesn't start this one again.
+#  - a pushed tag <version>, by hand: it must be manifest.json's version. website-* tags never start a build.
+# The two releases:
+#  - `<version>`, the plugin's release, with its section of CHANGELOG.md as its description: only the
+#    files Obsidian downloads, main.js, manifest.json and styles.css. main.js is the plain
+#    `npm ci && npm run build`, the build Obsidian's release check makes again and compares: it depends
+#    on committed files only (esbuild.config.mjs), so it is the same byte for byte.
+#  - `website-<version>`, on the same commit: the website app (pkg/website/) as website-<version>.zip
+#    with its .sha256 file. main.js carries the zip's SHA-256 from the committed
+#    pkg/website/website.sha256 and downloads the zip from this release on "Open website"; the job
+#    fails unless the zip built here has that hash (npm run website:hash writes it).
+# Both are drafts: nobody can download them (not Obsidian, BRAT or the plugin's website download)
+# until the owner has checked them and published them on GitHub, as pre-releases for testers or as
+# the release. Publish BOTH, the website one first or both together: a published plugin without its
+# published website release can't open its website. Publishing the draft `website-<version>` creates
+# its tag on the commit it names (this run's), which starts no run of this workflow (the tag filter
+# leaves out website-* tags). A release that exists already, a draft included, is skipped; to build a
+# version again (another commit), delete both releases, the tag website-<version> if it was published,
+# and the tag <version> first, then push the tag again or push to main.
 on:
     push:
+        branches:
+            - main
         tags:
             - '*'
+            - '!website-*'
+
+# one release run at a time: two pushes to main in a row must not both create the same tag
+concurrency:
+    group: release
+    cancel-in-progress: false
 
 jobs:
     build:
+        if: ${{ !startsWith(github.ref_name, 'website-') }}
         runs-on: ubuntu-latest
         permissions:
             contents: write
@@ -30,19 +55,39 @@ jobs:
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: |
-                  version="$(jq -r .version manifest.json)"
                   if [ "$GITHUB_REF_TYPE" = tag ]; then
+                      version="$(jq -r .version manifest.json)"
                       [ "$GITHUB_REF_NAME" = "$version" ] || { echo "Tag $GITHUB_REF_NAME does not match manifest.json version $version"; exit 1; }
+                      jq -e --arg v "$version" 'has($v)' versions.json >/dev/null || { echo "versions.json has no entry for $version"; exit 1; }
+                  else
+                      # a push to main: the newest version of CHANGELOG.md, if origin has no tag of it yet
+                      bash scripts/release-version.sh > "$RUNNER_TEMP/release-version"
+                      version="$(sed -n 's/^version=//p' "$RUNNER_TEMP/release-version")"
+                      if [ "$(sed -n 's/^new=//p' "$RUNNER_TEMP/release-version")" != true ]; then
+                          echo "::notice::The tag $version exists already: nothing to release."
+                          echo "new=false" >> "$GITHUB_OUTPUT"
+                          exit 0
+                      fi
+                      # the notes before the tag: a changelog section that is missing fails before anything is made
+                      bash scripts/release-notes.sh "$version" > "$RUNNER_TEMP/notes.md"
+                      # the tag first, so the plugin's release can use --verify-tag as for a pushed tag
+                      gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$version" -f "sha=$GITHUB_SHA" > /dev/null
+                      echo "::notice::Created the tag $version on $GITHUB_SHA."
                   fi
-                  jq -e --arg v "$version" 'has($v)' versions.json >/dev/null || { echo "versions.json has no entry for $version"; exit 1; }
                   # the release's description: the version's section of CHANGELOG.md
                   bash scripts/release-notes.sh "$version" > "$RUNNER_TEMP/notes.md"
+                  plugin=true website=true
                   if gh release view "$version" >/dev/null 2>&1; then
-                      echo "::notice::Release $version exists already; nothing to do."
-                      echo "new=false" >> "$GITHUB_OUTPUT"
-                  else
-                      echo "new=true" >> "$GITHUB_OUTPUT"
+                      echo "::notice::Release $version exists already; it is left as it is."
+                      plugin=false
                   fi
+                  if gh release view "website-$version" >/dev/null 2>&1; then
+                      echo "::notice::Release website-$version exists already; it is left as it is."
+                      website=false
+                  fi
+                  echo "plugin=$plugin" >> "$GITHUB_OUTPUT"
+                  echo "website=$website" >> "$GITHUB_OUTPUT"
+                  if [ "$plugin" = true ] || [ "$website" = true ]; then echo "new=true" >> "$GITHUB_OUTPUT"; else echo "new=false" >> "$GITHUB_OUTPUT"; fi
                   echo "tag=$version" >> "$GITHUB_OUTPUT"
 
             - name: Use Node.js
@@ -62,7 +107,8 @@ jobs:
                   npm ci
                   npm run build
 
-            # the zip first (scripts/website-zip.mjs, deterministic), then main.js with its hash
+            # the zip (scripts/website-zip.mjs, deterministic) must have the hash main.js gets from the
+            # committed pkg/website/website.sha256; then the plain build, as Obsidian's release check runs it
             - name: Build plugin
               if: steps.version.outputs.new == 'true'
               env:
@@ -70,9 +116,11 @@ jobs:
               run: |
                   npm ci
                   hash="$(node scripts/website-zip.mjs --version "$TAG")"
-                  WEBSITE_SHA256="$hash" npm run build
-                  grep -q "$hash" main.js || { echo "main.js does not carry the website's hash"; exit 1; }
+                  committed="$(tr -d '[:space:]' < pkg/website/website.sha256)"
+                  [ "$hash" = "$committed" ] || { echo "website-$TAG.zip has SHA-256 $hash, pkg/website/website.sha256 says $committed: run npm run website:hash and commit it"; exit 1; }
                   sha256sum -c "website-$TAG.zip.sha256"
+                  npm run build
+                  grep -q "$hash" main.js || { echo "main.js does not carry the website's hash"; exit 1; }
 
             - name: Check for optional styles
               if: steps.version.outputs.new == 'true'
@@ -89,17 +137,36 @@ jobs:
                       website-${{ steps.version.outputs.tag }}.zip
                       ${{ steps.styles.outputs.exists == 'true' && 'styles.css' || '' }}
 
-            - name: Create release
-              if: steps.version.outputs.new == 'true'
+            # first, so the plugin's release is never there without it; --target: its tag
+            # website-<version> is made on this commit when the draft is published
+            - name: Create website release
+              if: steps.version.outputs.website == 'true'
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   TAG: ${{ steps.version.outputs.tag }}
-              # --verify-tag: the pushed tag, never one gh would make
+              run: |
+                  printf '%s\n' \
+                    "The website app of osBase CMS $TAG. The plugin downloads website-$TAG.zip from here and checks it against the SHA-256 in its main.js." \
+                    "" \
+                    "To put your website online, unpack the zip and add a config.json next to index.html: see Put your website online in the README." \
+                    > "$RUNNER_TEMP/website-notes.md"
+                  gh release create "website-$TAG" \
+                    --draft \
+                    --target "$GITHUB_SHA" \
+                    --title="website-$TAG" \
+                    --notes-file="$RUNNER_TEMP/website-notes.md" \
+                    "website-$TAG.zip" "website-$TAG.zip.sha256"
+
+            - name: Create release
+              if: steps.version.outputs.plugin == 'true'
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  TAG: ${{ steps.version.outputs.tag }}
+              # --verify-tag: the pushed tag, never one gh would make; only the files Obsidian downloads
               run: |
                   gh release create "$TAG" \
                     --draft \
                     --verify-tag \
                     --title="$TAG" \
                     --notes-file="$RUNNER_TEMP/notes.md" \
-                    main.js manifest.json ${{ steps.styles.outputs.exists == 'true' && 'styles.css' || '' }} \
-                    "website-$TAG.zip" "website-$TAG.zip.sha256"
+                    main.js manifest.json ${{ steps.styles.outputs.exists == 'true' && 'styles.css' || '' }}

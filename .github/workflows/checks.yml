@@ -31,14 +31,17 @@ jobs:
                     scripts/obsidian scripts/coder scripts/db-test.sh scripts/release-notes.sh \
                     scripts/tests/test-setup.sh scripts/tests/test-session.sh scripts/tests/test-env.sh scripts/tests/test-linux.sh \
                     scripts/tests/test-dev-vault.sh scripts/tests/test-release-notes.sh scripts/tests/test-release-files.sh \
-                    scripts/tests/test-scan-like-obsidian.sh
+                    scripts/tests/test-scan-like-obsidian.sh scripts/tests/test-reproducible-build.sh scripts/tests/test-release-version.sh scripts/release-version.sh
                   bash scripts/tests/test-env.sh
                   bash scripts/tests/test-setup.sh
                   bash scripts/tests/test-session.sh
                   bash scripts/tests/test-dev-vault.sh
                   bash scripts/tests/test-release-notes.sh
                   bash scripts/tests/test-release-files.sh
+                  bash scripts/tests/test-release-version.sh
                   bash scripts/tests/test-scan-like-obsidian.sh
+                  # the release build gives the same main.js in any folder and commit (Obsidian's release check)
+                  bash scripts/tests/test-reproducible-build.sh
 
     # the website app in pkg/website/: a content-free static app that loads the CMS at runtime
     website:
@@ -64,6 +67,9 @@ jobs:
             - run: npm run lint:obsidian
             - run: npm test
             - run: npm run build
+            # main.js's release build carries this hash (esbuild.config.mjs): fails while it is stale
+            - name: pkg/website/website.sha256 is the hash of this build
+              run: node ../../scripts/website-zip.mjs --check
             # the performance budget (.size-limit.js) and only used components in the build
             - run: npm run size
             - run: npm run check:bundle

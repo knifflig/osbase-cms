@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
 import { answerFor, extensionOf, mimeOf, safeRelative } from '../../../src/core/website/files';
 import { defaultPort, PORT_RANGE, portCandidates } from '../../../src/core/website/port';
-import { checksumUrl, checkZip, parseChecksum, parseStamp, safeEntry, toHex, unpackZip, ZipContentError, zipName, zipUrl } from '../../../src/core/website/release';
+import { checksumUrl, checkZip, parseChecksum, parseStamp, safeEntry, toHex, unpackZip, websiteTag, websiteTags, ZipContentError, zipName, zipUrl } from '../../../src/core/website/release';
 import { base64url, browserUrl, configFragment, frameFragment, fromBase64url, homePath, localOrigin, servedConfig, siteKey } from '../../../src/core/website/url';
 import { addressKey, NotePaths, noteRows } from '../../../src/core/website/lookup';
 import { BUILD_KEEP_MS, effectivePlace, folderOf, LOOKUP_REFRESH_MS, mayRefresh, pageTitle, parseLastUsed, routeMessage, staleVersions, tokenRefreshDelay, withBase } from '../../../src/core/website/preview';
@@ -110,10 +110,17 @@ describe('the files a request gets', () => {
 });
 
 describe('the release assets', () => {
-	it('are named after the version, in the release of that version', () => {
+	it('are named after the version, in the release website-<version>, not the plugin\'s own release', () => {
 		expect(zipName('1.2.3')).toBe('website-1.2.3.zip');
-		expect(zipUrl('me/fork', '1.2.3')).toBe('https://github.com/me/fork/releases/download/1.2.3/website-1.2.3.zip');
-		expect(checksumUrl('me/fork', '1.2.3')).toBe('https://github.com/me/fork/releases/download/1.2.3/website-1.2.3.zip.sha256');
+		expect(websiteTag('1.2.3')).toBe('website-1.2.3');
+		expect(zipUrl('me/fork', '1.2.3')).toBe('https://github.com/me/fork/releases/download/website-1.2.3/website-1.2.3.zip');
+		expect(checksumUrl('me/fork', '1.2.3')).toBe('https://github.com/me/fork/releases/download/website-1.2.3/website-1.2.3.zip.sha256');
+		// a custom app made the 1.1.0 way has them on the release of the version itself
+		expect(zipUrl('me/fork', '1.1.0', '1.1.0')).toBe('https://github.com/me/fork/releases/download/1.1.0/website-1.1.0.zip');
+	});
+	it('are looked for at website-<version>; in a custom app also at <version>', () => {
+		expect(websiteTags('knifflig/osbase-cms', '1.2.3', 'knifflig/osbase-cms')).toEqual(['website-1.2.3']);
+		expect(websiteTags('me/fork', '1.2.3', 'knifflig/osbase-cms')).toEqual(['website-1.2.3', '1.2.3']);
 	});
 	it('reads the hash of a sha256sum line', () => {
 		const h = 'A'.repeat(64);

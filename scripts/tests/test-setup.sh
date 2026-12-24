@@ -102,7 +102,7 @@ creds=(T_URL=https://db.example T_KEY=anon-k T_EMAIL=me@example T_PASSWORD=pw-s3
 : > "$calls"
 out=$(run "${creds[@]}")
 grep -q "npm ci" "$calls" || fail "first run installs dependencies"
-grep -q "npm run build" "$calls" || fail "first run builds"
+grep -q "npm run build:dev" "$calls" || fail "first run makes the development build (the website from pkg/website/dist)"
 grep -q "download coder_${coder_version}_linux_" "$calls" || fail "a Coder CLI on PATH of another version is not used: the pinned one is downloaded"
 grep -q "download coder_${coder_version}_checksums.txt" "$calls" || fail "with the release's checksums"
 [ "$(cat "$repo/.setup-state/coder-bin")" = "$repo/.setup-state/bin/coder" ] || fail "the downloaded Coder CLI is the one scripts/coder runs"
