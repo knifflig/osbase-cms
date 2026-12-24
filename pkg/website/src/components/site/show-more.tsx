@@ -25,7 +25,7 @@ export function ShowMore({ children, step, label, className }: { children: React
 							const next = visible;
 							setVisible(visible + step);
 							const list = e.currentTarget.closest('div')?.previousElementSibling;
-							requestAnimationFrame(() => (list?.children[next] as HTMLElement | undefined)?.focus());
+							window.requestAnimationFrame(() => (list?.children[next] as HTMLElement | undefined)?.focus());
 						}}
 					>
 						{label}

@@ -10,6 +10,7 @@ import { clearSignedMedia } from '@/media/signer';
 import { clearQueries } from '@/views/data';
 import { auth, type Reader } from './state';
 import { arm, pendingAuthReturn } from './storage';
+import { http, type Fetch } from '@/lib/http';
 
 let wired: Promise<Supabase> | undefined;
 
@@ -115,7 +116,7 @@ export async function signOut(): Promise<void> {
  * The OAuth providers the stack has turned on, from Auth's public settings (GET /auth/v1/settings):
  * `external` has one flag per provider; email, phone and anonymous sign-ins are not providers.
  */
-export async function oauthProviders(fetchFn: typeof fetch = fetch): Promise<string[]> {
+export async function oauthProviders(fetchFn: Fetch = http): Promise<string[]> {
 	const { supabaseUrl, key } = cms().config;
 	const response = await fetchFn(`${supabaseUrl}/auth/v1/settings`, { headers: { apikey: key } });
 	if (!response.ok) return [];

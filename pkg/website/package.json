@@ -12,6 +12,7 @@
 		"build": "tsc -b && vite build && vite build -c vite.status.config.ts && vite build -c vite.export.config.ts",
 		"preview": "vite preview",
 		"lint": "eslint . && tsc -b --noEmit",
+		"lint:obsidian": "node ../../scripts/scan-like-obsidian.mjs --root . --installed --max-warnings 0 --exceptions scanner-exceptions.json",
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"ui:sync": "node scripts/ui-sync.mjs",

@@ -10,6 +10,7 @@ import type { Shell } from '@/cms/contract';
 import { useMediaUrl } from '@/media/signer';
 import { mediaFor, useQuery } from '@/views/data';
 import { isMediaKey } from './site-logo';
+import { element } from '@/lib/dom';
 
 type Site = Shell['sites'][number];
 
@@ -34,7 +35,7 @@ export function faviconOf(value: string | null | undefined): string | null {
  */
 export function applyFavicon(href: string, doc: Document = document): () => void {
 	const found = doc.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
-	const link = found ?? Object.assign(doc.createElement('link'), { rel: 'icon' });
+	const link = found ?? element(doc, 'link', { rel: 'icon' });
 	if (!found) doc.head.append(link);
 	const previous = link.getAttribute('href');
 	if (previous !== href) link.setAttribute('href', href);

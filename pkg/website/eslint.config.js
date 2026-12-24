@@ -36,6 +36,21 @@ export default tseslint.config(
 			'no-restricted-imports': ['error', { paths: BARRELS, patterns: [{ group: ['@/views/*', '@/app/*', '@/components/*'], message: 'src/cms must not import the views, the app or components: pass what it needs in.' }] }],
 		},
 	},
+	// one door to the network and one maker of elements (src/lib/http.ts, src/lib/dom.ts): the only places
+	// Obsidian's community scanner names (it asks for Obsidian's requestUrl and createEl, which no browser
+	// has), documented in scanner-exceptions.json
+	{
+		files: ['src/**/*.{ts,tsx}'],
+		ignores: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/lib/http.ts'],
+		rules: { 'no-restricted-globals': ['error', { name: 'fetch', message: 'Use http from @/lib/http.' }] },
+	},
+	{
+		files: ['src/**/*.{ts,tsx}'],
+		ignores: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/lib/dom.ts'],
+		rules: {
+			'no-restricted-syntax': ['error', { selector: "CallExpression[callee.type='MemberExpression'][callee.property.name='createElement']", message: 'Use element from @/lib/dom.' }],
+		},
+	},
 	// the app's warnings to a site owner (src/app/warn.ts): the only console output
 	{ files: ['src/app/warn.ts'], rules: { 'no-console': ['error', { allow: ['warn'] }] } },
 	{ files: ['scripts/**', 'vite.config.ts', 'vite/**', '.size-limit.js', 'e2e/**', 'playwright.config.ts'], languageOptions: { globals: { ...globals.node } } },

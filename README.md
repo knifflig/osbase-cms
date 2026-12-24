@@ -128,7 +128,7 @@ npm install
 npm run lint && npm run build && npm test
 ```
 
-`npm run lint:obsidian` lints the repository the way the community directory's automated review does: its source-code scan, with only the root's dependencies installed, and its CSS lint for Obsidian 1.11.4's Chromium. It fails on the Errors that would block a release. The website app is in `pkg/website/`, a folder the review leaves out.
+`npm run lint:obsidian` lints the repository the way the community directory's automated review does: its source-code scan, with only the root's dependencies installed, and its CSS lint for Obsidian 1.11.4's Chromium. It fails on the Errors that would block a release and on any warning; `scripts/release-check.sh` and CI run it. The website app is in `pkg/website/`, a folder the review leaves out; its own `npm run lint:obsidian` holds it to the same rules with its types (see its README).
 
 `scripts/setup.sh` sets up a development session: Obsidian with SupaBase Jump and this plugin built from source, on the Crumb & Co vault, with its own CMS site and website. It needs the credentials listed in `.env.example`. The [Deployment view](https://knifflig.github.io/osbase-cms/en/docs/architecture/deployment-view/) describes the environment. The [Quality requirements](https://knifflig.github.io/osbase-cms/en/docs/architecture/quality-requirements/) describe the tests. The website app has [its own README](pkg/website/README.md).
 

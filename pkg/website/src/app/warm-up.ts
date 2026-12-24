@@ -84,7 +84,7 @@ type Options = {
 	concurrency?: number;
 };
 
-export function warmUp({ ready = () => Promise.resolve(), targets, warm, busy, slow, idle, wait = (ms) => new Promise((r) => setTimeout(r, ms)), concurrency = 2 }: Options): WarmUp {
+export function warmUp({ ready = () => Promise.resolve(), targets, warm, busy, slow, idle, wait = (ms) => new Promise((r) => window.setTimeout(r, ms)), concurrency = 2 }: Options): WarmUp {
 	let stopped = false;
 	const whenIdle = () => new Promise<void>((resolve) => idle(resolve));
 	const run = async () => {
@@ -166,7 +166,7 @@ export function warmUpSite(cms: Cms, router: Router, win: Window = window): Warm
 	let loaded: ReturnType<typeof loadViews> | undefined;
 	const views = () => (loaded ??= loadViews());
 	const preview = !!cms.config.preview;
-	const slow = () => slowConnection(win.navigator as Navigator & { connection?: Connection });
+	const slow = () => slowConnection(win.navigator);
 	const busy = () => cms.pages.state(router.location().path).status === 'loading';
 	const idle = idleCallback(win);
 	// images also wait while the tab is hidden

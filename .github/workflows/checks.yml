@@ -17,7 +17,8 @@ jobs:
                   cache: 'npm'
             - run: npm ci
             - run: npm run lint
-            # the community directory's automated review over the whole repository: its Errors block a release
+            # the community directory's automated review over the whole repository: its Errors block a
+            # release, and it leaves no warning either
             - run: npm run lint:obsidian
             - run: npm run build
             - run: npm test
@@ -51,9 +52,16 @@ jobs:
               with:
                   node-version-file: pkg/website/.nvmrc
                   cache: 'npm'
-                  cache-dependency-path: pkg/website/package-lock.json
+                  cache-dependency-path: |
+                      package-lock.json
+                      pkg/website/package-lock.json
             - run: npm ci
             - run: npm run lint
+            # the community scanner's rules with the app's types: 0 warnings beyond scanner-exceptions.json
+            # (the scan script and its ESLint and stylelint plugins are the root's dependencies)
+            - run: npm ci
+              working-directory: .
+            - run: npm run lint:obsidian
             - run: npm test
             - run: npm run build
             # the performance budget (.size-limit.js) and only used components in the build

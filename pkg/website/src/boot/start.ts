@@ -2,6 +2,8 @@
 // into index.html) and the app (src/cms/rest.ts, src/router/router.ts). Plain fetch only, no
 // libraries: the inline script must stay about a kilobyte. Nothing here validates: src/boot/config.ts and
 // src/cms/ parse what these functions fetch.
+import { http, type Fetch } from '@/lib/http';
+import { element } from '@/lib/dom';
 
 /** One answer of the Data API as the boot script got it: status 0 when the request itself failed. */
 export type Answer = { status: number; body: unknown };
@@ -24,7 +26,7 @@ declare global {
 	}
 }
 
-export type Fetch = typeof fetch;
+export type { Fetch };
 
 /**
  * The storage key of the reader's session for a project URL: `sb-<full origin>-auth-token`. src/cms/client.ts
@@ -42,7 +44,7 @@ export function sessionKey(supabaseUrl: string): string {
 export function storedToken(supabaseUrl: string, storage: () => Pick<Storage, 'getItem'>, now = Date.now()): string | null {
 	let session: { access_token?: unknown; expires_at?: unknown } | null;
 	try {
-		session = JSON.parse(storage().getItem(sessionKey(supabaseUrl)) ?? 'null');
+		session = JSON.parse(storage().getItem(sessionKey(supabaseUrl)) ?? 'null') as typeof session;
 	} catch {
 		// storage blocked (privacy settings) or not JSON: read anonymously
 		session = null;
@@ -56,7 +58,7 @@ export function storedToken(supabaseUrl: string, storage: () => Pick<Storage, 'g
 export const failed = (error: unknown): Answer => ({ status: 0, body: String(error) });
 
 /** POST /rest/v1/rpc/<name>, never rejecting: a failed request answers status 0 with the reason. */
-export function rpc(config: { supabaseUrl: string; key: string }, name: string, args: object, token: string | null, fetchFn: Fetch = fetch): Promise<Answer> {
+export function rpc(config: { supabaseUrl: string; key: string }, name: string, args: object, token: string | null, fetchFn: Fetch = http): Promise<Answer> {
 	return fetchFn(`${config.supabaseUrl.replace(/\/$/, '')}/rest/v1/rpc/${name}`, {
 		method: 'POST',
 		headers: { apikey: config.key, Authorization: `Bearer ${token ?? config.key}`, 'Content-Type': 'application/json' },
@@ -106,7 +108,7 @@ export const withoutVaultFonts = (css: string): string => css.replace(/@font-fac
  * (the dev server adds its styles later, so the app calls this again once it has mounted).
  */
 export function injectTheme(css: string, doc: Document): void {
-	const style = doc.getElementById('cms-theme') ?? Object.assign(doc.createElement('style'), { id: 'cms-theme' });
+	const style = doc.getElementById('cms-theme') ?? element(doc, 'style', { id: 'cms-theme' });
 	if (style.textContent !== css) style.textContent = css;
 	if (doc.head.lastElementChild !== style) doc.head.append(style);
 }
@@ -135,7 +137,7 @@ export function configFromHash(hash: string): { config: unknown; hash: string } 
 	const match = /[#&]cms=([\w-]+)/.exec(hash);
 	if (!match) return null;
 	const rest = hash.replace(match[0], '').replace(/^#?&?/, '');
-	return { config: JSON.parse(fromBase64Url(match[1] as string)), hash: rest ? `#${rest}` : '' };
+	return { config: JSON.parse(fromBase64Url(match[1])), hash: rest ? `#${rest}` : '' };
 }
 
 /**
