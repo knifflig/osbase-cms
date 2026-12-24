@@ -154,7 +154,7 @@ export function cleanStyle(style: string): string {
 // ── class ────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The classes a note may set (pkg/website/README.md, "HTML in notes"): the documented `cms-*` names (styled in
+ * The classes a note may set (README.md, "HTML in notes"): the documented `cms-*` names (styled in
  * src/markdown/prose.css), and what the markdown itself makes (callouts, code languages, task lists,
  * footnotes). Never the app's Tailwind utilities (`fixed inset-0 z-50` would lay a note over the page).
  */

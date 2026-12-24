@@ -1,0 +1,52 @@
+name: Checks
+
+# The web app's checks, on every push to the branch webapp, and by hand (Actions -> Checks -> Run
+# workflow, branch webapp; or gh workflow run checks.yml --ref webapp).
+on:
+    push:
+        branches: [webapp]
+    workflow_dispatch:
+
+jobs:
+    webapp:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/setup-node@v6
+              with:
+                  node-version-file: .nvmrc
+                  cache: 'npm'
+                  cache-dependency-path: |
+                      package-lock.json
+                      scripts/scan/package-lock.json
+            - run: npm ci
+            - run: npm run lint
+            # the community scanner's rules with the app's types: 0 warnings beyond scanner-exceptions.json
+            # (it installs its own pinned dependencies into scripts/scan/ first)
+            - run: npm run lint:obsidian
+            - run: npm test
+            - run: npm run build
+            # the performance budget (.size-limit.js) and only used components in the build
+            - run: npm run size
+            - run: npm run check:bundle
+            # the release asset as prerelease.yml packs it, twice: the same hash
+            - name: Release zip
+              run: |
+                  npm run zip
+                  first="$(cut -d' ' -f1 release/website-*.zip.sha256)"
+                  rm -r release
+                  npm run zip
+                  (cd release && sha256sum -c website-*.zip.sha256)
+                  [ "$(cut -d' ' -f1 release/website-*.zip.sha256)" = "$first" ] || { echo "two zips of one build differ"; exit 1; }
+                  echo "::notice::website zip SHA-256 $first"
+            - name: Workflows
+              run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9 -color
+            - name: Shell scripts
+              run: |
+                  docker run --rm -v "$PWD:/mnt:ro" koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d \
+                    scripts/release-notes.sh scripts/prerelease-tag.sh \
+                    scripts/tests/test-release-notes.sh scripts/tests/test-prerelease-tag.sh scripts/tests/test-website-zip.sh
+                  npm run test:scripts
+            # a published site's failure cases, without a live CMS (the live checks stay out of CI)
+            - run: npx playwright install --with-deps chromium
+            - run: npm run test:published:fixture

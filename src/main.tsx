@@ -1,6 +1,6 @@
 // The app's entry: takes what the boot script started (window.__cms), sets up the CMS client and the
 // router, and renders the site; until then index.html's skeleton stays. A boot failure shows a message
-// that says what to do. A published page (<html data-cms-snapshot>, pkg/website/src/export) holds a snapshot of
+// that says what to do. A published page (<html data-cms-snapshot>, src/export) holds a snapshot of
 // itself in #root, which its inline script hid before the first paint: the app renders into a hidden
 // container in front of it and shows its render in its place once the page has settled
 // (src/app/reveal.ts); a boot failure there, or a chunk of the waiting state that does not load, shows the

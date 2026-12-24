@@ -1,0 +1,16 @@
+{
+	"name": "osbase-cms-website-scan",
+	"version": "0.0.0",
+	"private": true,
+	"description": "The dependencies of scan-like-obsidian.mjs, pinned as osBase CMS's plugin repository pins them (eslint 9: eslint-plugin-obsidianmd 0.6.0 and its plugins do not support the app's eslint 10)",
+	"type": "module",
+	"devDependencies": {
+		"eslint": "9.39.5",
+		"eslint-plugin-obsidianmd": "0.6.0",
+		"minimatch": "11.0.22",
+		"stylelint": "18.3.0",
+		"stylelint-no-unsupported-browser-features": "8.1.2",
+		"typescript": "5.9.3",
+		"typescript-eslint": "8.76.0"
+	}
+}

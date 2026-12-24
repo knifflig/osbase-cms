@@ -1,8 +1,8 @@
 {
 	"name": "osbase-cms-website",
-	"version": "0.0.0",
+	"version": "1.0.0",
 	"private": true,
-	"description": "osBase CMS website: a content-free static app that loads everything from the CMS at runtime",
+	"description": "osBase CMS website app: a content-free static app that loads everything from the CMS at runtime",
 	"type": "module",
 	"sideEffects": [
 		"*.css"
@@ -10,9 +10,10 @@
 	"scripts": {
 		"dev": "vite",
 		"build": "tsc -b && vite build && vite build -c vite.status.config.ts && vite build -c vite.export.config.ts",
+		"zip": "node scripts/website-zip.mjs --out release",
 		"preview": "vite preview",
 		"lint": "eslint . && tsc -b --noEmit",
-		"lint:obsidian": "node ../../scripts/scan-like-obsidian.mjs --root . --installed --max-warnings 0 --exceptions scanner-exceptions.json",
+		"lint:obsidian": "npm ci --prefix scripts/scan --no-audit --no-fund --loglevel=error && node scripts/scan/scan-like-obsidian.mjs --root . --installed --max-warnings 0 --exceptions scanner-exceptions.json",
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"ui:sync": "node scripts/ui-sync.mjs",
@@ -21,7 +22,8 @@
 		"test:e2e": "npm run build && node e2e/prepare.mjs && playwright test",
 		"publish:site": "node scripts/publish.mjs",
 		"test:published": "playwright test -c playwright.published.config.ts",
-		"test:published:fixture": "playwright test -c playwright.fixture.config.ts"
+		"test:published:fixture": "playwright test -c playwright.fixture.config.ts",
+		"test:scripts": "bash scripts/tests/test-prerelease-tag.sh && bash scripts/tests/test-release-notes.sh && bash scripts/tests/test-website-zip.sh"
 	},
 	"engines": {
 		"node": ">=22.12.0"
@@ -73,6 +75,7 @@
 		"babel-plugin-react-compiler": "1.0.0",
 		"eslint": "10.17.0",
 		"eslint-plugin-react-hooks": "7.1.1",
+		"fflate": "0.8.4",
 		"globals": "17.15.0",
 		"happy-dom": "21.0.4",
 		"hast-util-to-html": "9.0.7",

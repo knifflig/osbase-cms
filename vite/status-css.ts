@@ -155,7 +155,7 @@ export function withoutColorMixFallbacks(css: string): string {
 	return out + css.slice(from);
 }
 
-/** The oldest Chromium the sheet is written for: light-dark() (123) and color-mix() (111) stay as they are. Obsidian 1.13 (manifest.json's minAppVersion) runs a newer one. */
+/** The oldest Chromium the sheet is written for: light-dark() (123) and color-mix() (111) stay as they are. Obsidian 1.13 (the plugin's minAppVersion) runs a newer one. */
 export const STATUS_TARGETS = { chrome: 123 << 16 };
 
 /** Elements a shadow root never holds. */

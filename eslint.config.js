@@ -53,6 +53,8 @@ export default tseslint.config(
 	},
 	// the app's warnings to a site owner (src/app/warn.ts): the only console output
 	{ files: ['src/app/warn.ts'], rules: { 'no-console': ['error', { allow: ['warn'] }] } },
+	// command-line scripts copied from the plugin's repository: they report on the console
+	{ files: ['scripts/website-zip.mjs', 'scripts/scan/**'], rules: { 'no-console': 'off' } },
 	{ files: ['scripts/**', 'vite.config.ts', 'vite/**', '.size-limit.js', 'e2e/**', 'playwright.config.ts'], languageOptions: { globals: { ...globals.node } } },
 	{
 		files: VENDORED,

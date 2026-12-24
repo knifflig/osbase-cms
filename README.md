@@ -1,5 +1,7 @@
 # The osBase CMS website app
 
+The website app of [osBase CMS](https://github.com/knifflig/osbase-cms), the Obsidian plugin that turns a vault synced by SupaBase Jump into a CMS. It lives on the branch `webapp` of the plugin's repository, apart from the plugin's source, and has its own version line (`package.json`, `CHANGELOG.md`). Until version 1.0.0 it was the folder `pkg/website` of the plugin's branch `main` (osBase CMS 1.1.0).
+
 A static website that holds no content of its own. It loads everything from your Supabase project in the browser: pages, posts, menus, languages and the theme, through the CMS read API (version 2.2; it uses what 2.4 and 2.5 add where the CMS sends it). A change in your vault shows up as soon as SupaBase Jump has synced, with no rebuild. You rebuild only for a new version of the app.
 
 The same build runs on any static host, under any base path, and inside Obsidian through **Open website**. It is built with Vite, React 19, Tailwind 4 and ReUI components.
@@ -9,15 +11,14 @@ The same build runs on any static host, under any base path, and inside Obsidian
 You need Node 26 (`.nvmrc`).
 
 ```bash
-cd app
-npm install
+npm ci
 cp public/config.example.json public/config.json   # then fill in your project
 npm run dev
 ```
 
 `public/config.json` is gitignored. `npm run dev` serves the app at `http://localhost:5173`; `/_ui` there shows every component with the site's theme. The gallery exists only in development.
 
-In a development session (`scripts/session.sh`) the app is built already, and **Open website** in the session's Obsidian serves `pkg/website/dist`. Build again after a change.
+In a development session of the plugin (its `scripts/session.sh`), this branch is checked out as the worktree `./webapp` of the plugin's checkout, built already, and **Open website** in the session's Obsidian (a development build of the plugin) serves `./webapp/dist`. Build again after a change.
 
 ## Build and test
 
@@ -28,18 +29,20 @@ npm test                 # unit tests (Vitest)
 npm run build            # into dist/
 npm run size             # the budgets, on dist/
 npm run check:bundle     # only used components in the build, and the privacy rule
+npm run zip              # the release asset, into release/ (after npm run build)
+npm run test:scripts     # the release scripts' tests
 ```
 
-The CI job `website` in `.github/workflows/checks.yml` runs the same six.
+The workflow **Checks** (`.github/workflows/checks.yml`, on every push to `webapp` and by hand) runs these, and `npm run test:published:fixture`.
 
-`npm run lint:obsidian` runs the repository's scan (`scripts/scan-like-obsidian.mjs`, so it needs the root's `npm ci`) over this app with its dependencies installed: the rules of Obsidian's community scanner, which leaves `pkg/` out, with full type information. It fails on any warning that `scanner-exceptions.json` does not list with its reason; an entry that matches no finding fails it too. The listed ones are the rules that ask for what only Obsidian has (`requestUrl`, `createEl`) or forbid what is right in Node:
+`npm run lint:obsidian` runs the plugin's copy of the scan (`scripts/scan/scan-like-obsidian.mjs`) over this app with its dependencies installed: the rules of Obsidian's community scanner, with full type information. The scan's own dependencies (ESLint 9, which `eslint-plugin-obsidianmd` 0.6.0 needs, while the app uses ESLint 10) are pinned in `scripts/scan/package.json`; the script installs them there first. It fails on any warning that `scanner-exceptions.json` does not list with its reason; an entry that matches no finding fails it too. The listed ones are the rules that ask for what only Obsidian has (`requestUrl`, `createEl`) or forbid what is right in Node:
 
 - requests go through `src/lib/http.ts` and elements are made in `src/lib/dom.ts`, the one use of `fetch` and of `createElement` (`eslint.config.js` keeps them there), since this app runs in any visitor's browser, in the preview's frame and in Node;
 - the publisher's Node-side files (`src/export/files.ts`, `src/export/render.tsx`) and Playwright's `e2e/global-setup.ts` use Node's modules and `globalThis`.
 
-`npm run build` also builds the publisher's renderer, `dist/export/render.js` (see Deploy), and `dist-status/status.css` (`vite.status.config.ts`): the plugin's status pages in this app's design (`src/status/status.css`, with `src/design.css`, the tokens and base styles both share). The plugin inlines it into `main.js`, so it is committed; `npm test` fails while it differs from a fresh build.
+`npm run build` also builds the publisher's renderer, `dist/export/render.js` (see Deploy), and `dist-status/status.css` (`vite.status.config.ts`): the plugin's status pages in this app's design (`src/status/status.css`, with `src/design.css`, the tokens and base styles both share). It ships in the release zip as `status/status.css`, from where the plugin's pin script copies it into the plugin, which inlines it into `main.js`. It is committed; `npm test` fails while it differs from a fresh build.
 
-Obsidian's community scanner lints this app's CSS too (`node ../../scripts/scan-like-obsidian.mjs --root . --installed --exceptions scanner-exceptions.json` reproduces it). So the CSS avoids what it warns about: no `:has` (the plugin marks a status page's foot without a button `is-bare`), `gap` in place of `column-gap`, the status sheet's screen-reader text hidden with `clip`, no declaration that a later one overrides (`vite/status-css.ts` removes Tailwind's, and leaves out the components' `has-*` variants and `!` modifiers, which match nothing on the status pages). What has no other form sits in a file of its own and is listed, with its reason, in `scanner-exceptions.json`: Tailwind's input at-rules (`@theme`, `@utility`, `@custom-variant`, `@plugin`, `@source`), the links' underline thickness (`src/links.css`) and colour (`src/markdown/prose-links.css`), and the reduced-motion rule (`src/reduced-motion.css`, in both sheets), whose `!important` lets the reader's preference win over a note's `style` attributes and the theme's custom CSS.
+Obsidian's community scanner lints this app's CSS too (`npm run lint:obsidian` reproduces it). So the CSS avoids what it warns about: no `:has` (the plugin marks a status page's foot without a button `is-bare`), `gap` in place of `column-gap`, the status sheet's screen-reader text hidden with `clip`, no declaration that a later one overrides (`vite/status-css.ts` removes Tailwind's, and leaves out the components' `has-*` variants and `!` modifiers, which match nothing on the status pages). What has no other form sits in a file of its own and is listed, with its reason, in `scanner-exceptions.json`: Tailwind's input at-rules (`@theme`, `@utility`, `@custom-variant`, `@plugin`, `@source`), the links' underline thickness (`src/links.css`) and colour (`src/markdown/prose-links.css`), and the reduced-motion rule (`src/reduced-motion.css`, in both sheets), whose `!important` lets the reader's preference win over a note's `style` attributes and the theme's custom CSS.
 
 The end-to-end tests (Playwright) read a real CMS site, such as your session's. `npm run test:e2e` builds, copies the build into `dist-e2e/` with its own `config.json` (`e2e/prepare.mjs`; `dist/` stays as built) and runs every spec against `vite preview` of that copy at `/`. `e2e/site.spec.ts` runs again under the sub path `/sub/path/`.
 
@@ -75,6 +78,7 @@ Upload the contents of `dist/` and add a `config.json` next to `index.html`:
 
 - `key` is the publishable key. It is public by design: every visitor's browser gets it. Never put a secret key here.
 - `site` is the site key from `cms.register_site`.
+- `"pluginVersion"` (optional) is the version of the osBase CMS plugin that serves or publishes the site; the footer shows it in place of the app's own.
 - `"router": "hash"` (optional) puts the address in the fragment (`/#/en/about`), for hosts that can't send `index.html` for every path. The default is `"history"`, with normal addresses.
 
 **Base path.** `index.html` has `<base href="/">`. If the site lives under a path, such as `https://example.com/blog/`, change it to `<base href="/blog/">` in `index.html` and in `404.html`. Asset URLs are relative, so nothing else changes.
@@ -99,7 +103,7 @@ The app also runs in a sandboxed frame without `allow-same-origin` (an opaque or
 
 ### Publish a site to a static host
 
-`node scripts/publish.mjs <out>` (after `npm run build`) writes a whole site into the folder `<out>`, for a host that serves `x.html` for the address `/x` and `404.html` for any other, such as GitHub Pages from a branch. It reads the CMS anonymously, with the publishable key, and needs API 2.5. The workflow **Website** (`.github/workflows/pages.yml`) runs it for the project's own docs and commits the folder to the branch `gh-pages`.
+`node scripts/publish.mjs <out>` (after `npm run build`) writes a whole site into the folder `<out>`, for a host that serves `x.html` for the address `/x` and `404.html` for any other, such as GitHub Pages from a branch. It reads the CMS anonymously, with the publishable key, and needs API 2.5. The plugin's workflow **Website** (`.github/workflows/pages.yml` on `main`) runs it, with a release of this app, for the project's own docs and commits the folder to the branch `gh-pages`.
 
 | Variable | Meaning |
 |---|---|
@@ -136,6 +140,17 @@ It serves the folder the way GitHub Pages serves a branch (`e2e/pages-server.mjs
 
 The failure cases run without a live CMS, also in CI: `npm run test:published:fixture` (after `npm run build`) publishes the Crumb & Co fixture (`src/cms/fixtures/crumb.json`, `e2e/fixture-cms.mjs`) into `dist-published/` and answers the app's CMS requests from it (`e2e/published-fixture.spec.ts`): an entry, a listing, the home page and a second published page never seen as published; a first read that fails or finds nothing; no answer, the snapshot's links, the late answer and the give-up; a part of the waiting state that doesn't load.
 
+## Release
+
+The app is released apart from the plugin, from this branch, by two workflows:
+
+- **Prerelease** (`.github/workflows/prerelease.yml`) runs on every push to `webapp`. The version is `package.json`'s; it fails when `webapp-<version>` is released already. Otherwise it runs the checks, builds the app, packs `website-<version>.zip` (`scripts/website-zip.mjs`) with its `website-<version>.zip.sha256`, attests the zip and publishes the prerelease `webapp-<version>-pre.<n>` on the pushed commit (n counts on from the highest prerelease of that version, `scripts/prerelease-tag.sh`), with the version's section of `CHANGELOG.md` as its notes. It is a published prerelease, not a draft: prerelease builds of the plugin download it.
+- **Promote web app** (`promote-webapp.yml` on the plugin's branch `main`, since GitHub lists a workflow you start by hand only from the default branch; run it with the tag of a prerelease) publishes that prerelease as the release `webapp-<version>` on the same commit, with the same two files byte for byte, after checking the zip against its `.sha256`.
+
+The zip holds `dist/` (without Vite's `.vite/` manifest and the source maps) and `status/status.css` (`dist-status/status.css`). It is deterministic: entries sorted, one fixed timestamp, level 9, so the same build gives the same hash. The plugin pins one release by its version and that hash: a released plugin only a released app, a prerelease of the plugin a prerelease too, a development build of the plugin the local checkout's `dist/`.
+
+To release a new version: raise `version` in `package.json` (`npm version --no-git-tag-version <x.y.z>`), add its section `## [<x.y.z>] - <date>` to `CHANGELOG.md`, and push to `webapp` (or merge into it). Each push makes the next prerelease of that version; promote the one you have tested.
+
 ## Design and theme
 
 The app looks like the [obase-cms-starter](https://github.com/knifflig/obase-cms-starter) template (its `app/globals.css` at `cfe1dd1`): neutral ink on white, one signal blue, hairline rules, Schibsted Grotesk for headings and text, JetBrains Mono for code. The tokens are in `src/styles.css`; components read only their names.
@@ -158,7 +173,7 @@ A page that can have a cover (a blog's overview, a category, an author, a post, 
 
 `cms_shell` (API 2.4) also says, per language, whether pages show their title block (`show_titles`; when it is false, a page's own `# …` is its visible title, while the browser tab, Open Graph and JSON-LD keep the entry's title), the dark scheme's logo (`logo_dark`, shown by the system's dark mode and by the theme toggle), whether the footer hides its reference (`hide_reference`), and where each menu's items sit on wide screens (`menu_orientation`: left, middle or right, middle by default; narrow screens keep the menu sheet). A CMS before 2.4 sends none of these, and the app shows titles, centres the menus and shows the reference.
 
-**Sign in.** The plugin's header and footer menus each have a Sign in item the site owner can hide and drag to any place; by default it is shown, last, in the header and hidden in the footer. `cms_menus` (API 2.5) gives a shown one a row of `kind` `sign-in` at its place, and the app puts its sign-in button there: in the header bar from `lg` up, in the menu sheet on narrow screens (and whenever the header menu doesn't fit), and in the footer. It reads **Sign in**, or **Account** for a signed-in reader, from the app's messages, and opens the account dialog. A hidden item gives no row and no button. A CMS before 2.5 has no such rows, and the app keeps one sign-in button at the header's end, as before. The preview in Obsidian, which borrows the editor's sign-in, shows no button. The footer's reference, on its right, says "Built with osBase CMS in Obsidian", the plugin's version this build ships with (from the repository's `manifest.json`, at build time) and "★ Star on GitHub", a plain link to the plugin's repository.
+**Sign in.** The plugin's header and footer menus each have a Sign in item the site owner can hide and drag to any place; by default it is shown, last, in the header and hidden in the footer. `cms_menus` (API 2.5) gives a shown one a row of `kind` `sign-in` at its place, and the app puts its sign-in button there: in the header bar from `lg` up, in the menu sheet on narrow screens (and whenever the header menu doesn't fit), and in the footer. It reads **Sign in**, or **Account** for a signed-in reader, from the app's messages, and opens the account dialog. A hidden item gives no row and no button. A CMS before 2.5 has no such rows, and the app keeps one sign-in button at the header's end, as before. The preview in Obsidian, which borrows the editor's sign-in, shows no button. The footer's reference, on its right, says "Built with osBase CMS in Obsidian", a version and "★ Star on GitHub", a plain link to the plugin's repository. The version is the plugin's, when the config names it (`pluginVersion`, which the plugin sets), else this app's own (`package.json`, at build time).
 
 Every surface reads these, also the skeleton in `index.html` before the app has mounted. `e2e/theme.spec.ts` checks it with a theme that sets them all.
 

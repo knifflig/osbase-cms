@@ -6,3 +6,4 @@ dist-e2e
 dist-published
 test-results
 playwright-report
+release

@@ -130,5 +130,11 @@ export const appConfig = z.object({
 	 * token: two clients refreshing one token would trip Supabase's reuse detection and sign Jump out.
 	 */
 	accessToken: z.optional(z.string()),
+	/**
+	 * The version of the osBase CMS plugin that serves or published this build (the plugin sets it in
+	 * the preview's fragment and in config.json). The footer's reference shows it; without it, the web
+	 * app's own version (package.json).
+	 */
+	pluginVersion: z.optional(z.string()),
 });
 export type AppConfig = z.infer<typeof appConfig>;

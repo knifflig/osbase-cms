@@ -2,7 +2,8 @@
 // The footer (ported from the starter's components/site-footer.tsx, without its template and analytics
 // parts): the site's title linking the home page, then the CMS's menu "footer" in the page's language
 // (sub-items follow their item; its Sign in item, API 2.5, is the sign-in button, left out in the preview), placed by the menu's orientation (cms_shell.menu_orientation), and on
-// the right the reference to osBase CMS: the plugin's version and a link to star its repository. The link
+// the right the reference to osBase CMS: the version (the plugin's, from the config's pluginVersion, else
+// the web app's own) and a link to star its repository. The link
 // is a plain link: no request goes to GitHub until it is clicked (no live star count, privacy rule).
 // The site hides the reference with the footer menu's "Hide plugin reference" (sites[].hide_reference).
 // Below md everything stacks.
@@ -20,7 +21,7 @@ export const REPOSITORY = 'https://github.com/knifflig/osbase-cms';
 // the menu's place in the row between the title and the reference, from md up
 const PLACE: Record<Orientation, string> = { left: 'md:justify-start', middle: 'md:justify-center', right: 'md:justify-end' };
 
-export function SiteFooter({ shell, lang }: { shell: Shell; lang: string }) {
+export function SiteFooter({ shell, lang, version }: { shell: Shell; lang: string; version: string }) {
 	const t = useTranslations('Shell');
 	const router = useRouter();
 	const site = siteFor(shell, lang);
@@ -55,20 +56,20 @@ export function SiteFooter({ shell, lang }: { shell: Shell; lang: string }) {
 						</nav>
 					)}
 				</div>
-				{!site?.hide_reference && <Reference />}
+				{!site?.hide_reference && <Reference version={version} />}
 			</div>
 		</footer>
 	);
 }
 
 /** "Built with osBase CMS in Obsidian · v1.2.3 · ★ Star on GitHub". */
-function Reference() {
+function Reference({ version }: { version: string }) {
 	const t = useTranslations('Shell');
 	return (
 		<p data-reference="" role="group" aria-label={t('reference')} className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
 			<span>{t('builtWith')}</span>
 			<span aria-hidden="true">·</span>
-			<span className="font-mono tabular-nums">{t('version', { version: __APP_VERSION__ })}</span>
+			<span className="font-mono tabular-nums">{t('version', { version })}</span>
 			<span aria-hidden="true">·</span>
 			<a href={REPOSITORY} {...newTab} data-router-ignore className={`inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 ${quiet}`}>
 				<span aria-hidden="true">★</span>

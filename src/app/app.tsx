@@ -188,7 +188,7 @@ function Site({ cms, prefetcher, onShown }: { cms: Cms; prefetcher: Prefetcher; 
 					<PageSkeleton shape={shapeOf(path)} untitled={!showsTitles(shell, lang)} />
 				)}
 			</main>
-			<SiteFooter shell={shell} lang={lang} />
+			<SiteFooter shell={shell} lang={lang} version={cms.config.pluginVersion ?? __APP_VERSION__} />
 		</IntlProvider>
 	);
 }

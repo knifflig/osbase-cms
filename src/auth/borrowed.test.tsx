@@ -78,8 +78,9 @@ describe('the lent sign-in', () => {
 		window.history.replaceState(null, '', '/en/about');
 		const answers = crumb.resolve as Record<string, unknown>;
 		const pages = createPages(config, { request: async (p: string) => ok(answers[p] ?? { kind: 'not-found' }) });
-		// the Sign in row as the CMS gives it (supabase/fixtures/cms-menus-sign-in.json), shown in both menus
-		const row = JSON.parse(readFileSync(join(process.cwd(), '../../supabase/fixtures/cms-menus-sign-in.json'), 'utf8')) as Shell['menus'][number];
+		// the Sign in row as the CMS gives it (src/cms/fixtures/cms-menus-sign-in.json, a copy of the plugin
+		// repository's supabase/fixtures/cms-menus-sign-in.json at b812e63), shown in both menus
+		const row = JSON.parse(readFileSync(join(process.cwd(), 'src/cms/fixtures/cms-menus-sign-in.json'), 'utf8')) as Shell['menus'][number];
 		const rows = crumb.cms_menus as Shell['menus'];
 		const last = (menu: string) => Math.max(0, ...rows.filter((r) => r.lang === 'en' && r.menu === menu).map((r) => r.position)) + 1;
 		const menus = [...rows, { ...row, position: last('header') }, { ...row, menu: 'footer', position: last('footer') }];

@@ -36,7 +36,7 @@ afterEach(() => {
 	document.body.innerHTML = '';
 });
 
-async function mount(path: string, shell = crumbShell(), { hash = false, extra = {} as Record<string, unknown>, routes = [] as Parameters<typeof cmsFetch>[0] } = {}) {
+async function mount(path: string, shell = crumbShell(), { hash = false, extra = {} as Record<string, unknown>, routes = [] as Parameters<typeof cmsFetch>[0], pluginVersion = undefined as string | undefined } = {}) {
 	const { fetch, calls } = cmsFetch([
 		...(routes ?? []),
 		(url) => {
@@ -56,7 +56,7 @@ async function mount(path: string, shell = crumbShell(), { hash = false, extra =
 	window.history.replaceState(null, '', hash ? `/#${path}` : path);
 	const all = { ...answers, ...extra };
 	const pages = createPages(config, { request: async (p: string) => ok(all[p] ?? { kind: 'not-found' }) });
-	const cms = initCms(hash ? { ...config, router: 'hash' } : config, shell, pages);
+	const cms = initCms({ ...config, ...(hash ? { router: 'hash' as const } : {}), ...(pluginVersion ? { pluginVersion } : {}) }, shell, pages);
 	const router = createRouter(window, hash ? 'hash' : undefined);
 	stops.push(router.start());
 	const prefetcher = startPrefetch(window, router, { prefetch: (p) => pages.prefetch(p), viewport: false });
@@ -279,6 +279,17 @@ describe('the views', () => {
 		const again = await mount('/en/nope', shell);
 		await vi.waitFor(() => expect(again.element.querySelector('footer')).not.toBeNull());
 		expect(again.element.querySelector('footer [data-reference]')).toBeNull();
+	});
+
+	it('shows the plugin\'s version in the footer reference when the config has one', async () => {
+		const { element } = await mount('/en/nope', crumbShell(), { pluginVersion: '1.1.1-pre.3' });
+		const reference = await vi.waitFor(() => {
+			const el = element.querySelector('footer [data-reference]');
+			if (!el) throw new Error('no reference yet');
+			return el;
+		});
+		expect(text(reference)).toContain('v1.1.1-pre.3');
+		expect(text(reference)).not.toContain(`v${__APP_VERSION__}`);
 	});
 
 	it('signs the theme\'s vault fonts and writes their rules with the signed URLs', async () => {
