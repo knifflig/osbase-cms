@@ -174,7 +174,10 @@ const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 const cacheOf = (repo: string, version: string) => path.join(tmp, 'cache', repo.replace('/', '__'), version);
 /** The computer's cache store, with its folder below the test's folder. */
 const store = (folder: (repo: string, version: string) => string = cacheOf) => ({ ...diskStore(), folder });
-const req = (repo: string, sha256: string, webapp = WEBAPP) => ({ store: store(), version: VERSION, repo, info: { webapp, sha256, devDist: '' } });
+/** A plugin prerelease, which downloads the pinned build from the pinned version's own release. */
+const PRE = '1.2.3-pre.1';
+/** A request; the delivered app's run as the plugin prerelease PRE, a custom app's as the plugin VERSION. */
+const req = (repo: string, sha256: string, webapp = WEBAPP, version = repo === DEFAULT_RELEASE_REPO ? PRE : VERSION) => ({ store: store(), version, repo, info: { webapp, sha256, devDist: '' } });
 
 describe('getting the build', () => {
 	test('downloads the pinned web app from its release webapp-<version>, checks it with the hash in main.js, unpacks it once', async () => {
@@ -200,6 +203,29 @@ describe('getting the build', () => {
 		expect(fs.readdirSync(path.dirname(root2)).sort()).toEqual(['1.0.0', WEBAPP]);
 		expect(fs.readFileSync(path.join(root2, 'index.html'), 'utf8')).toBe('v2');
 		expect(fs.existsSync(path.join(root2, 'assets'))).toBe(false);
+	});
+
+	test('the same main.js: a released plugin downloads the pinned build from the web app release, a prerelease from the pin', async () => {
+		const zip = zipBytes();
+		const pin = '1.0.0-pre.1';
+		responses.set(zipUrl(DEFAULT_RELEASE_REPO, webappZip('1.0.0')), { status: 200, body: zip });
+		responses.set(zipUrl(DEFAULT_RELEASE_REPO, webappZip(pin)), { status: 200, body: zip });
+		// the release 1.1.1 with the prerelease pin: only from the release webapp-1.0.0, checked with the pinned hash
+		const released = await prepareBuild(req(DEFAULT_RELEASE_REPO, sha(zip), pin, '1.1.1'));
+		expect(requested).toEqual([`https://github.com/${DEFAULT_RELEASE_REPO}/releases/download/webapp-1.0.0/website-1.0.0.zip`]);
+		// kept under the version it came from
+		expect(released).toBe(cacheOf(DEFAULT_RELEASE_REPO, '1.0.0'));
+		expect(JSON.parse(fs.readFileSync(path.join(released, STAMP), 'utf8'))).toEqual({ version: '1.0.0', sha256: sha(zip), repo: DEFAULT_RELEASE_REPO });
+		// the prerelease 1.1.1-pre.1 of the same build: from webapp-1.0.0-pre.1
+		const pre = await prepareBuild(req(DEFAULT_RELEASE_REPO, sha(zip), pin, '1.1.1-pre.1'));
+		expect(requested.at(-1)).toBe(`https://github.com/${DEFAULT_RELEASE_REPO}/releases/download/webapp-1.0.0-pre.1/website-1.0.0.zip`);
+		expect(pre).toBe(cacheOf(DEFAULT_RELEASE_REPO, pin));
+		// a development build that falls back to the download takes the pin itself, as a prerelease
+		fs.rmSync(path.join(tmp, 'cache'), { recursive: true, force: true });
+		await prepareBuild({ ...req(DEFAULT_RELEASE_REPO, sha(zip), pin, '1.1.1'), info: { webapp: pin, sha256: sha(zip), devDist: path.join(tmp, 'none') } });
+		expect(requested.at(-1)).toBe(`https://github.com/${DEFAULT_RELEASE_REPO}/releases/download/webapp-1.0.0-pre.1/website-1.0.0.zip`);
+		// a plugin version that is none has no source
+		await expect(prepareBuild(req(DEFAULT_RELEASE_REPO, sha(zip), pin, 'dev'))).rejects.toMatchObject({ code: 'website-download' });
 	});
 
 	test('a zip that does not match the hash is not used; the old build stays', async () => {

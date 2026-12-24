@@ -1,25 +1,27 @@
 #!/usr/bin/env bash
 # Simulates a release of this checkout locally, the way testers and users get it through BRAT, without
 # a tag, a push or CI (.github/workflows/release.yml makes a prerelease on every push to main,
-# promote-plugin.yml the release):
+# promote.yml with target plugin the release):
 #   1. the release files the workflow would upload: main.js (the plain `npm run build`, which writes the
 #      pinned web app of pkg/webapp/webapp.json into it), styles.css and manifest.json, its version stamped
 #      <version>-pre.<n> for the prerelease (default; RELEASE_TAG names another) or as committed with
-#      --release; the same checks: the pin may be used by that plugin version (a release only a released
-#      web app, scripts/webapp-pin.mjs --check), the CHANGELOG.md section of the version (the release's
-#      description, dated for --release) and its entry in versions.json; and the community directory's
-#      automated review, which blocks installation on any Error; it must leave no warning either
-#      (scripts/scan-like-obsidian.mjs --max-warnings 0)
-#   2. the pinned web app's release assets website-<v>.zip and .sha256 of the release webapp-<version>:
-#      downloaded from GitHub, or the local zip WEBAPP_ZIP (before the release exists); they must have
-#      the pinned hash (scripts/lib/release.sh)
+#      --release; the same checks: the pin is one (scripts/webapp-pin.mjs --check), the CHANGELOG.md
+#      section of the version (the release's description, dated for --release) and its entry in
+#      versions.json; and the community directory's automated review, which blocks installation on any
+#      Error; it must leave no warning either (scripts/scan-like-obsidian.mjs --max-warnings 0)
+#   2. the pinned web app build's release assets website-<v>.zip and .sha256, from the release the
+#      plugin version downloads them from (src/core/website/webapp.ts, webappSource): the prerelease
+#      downloads from webapp-<pin version>, --release from the web app release webapp-<x.y.z of the pin>
+#      (which fails with "promote the web app first" until that release exists); downloaded from GitHub,
+#      or the local zip WEBAPP_ZIP (before the release exists); they must have the pinned hash
+#      (scripts/lib/release.sh)
 #   3. a throwaway vault from the pinned seed (MOCKUPS_REF) with BRAT and without this plugin, in its
 #      own Obsidian on its own DevTools port, not synced
 #   4. BRAT installs the plugin's (pre)release as a frozen version; its GitHub requests are answered
 #      from the local files, as the two releases (scripts/lib/brat-install.js)
 #   5. checks: BRAT added it, the plugin loads with that version, its files are the release files, it
-#      downloads its website zip from the release webapp-<version>, the checksum matches and the
-#      unpacked index.html is the zip's, no other GitHub request was made
+#      downloads its website zip from that web app release, the checksum matches and the unpacked
+#      index.html is the zip's, no other GitHub request was made
 # Run: scripts/release-check.sh [--release] [--keep]   (--keep leaves the throwaway vault and Obsidian running)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -54,11 +56,11 @@ if [ "$promoted" = 1 ]; then tag=$version; else tag=${RELEASE_TAG:-$version-pre.
 [[ $tag =~ ^${version//./\.}(-pre\.[0-9]+)?$ ]] || die "RELEASE_TAG=$tag is no prerelease of $version"
 bash scripts/release-notes.sh "$version" > /dev/null || die "CHANGELOG.md has no section for $version (release.yml needs it)"
 if [ "$promoted" = 1 ]; then
-  grep -qE "^## \[${version//./\\.}\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md || die "CHANGELOG.md has no dated section for $version (promote-plugin.yml needs it)"
+  grep -qE "^## \[${version//./\\.}\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md || die "CHANGELOG.md has no dated section for $version (promote.yml needs it)"
 fi
 node -e 'process.exit(Object.hasOwn(require("./versions.json"), process.argv[1]) ? 0 : 1)' "$version" ||
   die "versions.json has no entry for $version (release.yml needs it)"
-node scripts/webapp-pin.mjs --check --plugin-version "$tag" > /dev/null || die "the pinned web app can't be used by $tag"
+node scripts/webapp-pin.mjs --check --plugin-version "$tag" > /dev/null || die "pkg/webapp/webapp.json is no pin the plugin $tag can use"
 repo=$(git remote get-url origin 2> /dev/null | sed -E 's#^(https://github.com/|git@github.com:)##; s#\.git$##; s#^http://[^/]+/git/##')
 [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || repo=knifflig/osbase-cms
 work=$here/.setup-state/release
@@ -68,7 +70,7 @@ rm -rf "$work" && mkdir -p "$work/files" "$work/webapp"
 release_files "$tag" "$work/files" || die "the release files could not be made"
 hash=$RELEASE_HASH
 # 2. the pinned web app's release (the plugin always downloads it from knifflig/osbase-cms)
-release_webapp "$work/webapp" || die "the pinned web app's release files could not be had"
+release_webapp "$work/webapp" "$tag" || die "the pinned web app's release files could not be had"
 assets=("$WEBAPP_ZIP_NAME" "$WEBAPP_ZIP_NAME.sha256")
 files=(main.js manifest.json)
 [ ! -f styles.css ] || files+=(styles.css)

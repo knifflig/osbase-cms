@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Tests scripts/webapp-pin.mjs and scripts/webapp-check.sh offline, in a throwaway checkout (manifest.json,
 # the scripts, node_modules linked): pinning a local zip writes pkg/webapp/webapp.json and status.css;
-# a plugin on main (its pushes make prereleases) may pin a web app prerelease, a plugin release only a
-# released web app; a zip that doesn't match its .sha256 file, one without status/status.css and a
-# version that is none are refused and change nothing; --check reads the pin back. webapp-check.sh, with
-# stand-ins for gh (the release's state) and curl (its files), accepts the pinned release and refuses a
-# draft or missing release, a web app prerelease for a plugin release, and files that don't match.
+# a web app prerelease may be pinned for any plugin (the plugin pins the build); a zip that doesn't match
+# its .sha256 file, one without status/status.css and a version that is none are refused and change
+# nothing; --check reads the pin back with its source, the release a plugin version downloads it from
+# (a prerelease: the pin itself, a release: the pin's x.y.z). webapp-check.sh, with stand-ins for gh (the
+# release's state) and curl (its files), checks webapp-<pin> for a plugin prerelease and the release
+# webapp-<x.y.z> for a plugin release, and refuses a draft or missing release, a web app prerelease for a
+# plugin release ("promote the web app first"), and files that don't match.
 # Run: scripts/tests/test-webapp-pin.sh
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -36,22 +38,27 @@ mkzip() { # FILE [with status/status.css: 1 (default) or 0]
 mkzip "$tmp/z/website-1.0.0.zip"
 hash=$(cut -d' ' -f1 < "$tmp/z/website-1.0.0.zip.sha256")
 
-out=$(pin 1.0.0-pre.1 --zip "$tmp/z/website-1.0.0.zip") || fail "main's plugin (prereleases) may pin a web app prerelease: $out"
-echo "$out" | grep -q "needs a released web app" || fail "and is told the release needs a released one: $out"
+out=$(pin 1.0.0-pre.1 --zip "$tmp/z/website-1.0.0.zip") || fail "main's plugin may pin a web app prerelease: $out"
+echo "$out" | grep -q "needs a released web app" && fail "and is not told to repin for the release: $out"
 [ "$(node -p "JSON.stringify(require('$repo/pkg/webapp/webapp.json'))")" = "{\"version\":\"1.0.0-pre.1\",\"sha256\":\"$hash\"}" ] || fail "webapp.json: $(cat "$repo/pkg/webapp/webapp.json")"
 grep -q -- '--ground: white' "$repo/pkg/webapp/status.css" || fail "status.css is the zip's status/status.css"
 out=$(pin --check) || fail "--check reads the pin: $out"
 echo "$out" | grep -q '"version":"1.0.0-pre.1"' || fail "--check prints the pin: $out"
+echo "$out" | grep -q '"source":"1.0.0-pre.1"' || fail "main's push (a prerelease) downloads it from webapp-1.0.0-pre.1: $out"
 
-# a plugin release: only a released web app
-out=$(pin --check --plugin-version 1.1.1) && fail "--check refuses a web app prerelease for the release 1.1.1: $out"
-echo "$out" | grep -q "may use only a released web app" || fail "and says why: $out"
-out=$(pin 1.0.0-pre.2 --zip "$tmp/z/website-1.0.0.zip" --plugin-version 1.1.1) && fail "pinning a prerelease for a plugin release is refused: $out"
+# a plugin release downloads the same build from the web app release: no new pin
+out=$(pin --check --plugin-version 1.1.1) || fail "--check accepts a web app prerelease pin for the release 1.1.1: $out"
+echo "$out" | grep -q '"source":"1.0.0"' || fail "the release 1.1.1 downloads it from webapp-1.0.0: $out"
+out=$(pin --check --plugin-version 1.1.1-pre.2) || fail "--check for a plugin prerelease: $out"
+echo "$out" | grep -q '"source":"1.0.0-pre.1"' || fail "a plugin prerelease downloads it from webapp-1.0.0-pre.1: $out"
+out=$(pin --check --plugin-version 1.1) && fail "a plugin version that is none is refused: $out"
 echo '{"version": "1.1.1-pre.3"}' > "$repo/manifest.json"
-out=$(pin --check) || fail "a prerelease's manifest.json (1.1.1-pre.3) may use a web app prerelease: $out"
+out=$(pin --check) || fail "a prerelease's manifest.json (1.1.1-pre.3): $out"
+echo "$out" | grep -q '"source":"1.0.0-pre.1"' || fail "downloads from the pin: $out"
 echo '{"version": "1.1.1"}' > "$repo/manifest.json"
-out=$(pin 1.0.0 --zip "$tmp/z/website-1.0.0.zip" --plugin-version 1.1.1) || fail "a released web app for a plugin release: $out"
+out=$(pin 1.0.0 --zip "$tmp/z/website-1.0.0.zip") || fail "a released web app: $out"
 out=$(pin --check --plugin-version 1.1.1) || fail "--check accepts it: $out"
+echo "$out" | grep -q '"source":"1.0.0"' || fail "from webapp-1.0.0: $out"
 
 # refused, and nothing changes
 before=$(cat "$repo/pkg/webapp/webapp.json")
@@ -83,12 +90,21 @@ chmod +x "$tmp/bin/gh" "$tmp/bin/curl"
 check() { PATH="$tmp/bin:$PATH" SERVED=$tmp/z CALLS=$tmp/calls bash "$repo/scripts/webapp-check.sh" "$@" "$tmp/dl" me/repo 2>&1; }
 : > "$tmp/calls"
 out=$(STATE="false true" check 1.1.1-pre.4) || fail "the pinned prerelease is there with its files: $out"
-[ "$(tail -1 <<< "$out")" = 1.0.0-pre.1 ] || fail "prints the pinned version: $out"
+[ "$(tail -1 <<< "$out")" = 1.0.0-pre.1 ] || fail "prints the release checked: $out"
 grep -q "releases/tags/webapp-1.0.0-pre.1" "$tmp/calls" || fail "asks for the release webapp-1.0.0-pre.1: $(cat "$tmp/calls")"
 grep -q "https://github.com/me/repo/releases/download/webapp-1.0.0-pre.1/website-1.0.0.zip" "$tmp/calls" || fail "downloads website-1.0.0.zip from it: $(cat "$tmp/calls")"
 out=$(STATE="" check 1.1.1-pre.4) && fail "no published release is refused: $out"
 out=$(STATE="true true" check 1.1.1-pre.4) && fail "a draft is refused: $out"
-out=$(STATE="false true" check 1.1.1) && fail "a plugin release with a pinned prerelease is refused: $out"
+# the release 1.1.1 with the same prerelease pin: the web app release webapp-1.0.0
+: > "$tmp/calls"
+out=$(STATE="false false" check 1.1.1) || fail "the release 1.1.1 takes the pinned build from the release webapp-1.0.0: $out"
+[ "$(tail -1 <<< "$out")" = 1.0.0 ] || fail "prints the release checked: $out"
+grep -q "releases/tags/webapp-1.0.0 " "$tmp/calls" || fail "asks for the release webapp-1.0.0: $(cat "$tmp/calls")"
+grep -q "https://github.com/me/repo/releases/download/webapp-1.0.0/website-1.0.0.zip" "$tmp/calls" || fail "downloads website-1.0.0.zip from it: $(cat "$tmp/calls")"
+out=$(STATE="" check 1.1.1) && fail "no web app release webapp-1.0.0 is refused: $out"
+echo "$out" | grep -q "promote the web app first (Actions → Promote, target webapp)" || fail "and says to promote the web app: $out"
+out=$(STATE="false true" check 1.1.1) && fail "a web app prerelease for a plugin release is refused: $out"
+echo "$out" | grep -q "promote the web app first" || fail "and says to promote the web app: $out"
 cp "$repo/pkg/webapp/status.css" "$tmp/status.css"
 echo ':root {}' > "$repo/pkg/webapp/status.css"
 out=$(STATE="false true" check 1.1.1-pre.4) && fail "a status.css that is not the zip's is refused: $out"

@@ -1,12 +1,10 @@
 #!/usr/bin/env node
-// Pins the web app a plugin build uses (src/core/website/webapp.ts): writes pkg/webapp/webapp.json
+// Pins the web app build a plugin build uses (src/core/website/webapp.ts): writes pkg/webapp/webapp.json
 // ({ "version", "sha256" }, which esbuild.config.mjs writes into main.js) and pkg/webapp/status.css
 // (the zip's status/status.css, the status pages' stylesheet esbuild bundles), after checking that
-//   - the version is x.y.z or x.y.z-pre.n and the plugin version may use it (webappAllowed: a plugin
-//     x.y.z only a released web app, a plugin x.y.z-pre.n any). The plugin version is --plugin-version,
-//     else what a push of this checkout to main releases: the prerelease <manifest.json's x.y.z>-pre.<n>
-//     (release.yml), which may use a prerelease web app; promote-plugin.yml checks the pin again for the
-//     release x.y.z (--check --plugin-version x.y.z), so a prerelease pin is noted as one to replace;
+//   - the version is x.y.z or x.y.z-pre.n (a prerelease pin is fine for main's plugin: the plugin pins
+//     the web app build, and a released plugin downloads the same build from the web app release
+//     webapp-<x.y.z>, webappSource; promoting the web app needs no new pin);
 //   - the zip matches its .sha256 file and holds index.html and status/status.css.
 // The zip is the release asset website-<v>.zip of the release webapp-<version> (<v> without -pre) on
 // GitHub, with its .sha256 next to it, downloaded with fetch; or a local zip (--zip, for tests and
@@ -14,16 +12,18 @@
 //
 // Run: npm run webapp:pin <version> [--zip FILE] [--repo owner/name] [--root DIR]
 //      node scripts/webapp-pin.mjs --check [--plugin-version V] [--root DIR]
-//        --check: no network, writes nothing; fails unless webapp.json is a pin that the plugin version
-//        (as above) may use and status.css is there; prints the pin as JSON (release.yml,
-//        promote-plugin.yml, release-check.sh)
+//        --check: no network, writes nothing; fails unless webapp.json is a pin and status.css is there;
+//        prints the pin as JSON with `source`, the web app version whose release webapp-<source> the
+//        plugin version V downloads it from (webappSource: a prerelease V the pin itself, a release V
+//        the pin's x.y.z). V defaults to what a push of this checkout to main releases: the prerelease
+//        <manifest.json's x.y.z>-pre.<n> (release.yml). Used by webapp-check.sh and release-check.sh.
 //      --repo   default knifflig/osbase-cms;  --root  the checkout (default this one)
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
-import { isPrerelease, parsePin, releaseOf, validVersion, webappAllowed, webappTag } from '../src/core/website/webapp.ts';
+import { isPrerelease, parsePin, releaseOf, validVersion, webappSource, webappTag } from '../src/core/website/webapp.ts';
 
 const args = process.argv.slice(2);
 const opt = (name) => {
@@ -40,32 +40,22 @@ const cssFile = path.join(root, 'pkg', 'webapp', 'status.css');
 const manifestVersion = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8')).version;
 // a push to main makes the prerelease <x.y.z>-pre.<n> of manifest.json's version (any n: the rule reads only whether it is one)
 const pluginVersion = opt('plugin-version') ?? (isPrerelease(manifestVersion) ? manifestVersion : `${manifestVersion}-pre.1`);
-const forPrerelease = opt('plugin-version') === undefined && !isPrerelease(manifestVersion);
-const note = (version) => {
-	if (forPrerelease && isPrerelease(version)) console.error(`webapp-pin: note: the release ${manifestVersion} (promote-plugin.yml) needs a released web app: pin webapp-${releaseOf(version)} before promoting`);
-};
-const rule = (version) =>
-	webappAllowed(pluginVersion, version) ||
-	die(
-		validVersion(version)
-			? `the plugin ${pluginVersion} is a release and may use only a released web app, not the prerelease ${version}: pin a release webapp-x.y.z (promote-webapp.yml makes it)`
-			: `${validVersion(pluginVersion) ? version : pluginVersion} is no version x.y.z or x.y.z-pre.n`,
-	);
+const shown = opt('plugin-version') === undefined && !isPrerelease(manifestVersion) ? `${manifestVersion}-pre.<n>` : pluginVersion;
 
 if (args.includes('--check')) {
 	const pin = fs.existsSync(pinFile) ? parsePin(fs.readFileSync(pinFile, 'utf8')) : null;
 	if (pin === null) die(`${path.relative(root, pinFile)} is no pin: run npm run webapp:pin <version>`);
-	rule(pin.version);
+	const source = webappSource(pluginVersion, pin.version);
+	if (source === null) die(`${pluginVersion} is no plugin version x.y.z or x.y.z-pre.n`);
 	if (!fs.existsSync(cssFile)) die(`${path.relative(root, cssFile)} is missing: run npm run webapp:pin ${pin.version}`);
-	console.error(`webapp-pin: the plugin ${forPrerelease ? `${manifestVersion}-pre.<n>` : pluginVersion} uses the web app ${pin.version}${isPrerelease(pin.version) ? ' (a prerelease)' : ''}`);
-	note(pin.version);
-	console.log(JSON.stringify(pin));
+	console.error(`webapp-pin: the plugin ${shown} downloads the pinned web app ${pin.version} from the release ${webappTag(source)}`);
+	console.log(JSON.stringify({ ...pin, source }));
 	process.exit(0);
 }
 
 const version = args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
 if (version === undefined) die('give the web app version to pin, e.g. npm run webapp:pin 1.0.0');
-rule(version);
+if (!validVersion(version)) die(`${version} is no version x.y.z or x.y.z-pre.n`);
 const repo = opt('repo') ?? 'knifflig/osbase-cms';
 const name = `website-${releaseOf(version)}.zip`;
 const tag = webappTag(version);
@@ -105,4 +95,3 @@ fs.mkdirSync(path.dirname(pinFile), { recursive: true });
 fs.writeFileSync(cssFile, files['status/status.css']);
 fs.writeFileSync(pinFile, `${JSON.stringify({ version, sha256: hash }, null, '\t')}\n`);
 console.error(`webapp-pin: pinned the web app ${version} (${tag}/${name}, SHA-256 ${hash}) and its status.css: commit pkg/webapp/`);
-note(version);

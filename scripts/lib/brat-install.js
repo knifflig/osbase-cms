@@ -6,9 +6,9 @@
 // module from a map that is not reachable from outside, so the IPC send is swapped for this run, for
 // GitHub URLs only, and restored afterwards.
 // Then the installed plugin gets its website build the way "Open website" does (plugin.website.prepare():
-// download of the pinned web app's website-<v>.zip from its release webapp-<pinned version>, SHA-256
+// download of the pinned web app's website-<v>.zip from the release webapp-<source> its version picks, SHA-256
 // check, unpack), checked against the zip's index.html. As the workflows make them, the plugin's release
-// (the prerelease <version>-pre.<n> of release.yml, or the release <version> of promote-plugin.yml)
+// (the prerelease <version>-pre.<n> of release.yml, or the release <version> of promote.yml)
 // carries only `files` (what BRAT and Obsidian install) and the web app's release only `assets` (the zip
 // and its .sha256, binary, in `webappDir`). The placeholder in `const config` is replaced with
 // { repo, version, prerelease, id, dir, webappTag, webappVersion, webappDir, index, sha256, assets, files }

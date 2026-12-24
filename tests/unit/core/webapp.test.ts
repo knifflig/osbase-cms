@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPrerelease, parsePin, releaseOf, validVersion, webappAllowed, webappTag } from '../../../src/core/website/webapp';
+import { isPrerelease, parsePin, releaseOf, validVersion, webappSource, webappTag } from '../../../src/core/website/webapp';
 
 describe('the pinned web app', () => {
 	it('versions are x.y.z or the prerelease x.y.z-pre.n', () => {
@@ -13,14 +13,14 @@ describe('the pinned web app', () => {
 		expect(webappTag('1.0.0-pre.1')).toBe('webapp-1.0.0-pre.1');
 	});
 
-	it('a released plugin uses only released web apps; a plugin prerelease any', () => {
-		expect(webappAllowed('1.1.1', '1.0.0')).toBe(true);
-		expect(webappAllowed('1.1.1', '1.0.0-pre.1')).toBe(false);
-		expect(webappAllowed('1.1.1-pre.1', '1.0.0-pre.1')).toBe(true);
-		expect(webappAllowed('1.1.1-pre.1', '1.0.0')).toBe(true);
-		// what is no version is never allowed
-		expect(webappAllowed('1.1', '1.0.0')).toBe(false);
-		expect(webappAllowed('1.1.1-pre.1', 'latest')).toBe(false);
+	it('a released plugin downloads the pinned build from the web app release, a plugin prerelease from the pin', () => {
+		expect(webappSource('1.1.1', '1.0.0')).toBe('1.0.0');
+		expect(webappSource('1.1.1', '1.0.0-pre.1')).toBe('1.0.0');
+		expect(webappSource('1.1.1-pre.1', '1.0.0-pre.1')).toBe('1.0.0-pre.1');
+		expect(webappSource('1.1.1-pre.1', '1.0.0')).toBe('1.0.0');
+		// what is no version has no source
+		expect(webappSource('1.1', '1.0.0')).toBeNull();
+		expect(webappSource('1.1.1-pre.1', 'latest')).toBeNull();
 	});
 
 	it('reads pkg/webapp/webapp.json', () => {

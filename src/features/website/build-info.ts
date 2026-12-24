@@ -2,7 +2,8 @@
  * What esbuild.config.mjs writes into main.js (esbuild `define`):
  *  - `__WEBAPP_VERSION__` and `__WEBAPP_SHA256__`: the web app pinned in the committed
  *    pkg/webapp/webapp.json (`npm run webapp:pin`), its version and the SHA-256 of its zip; the
- *    plugin downloads `website-<v>.zip` from the release `webapp-<version>` (src/core/website/webapp.ts);
+ *    plugin downloads `website-<v>.zip` from the web app release its version picks (webappSource in
+ *    src/core/website/webapp.ts);
  *  - `__WEBSITE_DEV_DIST__`: a development build's absolute path of `webapp/dist`, the build of the
  *    checkout's `./webapp` worktree (branch `webapp`), where the website is used from instead of a
  *    download; '' in a release build;

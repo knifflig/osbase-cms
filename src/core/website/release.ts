@@ -3,7 +3,8 @@
  * checksum file `website-<v>.zip.sha256` (`sha256sum` output: the hex hash, then the file name):
  *  - the app osBase CMS delivers: the web app's own release `webapp-<version>` of knifflig/osbase-cms
  *    (a prerelease `webapp-<v>-pre.<n>` or a release `webapp-<v>`; `<v>` without `-pre`, the same file
- *    names in both; ./webapp.ts), the version pinned in pkg/webapp/webapp.json;
+ *    names in both; ./webapp.ts): the build pinned in pkg/webapp/webapp.json, from the release that
+ *    webappSource names for the plugin's version;
  *  - a custom app: as in 1.1.0, the release `<plugin version>` of the custom app's repository with
  *    `website-<plugin version>.zip`.
  */

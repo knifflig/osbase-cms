@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # The release files as the workflows make them, for scripts/release-check.sh:
-#   release_files TAG DIR   the plain release build (`npm run build`, as release.yml and promote-plugin.yml
+#   release_files TAG DIR   the plain release build (`npm run build`, as release.yml and promote.yml
 #                           run it: it writes the pinned web app of pkg/webapp/webapp.json into main.js),
 #                           copied with styles.css into DIR, and manifest.json: with its version stamped
 #                           TAG for a prerelease (TAG is not manifest.json's version, release.yml), as
@@ -8,11 +8,14 @@
 #                           Afterwards, also when a step fails or the script is interrupted, main.js is
 #                           this checkout's development build again (restore_dev_build, set as the EXIT
 #                           trap while the release build is in the checkout).
-#   release_webapp DIR      the pinned web app's release assets website-<v>.zip and .sha256 in DIR: the
-#                           zip WEBAPP_ZIP (a local file, e.g. one built on the branch webapp before its
-#                           release exists) or the download from the release webapp-<version> on GitHub
-#                           (RELEASE_REPO, default knifflig/osbase-cms); both must have the pinned hash.
-#                           Its index.html goes to DIR/index.html. Sets WEBAPP_VERSION, WEBAPP_TAG, WEBAPP_ZIP_NAME.
+#   release_webapp DIR TAG  the pinned web app's release assets website-<v>.zip and .sha256 in DIR, from
+#                           the release the plugin TAG downloads them from (webapp-pin.mjs --check:
+#                           webapp-<pin> for a prerelease TAG, webapp-<x.y.z of the pin> for a release):
+#                           the zip WEBAPP_ZIP (a local file, e.g. one built on the branch webapp before its
+#                           release exists) or the download from that release on GitHub (RELEASE_REPO,
+#                           default knifflig/osbase-cms); both must have the pinned hash. Its index.html
+#                           goes to DIR/index.html. Sets WEBAPP_VERSION (the release's version, which the
+#                           plugin keeps the build under), WEBAPP_TAG, WEBAPP_ZIP_NAME.
 # Expects the checkout's root as the working directory and a `say` function.
 
 restore_dev_build() {
@@ -46,10 +49,11 @@ release_files() {
 }
 
 release_webapp() {
-  local dir=$1 sha256 got listed
+  local dir=$1 tag=$2 sha256 got listed pin
   mkdir -p "$dir"
-  WEBAPP_VERSION=$(_pin version) || { say "pkg/webapp/webapp.json is no pin: npm run webapp:pin <version>"; return 1; }
-  sha256=$(_pin sha256)
+  pin=$(node scripts/webapp-pin.mjs --check --plugin-version "$tag" 2> /dev/null) || { say "pkg/webapp/webapp.json is no pin the plugin $tag can use: npm run webapp:pin <version>"; return 1; }
+  WEBAPP_VERSION=$(node -p 'JSON.parse(process.argv[1]).source' "$pin")
+  sha256=$(node -p 'JSON.parse(process.argv[1]).sha256' "$pin")
   WEBAPP_TAG="webapp-$WEBAPP_VERSION"
   WEBAPP_ZIP_NAME="website-${WEBAPP_VERSION%-pre.*}.zip"
   if [ -n "${WEBAPP_ZIP:-}" ]; then
@@ -58,7 +62,11 @@ release_webapp() {
   else
     local url="https://github.com/${RELEASE_REPO:-knifflig/osbase-cms}/releases/download/$WEBAPP_TAG/$WEBAPP_ZIP_NAME"
     if ! { curl -fsSL -o "$dir/$WEBAPP_ZIP_NAME" "$url" && curl -fsSL -o "$dir/$WEBAPP_ZIP_NAME.sha256" "$url.sha256"; }; then
-      say "could not download $url (and its .sha256): is the release $WEBAPP_TAG there? WEBAPP_ZIP=<file> takes a local zip"
+      if [[ $tag == *-pre.* ]]; then
+        say "could not download $url (and its .sha256): is the release $WEBAPP_TAG there? WEBAPP_ZIP=<file> takes a local zip"
+      else
+        say "could not download $url (and its .sha256): the release $tag downloads the pinned web app only from the web app release $WEBAPP_TAG: promote the web app first (Actions → Promote, target webapp)"
+      fi
       return 1
     fi
   fi

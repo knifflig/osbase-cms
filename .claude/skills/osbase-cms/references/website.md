@@ -246,7 +246,7 @@ expired notes appear and disappear on their own, because visibility is checked o
 osBase CMS's own website: a static app with no content of its own that reads everything above in the
 browser. It lives on the orphan branch `webapp` with its own version (`webapp-<v>` releases; its
 `README.md` for building, testing and deploying); a checkout's `./webapp` is a worktree of it, and
-`main` pins one release in `pkg/webapp/webapp.json`. What it does with the API:
+`main` pins one build in `pkg/webapp/webapp.json`. What it does with the API:
 
 - **Config**: `config.json` next to `index.html`: `{supabaseUrl, key, site}` (`key` the publishable key),
   optional `router: "hash"` (addresses in the fragment, `#/en/about`, for hosts without a fallback to
@@ -310,13 +310,14 @@ is in each note's header.
   the notes) nothing is. All of it in the preview's own window, also a pop-out.
 
 - **Where the build comes from**: the app osBase CMS delivers is the web app pinned in the plugin build
-  (`pkg/webapp/webapp.json`, written into `main.js`; since 1.1.1): `website-<v>.zip` of the release
-  `webapp-<version>` of `knifflig/osbase-cms` (`<v>` without `-pre`; a released plugin pins only a
-  released web app, a prerelease may pin `webapp-<v>-pre.<n>`), SHA-256 checked against the hash in
-  `main.js`. A custom app (`website.app`, while **Use custom app** is on) keeps 1.1.0's contract:
+  (`pkg/webapp/webapp.json`, version and zip hash, written into `main.js`; since 1.1.1):
+  `website-<v>.zip` (`<v>` without `-pre`) of a release of `knifflig/osbase-cms` chosen by the plugin's
+  own version: a plugin prerelease `x.y.z-pre.n` downloads from `webapp-<pinned version>` (which may be
+  `webapp-<v>-pre.<n>`), a released plugin only from the web app release `webapp-<v>` (a promoted
+  release carries the same zip), SHA-256 checked against the hash in `main.js` either way. A custom app (`website.app`, while **Use custom app** is on) keeps 1.1.0's contract:
   `website-<plugin version>.zip` of the release `<plugin version>` of that repository, checked against
   that release's `.sha256`. Unpacked outside the vault: desktop in the computer's cache folder
-  (`<cache>/osbase-cms/website/<owner>__<repo>/<version>`, the web app's version for the delivered app), served on `http://127.0.0.1:<port>` (port
+  (`<cache>/osbase-cms/website/<owner>__<repo>/<version>`, for the delivered app the web app version it was downloaded from), served on `http://127.0.0.1:<port>` (port
   fixed per vault, 47000–47999); mobile in the app's cache folder through Capacitor's Filesystem
   (`osbase-cms/website/...` in `CACHE`), loaded from a `blob:` page whose `<base href>` is that folder;
   without Capacitor's Filesystem the plugin's own folder (synced by SupaBase Jump). After a new download,

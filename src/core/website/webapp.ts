@@ -1,14 +1,18 @@
 /**
  * The web app osBase CMS delivers, as the plugin pins it. The app lives on the orphan branch `webapp`
  * with a version line of its own: a push there makes the prerelease `webapp-<v>-pre.<n>`, the
- * workflow promote-webapp.yml the release `webapp-<v>`; both carry `website-<v>.zip` and its
- * `.sha256` (the same names in both). main's `pkg/webapp/webapp.json` names the one a plugin build
- * uses, `{ "version": "1.0.0-pre.1" | "1.0.0", "sha256": "<hex>" }` (`npm run webapp:pin`), and the
- * release build writes both into main.js (esbuild.config.mjs).
+ * workflow promote.yml (target webapp) the release `webapp-<v>` with byte-identical files; both carry
+ * `website-<v>.zip` and its `.sha256` (the same names in both). main's `pkg/webapp/webapp.json` pins
+ * one web app build, `{ "version": "1.0.0-pre.1" | "1.0.0", "sha256": "<hex>" }`
+ * (`npm run webapp:pin`), and the release build writes both into main.js (esbuild.config.mjs). The
+ * plugin pins the web app, not the web app the plugin: as a promoted release carries the same zip, the
+ * hash names the build under both tags, and promoting the web app needs no new pin.
  *
- * Which plugin may use which web app (webappAllowed): a released plugin `x.y.z` only released web
- * apps; a plugin prerelease `x.y.z-pre.n` prereleases and releases. A development build serves the
- * local `./webapp` checkout's build, which needs no rule.
+ * Where a plugin downloads the pinned build from (webappSource), chosen by the plugin's own version
+ * (the manifest version it runs as), so the same main.js serves both: a plugin prerelease
+ * `x.y.z-pre.n` from `webapp-<pin version>`; a released plugin `x.y.z` only from a web app release,
+ * `webapp-<releaseOf(pin version)>`. The pinned hash is checked either way. A development build serves
+ * the local `./webapp` checkout's build and otherwise downloads like a prerelease.
  *
  * No imports: scripts/webapp-pin.mjs loads this file with Node's type stripping.
  */
@@ -31,10 +35,14 @@ export function releaseOf(version: string): string {
 	return version.replace(/-pre\.\d+$/, '');
 }
 
-/** Whether a plugin of `pluginVersion` may use the web app `webappVersion` (see above). */
-export function webappAllowed(pluginVersion: string, webappVersion: string): boolean {
-	if (!validVersion(pluginVersion) || !validVersion(webappVersion)) return false;
-	return isPrerelease(pluginVersion) || !isPrerelease(webappVersion);
+/**
+ * The web app version whose release `webapp-<version>` a plugin of `pluginVersion` downloads the pinned
+ * build `pinVersion` from (see above): the pin itself for a plugin prerelease, its release for a
+ * released plugin. Null when either is no version.
+ */
+export function webappSource(pluginVersion: string, pinVersion: string): string | null {
+	if (!validVersion(pluginVersion) || !validVersion(pinVersion)) return null;
+	return isPrerelease(pluginVersion) ? pinVersion : releaseOf(pinVersion);
 }
 
 /** The release tag of a web app version: `webapp-<version>`. */

@@ -4,7 +4,9 @@
 # version stamped, a release's is the committed one; a missing pin fails before any build; the checkout's
 # main.js is the development build (`npm run build:dev`) again afterwards, also when the release build
 # fails, lacks the hash or is interrupted. release_webapp: the pinned zip from WEBAPP_ZIP or downloaded
-# from the release webapp-<version>, both checked against the pin, with its index.html.
+# from the release the plugin's tag downloads it from (a prerelease: webapp-<pin>; a release: the web
+# app release webapp-<x.y.z>, else "promote the web app first"), both checked against the pin, with its
+# index.html.
 # Run: scripts/tests/test-release-files.sh
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -14,8 +16,10 @@ trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 repo=$tmp/repo
-mkdir -p "$repo/scripts/lib" "$repo/pkg/webapp" "$tmp/bin" "$tmp/z"
+mkdir -p "$repo/scripts/lib" "$repo/src/core/website" "$repo/pkg/webapp" "$tmp/bin" "$tmp/z"
 cp "$root/scripts/lib/release.sh" "$repo/scripts/lib/"
+cp "$root/scripts/webapp-pin.mjs" "$repo/scripts/"
+cp "$root/src/core/website/webapp.ts" "$repo/src/core/website/"
 ln -s "$root/node_modules" "$repo/node_modules"
 printf '{\n\t"id": "x",\n\t"version": "1.2.3"\n}\n' > "$repo/manifest.json"
 pinhash=$(printf 'ab%.0s' {1..32})
@@ -87,12 +91,13 @@ EOF
   fs.writeFileSync(process.argv[1], zipSync({ "index.html": new TextEncoder().encode("<title>App</title>") }, { mtime: new Date(1980, 0, 1) }));' "$tmp/z/website-1.0.0.zip")
 zhash=$(sha256sum "$tmp/z/website-1.0.0.zip" | cut -d' ' -f1)
 printf '{ "version": "1.0.0-pre.1", "sha256": "%s" }\n' "$zhash" > "$repo/pkg/webapp/webapp.json"
+: > "$repo/pkg/webapp/status.css"
 # shellcheck disable=SC2016 # the stand-in's own script
 printf '%s\n' '#!/usr/bin/env bash' 'echo "curl $*" >> "$CALLS"' 'cp "$SERVED/$(basename "$4")" "$3"' > "$tmp/bin/curl"
 chmod +x "$tmp/bin/curl"
-web() { # env assignments...
+web() { # env assignments... (TAG: the plugin's tag, default the prerelease 1.2.3-pre.1)
   # shellcheck disable=SC2016 # expanded by the inner shell
-  (cd "$repo" && env PATH="$tmp/bin:$PATH" SERVED="$tmp/z" CALLS="$tmp/calls" "$@" bash -c 'say() { echo "say: $*"; }; . scripts/lib/release.sh; release_webapp web; echo "rc=$? $WEBAPP_TAG $WEBAPP_ZIP_NAME"' 2>&1)
+  (cd "$repo" && env PATH="$tmp/bin:$PATH" SERVED="${SERVED:-$tmp/z}" CALLS="$tmp/calls" "$@" bash -c 'say() { echo "say: $*"; }; . scripts/lib/release.sh; release_webapp web "${TAG:-1.2.3-pre.1}"; echo "rc=$? $WEBAPP_TAG $WEBAPP_ZIP_NAME $WEBAPP_VERSION"' 2>&1)
 }
 : > "$tmp/calls"
 out=$(web WEBAPP_ZIP="$tmp/z/website-1.0.0.zip")
@@ -105,6 +110,16 @@ rm -rf "$repo/web"
 out=$(web X=1)
 echo "$out" | grep -q "rc=0" || fail "a download: $out"
 grep -q "https://github.com/knifflig/osbase-cms/releases/download/webapp-1.0.0-pre.1/website-1.0.0.zip$" "$tmp/calls" || fail "from the release webapp-1.0.0-pre.1: $(cat "$tmp/calls")"
+# the release 1.2.3 with the same prerelease pin: the same build from the web app release webapp-1.0.0
+: > "$tmp/calls"
+rm -rf "$repo/web"
+out=$(web TAG=1.2.3)
+echo "$out" | grep -q "rc=0 webapp-1.0.0 website-1.0.0.zip 1.0.0$" || fail "a release downloads from webapp-1.0.0: $out"
+grep -q "https://github.com/knifflig/osbase-cms/releases/download/webapp-1.0.0/website-1.0.0.zip$" "$tmp/calls" || fail "from the release webapp-1.0.0: $(cat "$tmp/calls")"
+mkdir -p "$tmp/none"
+out=$(web TAG=1.2.3 SERVED="$tmp/none") || true
+echo "$out" | grep -q "promote the web app first" || fail "no web app release: says to promote the web app: $out"
+echo "$out" | grep -q "rc=0" && fail "and returns 1: $out"
 echo "x" >> "$tmp/z/website-1.0.0.zip"
 out=$(web X=1) || true
 echo "$out" | grep -q "pkg/webapp/webapp.json pins" || fail "a zip without the pinned hash fails: $out"

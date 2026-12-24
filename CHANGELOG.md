@@ -16,14 +16,15 @@ A patch for the release itself. Nothing changes in the plugin's settings or in t
 
 ### Changed
 
-- The website has its own releases and version numbers, `webapp-<version>`. The plugin downloads the one it was built with, `website-<version>.zip` of that release, and checks it against the checksum in `main.js`. To put your website online, download the zip from the latest `webapp-<version>` release.
+- The website has its own releases and version numbers, `webapp-<version>`. The plugin downloads the build it was made with, `website-<version>.zip` of that web app release, and checks it against the checksum in `main.js`. To put your website online, download the zip from the latest `webapp-<version>` release.
 - The website's footer shows the plugin's version next to its own.
 - A custom app keeps the contract of 1.1.0: `website-<version>.zip` on its repository's release of your plugin version.
 
 ### For developers
 
 - The web app moved from `pkg/website/` to the orphan branch `webapp`, with its own version, changelog and checks. A checkout's `./webapp` is a worktree of it (made by `scripts/setup.sh`), and `npm run build:dev` serves its `webapp/dist`. `main` pins one web app release in `pkg/webapp/` with `npm run webapp:pin <version>`.
-- Every push to `main` publishes a plugin prerelease `<version>-pre.<n>` for BRAT, every push to `webapp` a web app prerelease `webapp-<version>-pre.<n>`. The workflows **Promote plugin** and **Promote web app** turn a prerelease into the release. A released plugin uses only released web apps.
+- Every push to `main` publishes a plugin prerelease `<version>-pre.<n>` for BRAT, every push to `webapp` a web app prerelease `webapp-<version>-pre.<n>`. A push to `main` whose version is released already ends with a notice and releases nothing. The manual workflow **Promote** (`promote.yml`, target `webapp` or `plugin`) turns a prerelease into the release.
+- The plugin pins one web app build, by its version and the SHA-256 of its zip. A prerelease of the plugin downloads it from `webapp-<pinned version>`, a released plugin from the web app release `webapp-<x.y.z>`, which carries the same zip once promoted. So promoting the web app needs no new pin and no new plugin prerelease; promote the web app before the plugin.
 
 ## [1.1.0] - 2026-12-24
 

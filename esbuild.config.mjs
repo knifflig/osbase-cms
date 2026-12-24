@@ -30,8 +30,9 @@ const once = mode !== 'watch';
 
 // The web app (src/features/website/build-info.ts, src/core/website/webapp.ts). Every build carries the
 // version and the SHA-256 of the web app pinned in the committed pkg/webapp/webapp.json
-// (`npm run webapp:pin <version>` writes it); the plugin downloads website-<v>.zip from the release
-// webapp-<version> and checks it against that hash. A development build serves the build of the
+// (`npm run webapp:pin <version>` writes it); the plugin downloads website-<v>.zip from the web app
+// release its own version picks (webappSource: a prerelease webapp-<version>, a release webapp-<v>) and
+// checks it against that hash, so the same main.js serves a prerelease and its release. A development build serves the build of the
 // checkout's ./webapp worktree (branch webapp, gitignored) first, webapp/dist, and uses the pin only
 // where that is not there.
 function pinnedWebapp() {

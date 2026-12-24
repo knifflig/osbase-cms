@@ -6,14 +6,17 @@
  * the pinned web app's download, like a release build. So a development build synced to another device
  * still shows the website, and no message ever asks the user to build anything.
  *
- * A release downloads the app osBase CMS delivers from the web app's own release: the version pinned
- * in main.js (pkg/webapp/webapp.json, build-info.ts), `website-<v>.zip` of the release
- * `webapp-<version>` of DEFAULT_RELEASE_REPO, checked against the hash in main.js. A custom app
+ * A release downloads the app osBase CMS delivers from the web app's own release: the build pinned
+ * in main.js (pkg/webapp/webapp.json, build-info.ts), `website-<v>.zip` of DEFAULT_RELEASE_REPO's
+ * release `webapp-<source>`, checked against the hash in main.js. The source is chosen by the plugin's
+ * own version (webappSource, src/core/website/webapp.ts): a plugin prerelease downloads from the pinned
+ * version's release, a released plugin from its web app release (`-pre.<n>` dropped; a promoted
+ * release has the same zip), a development build like a prerelease. A custom app
  * (website.app, appRepo) keeps 1.1.0's contract: `website-<plugin version>.zip` of its repository's
  * release `<plugin version>`, checked against that release's `.sha256` file. The zip is downloaded
  * (requestUrl) and unpacked (fflate) into a build store (src/adapters/website-host.ts: the computer's
  * cache folder, the app's cache folder on mobile, or the plugin's folder), the delivered app under its
- * web app version, a custom app under the plugin version. A stamp there says which release it holds, so
+ * web app version it was downloaded from, a custom app under the plugin version. A stamp there says which release it holds, so
  * the next open needs no network; a new build downloads again and removes the builds no vault on this
  * device used for 30 days.
  *
@@ -28,6 +31,7 @@ import type { BuildStore } from '../../adapters/website-host';
 import { asCmsError, type ErrorCode, WebsiteBuildError } from '../../core/errors';
 import { DEFAULT_RELEASE_REPO } from '../../core/settings/defaults';
 import { checksumUrl, checkZip, customAppZip, MAX_WEBSITE_BYTES, parseChecksum, parseStamp, toHex, unpackZip, webappZip, type WebsiteStamp, type ZipAt, ZipContentError, zipUrl } from '../../core/website/release';
+import { webappSource } from '../../core/website/webapp';
 import { logger } from '../../log/logger';
 import type { BuildInfo } from './build-info';
 
@@ -128,14 +132,28 @@ function delivered(req: Pick<BuildRequest, 'repo'>): boolean {
 }
 
 /**
- * The delivered app's source: the pinned web app (no network). Throws WebsiteBuildError (download)
- * for a build without a pin, which esbuild.config.mjs never makes.
+ * The web app version the delivered app is downloaded from and kept under: the release webappSource
+ * names for this plugin version (a development build downloads like a prerelease, from the pin itself).
+ * '' for a build without a pin or a plugin version that is none.
  */
-function pinnedSource(req: Pick<BuildRequest, 'repo' | 'version' | 'info'>): WebsiteSource {
+function pinnedVersion(req: Pick<BuildRequest, 'version' | 'info'>): string {
+	if (req.info.webapp === '') return '';
+	return (req.info.devDist !== '' ? req.info.webapp : webappSource(req.version, req.info.webapp)) ?? '';
+}
+
+/**
+ * The delivered app's source (no network): the pinned build from the release `webapp-<version>`
+ * (pinnedVersion). Throws WebsiteBuildError (download) for a build without a pin, which
+ * esbuild.config.mjs never makes, or a plugin version that is none.
+ */
+function pinnedSource(req: Pick<BuildRequest, 'repo' | 'version' | 'info'>, version: string): WebsiteSource {
 	if (req.info.webapp === '' || req.info.sha256 === '') {
 		throw new WebsiteBuildError('download', { url: 'no web app pinned in this build', version: req.version, repo: req.repo });
 	}
-	return { at: webappZip(req.info.webapp), sha256: req.info.sha256, version: req.info.webapp };
+	if (version === '') {
+		throw new WebsiteBuildError('download', { url: `no web app release for the plugin version ${req.version}`, version: req.version, repo: req.repo });
+	}
+	return { at: webappZip(version), sha256: req.info.sha256, version };
 }
 
 /** A custom app's source, by its release's `.sha256` file. Throws WebsiteBuildError (download, checksum, too-large). */
@@ -174,15 +192,15 @@ export async function prepareBuild(req: BuildRequest): Promise<string> {
 			webapp: req.info.webapp,
 		});
 	}
-	// the delivered app is kept under the pinned web app's version, a custom app under the plugin's
-	const version = delivered(req) ? req.info.webapp : req.version;
+	// the delivered app is kept under the web app version it is downloaded from, a custom app under the plugin's
+	const version = delivered(req) ? pinnedVersion(req) : req.version;
 	const dir = store.folder(req.repo, version);
 	if (version !== '' && current(parseStamp(await store.readText(`${dir}/${STAMP}`)), req, version) && (await store.hasIndex(dir))) {
 		await markUsed(store, dir);
 		return dir;
 	}
 
-	const source = delivered(req) ? pinnedSource(req) : await customSource(req);
+	const source = delivered(req) ? pinnedSource(req, version) : await customSource(req);
 	const files = await fetchRelease(req.repo, source);
 	try {
 		await store.write(dir, files, { name: STAMP, text: JSON.stringify({ version, sha256: source.sha256, repo: req.repo } satisfies WebsiteStamp) });

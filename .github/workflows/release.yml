@@ -1,19 +1,21 @@
 name: Prerelease Obsidian plugin
 
 # Every push to main (a merge too) publishes a prerelease of the plugin, for testers through BRAT:
-#  1. the version is manifest.json's x.y.z (with an entry in versions.json); the run fails when the
-#     release <version> exists already (raise the version first: npm version patch, CHANGELOG.md);
+#  1. the version is manifest.json's x.y.z (with an entry in versions.json and a section in
+#     CHANGELOG.md); when the release <version> exists already, the run ends with a notice and builds
+#     and releases nothing (the job prerelease is skipped): raise the version for the next prerelease
+#     (npm version patch, CHANGELOG.md). Any other problem fails the run;
 #  2. the tag is <version>-pre.<n>, n the highest existing for that version plus 1
 #     (scripts/prerelease-tag.sh), made on the pushed commit by gh release create;
-#  3. the pinned web app (pkg/webapp/webapp.json, npm run webapp:pin) must be a published release or
-#     prerelease webapp-<v> whose website-<v>.zip and .sha256 have the pinned hash, and pkg/webapp/status.css
-#     must be the zip's status/status.css;
+#  3. the pinned web app build (pkg/webapp/webapp.json, npm run webapp:pin) must be on its published
+#     release or prerelease webapp-<pin version>, whose website-<v>.zip and .sha256 have the pinned hash,
+#     and pkg/webapp/status.css must be the zip's status/status.css (scripts/webapp-check.sh);
 #  4. main.js is the plain `npm ci && npm run build`, the build Obsidian's release check makes again: it
 #     depends on committed files only (esbuild.config.mjs) and carries the pinned web app;
 #  5. the assets are main.js, styles.css (with an attestation each) and manifest.json with its version
 #     stamped <version>-pre.<n> (BRAT and Obsidian read the version from it; main.js does not depend on
 #     it); the notes are the version's section of CHANGELOG.md (scripts/release-notes.sh).
-# The release itself is made by hand from a prerelease: Actions -> Promote plugin (promote-plugin.yml).
+# The release itself is made by hand from a prerelease: Actions -> Promote, target plugin (promote.yml).
 # Tags never start this workflow (only the branch filter is set): neither the prerelease tags it makes
 # nor the web app's webapp-* tags. The web app's own workflows live on the branch webapp.
 on:
@@ -26,12 +28,15 @@ concurrency:
     cancel-in-progress: false
 
 jobs:
-    prerelease:
+    # the version, and whether it is released already (then the prerelease job is skipped)
+    version:
         runs-on: ubuntu-latest
         permissions:
-            contents: write
-            id-token: write
-            attestations: write
+            contents: read
+        outputs:
+            released: ${{ steps.version.outputs.released }}
+            version: ${{ steps.version.outputs.version }}
+            tag: ${{ steps.version.outputs.tag }}
         steps:
             - uses: actions/checkout@v6
 
@@ -42,16 +47,34 @@ jobs:
               run: |
                   version="$(jq -r .version manifest.json)"
                   jq -e --arg v "$version" 'has($v)' versions.json > /dev/null || { echo "::error::versions.json has no entry for $version"; exit 1; }
-                  if gh release view "$version" > /dev/null 2>&1; then
-                      echo "::error::$version is released already: raise the version (npm version patch) and add its section to CHANGELOG.md"
-                      exit 1
-                  fi
-                  tag="$(bash scripts/prerelease-tag.sh "$version")"
-                  # the notes first: a missing changelog section fails before anything is made
-                  bash scripts/release-notes.sh "$version" > "$RUNNER_TEMP/notes.md"
                   echo "version=$version" >> "$GITHUB_OUTPUT"
-                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
-                  echo "::notice::Prerelease $tag of $GITHUB_SHA"
+                  if gh release view "$version" > /dev/null 2>&1; then
+                      echo "::notice::$version is released already: no prerelease of $GITHUB_SHA (raise the version for the next one: npm version patch, and add its section to CHANGELOG.md)"
+                      echo "released=true" >> "$GITHUB_OUTPUT"
+                  else
+                      # the notes: a missing changelog section fails before anything is made
+                      bash scripts/release-notes.sh "$version" > /dev/null
+                      tag="$(bash scripts/prerelease-tag.sh "$version")"
+                      echo "released=false" >> "$GITHUB_OUTPUT"
+                      echo "tag=$tag" >> "$GITHUB_OUTPUT"
+                      echo "::notice::Prerelease $tag of $GITHUB_SHA"
+                  fi
+
+    prerelease:
+        needs: version
+        if: needs.version.outputs.released == 'false'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+            id-token: write
+            attestations: write
+        steps:
+            - uses: actions/checkout@v6
+
+            - name: Notes
+              env:
+                  VERSION: ${{ needs.version.outputs.version }}
+              run: bash scripts/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
 
             - uses: actions/setup-node@v6
               with:
@@ -63,16 +86,16 @@ jobs:
                   npm ci
                   npm run build
 
-            # the pin is one a prerelease may use, its release is there, and its files have the pinned hash
+            # the pinned build's release webapp-<pin version> is there, and its files have the pinned hash
             - name: Pinned web app
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                  TAG: ${{ steps.version.outputs.tag }}
+                  TAG: ${{ needs.version.outputs.tag }}
               run: bash scripts/webapp-check.sh "$TAG" "$RUNNER_TEMP/webapp"
 
             - name: Release files
               env:
-                  TAG: ${{ steps.version.outputs.tag }}
+                  TAG: ${{ needs.version.outputs.tag }}
               run: |
                   mkdir -p release
                   cp main.js styles.css release/
@@ -88,7 +111,7 @@ jobs:
             - name: Create prerelease
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                  TAG: ${{ steps.version.outputs.tag }}
+                  TAG: ${{ needs.version.outputs.tag }}
               # --target: the tag is made on the pushed commit; a published prerelease, never the latest
               run: |
                   gh release create "$TAG" \
