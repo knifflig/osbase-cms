@@ -6,6 +6,7 @@
 @plugin "@tailwindcss/typography";
 @import "tailwindcss/utilities" layer(utilities) source(none);
 @source inline("prose");
+@import "./prose-links.css";
 
 /* The reading column (markdown bodies, lib/markdown): the typography plugin's colours and sizes read the
    tokens, so a restyle reaches every body. */
@@ -62,12 +63,10 @@
   }
   & :where(a) {
     font-weight: inherit;
-    text-decoration-color: color-mix(in oklch, var(--link) 35%, transparent);
     transition: color var(--duration-fast) var(--ease-out);
   }
   & :where(a:hover) {
     color: var(--link-hover);
-    text-decoration-color: currentColor;
   }
   & :where(code):not(:where(pre code)) {
     font-size: 0.875em;

@@ -1,0 +1,15 @@
+/* Links' underlines, where a link has one (a utility's `underline`; the markdown bodies' links have their
+   own, ./markdown/prose-links.css): a little below the text, as thick as the font's own underline.
+   Only for the website: the plugin's status pages have no links.
+
+   text-decoration-thickness has no other form: every text-decoration-* longhand, and the shorthand
+   with a thickness or a colour, reads as only partly supported to the scanner's CSS lint (caniuse's
+   "text-decoration styling" marks Chromium partial, note 5, for parts nothing here uses). Without it the
+   underline is the browser's auto thickness, visibly heavier at most sizes than the font's. So
+   this file is listed in ../scanner-exceptions.json. */
+@layer base {
+  a {
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: from-font;
+  }
+}

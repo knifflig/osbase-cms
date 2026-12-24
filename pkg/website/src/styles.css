@@ -12,6 +12,8 @@
 @import "@fontsource-variable/schibsted-grotesk";
 @import "@fontsource-variable/jetbrains-mono";
 @import "./design.css";
+@import "./links.css";
+@import "./reduced-motion.css";
 
 /* the app's loading bar (src/app/app.tsx) */
 @keyframes cms-progress {

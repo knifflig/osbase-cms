@@ -184,7 +184,8 @@ export function renderSetup(el: HTMLElement, progress: SetupProgress, on: SetupH
 		const at = fixes.indexOf('app-check');
 		if (at >= 0) ownCheck = made[at];
 	}
-	const foot = inner.createDiv({ cls: `${ROOT}-foot` });
+	// a foot without a button of its own (the step has its own Check again) is-bare: no rule over it
+	const foot = inner.createDiv({ cls: ownCheck === undefined ? `${ROOT}-foot` : `${ROOT}-foot is-bare` });
 	const current = progress.steps.find((s) => s.status === 'current');
 	// the main button when the current step has no fix of its own; none when the step has its own Check again
 	const [check] = ownCheck === undefined ? buttons(foot, [{ text: 'Check again', icon: 'refresh-cw', cta: current !== undefined && fixesOf(current).length === 0, run: on.check }]) : [ownCheck];

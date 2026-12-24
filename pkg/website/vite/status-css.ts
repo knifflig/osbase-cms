@@ -17,16 +17,23 @@
 //     color-mix()), so the minifier merges them over their fallbacks;
 //   - custom properties that nothing in the sheet reads (`var(--x)`) go: the tokens of the website's
 //     other components, which the status pages don't use;
+//   - declarations that a later one of the same property in the same rule overrides go (withoutOverridden),
+//     and the components' has-* variants and ! modifiers, which match or override nothing on the pages,
+//     are left out of @apply (utilities): so the sheet has none of the duplicates, :has and !important the
+//     scanner's CSS lint warns about (scripts/scan-like-obsidian.mjs). Its one !important rule is the
+//     reader's reduced motion (../src/reduced-motion.css, listed in ../scanner-exceptions.json);
 //   - it leaves only the CSS file in dist-status (a CSS entry also makes an empty script).
 //
 // What was checked first: Tailwind 4 has no shadow-root mode (@tailwindcss/vite 4.3.5) and no option to
 // emit the property fallback unconditionally or to leave out fallbacks; Lightning CSS (the minifier
-// Tailwind uses, pinned to Tailwind's version) has the visitor API for the rest; Vite builds a CSS file
-// as an entry of its own.
+// Tailwind uses, pinned to Tailwind's version) has the visitor API for the rest, except writing back
+// nested rules, so the duplicates go with PostCSS (Vite's own, pinned); Vite builds a CSS file as an
+// entry of its own.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { transform } from 'lightningcss';
+import postcss from 'postcss';
 import type { Plugin } from 'vite';
 import { iconTileVariants } from '../src/components/reui/icon-tile.tsx';
 import { badgeVariants } from '../src/components/ui/badge.tsx';
@@ -66,11 +73,18 @@ export const STATUS_COMPONENTS: ReadonlyArray<{
 	},
 ];
 
-/** Class names that are markers, not utilities (`group/button`): @apply can't take them, and they style nothing. */
-function utilities(classes: string): string {
+/**
+ * The classes @apply gets. Left out: markers, not utilities (`group/button`), which @apply can't take
+ * and which style nothing; and `has-*` variants (`has-data-[icon=inline-end]:pe-2`), which match nothing
+ * on the status pages (their buttons hold their icon in a span without data-icon, the count holds text:
+ * src/ui/views/status.ts) and would bring :has. The important modifier (`[&>svg]:size-3!`) goes from
+ * the class: it would bring !important, and there is nothing to win over (no svg in the count).
+ */
+export function utilities(classes: string): string {
 	return classes
 		.split(/\s+/)
-		.filter((c) => c !== '' && !/^(group|peer)(\/|$)/.test(c))
+		.filter((c) => c !== '' && !/^(group|peer)(\/|$)/.test(c) && !/(^|:)has-/.test(c))
+		.map((c) => c.replace(/!$/, ''))
 		.join(' ');
 }
 
@@ -147,6 +161,29 @@ export const STATUS_TARGETS = { chrome: 123 << 16 };
 /** Elements a shadow root never holds. */
 const DOCUMENT_ONLY = new Set(['html', 'body']);
 
+/**
+ * The sheet without the declarations that a later one of the same property (and importance) in the same
+ * rule overrides. Tailwind writes such pairs where two utilities meet in one rule (`content:
+ * var(--tw-content)` once per after: utility, the `line-height` of text-sm before that of leading-tight),
+ * and Lightning CSS keeps them when a value holds var(). The earlier one never applies: every value is one
+ * the targets support (Lightning CSS parsed it for them), or holds var(), which never falls back to an
+ * earlier declaration. PostCSS reads the nested rules Lightning CSS's visitor can't write back.
+ */
+export function withoutOverridden(css: string): string {
+	const root = postcss.parse(css);
+	root.walk((node) => {
+		if (node.type !== 'rule' && node.type !== 'atrule') return;
+		const seen = new Set<string>();
+		const own = (node.nodes ?? []).filter((child): child is postcss.Declaration => child.type === 'decl');
+		for (const decl of own.reverse()) {
+			const key = `${decl.prop.toLowerCase()}${decl.important ? '!' : ''}`;
+			if (seen.has(key)) decl.remove();
+			else seen.add(key);
+		}
+	});
+	return root.toString();
+}
+
 /** One minifying pass; `drop` lists custom properties to leave out. Returns the CSS and the custom properties it reads (`var()`). */
 function pass(css: string, drop: ReadonlySet<string>): { css: string; reads: Set<string> } {
 	const reads = new Set<string>();
@@ -187,7 +224,7 @@ export function shadowCss(css: string): string {
 	for (;;) {
 		const defined = [...out.css.matchAll(/(?<![\w-])(--[\w-]+)\s*:/g)].map((m) => m[1] ?? '');
 		const unread = new Set(defined.filter((name) => !out.reads.has(name)));
-		if (unread.size === 0) return out.css;
+		if (unread.size === 0) return withoutOverridden(out.css);
 		out = pass(out.css, unread);
 	}
 }

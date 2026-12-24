@@ -23,5 +23,35 @@
 		"file": "e2e/global-setup.ts",
 		"rule": "obsidianmd/no-nodejs-modules",
 		"reason": "Node-side: Playwright's global setup runs in Node and reads the config file e2e/prepare.mjs wrote; it is no part of the website"
+	},
+	{
+		"file": "src/design.css",
+		"rule": "at-rule-no-unknown",
+		"reason": "CSS: Tailwind 4's own input at-rules (@custom-variant, @theme, @utility), which Tailwind compiles away at build time; Tailwind 4 has no other way to declare a variant, theme keys or a utility"
+	},
+	{
+		"file": "src/markdown/prose.css",
+		"rule": "at-rule-no-unknown",
+		"reason": "CSS: Tailwind 4's own input at-rules (@plugin for the typography plugin, @source inline), compiled away at build time; Tailwind 4 loads a plugin and an inline source no other way"
+	},
+	{
+		"file": "src/links.css",
+		"rule": "plugin/no-unsupported-browser-features",
+		"reason": "CSS: text-decoration-thickness: from-font, the font's own underline thickness; every form of it reads as partly supported (caniuse text-decoration, note 5), and without it the underline is heavier; the file holds only this rule"
+	},
+	{
+		"file": "src/markdown/prose-links.css",
+		"rule": "plugin/no-unsupported-browser-features",
+		"reason": "CSS: text-decoration-color of a body's links (35 % of the link colour, full on hover); every form of it reads as partly supported (caniuse text-decoration, note 5), and another way to draw the underline loses its gaps around descenders; the file holds only this"
+	},
+	{
+		"file": "src/reduced-motion.css",
+		"rule": "declaration-no-important",
+		"reason": "CSS: the reader's prefers-reduced-motion has to win over a note's style attributes and the theme's custom CSS, and only !important beats an inline style; the file holds only this rule"
+	},
+	{
+		"file": "dist-status/status.css",
+		"rule": "declaration-no-important",
+		"reason": "CSS: the build of src/reduced-motion.css in the status pages' sheet (the theme's custom CSS comes after it); vite/status-css.test.ts fails on any other !important in it"
 	}
 ]

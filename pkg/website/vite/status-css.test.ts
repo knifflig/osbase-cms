@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { buttonVariants } from '../src/components/ui/button-variants';
-import { componentsCss, shadowCss, STATUS_COMPONENTS, unconditionalProperties, withoutColorMixFallbacks } from './status-css';
+import postcss from 'postcss';
+import { componentsCss, shadowCss, STATUS_COMPONENTS, unconditionalProperties, utilities, withoutColorMixFallbacks, withoutOverridden } from './status-css';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -16,6 +17,19 @@ describe("the plugin's status pages' stylesheet", () => {
 		expect(css).toContain('.osbase-cms-status-button.is-cta {\n  @apply inline-flex shrink-0 items-center');
 		expect(css).toContain('bg-primary text-primary-foreground');
 		expect(css).not.toMatch(/@apply[^;]*\bgroup\//);
+	});
+
+	it('leaves out the has-* variants and the important modifier, which match or override nothing on the pages', () => {
+		expect(utilities('group/button inline-flex has-data-[icon=inline-end]:pe-2 sm:has-[>svg]:px-2 [&>svg]:size-3! px-2')).toBe('inline-flex [&>svg]:size-3 px-2');
+		// the components have both today: the test covers them
+		expect(STATUS_COMPONENTS.some((c) => /(^|\s|:)has-/.test(c.classes))).toBe(true);
+		expect(STATUS_COMPONENTS.some((c) => /!(\s|$)/.test(c.classes))).toBe(true);
+		expect(componentsCss()).not.toMatch(/(^|[\s:])has-|!(\s|;)/m);
+	});
+
+	it('leaves out the declarations a later one of the same property and importance overrides, in nested rules too', () => {
+		expect(withoutOverridden('.a{content:x;color:red;content:x;&:after{line-height:1;--l:2;line-height:var(--l)}}')).toBe('.a{color:red;content:x;&:after{--l:2;line-height:var(--l)}}');
+		expect(withoutOverridden('.a{color:red!important;color:blue}@media (x){.b{margin:0;margin:1px}}')).toBe('.a{color:red!important;color:blue}@media (x){.b{margin:1px}}');
 	});
 
 	it("applies Tailwind's property fallback without its condition (a shadow root ignores @property)", () => {
@@ -82,6 +96,17 @@ describe("the plugin's status pages' stylesheet", () => {
 		])
 			expect(css.includes(gone), gone).toBe(false);
 		expect(css).toContain('--signal:');
+		// nothing the scanner's CSS lint warns about (scripts/scan-like-obsidian.mjs): no :has, no partly
+		// supported feature (clip-path, text-decoration-*, columns), no declaration a later one overrides,
+		// and !important only in the reader's reduced motion (src/reduced-motion.css, a documented exception)
+		for (const gone of [':has(', 'clip-path', 'text-decoration', 'column-gap', 'columns:']) expect(css.includes(gone), gone).toBe(false);
+		expect(withoutOverridden(css)).toBe(css);
+		expect(css).toContain('.osbase-cms-status-foot.is-bare{');
+		const important: string[] = [];
+		postcss.parse(css).walkDecls((d) => {
+			if (d.important) important.push(`${(d.parent?.parent as postcss.AtRule | undefined)?.params ?? ''} ${d.prop}`);
+		});
+		expect(important.sort()).toEqual(['animation-duration', 'animation-iteration-count', 'scroll-behavior', 'transition-duration'].map((p) => `(prefers-reduced-motion:reduce) ${p}`));
 		expect(readFileSync(new URL('../dist-status/status.css', import.meta.url), 'utf8')).toBe(css);
 	}, 60_000);
 });
