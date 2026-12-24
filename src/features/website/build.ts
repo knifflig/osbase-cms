@@ -1,6 +1,6 @@
 /**
  * Getting the website build. A development build takes the first that exists: its checkout's
- * `app/dist` (on the computer it was built on), the copy in the plugin's `website-dev/` folder
+ * `pkg/website/dist` (on the computer it was built on), the copy in the plugin's `website-dev/` folder
  * (scripts/dev-vault.mjs puts it there, SupaBase Jump syncs it to every device), copied into the
  * store under a stamp with its content hash, and else the release download, like a release build. So
  * a development build synced to another device still shows the website, and no message ever asks the
@@ -123,7 +123,7 @@ function current(stamp: WebsiteStamp | null, req: BuildRequest): boolean {
 export async function prepareBuild(req: BuildRequest): Promise<string> {
 	const { store } = req;
 	if (req.info.devDist !== '') {
-		// a development build's app/dist is a folder of the computer it was built on
+		// a development build's pkg/website/dist is a folder of the computer it was built on
 		if (store.where === 'disk' && (await store.hasIndex(req.info.devDist))) {
 			log.debug('Development build: the website comes from {dir}.', { dir: req.info.devDist });
 			return req.info.devDist;

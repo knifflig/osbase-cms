@@ -40,7 +40,7 @@ const ROWS = [
 	{ file_path: 'pages/home.md', path: '/en/', lang: 'en' },
 	{ file_path: 'content/posts/pretzels.md', path: '/en/posts/pretzels', lang: 'en' },
 ];
-/** The class of a page's main button: the app's primary Button (app/src/status/status.css). */
+/** The class of a page's main button: the app's primary Button (pkg/website/src/status/status.css). */
 const CTA = 'osbase-cms-status-button is-cta';
 const SHELL = { sites: [{ site: 'crumb-co', lang: 'en', main: true, home_path: '/en/' }], menus: [], theme_css: '', live: false, api_version: REQUIRED_API };
 
@@ -170,6 +170,8 @@ describe('the setup helper', () => {
 			'osbase-cms-status-step is-waiting',
 		]);
 		expect(button(view, 'Install')?.cls).toBe(CTA);
+		// the foot holds the page's Check again: a rule over it, not is-bare
+		expect(find(view, (e) => e.cls === 'osbase-cms-status-foot')?.find((e) => e.tag === 'button')).not.toBeNull();
 		await click(view, 'Install');
 		expect(opened).toEqual(['obsidian://show-plugin?id=supabase-jump']);
 
@@ -798,7 +800,7 @@ describe("the status pages in the website's design", () => {
 		// the page itself is drawn inside the shadow root, in the app's classes
 		expect(host.shadowRoot?.children[0]?.cls).toBe('osbase-cms-status-scope');
 		expect(host.shadowRoot?.find((e) => e.tag === 'h2')?.text).toBe('Set up your website');
-		// the app's stylesheet (app/dist-status/status.css), its :root tokens on the shadow root's host
+		// the app's stylesheet (pkg/website/dist-status/status.css), its :root tokens on the shadow root's host
 		expect(design).toContain('.osbase-cms-status-step');
 		expect(design).toContain('Schibsted Grotesk Variable');
 		expect(design).toMatch(/:host\{[^}]*--ground:/);
@@ -951,7 +953,8 @@ describe('the setup helper: a custom app that does not work', () => {
 		expect(currentStep(view)).toMatch(/^Next step: {2}Custom app works .*Settings → osBase CMS → Publishing → Use custom app.* Check again Use the app osBase CMS delivers$/);
 		// the step's own Check again is the page's: no second one below
 		expect(button(view, 'Check again')?.cls).toBe(CTA);
-		expect(find(view, (e) => e.cls === 'osbase-cms-status-foot')?.find((e) => e.tag === 'button')).toBeNull();
+		// and its foot is-bare: no rule over it (status.css, without :has)
+		expect(find(view, (e) => e.cls === 'osbase-cms-status-foot is-bare')?.find((e) => e.tag === 'button')).toBeNull();
 		await click(view, 'Use the app osBase CMS delivers');
 		expect(plugin.settings.website.useCustomApp).toBe(false);
 		expect(((await plugin.loadData()) as { website: { useCustomApp: boolean; app: string } }).website).toMatchObject({ useCustomApp: false, app: REPO });

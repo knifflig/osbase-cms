@@ -4,7 +4,7 @@
 # package-lock.json changed; the plugin is built every time (a few seconds), so the vault always gets
 # this checkout's source.
 #   ensure_deps          npm ci (when needed) and `npm run build` of the plugin
-#   ensure_app           npm ci (when needed) and `npm run build` of the website app (app/ → app/dist)
+#   ensure_app           npm ci (when needed) and `npm run build` of the website app (pkg/website/ → pkg/website/dist)
 #   ensure_coder         the Coder CLI for the stacks (scripts/coder runs it): the one on PATH if it matches
 #                        CODER_VERSION (the server's), else a pinned, checksum-verified download into
 #                        .setup-state/bin; the choice is kept in .setup-state/coder-bin
@@ -24,15 +24,15 @@ ensure_deps() {
 
 ensure_app() {
   local state=.setup-state lock
-  [ -f app/package.json ] || return 0
+  [ -f pkg/website/package.json ] || return 0
   mkdir -p "$state"
-  lock=$(cksum < app/package-lock.json)
-  if [ ! -d app/node_modules ] || [ "$(cat "$state/app-npm.lock" 2> /dev/null)" != "$lock" ]; then
+  lock=$(cksum < pkg/website/package-lock.json)
+  if [ ! -d pkg/website/node_modules ] || [ "$(cat "$state/app-npm.lock" 2> /dev/null)" != "$lock" ]; then
     say "installing the website app's dependencies"
-    (cd app && npm ci --no-audit --no-fund) > "$state/app-npm.log" 2>&1 || { tail -20 "$state/app-npm.log"; return 1; }
+    (cd pkg/website && npm ci --no-audit --no-fund) > "$state/app-npm.log" 2>&1 || { tail -20 "$state/app-npm.log"; return 1; }
     echo "$lock" > "$state/app-npm.lock"
   fi
-  (cd app && npm run build) > "$state/app-build.log" 2>&1 || { tail -20 "$state/app-build.log"; return 1; }
+  (cd pkg/website && npm run build) > "$state/app-build.log" 2>&1 || { tail -20 "$state/app-build.log"; return 1; }
 }
 
 # the zehe-gbr Coder's version: the CLI must match the server (major.minor)

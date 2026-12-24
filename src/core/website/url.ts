@@ -1,7 +1,7 @@
 /**
  * What the website preview's frame is given: the address of a page and the app's configuration in
- * the fragment, `#<address>&cms=<base64url of JSON>`, as app/src/cms/contract.ts (`appConfig`) and
- * app/src/boot/launch.ts read it (hash router: the address stays in the fragment). The fragment never
+ * the fragment, `#<address>&cms=<base64url of JSON>`, as pkg/website/src/cms/contract.ts (`appConfig`) and
+ * pkg/website/src/boot/launch.ts read it (hash router: the address stays in the fragment). The fragment never
  * reaches a server; the app keeps it in memory. The publishable key is public by design; the access
  * token of SupaBase Jump's sign-in is the one value that must stay in the fragment: it is never served
  * at /config.json (servedConfig) and never logged.
@@ -9,7 +9,7 @@
 import { slugify } from '../rules/slug';
 import type { CmsSettings } from '../settings/types';
 
-/** The shape of app/src/cms/contract.ts `appConfig`; change both together. */
+/** The shape of pkg/website/src/cms/contract.ts `appConfig`; change both together. */
 export interface AppConfig {
 	supabaseUrl: string;
 	key: string;

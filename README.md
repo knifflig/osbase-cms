@@ -2,7 +2,7 @@
 
 <div align="center">
 
-**Write your website in Obsidian. It updates as soon as your vault syncs.**
+**Realtime website editor, right in your Obsidian vault.**
 
 <a href="https://github.com/knifflig/osbase-cms/releases">
   <img src="https://img.shields.io/github/v/release/knifflig/osbase-cms?style=for-the-badge&sort=semver&include_prereleases&label=LATEST&color=FA7416" alt="Latest release" />
@@ -16,7 +16,7 @@
 
 osBase CMS turns your Obsidian vault into the editor of your website. Your pages, blog posts, authors and images are notes, and your menus are a few settings. The [SupaBase Jump](https://community.obsidian.md/plugins/supabase-jump) plugin syncs them to your own Supabase project, an online database with a free plan. The website that comes with osBase CMS shows them from there.
 
-There is no publish step. Fix a typo, finish a draft or schedule a post, and the page changes as soon as Obsidian has synced. Readers who have the page open see it update by itself. While you write, click the globe in the note's header to open its page beside the note. You see what your readers will see.
+Your website reads each page from your database when a reader opens it, so there is no publish step and nothing to rebuild. Fix a typo, finish a draft or schedule a post, and readers get the new version. A page that is already open changes by itself. While you write, click the globe in the note's header to open its page beside the note and see what your readers will see.
 
 You need Obsidian 1.13.2 or newer on a computer, phone or tablet, the SupaBase Jump plugin and a Supabase project. The free plan is enough to start.
 
@@ -66,13 +66,13 @@ The website is a set of static files with no content of their own. Any static ho
    `supabaseUrl` and `key` are your Supabase project's URL and publishable key, the ones SupaBase Jump uses (its settings call the key **Anon key**). `site` is your site key: run `select key from cms.sites;` in the SQL Editor to see it.
 3. Upload the folder to your host.
 
-Pages are drawn in the browser, so search engines index them later than plain HTML pages, and link previews in chat apps show a general preview instead of the page's own title and picture. [The website app's README](app/README.md#deploy) covers hosts that need extra settings, sites under a sub-path, and sign-in.
+Pages are drawn in the browser, so search engines index them later than plain HTML pages, and link previews in chat apps show a general preview instead of the page's own title and picture. [The website app's README](pkg/website/README.md#deploy) covers hosts that need extra settings, sites under a sub-path, and sign-in.
 
 You can also build a website of your own on the same data. [Read your content from a website](https://knifflig.github.io/osbase-cms/en/docs/how-to/read-your-content-from-a-website/) shows the queries.
 
 ## How it works
 
-SupaBase Jump copies your vault to your Supabase project. The setup SQL of osBase CMS reads the synced notes and settings and keeps a set of views up to date, such as `cms_entries`, `cms_menus` and `cms_site`. The website asks your database, through these views and functions such as `cms_resolve`, for the page a reader opens. It also listens for changes, so an open page updates after a sync.
+SupaBase Jump copies your vault to your Supabase project. The setup SQL of osBase CMS reads the synced notes and settings and keeps a set of views up to date, such as `cms_entries`, `cms_menus` and `cms_site`. The website asks your database, through these views and functions such as `cms_resolve`, for the page a reader opens. It also listens for changes, so an open page updates itself when a note changes.
 
 Each reader gets only what they may see. Visitors see published notes. Signed-in members also see notes for members. You see everything, drafts included.
 
@@ -104,7 +104,9 @@ These plugins are optional. **Settings → osBase CMS → Other features** shows
 ## Privacy and network use
 
 - SupaBase Jump copies your whole vault to your Supabase project. Only published notes in the CMS folders and the images they use reach your website. Drafts, scheduled and expired notes stay private, and notes for members stay hidden from readers who aren't signed in.
-- The plugin reads only the notes in its own folders, never the rest of your vault. It doesn't read your clipboard and has no telemetry. Its logs stay in your vault and your Supabase project.
+- **Accounts:** you need a Supabase account and project (the free plan is enough) for SupaBase Jump and your website. osBase CMS has no account, payment or server of its own.
+- The plugin reads only the notes in its own folders, never the rest of your vault. It has no telemetry. It never reads your clipboard and writes to it only when you click a copy button. Its logs stay in your vault and your Supabase project.
+- **Files outside your vault:** on a computer, the plugin keeps the downloaded website in your computer's cache folder (`osbase-cms/website` in `%LOCALAPPDATA%` on Windows, `~/Library/Caches` on macOS, `$XDG_CACHE_HOME` or `~/.cache` on Linux), and on a phone or tablet in the Obsidian app's own cache folder, so SupaBase Jump doesn't sync it to every device. To find that folder it reads the path of your home folder and those environment variables, nothing else. It removes older versions there, and you can delete the folder at any time: the next preview downloads the website again.
 - SupaBase Jump does all the syncing. osBase CMS uses the network only for the website preview:
   - **It downloads the website** `website-<version>.zip` from this repository's GitHub release, once per plugin version, and checks it against a SHA-256 checksum built into the plugin. With **Publishing → Use custom app**, it downloads the release of the repository you name instead, checks it against that release's `.sha256` file, and checks that release again each time you open or change the settings. A custom app runs as it is: use one only if you trust it.
   - **It runs a local web server** on a computer while the preview is on: on `127.0.0.1` only, on a port between 47000 and 47999. Nothing outside your computer can reach it, and it stops when you turn **Previews** off. On a phone or tablet there is no server.
@@ -126,7 +128,9 @@ npm install
 npm run lint && npm run build && npm test
 ```
 
-`scripts/setup.sh` sets up a development session: Obsidian with SupaBase Jump and this plugin built from source, on the Crumb & Co vault, with its own CMS site and website. It needs the credentials listed in `.env.example`. The [Deployment view](https://knifflig.github.io/osbase-cms/en/docs/architecture/deployment-view/) describes the environment. The [Quality requirements](https://knifflig.github.io/osbase-cms/en/docs/architecture/quality-requirements/) describe the tests. The website app has [its own README](app/README.md).
+`npm run lint:obsidian` lints the repository the way the community directory's automated review does: its source-code scan, with only the root's dependencies installed, and its CSS lint for Obsidian 1.11.4's Chromium. It fails on the Errors that would block a release and on any warning; `scripts/release-check.sh` and CI run it. The website app is in `pkg/website/`, a folder the review leaves out; its own `npm run lint:obsidian` holds it to the same rules with its types (see its README).
+
+`scripts/setup.sh` sets up a development session: Obsidian with SupaBase Jump and this plugin built from source, on the Crumb & Co vault, with its own CMS site and website. It needs the credentials listed in `.env.example`. The [Deployment view](https://knifflig.github.io/osbase-cms/en/docs/architecture/deployment-view/) describes the environment. The [Quality requirements](https://knifflig.github.io/osbase-cms/en/docs/architecture/quality-requirements/) describe the tests. The website app has [its own README](pkg/website/README.md).
 
 osBase CMS follows semantic versioning. A breaking change to the settings, the properties or the public `cms_*` views gets a new major version. Each database version has its own setup SQL in `supabase/versions/`. **Show setup SQL** always gives you the latest one: it sets up a new database and updates an older one in place. The [CHANGELOG](CHANGELOG.md) lists every release.
 

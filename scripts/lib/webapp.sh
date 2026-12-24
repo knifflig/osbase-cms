@@ -1,10 +1,10 @@
 # shellcheck shell=bash
-# A session's web app: its Crumb & Co site (CMS site crumb-<id>) in the website app's build (app/dist),
+# A session's web app: its Crumb & Co site (CMS site crumb-<id>) in the website app's build (pkg/website/dist),
 # served in the stack's Coder workspace on a port of its own. Shared by scripts/session.sh and cleanup.sh;
 # needs scripts/lib/env.sh with load_stack done, and the checkout's root as the working directory.
 #
-#   webapp_hash SITE        a hash of what a deploy ships: app/dist, the config and the server's version
-#   webapp_deploy ID SITE   removes the session's old website app (~/sessions/<id>), copies app/dist with a
+#   webapp_hash SITE        a hash of what a deploy ships: pkg/website/dist, the config and the server's version
+#   webapp_deploy ID SITE   removes the session's old website app (~/sessions/<id>), copies pkg/website/dist with a
 #                           config.json to ~/osbase-sessions/<id>/app in the workspace and serves it on the
 #                           session's port (SITE_PORTS); refused on a production stack
 #   webapp_status ID        "running (pid N)" (the server is ours and its port answers) or "not running"
@@ -13,7 +13,7 @@
 #                           checkout deployed for the session (~/sessions/<id>, the old website app)
 #
 # config.json holds the stack's Supabase URL and publishable key, the site and the history router (the
-# shape of app/src/cms/contract.ts appConfig, as src/core/website/url.ts servedConfig serves it, without
+# shape of pkg/website/src/cms/contract.ts appConfig, as src/core/website/url.ts servedConfig serves it, without
 # preview and without a token). It goes into the archive on the ssh call's stdin, never into a command
 # line or the output.
 # In the workspace these are ours: ~/osbase-sessions/<id>/{app,serve.log,serve.pid,serve.pid.start} and
@@ -108,7 +108,7 @@ _webapp_config() { # SITE: config.json on stdout, from the environment (no value
 
 webapp_hash() {
   {
-    (cd app/dist && find . -type f ! -name config.json -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
+    (cd pkg/website/dist && find . -type f ! -name config.json -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
     _webapp_config "$1"
     echo "serve@${SERVE_VERSION:-}"
   } | sha256sum | cut -c1-64
@@ -167,16 +167,16 @@ webapp_deploy() {
   _webapp_id "$id" || return
   : "${SERVE_VERSION:?SERVE_VERSION is not set (scripts/devstack.conf)}"
   _webapp_check SERVE_VERSION "$SERVE_VERSION" '^[0-9][0-9.]*$' || return
-  [ -f app/dist/index.html ] || { echo "webapp: app/dist is not built" >&2; return 1; }
+  [ -f pkg/website/dist/index.html ] || { echo "webapp: pkg/website/dist is not built" >&2; return 1; }
   # the old website app of this session goes first: its server and folder, and its port
   ws_run "$id" <<< "$_WEBAPP_PROC$_WEBAPP_LEGACY"'legacy_remove "$1"' || return 1
   read -r port _ < <(_webapp_port "$id") || true
   [ -n "${port:-}" ] || return 1
   _webapp_check port "$port" '^[0-9]+$' || return
-  echo "webapp: copying app/dist to $DEVSTACK_WORKSPACE:~/osbase-sessions/$id/app (site $site)"
+  echo "webapp: copying pkg/website/dist to $DEVSTACK_WORKSPACE:~/osbase-sessions/$id/app (site $site)"
   stage=$(mktemp -d)
   mkdir "$stage/app"
-  cp -R app/dist/. "$stage/app/"
+  cp -R pkg/website/dist/. "$stage/app/"
   rm -f "$stage/app/config.json"
   (umask 077 && _webapp_config "$site" > "$stage/app/config.json")
   # the running server stops first; then the archive is the command's stdin, so that command is a

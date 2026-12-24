@@ -71,7 +71,7 @@ export function isBuildFolder(dir: string): boolean {
 /** What GET /config.json answers: the app's configuration (null: not known yet, 404). */
 export type ConfigSource = () => AppConfig | null;
 
-/** The path the app reads its configuration from when the URL has no `#cms=` fragment (app/src/boot/launch.ts). */
+/** The path the app reads its configuration from when the URL has no `#cms=` fragment (pkg/website/src/boot/launch.ts). */
 export const CONFIG_PATH = '/config.json';
 
 async function handle(fs: NodeFs, path: NodePath, root: string, port: number, config: ConfigSource, req: IncomingMessage, res: ServerResponse): Promise<void> {

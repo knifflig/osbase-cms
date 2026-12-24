@@ -15,13 +15,13 @@ const prod = process.argv[2] === 'production';
 
 // The website build (src/features/website/build-info.ts). A release passes the SHA-256 of its
 // website-<version>.zip (scripts/website-zip.mjs) in WEBSITE_SHA256; the plugin downloads and checks
-// that zip. Without it this is a development build, which serves this checkout's app/dist instead.
+// that zip. Without it this is a development build, which serves this checkout's pkg/website/dist instead.
 const websiteSha256 = (process.env.WEBSITE_SHA256 ?? '').trim().toLowerCase();
 if (websiteSha256 !== '' && !/^[0-9a-f]{64}$/.test(websiteSha256)) {
 	console.error('WEBSITE_SHA256 is not a SHA-256 (64 hex digits)');
 	process.exit(1);
 }
-const websiteDevDist = websiteSha256 === '' ? fileURLToPath(new URL('./app/dist', import.meta.url)) : '';
+const websiteDevDist = websiteSha256 === '' ? fileURLToPath(new URL('./pkg/website/dist', import.meta.url)) : '';
 
 // The commit the settings show next to the version (src/core/version.ts): the short hash of HEAD, or
 // '' when HEAD carries the tag of manifest.json's version (the release users get) or git is not there.
@@ -65,7 +65,7 @@ const context = await esbuild.context({
 	treeShaking: true,
 	outfile: 'main.js',
 	// the setup SQL (supabase/versions/cms.vN.sql) and cms.down.sql are bundled as text: one source for the plugin and the tests;
-	// so is the status pages' stylesheet, built from the website app's design (app/dist-status/status.css, src/ui/views/status.ts)
+	// so is the status pages' stylesheet, built from the website app's design (pkg/website/dist-status/status.css, src/ui/views/status.ts)
 	loader: { '.sql': 'text', '.css': 'text' },
 	define: {
 		__WEBSITE_SHA256__: JSON.stringify(websiteSha256),

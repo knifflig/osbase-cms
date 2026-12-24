@@ -1,9 +1,9 @@
-// Packs the website build (app/dist) as the release asset website-<version>.zip and writes its
+// Packs the website build (pkg/website/dist) as the release asset website-<version>.zip and writes its
 // checksum file website-<version>.zip.sha256 (sha256sum's format), for .github/workflows/release.yml
 // and scripts/release-check.sh. The zip is deterministic: entries sorted, one fixed timestamp, so the
 // same build gives the same bytes and hash. Left out: Vite's .vite/ manifest and source maps.
 // The hash goes into main.js: WEBSITE_SHA256=<hash> npm run build (esbuild.config.mjs).
-// Run: node scripts/website-zip.mjs [--dist app/dist] [--out .] [--version <manifest.json's>]
+// Run: node scripts/website-zip.mjs [--dist pkg/website/dist] [--out .] [--version <manifest.json's>]
 // Prints the hash on stdout.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -16,12 +16,12 @@ const opt = (name, fallback) => {
 	return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback;
 };
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const dist = path.resolve(opt('dist', path.join(root, 'app', 'dist')));
+const dist = path.resolve(opt('dist', path.join(root, 'pkg', 'website', 'dist')));
 const out = path.resolve(opt('out', root));
 const version = opt('version', JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8')).version);
 
 if (!fs.existsSync(path.join(dist, 'index.html'))) {
-	console.error(`website-zip: ${dist} has no index.html: build the website first (npm ci && npm run build in app/)`);
+	console.error(`website-zip: ${dist} has no index.html: build the website first (npm ci && npm run build in pkg/website/)`);
 	process.exit(1);
 }
 

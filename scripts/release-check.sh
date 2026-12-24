@@ -2,9 +2,11 @@
 # Simulates a release of this checkout locally, the way users and testers get it through BRAT, without
 # a tag, a push or CI (.github/workflows/release.yml runs only on a pushed tag):
 #   1. `npm run build`, and the release files release.yml would upload: main.js, manifest.json and
-#      styles.css when there is one, and the website app (app/) as website-<version>.zip with its
+#      styles.css when there is one, and the website app (pkg/website/) as website-<version>.zip with its
 #      .sha256 file, its hash written into main.js; the same checks: the CHANGELOG.md section of the
-#      version (the release's description) and its entry in versions.json
+#      version (the release's description) and its entry in versions.json; and the community directory's
+#      automated review, which blocks installation on any Error; it must leave no warning either
+#      (scripts/scan-like-obsidian.mjs --max-warnings 0)
 #   2. a throwaway vault from the pinned seed (MOCKUPS_REF) with BRAT and without this plugin, in its
 #      own Obsidian on its own DevTools port, not synced
 #   3. BRAT installs the version in manifest.json as a frozen version; its GitHub requests are answered
@@ -32,6 +34,9 @@ load_conf
 # 1. the release files
 ensure_deps || die "the build failed"
 ensure_app || die "the website app's build failed"
+scan=$(node scripts/scan-like-obsidian.mjs --max-warnings 0 --warnings) || die "Obsidian's community scanner would find Errors or warnings:
+$scan"
+say "${scan##*$'\n'}"
 version=$(node -p 'require("./manifest.json").version')
 id=$(node -p 'require("./manifest.json").id')
 bash scripts/release-notes.sh "$version" > /dev/null || die "CHANGELOG.md has no section for $version (release.yml needs it)"
@@ -80,7 +85,7 @@ vault start || die "Obsidian did not start (see $DEV_STATE_DIR/obsidian.log)"
 
 # 3. BRAT installs the release
 config=$(node -e 'const a=process.argv.slice(1);console.log(JSON.stringify({ repo: a[0], version: a[1], id: a[2], dir: a[3], dist: a[4], sha256: a[5], assets: a[6].split(" "), files: a.slice(7) }))' \
-  "$repo" "$version" "$id" "$work/files" "$here/app/dist" "$hash" "${assets[*]}" "${files[@]}")
+  "$repo" "$version" "$id" "$work/files" "$here/pkg/website/dist" "$hash" "${assets[*]}" "${files[@]}")
 script=$(node -e 'const fs=require("fs");process.stdout.write(fs.readFileSync(process.argv[1],"utf8").replace("__CONFIG__",process.argv[2]))' scripts/lib/brat-install.js "$config")
 result=$(vault eval "$script") || die "BRAT's install raised an error: $result"
 

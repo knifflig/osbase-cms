@@ -5,7 +5,9 @@ All notable changes to osBase CMS will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-24
+
+osBase CMS now comes with a website and shows it in Obsidian: click the globe in a note's header and its page opens beside the note, drafts included. Give the website your own look under **Settings → osBase CMS → Publishing**, then put it on any static host.
 
 Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It updates a database set up with osBase CMS 1.0.3 in place and keeps your sites, old addresses and logs.
 
@@ -20,13 +22,13 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - The page's header reads **osBase CMS Preview** and has **Edit note** (the note of the page shown), **Reload** and, on a computer, **Open in browser**: the page from the local preview server, while Obsidian runs.
 - The preview uses SupaBase Jump's Supabase address, publishable key and sign-in, so there is nothing to enter and you see your drafts and members-only notes.
 - It finds your site under the key your vault is registered under, also a key of your own (`cms.register_site('<vault id>', '<key>')`).
-- **Set up your website**: a checklist that checks SupaBase Jump, its sign-in, the database and the site, shows only the current step with a button for its fix, and loads the website once every step is done.
+- **Set up your website**: a checklist that checks SupaBase Jump, its sign-in, the database and the site, shows only the current step with a button for its fix, and loads the website once every step is done. **Copy setup SQL** and **Copy registration SQL** put the SQL on your clipboard; if the clipboard refuses, the SQL shows in a box to copy from.
 - A page for a note that isn't on your website, saying why and what to do, and one for a website that can't load, with **Try again**. Both follow the theme and Obsidian's light or dark mode.
 - The website is downloaded once per plugin version from the GitHub release, checked against its SHA-256 and kept outside your vault. A download larger than 100 MB is refused.
 
 **Publishing settings**
 
-- A settings page Publishing, above Logging, with the sections Preview and App settings.
+- A settings page Publishing, above Logging, with the sections Preview, Website and App settings.
 - **Previews** turns the whole preview off (globes, commands, open previews and the website on your computer) and on again, without reloading the plugin.
 - **Address on this computer** shows where the website runs, with a button to copy it.
 - **Live update** lets open pages of your website update themselves after a sync, through private Realtime channels.
@@ -80,27 +82,25 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 - The setup SQL is one file per database version, and the newest updates every earlier one in place.
 - The settings page Features is now Other features.
 - Autosetup puts the footer pages (Contact, Imprint, Privacy policy) in `pages/footer`, where they keep their addresses (`/contact`), and adds a draft About us page to an empty header menu. A page of that name your pages folder already has is listed instead of a new one.
-- Settings from a test version that named a custom app turn **Use custom app** on once. A device still on such a version may turn it back on while a repository is set, so update the plugin on every device that syncs the vault.
-
-### Removed
-
-- The globe in the ribbon. The globe in each note's header and the commands stay.
+- When the plugin starts for the first time, Autosetup shows its notice only when it made something.
 
 ### Fixed
 
 - A link to a heading of the same page, such as the How-to pages' "On this page", `[[#Heading]]` or a footnote, no longer leads to the home page.
-- A note opened from the file explorer no longer replaces the preview beside the note.
-- SVG logos and images show on the website: Supabase Storage serves them as text, so the app reads them itself.
+- A `date` or `expires` without a time zone, such as `2026-12-24 09:00`, is read as UTC, whatever time zone your database runs in. A new note's date is never ahead of UTC, so a new post isn't Scheduled by mistake.
 
 ### For developers
 
-- The website app is in `app/`, with its own lint, unit tests, Playwright tests, bundle check and size budget, all in Checks. The release attaches `website-<version>.zip` and its `.sha256`, and `scripts/release-check.sh` checks the download through BRAT.
+- The website app is in `pkg/website/`, with its own lint, unit tests, Playwright tests, bundle check and size budget, all in Checks. It keeps only the components it uses; `npm run ui:sync -- @reui/<name>` adds one. A pushed tag makes a draft release, published by hand on GitHub; it attaches `website-<version>.zip` and its `.sha256`, and `scripts/release-check.sh` checks the download through BRAT.
 - The setup SQL is in `supabase/versions/`: `cms.v4.sql` is 1.0.3, frozen by `SHA256SUMS`, and `cms.v5.sql` ships. `npm run test:db` updates each released version to the latest; new pgTAP suites cover dates, sharing and the website API.
-- A development build takes the checkout's `app/dist`, the synced `website-dev/` folder or the release download, and never asks to build anything. Each session builds the website app too.
-- `scripts/session.sh --reseed` applies the seed through Obsidian while the vault syncs, so removed files leave every device.
-- The stack `obsidian` is production: the live docs vault, which takes the plugin only from the Obsidian registry or a BRAT draft. Loading it prints a reminder.
-- `docs/` (the old website app) is removed; a session's web app is now its Crumb & Co site in the new app.
-- The workflow **Website** (`.github/workflows/pages.yml`, run by hand) publishes the docs site from the new app to the orphan branch `gh-pages`: `app/scripts/publish.mjs` writes a snapshot page for every public address (for search engines, link previews and readers without JavaScript), copies of the images they show, `sitemap.xml`, the feeds, `robots.txt` and a `404.html`. A browser with JavaScript never shows a snapshot: the page waits, hidden, until the app has drawn the current content and then shows it in one frame; only a page that has not settled 3 s after its load began shows the snapshot, whose links then load their own published pages; a page that ends in an error shows the current error. SVGs are never copied next to the pages (the snapshots carry them as `data:` URLs). `npm run test:published` checks a published folder against the CMS, served the way GitHub Pages serves a branch; `npm run test:published:fixture` checks the failure cases without a live CMS, in CI. The workflow builds with a read-only token and only its last job, which runs no code of the repository, pushes to `gh-pages`. Checks lints the workflows with actionlint.
+- `pkg/website/scripts/publish.mjs` publishes a site as static files: a snapshot page for every public address (for search engines, link previews and readers without JavaScript), copies of the images they show, `sitemap.xml`, the feeds, `robots.txt` and a `404.html`. A reader with JavaScript sees the current content, never a stale snapshot. The workflow **Website** publishes this project's documentation that way.
+- `docs/`, the old website, is removed.
+- `npm run lint:obsidian` lints the repository like the community directory's automated review: its source-code scan, run with only the root's dependencies like the review, and its CSS lint for Obsidian 1.11.4's Chromium. In `pkg/website` it lints the website app with its types. Both report no Errors and no warnings; Checks and `scripts/release-check.sh` fail on any. The website's exceptions are listed with their reasons in `pkg/website/scanner-exceptions.json`:
+    - Obsidian-only APIs (`requestUrl`, `createEl`), which a website in a browser doesn't have;
+    - Node-side files of the publisher and the e2e setup;
+    - Tailwind's input at-rules;
+    - two link-underline styles;
+    - the reduced-motion `!important`.
 
 ## [1.0.3] - 2026-12-21
 

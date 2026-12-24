@@ -285,11 +285,11 @@ describe('getting the build', () => {
 		expect(() => websiteCacheDir(DEFAULT_RELEASE_REPO, VERSION)).toThrow(WebsiteSetupError);
 	});
 
-	test("a development build uses the checkout's app/dist, then website-dev/, then the release: never a build command", async () => {
+	test("a development build uses the checkout's pkg/website/dist, then website-dev/, then the release: never a build command", async () => {
 		const dir = dist();
 		expect(await prepareBuild({ ...req(DEFAULT_RELEASE_REPO, ''), info: { sha256: '', devDist: dir } })).toBe(dir);
 		expect(requested).toEqual([]);
-		// synced to another computer: its app/dist is not there, website-dev/ is
+		// synced to another computer: its pkg/website/dist is not there, website-dev/ is
 		const files = new Map([['index.html', new TextEncoder().encode('<title>Dev</title>')]]);
 		const elsewhere = { ...req(DEFAULT_RELEASE_REPO, ''), info: { sha256: '', devDist: path.join(tmp, 'none') } };
 		const fromDev = await prepareBuild({ ...elsewhere, dev: { folder: '.obsidian/plugins/osbase-cms/website-dev', read: async () => files } });

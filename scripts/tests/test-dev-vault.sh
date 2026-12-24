@@ -27,7 +27,7 @@ set -e
 [ "$code" = 1 ] || fail "wipe without a vault id exit code $code"
 case "$out" in *"JUMP_VAULT_ID is not set"*) ;; *) fail "wipe without a vault id: $out" ;; esac
 
-# website-dev: app/dist for phones, without maps and config.example*, replacing the old copy
+# website-dev: pkg/website/dist for phones, without maps and config.example*, replacing the old copy
 dist=$tmp/dist
 mkdir -p "$dist/assets"
 echo '<title>W</title>' > "$dist/index.html"

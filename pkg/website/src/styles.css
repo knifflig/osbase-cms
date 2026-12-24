@@ -1,0 +1,102 @@
+/* The website's styles: the starter template's design tokens and base styles (obase-cms-starter's
+   app/globals.css, in ./design.css), Tailwind 4, and the classes of the modules the production build really imports. The site's
+   own theme (cms_shell's theme_css) comes later, in <style id="cms-theme">, and overrides these tokens.
+
+   source(none): Tailwind does not scan the file system. src/generated/sources.css, written by
+   vite/tailwind-sources.ts from the production module graph, lists the files whose classes count, so an
+   unused component's classes never reach the CSS. */
+@import "tailwindcss" source(none);
+@import "./generated/sources.css";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
+@import "./design.css";
+@import "./links.css";
+@import "./reduced-motion.css";
+
+/* the app's loading bar (src/app/app.tsx) */
+@keyframes cms-progress {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 300% 0;
+  }
+}
+
+/* The cover slot left of a page's title (src/components/site/page-header.tsx): a fixed square, no taller
+   than the title and description boxes, so the title's top is the same with and without a cover. Between
+   a page with a cover and one without, the slot fades and grows in and the text slides by the slot's
+   width; transforms only, so the change is no layout shift. */
+.cover-block {
+  --slot: 4.5rem;
+  --slot-gap: 1rem;
+  --slot-dir: 1;
+}
+.cover-block:dir(rtl) {
+  --slot-dir: -1;
+}
+@media (width >= 64rem) {
+  .cover-block {
+    --slot: 6.5rem;
+    --slot-gap: 1.5rem;
+  }
+}
+.cover-slot {
+  flex: none;
+  width: var(--slot);
+  height: var(--slot);
+  margin-inline-end: var(--slot-gap);
+  transform-origin: 0 50%;
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    scale var(--duration-base) var(--ease-out);
+}
+.cover-text {
+  transition:
+    translate var(--duration-base) var(--ease-out),
+    opacity var(--duration-base) var(--ease-out);
+}
+@starting-style {
+  .cover-block[data-from="empty"] > .cover-slot {
+    opacity: 0;
+    scale: 0 1;
+  }
+  .cover-block[data-from="empty"] > .cover-text {
+    translate: calc(-1 * var(--slot-dir) * (var(--slot) + var(--slot-gap))) 0;
+  }
+  .cover-block[data-from="cover"] > .cover-text {
+    translate: calc(var(--slot-dir) * (var(--slot) + var(--slot-gap))) 0;
+  }
+}
+@starting-style {
+  .cover-block[data-from] > .cover-text {
+    opacity: 0;
+  }
+}
+/* an author's picture and name (src/components/site/people.tsx) come in: no well before a picture */
+.person-in {
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    translate var(--duration-base) var(--ease-out);
+}
+@starting-style {
+  .person-in {
+    opacity: 0;
+    translate: calc(-0.25rem * var(--person-dir, 1)) 0;
+  }
+}
+.person-in:dir(rtl) {
+  --person-dir: -1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cover-slot,
+  .cover-text,
+  .person-in {
+    transition: none;
+  }
+}
+.cover-block:dir(rtl) > .cover-slot {
+  transform-origin: 100% 50%;
+}
