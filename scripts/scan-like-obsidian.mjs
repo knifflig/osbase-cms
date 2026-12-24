@@ -52,7 +52,8 @@
 //   --max-warnings N    fail when there are more than N warnings (default: no limit)
 //   --json FILE         write every finding to FILE as JSON
 //   --exceptions FILE   a JSON list of {file, rule, reason}: findings of that rule in that file are
-//                       listed as documented, with their reason, and not counted
+//                       listed as documented, with their reason, and not counted; an entry without a
+//                       reason, or one that matches no finding (stale), is an Error
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -79,6 +80,11 @@ const listWarnings = args.includes('--warnings');
 const maxWarnings = option('--max-warnings') === undefined ? Infinity : Number(option('--max-warnings'));
 const jsonFile = option('--json');
 const exceptions = option('--exceptions') ? JSON.parse(readFileSync(path.resolve(option('--exceptions')), 'utf8')) : [];
+const text = (value) => typeof value === 'string' && value.trim() !== '';
+if (!Array.isArray(exceptions) || !exceptions.every((e) => text(e?.file) && text(e?.rule) && text(e?.reason))) {
+	console.error(`scan-like-obsidian: ${option('--exceptions')} must be a JSON list of {file, rule, reason}, each with a reason`);
+	process.exit(2);
+}
 
 // docs/configuration.md: "Full scanner-equivalent configuration", globalIgnores, without '**/e2e/**'
 // and '**/playwright.config.*' (see the head)
@@ -286,12 +292,14 @@ try {
 
 const documented = [];
 const errors = [];
+const used = new Set();
 const warnings = new Map();
 let warningCount = 0;
 for (const f of findings) {
 	const line = `${f.file}:${f.line}:${f.column}  ${f.rule}  ${f.message}`;
 	const exception = exceptions.find((e) => e.file === f.file && e.rule === f.rule);
 	if (exception) {
+		used.add(exception);
 		documented.push(`${line}  (documented: ${exception.reason})`);
 	} else if (f.severity === 'error') {
 		errors.push(line);
@@ -301,6 +309,8 @@ for (const f of findings) {
 		if (listWarnings) console.log(`warning ${line}`);
 	}
 }
+// a stale exception would hide the next finding of its rule in its file without a reason that fits it
+for (const e of exceptions) if (!used.has(e)) errors.push(`${e.file}  ${e.rule}  an exception that matches no finding: remove it from ${option('--exceptions')}`);
 if (jsonFile) writeFileSync(jsonFile, JSON.stringify(findings, null, '\t') + '\n');
 for (const line of documented) console.log(`documented ${line}`);
 for (const line of errors) console.log(`error ${line}`);

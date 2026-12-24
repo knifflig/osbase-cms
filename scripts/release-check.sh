@@ -5,7 +5,8 @@
 #      styles.css when there is one, and the website app (pkg/website/) as website-<version>.zip with its
 #      .sha256 file, its hash written into main.js; the same checks: the CHANGELOG.md section of the
 #      version (the release's description) and its entry in versions.json; and the community directory's
-#      automated review, which blocks installation on any Error (scripts/scan-like-obsidian.mjs)
+#      automated review, which blocks installation on any Error; it must leave no warning either
+#      (scripts/scan-like-obsidian.mjs --max-warnings 0)
 #   2. a throwaway vault from the pinned seed (MOCKUPS_REF) with BRAT and without this plugin, in its
 #      own Obsidian on its own DevTools port, not synced
 #   3. BRAT installs the version in manifest.json as a frozen version; its GitHub requests are answered
@@ -33,7 +34,7 @@ load_conf
 # 1. the release files
 ensure_deps || die "the build failed"
 ensure_app || die "the website app's build failed"
-scan=$(node scripts/scan-like-obsidian.mjs) || die "Obsidian's community scanner would find Errors:
+scan=$(node scripts/scan-like-obsidian.mjs --max-warnings 0 --warnings) || die "Obsidian's community scanner would find Errors or warnings:
 $scan"
 say "${scan##*$'\n'}"
 version=$(node -p 'require("./manifest.json").version')

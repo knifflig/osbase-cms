@@ -23,13 +23,19 @@ In a development session (`scripts/session.sh`) the app is built already, and **
 
 ```bash
 npm run lint
+npm run lint:obsidian    # Obsidian's community scanner's rules, with this app's types
 npm test                 # unit tests (Vitest)
 npm run build            # into dist/
 npm run size             # the budgets, on dist/
 npm run check:bundle     # only used components in the build, and the privacy rule
 ```
 
-The CI job `website` in `.github/workflows/checks.yml` runs the same five.
+The CI job `website` in `.github/workflows/checks.yml` runs the same six.
+
+`npm run lint:obsidian` runs the repository's scan (`scripts/scan-like-obsidian.mjs`, so it needs the root's `npm ci`) over this app with its dependencies installed: the rules of Obsidian's community scanner, which leaves `pkg/` out, with full type information. It fails on any warning that `scanner-exceptions.json` does not list with its reason; an entry that matches no finding fails it too. The listed ones are the rules that ask for what only Obsidian has (`requestUrl`, `createEl`) or forbid what is right in Node:
+
+- requests go through `src/lib/http.ts` and elements are made in `src/lib/dom.ts`, the one use of `fetch` and of `createElement` (`eslint.config.js` keeps them there), since this app runs in any visitor's browser, in the preview's frame and in Node;
+- the publisher's Node-side files (`src/export/files.ts`, `src/export/render.tsx`) and Playwright's `e2e/global-setup.ts` use Node's modules and `globalThis`.
 
 `npm run build` also builds the publisher's renderer, `dist/export/render.js` (see Deploy), and `dist-status/status.css` (`vite.status.config.ts`): the plugin's status pages in this app's design (`src/status/status.css`, with `src/design.css`, the tokens and base styles both share). The plugin inlines it into `main.js`, so it is committed; `npm test` fails while it differs from a fresh build.
 

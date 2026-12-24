@@ -4,7 +4,8 @@
 # forbidden disable comment, a static style, a <style> element, innerHTML), also in a second package
 # such as app/, and leaves out the scanner's ignored files. It reports a second package's unresolved
 # imports as the scanner does (no-unsafe-*, its own node_modules left out) and not with --installed,
-# the CSS lint's warnings, and fails on warnings beyond --max-warnings unless they are documented.
+# the CSS lint's warnings, and fails on warnings beyond --max-warnings unless they are documented
+# (an exception needs a reason and must still match a finding).
 # Run: scripts/tests/test-scan-like-obsidian.sh
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -98,7 +99,18 @@ echo "$out" | grep -q 'no-unsafe' && fail "no-unsafe-* with the package's depend
 printf '[{ "file": "app/src/uses.ts", "rule": "@typescript-eslint/no-unsafe-call", "reason": "planted" }, { "file": "app/src/uses.ts", "rule": "@typescript-eslint/no-unsafe-member-access", "reason": "planted" }, { "file": "app/src/uses.ts", "rule": "@typescript-eslint/no-unsafe-assignment", "reason": "planted" }]\n' > "$tmp/exceptions.json"
 run 0 "documented" --max-warnings 0 --exceptions "$tmp/exceptions.json"
 echo "$out" | grep -q '^documented app/src/uses.ts:2:.*(documented: planted)' || fail "documented finding: $out"
+# an exception without a reason is refused; one that matches no finding (stale) is an Error
+printf '[{ "file": "app/src/uses.ts", "rule": "@typescript-eslint/no-unsafe-call", "reason": "" }]\n' > "$tmp/no-reason.json"
+run 2 "an exception without a reason" --exceptions "$tmp/no-reason.json"
+echo "$out" | grep -q 'each with a reason' || fail "no reason: $out"
+printf '[{ "file": "app/src/gone.ts", "rule": "no-restricted-globals", "reason": "planted" }]\n' > "$tmp/stale.json"
+run 1 "a stale exception" --exceptions "$tmp/stale.json"
+echo "$out" | grep -q '^error app/src/gone.ts  no-restricted-globals  an exception that matches no finding' || fail "stale exception: $out"
 rm -r "$repo/app/src/uses.ts" "$repo/app/tsconfig.json"
+
+# the website app's own exceptions (pkg/website/scanner-exceptions.json) are well-formed, each with a reason
+node -e 'const l = require(process.argv[1]); if (!Array.isArray(l) || !l.length || !l.every((e) => e.file && e.rule && typeof e.reason === "string" && e.reason.trim())) process.exit(1)' "$root/pkg/website/scanner-exceptions.json" ||
+	fail "pkg/website/scanner-exceptions.json is not a list of {file, rule, reason}"
 
 # the repository itself has no Errors
 node "$scan" > "$tmp/self.txt" 2>&1 || fail "the repository has Errors: $(grep '^error' "$tmp/self.txt" | head -20)"
