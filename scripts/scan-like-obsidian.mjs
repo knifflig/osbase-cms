@@ -4,9 +4,10 @@
 // beyond --max-warnings.
 //
 // What was checked.
-// Source code: eslint-plugin-obsidianmd 0.6.0 (pinned in package.json) exports no scanner configuration,
-// only `configs.recommended`. Its docs/configuration.md at tag 0.6.0, section "Community plugin scanner
-// configuration" (the same text on master on 2026-12-23), describes the scanner, and this script follows it:
+// Source code: eslint-plugin-obsidianmd 0.6.0 (pinned in package.json; github.com/obsidianmd/eslint-plugin,
+// MIT, tag 0.6.0 = commit a998a5992b7b, also master on 2026-12-24) exports no scanner configuration, only
+// `configs.recommended`. Its docs/configuration.md, section "Community plugin scanner configuration",
+// describes the scanner and its "Full scanner-equivalent configuration", which this script copies:
 //   - the recommended config, with the scanner's fixed ignore list (SCANNER_IGNORES, copied from its
 //     "Full scanner-equivalent configuration", less the two patterns the owner's review of 2026-12-24
 //     shows the scanner does not apply: it linted app/e2e/global-setup.ts and app/playwright.config.ts),
@@ -23,13 +24,16 @@
 //   - where eslint-plugin-obsidianmd 0.6.0 and the scanner (an unpublished build of it) differ, the
 //     owner's review of 2026-12-24 decides (SCANNER_DIFFERENCES): the scanner reports no
 //     prefer-active-doc; it reports every `*.createElement()` call (prefer-create-el) and `globalThis`
-//     in a type too (no-global-this), outside the code Obsidian's typings cover; it runs the Obsidian-runtime rules on the test helpers it lints
+//     in a type too (no-global-this), outside a package that depends on obsidian; it runs the
+//     Obsidian-runtime rules on the test helpers it lints
 //     (a global-setup.ts); it skips dotfiles and does not report rules of plugins it lacks;
 //   - the severities of the newest of the scanner's layers (a plugin submitted today): ERROR_RULES and
 //     `[no-new-func]` findings of obsidianmd/rule-custom-message are Errors, every other finding is a
 //     warning, and OFF_RULES do not run.
-// CSS lint: the scanner's warnings, as the owner's review of 2026-12-24 lists them (the scanner's
-// configuration is not published), over the same files (the ignore list above):
+// CSS lint: the scanner's configuration is not published (checked on 2026-12-24: obsidianmd/eslint-plugin
+// at a998a5992b7b, obsidianmd/obsidian-releases and obsidianmd/obsidian-api hold no stylelint or
+// browserslist config), so it follows the warnings the owner's review of 2026-12-24 lists, over the same
+// files (the ignore list above):
 //   - stylelint-no-unsupported-browser-features 8.1.2 (stylelint 18.3.0, both pinned) for Obsidian
 //     1.11.4's Chromium: its installer ships Electron 39.2.7 with Chromium 142.0.7444.235
 //     (obsidian-versions.json of obsidian-launcher, 2026-12-23), so the browserslist is "chrome 142";
@@ -164,14 +168,24 @@ const filesOf = (config) => {
 	return configs.get(config);
 };
 const typed = new Set();
-const rootTyped = new Set(); // taken in by the root's tsconfig.json, with Obsidian's typings
+const obsidianTyped = new Set(); // taken in by a tsconfig.json of a package that depends on obsidian
+const dependsOnObsidian = (dir) => {
+	for (; ; dir = path.dirname(dir)) {
+		const pkg = path.join(dir, 'package.json');
+		if (existsSync(pkg)) {
+			const json = JSON.parse(readFileSync(pkg, 'utf8'));
+			return Boolean(json.dependencies?.obsidian ?? json.devDependencies?.obsidian ?? json.peerDependencies?.obsidian);
+		}
+		if (dir === scanRoot || dir === path.dirname(dir)) return false;
+	}
+};
 for (const f of sources) {
 	for (let dir = path.dirname(path.join(scanRoot, f)); ; dir = path.dirname(dir)) {
 		const config = path.join(dir, 'tsconfig.json');
 		if (existsSync(config)) {
 			if (filesOf(config).has(path.join(scanRoot, f))) {
 				typed.add(f);
-				if (dir === scanRoot) rootTyped.add(f);
+				if (dependsOnObsidian(dir)) obsidianTyped.add(f);
 			}
 			break;
 		}
@@ -206,10 +220,11 @@ const config = defineConfig([
 			rules: Object.fromEntries(Object.entries(block.rules).filter(([rule]) => rule !== 'obsidianmd/prefer-active-doc')),
 		})),
 	{
-		// outside the plugin's own sources: there, with Obsidian's typings, the scanner reads both rules as
-		// 0.6.0 does (it does not report host.document.createElement in src/adapters/website-host.ts)
+		// outside the code of a package that depends on obsidian: there, with Obsidian's typings, the
+		// scanner reads both rules as 0.6.0 does (it does not report host.document.createElement in
+		// src/adapters/website-host.ts)
 		files: ['**/*.{ts,cts,mts,tsx}'],
-		ignores: [...rootTyped].map(escape),
+		ignores: [...obsidianTyped].map(escape),
 		rules: { 'no-restricted-syntax': ['warn', ...WIDER.map(({ selector, message }) => ({ selector, message }))] },
 	},
 	{ files: ['manifest.json'], rules: { 'obsidianmd/validate-manifest': 'off' } },
