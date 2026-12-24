@@ -11,7 +11,7 @@
 // tab, with the SVG's scripts; a data: URL never is). Up to SVG_MAX bytes (by Content-Length before the
 // body is read, then by the bytes read); larger ones keep their URL. A batch hands out its other files
 // first: an SVG fills in on its own when it has been read, so a slow one never holds back a photo.
-// Copies: a published site (app/src/export) carries a copy of each image its pages showed when it was
+// Copies: a published site (pkg/website/src/export) carries a copy of each image its pages showed when it was
 // published, next to its pages; `copy` names the copy of a file whose content has not changed since
 // (src/media/copies.ts), and such a file is never signed: its address never expires (the page's own
 // snapshot images load lazily inside the hidden snapshot, so the app's render is what loads the copy).

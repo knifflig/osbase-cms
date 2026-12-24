@@ -66,7 +66,7 @@ The website is a set of static files with no content of their own. Any static ho
    `supabaseUrl` and `key` are your Supabase project's URL and publishable key, the ones SupaBase Jump uses (its settings call the key **Anon key**). `site` is your site key: run `select key from cms.sites;` in the SQL Editor to see it.
 3. Upload the folder to your host.
 
-Pages are drawn in the browser, so search engines index them later than plain HTML pages, and link previews in chat apps show a general preview instead of the page's own title and picture. [The website app's README](app/README.md#deploy) covers hosts that need extra settings, sites under a sub-path, and sign-in.
+Pages are drawn in the browser, so search engines index them later than plain HTML pages, and link previews in chat apps show a general preview instead of the page's own title and picture. [The website app's README](pkg/website/README.md#deploy) covers hosts that need extra settings, sites under a sub-path, and sign-in.
 
 You can also build a website of your own on the same data. [Read your content from a website](https://knifflig.github.io/osbase-cms/en/docs/how-to/read-your-content-from-a-website/) shows the queries.
 
@@ -128,9 +128,9 @@ npm install
 npm run lint && npm run build && npm test
 ```
 
-`npm run lint:obsidian` lints the whole repository, the website app included, the way the community directory's automated review does, and fails on the Errors that would block a release.
+`npm run lint:obsidian` lints the repository the way the community directory's automated review does: its source-code scan, with only the root's dependencies installed, and its CSS lint for Obsidian 1.11.4's Chromium. It fails on the Errors that would block a release. The website app is in `pkg/website/`, a folder the review leaves out.
 
-`scripts/setup.sh` sets up a development session: Obsidian with SupaBase Jump and this plugin built from source, on the Crumb & Co vault, with its own CMS site and website. It needs the credentials listed in `.env.example`. The [Deployment view](https://knifflig.github.io/osbase-cms/en/docs/architecture/deployment-view/) describes the environment. The [Quality requirements](https://knifflig.github.io/osbase-cms/en/docs/architecture/quality-requirements/) describe the tests. The website app has [its own README](app/README.md).
+`scripts/setup.sh` sets up a development session: Obsidian with SupaBase Jump and this plugin built from source, on the Crumb & Co vault, with its own CMS site and website. It needs the credentials listed in `.env.example`. The [Deployment view](https://knifflig.github.io/osbase-cms/en/docs/architecture/deployment-view/) describes the environment. The [Quality requirements](https://knifflig.github.io/osbase-cms/en/docs/architecture/quality-requirements/) describe the tests. The website app has [its own README](pkg/website/README.md).
 
 osBase CMS follows semantic versioning. A breaking change to the settings, the properties or the public `cms_*` views gets a new major version. Each database version has its own setup SQL in `supabase/versions/`. **Show setup SQL** always gives you the latest one: it sets up a new database and updates an older one in place. The [CHANGELOG](CHANGELOG.md) lists every release.
 

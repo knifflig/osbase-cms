@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { formatOnly, precompileMessages } from './vite/precompile-messages.ts';
 
-const manifest = new URL('../manifest.json', import.meta.url);
+const manifest = new URL('../../manifest.json', import.meta.url);
 const version = (JSON.parse(readFileSync(existsSync(manifest) ? manifest : new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 /** Stylesheets as empty modules: Tailwind runs in the client build only. */

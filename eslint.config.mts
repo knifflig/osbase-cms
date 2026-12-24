@@ -23,8 +23,8 @@ export default defineConfig(
 		'supabase',
 		'vault',
 		'mockups',
-		// the website app: its own package with its own lint (.github/workflows/checks.yml, job app)
-		'app',
+		// the website app (pkg/website): its own package with its own lint (.github/workflows/checks.yml, job website)
+		'pkg',
 		'.worktrees',
 		'.obsidian-cache',
 		'.obsidian-userdata',

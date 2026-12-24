@@ -153,7 +153,7 @@ mark {
   color: inherit;
 }
 
-/* The classes a note's HTML may set (src/markdown/html.ts NOTE_CLASSES, app/README.md "HTML in notes") */
+/* The classes a note's HTML may set (src/markdown/html.ts NOTE_CLASSES, pkg/website/README.md "HTML in notes") */
 .prose .cms-hero {
   display: grid;
   gap: 2rem;

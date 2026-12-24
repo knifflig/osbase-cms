@@ -1,4 +1,4 @@
-// The published copies of CMS files (app/src/export): a published site carries a copy of each image its
+// The published copies of CMS files (pkg/website/src/export): a published site carries a copy of each image its
 // pages showed at publish time, at an address that never expires (`media/<hash>.<ext>` next to the pages).
 // Each page lists the copies it uses in <script type="application/json" id="cms-media">; images of pages
 // opened later are signed as usual. A copy stands in for a file only while the file's content is the one copied

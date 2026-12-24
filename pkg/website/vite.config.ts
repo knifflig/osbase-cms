@@ -14,7 +14,7 @@ import { tailwindSources } from './vite/tailwind-sources.ts';
 
 // the version in the footer's reference: the plugin's (the repository's manifest.json, which ships this
 // build), else this package's
-const manifest = new URL('../manifest.json', import.meta.url);
+const manifest = new URL('../../manifest.json', import.meta.url);
 const version = (JSON.parse(readFileSync(existsSync(manifest) ? manifest : new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 export default defineConfig({

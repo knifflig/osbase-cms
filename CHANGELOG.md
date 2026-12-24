@@ -93,10 +93,11 @@ Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It up
 
 ### For developers
 
-- The website app is in `app/`, with its own lint, unit tests, Playwright tests, bundle check and size budget, all in Checks. The release attaches `website-<version>.zip` and its `.sha256`, and `scripts/release-check.sh` checks the download through BRAT.
+- The website app is in `pkg/website/`, with its own lint, unit tests, Playwright tests, bundle check and size budget, all in Checks. The release attaches `website-<version>.zip` and its `.sha256`, and `scripts/release-check.sh` checks the download through BRAT.
 - The setup SQL is in `supabase/versions/`: `cms.v4.sql` is 1.0.3, frozen by `SHA256SUMS`, and `cms.v5.sql` ships. `npm run test:db` updates each released version to the latest; new pgTAP suites cover dates, sharing and the website API.
-- `app/scripts/publish.mjs` publishes a site as static files: a snapshot page for every public address (for search engines, link previews and readers without JavaScript), copies of the images they show, `sitemap.xml`, the feeds, `robots.txt` and a `404.html`. A reader with JavaScript sees the current content, never a stale snapshot. The workflow **Website** publishes this project's documentation that way.
+- `pkg/website/scripts/publish.mjs` publishes a site as static files: a snapshot page for every public address (for search engines, link previews and readers without JavaScript), copies of the images they show, `sitemap.xml`, the feeds, `robots.txt` and a `404.html`. A reader with JavaScript sees the current content, never a stale snapshot. The workflow **Website** publishes this project's documentation that way.
 - `docs/`, the old website, is removed.
+- `npm run lint:obsidian` lints the repository like the community directory's automated review: its source-code scan, with only the root's dependencies installed, and its CSS lint for Obsidian 1.11.4's Chromium. It reports no Errors and no warnings.
 
 ## [1.0.3] - 2026-12-21
 

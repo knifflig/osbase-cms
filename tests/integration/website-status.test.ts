@@ -40,7 +40,7 @@ const ROWS = [
 	{ file_path: 'pages/home.md', path: '/en/', lang: 'en' },
 	{ file_path: 'content/posts/pretzels.md', path: '/en/posts/pretzels', lang: 'en' },
 ];
-/** The class of a page's main button: the app's primary Button (app/src/status/status.css). */
+/** The class of a page's main button: the app's primary Button (pkg/website/src/status/status.css). */
 const CTA = 'osbase-cms-status-button is-cta';
 const SHELL = { sites: [{ site: 'crumb-co', lang: 'en', main: true, home_path: '/en/' }], menus: [], theme_css: '', live: false, api_version: REQUIRED_API };
 
@@ -798,7 +798,7 @@ describe("the status pages in the website's design", () => {
 		// the page itself is drawn inside the shadow root, in the app's classes
 		expect(host.shadowRoot?.children[0]?.cls).toBe('osbase-cms-status-scope');
 		expect(host.shadowRoot?.find((e) => e.tag === 'h2')?.text).toBe('Set up your website');
-		// the app's stylesheet (app/dist-status/status.css), its :root tokens on the shadow root's host
+		// the app's stylesheet (pkg/website/dist-status/status.css), its :root tokens on the shadow root's host
 		expect(design).toContain('.osbase-cms-status-step');
 		expect(design).toContain('Schibsted Grotesk Variable');
 		expect(design).toMatch(/:host\{[^}]*--ground:/);

@@ -13,7 +13,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
 repo=$tmp/repo
-mkdir -p "$repo/src" "$repo/app/src" "$repo/tests" "$repo/app/e2e" "$repo/scripts" "$repo/.hidden"
+mkdir -p "$repo/src" "$repo/app/src" "$repo/tests" "$repo/app/e2e" "$repo/scripts" "$repo/.hidden" "$repo/pkg/website/src"
 cat > "$repo/tsconfig.json" <<'JSON'
 { "compilerOptions": { "strict": true, "target": "ES2021", "module": "ESNext", "moduleResolution": "node", "lib": ["ES2021", "DOM"], "types": [] }, "include": ["src/**/*.ts"] }
 JSON
@@ -40,7 +40,7 @@ echo "$out" | grep -q '1 warnings' || fail "a warning is counted: $out"
 rm "$repo/src/hello.ts"
 
 # Errors in the ignored files do not count
-for f in tests/bad.ts app/e2e/bad.spec.ts scripts/bad.ts .hidden/bad.ts app/src/bad.test.ts app/vite.config.ts; do
+for f in tests/bad.ts pkg/website/src/bad.ts app/e2e/bad.spec.ts scripts/bad.ts .hidden/bad.ts app/src/bad.test.ts app/vite.config.ts; do
 	printf '// eslint-disable-next-line no-console\nconsole.log("x");\n' > "$repo/$f"
 done
 run 0 "ignored files"

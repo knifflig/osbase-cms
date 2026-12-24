@@ -77,7 +77,7 @@ of that key (as it signs media; SQL can't sign) and drop when it can't, an https
 then `:root{…}` with the tokens of the preset, density and fonts and the colours, radius, type scale and
 line length set over them, then the custom CSS (`customCss` for `customCssSource` `text`,
 the copied file's text `customCssFileText` for `file`). The tokens are the website's
-(`app/src/styles.css`): `--ground`, `--ink`, `--ink-muted`, `--signal`, `--link` (links in the text;
+(`pkg/website/src/styles.css`): `--ground`, `--ink`, `--ink-muted`, `--signal`, `--link` (links in the text;
 unset: the text colour), `--rule`, `--raised` (the palette the component tokens `--background`, `--card`,
 … are made of), `--primary`, `--primary-foreground`, `--radius`, `--font-display` (headings),
 `--font-body` (text), `--font-code` (code), `--font-ui` (menus and buttons), `--font-size-base` (e.g.
@@ -241,10 +241,10 @@ build reads as anyone, so it never contains drafts or members-only notes.
 The website builds the page from the entry, its body links, the menu and the site row. Scheduled and
 expired notes appear and disappear on their own, because visibility is checked on every read.
 
-## The website app (`app/`)
+## The website app (`pkg/website/`)
 
 osBase CMS's own website: a static app with no content of its own that reads everything above in the
-browser (`app/README.md` for building, testing and deploying). What it does with the API:
+browser (`pkg/website/README.md` for building, testing and deploying). What it does with the API:
 
 - **Config**: `config.json` next to `index.html`: `{supabaseUrl, key, site}` (`key` the publishable key),
   optional `router: "hash"` (addresses in the fragment, `#/en/about`, for hosts without a fallback to
@@ -316,7 +316,7 @@ is in each note's header.
   (`osbase-cms/website/...` in `CACHE`), loaded from a `blob:` page whose `<base href>` is that folder;
   without Capacitor's Filesystem the plugin's own folder (synced by SupaBase Jump). After a new download,
   builds that no vault on the device used for 30 days are removed.
-- **Development build**: takes the first that exists: the checkout's `app/dist` (desktop, on the computer it was built on), `<plugin folder>/website-dev/` (copied there by `scripts/session.sh` / `node scripts/dev-vault.mjs website-dev`, synced by SupaBase Jump) into the store under a content-hash stamp, else the release download of its version, like a release build. A release build never reads `website-dev/`. No message ever asks the user to build anything: users get the default build with the plugin, and a rebuild a customisation needs is done by the plugin in the background.
+- **Development build**: takes the first that exists: the checkout's `pkg/website/dist` (desktop, on the computer it was built on), `<plugin folder>/website-dev/` (copied there by `scripts/session.sh` / `node scripts/dev-vault.mjs website-dev`, synced by SupaBase Jump) into the store under a content-hash stamp, else the release download of its version, like a release build. A release build never reads `website-dev/`. No message ever asks the user to build anything: users get the default build with the plugin, and a rebuild a customisation needs is done by the plugin in the background.
 - **Version**: the settings start with an **osBase CMS** group, `Version: <version> <commit>`. esbuild writes the short commit (`__PLUGIN_COMMIT__`) and leaves it out for the release tag's own commit, so a test build is told apart from the release.
 - **Configuration**: the frame's URL is `#<address>&cms=<base64url JSON>` with `{supabaseUrl, key, site,
   preview: true, router: "hash"}` from SupaBase Jump (its Supabase URL, `supabaseAnonKey`, and the site key: the one the
@@ -333,7 +333,7 @@ is in each note's header.
   - **Set up your website**: a checklist (SupaBase Jump installed, turned on, connected and signed in, database set up, site ready). It is checked live, only the current step is open, and each step has a fix button: Install, Turn on, Open SupaBase Jump's settings, Copy setup SQL, Run Autosetup. When every step is done, the website loads by itself.
   - **Not on the website**, for a note without an address. It gives one reason (outside the CMS folders, unregistered folder, no page of its own, issues, or not synced yet) and one action, logged at info.
   - **The website can't load**: the download, the database or the address lookup failed (e.g. offline), with Try again.
-  - All three live in a shadow root (`src/ui/views/status-shadow.ts`) with the website app's design (`app/src/status/status.css`, built with the app's `npm run build` into the committed `app/dist-status/status.css`, which esbuild inlines into `main.js`) and the theme CSS of the settings (`themeCss`, `src/core/settings/theme-css.ts`, the twin of `cms.theme_css`, tested with `supabase/fixtures/theme-css-cases.json`). A saved theme restyles an open page; light or dark follows Obsidian (`body.theme-dark`). A custom app doesn't change them. No web fonts: a custom font from a vault file is left out (the plugin has no Storage key for it) and an @font-face in a shadow root does not load, so the `--font-*` tokens fall back to system fonts.
+  - All three live in a shadow root (`src/ui/views/status-shadow.ts`) with the website app's design (`pkg/website/src/status/status.css`, built with the app's `npm run build` into the committed `pkg/website/dist-status/status.css`, which esbuild inlines into `main.js`) and the theme CSS of the settings (`themeCss`, `src/core/settings/theme-css.ts`, the twin of `cms.theme_css`, tested with `supabase/fixtures/theme-css-cases.json`). A saved theme restyles an open page; light or dark follows Obsidian (`body.theme-dark`). A custom app doesn't change them. No web fonts: a custom font from a vault file is left out (the plugin has no Storage key for it) and an @font-face in a shadow root does not load, so the `--font-*` tokens fall back to system fonts.
   - Optional last step **Custom app works**: only while a custom app is in use and its check (`checkCustomApp`) failed; it shows the check's reason with **Check again** (a fresh check; the automatic rechecks reuse the last answer) and **Use the app osBase CMS delivers** (`website.useCustomApp` off, saved). A change in the settings (Use custom app turned off, another repository) rechecks an open setup helper at once.
 - **Route message**: in preview mode the app posts `{type: 'osbase-cms:route', path, title}` to its
   parent after each navigation; the view takes it only from its own frame and uses it for the tab title

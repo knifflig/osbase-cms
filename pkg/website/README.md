@@ -17,7 +17,7 @@ npm run dev
 
 `public/config.json` is gitignored. `npm run dev` serves the app at `http://localhost:5173`; `/_ui` there shows every component with the site's theme. The gallery exists only in development.
 
-In a development session (`scripts/session.sh`) the app is built already, and **Open website** in the session's Obsidian serves `app/dist`. Build again after a change.
+In a development session (`scripts/session.sh`) the app is built already, and **Open website** in the session's Obsidian serves `pkg/website/dist`. Build again after a change.
 
 ## Build and test
 
@@ -29,7 +29,7 @@ npm run size             # the budgets, on dist/
 npm run check:bundle     # only used components in the build, and the privacy rule
 ```
 
-The CI job `app` in `.github/workflows/checks.yml` runs the same five.
+The CI job `website` in `.github/workflows/checks.yml` runs the same five.
 
 `npm run build` also builds the publisher's renderer, `dist/export/render.js` (see Deploy), and `dist-status/status.css` (`vite.status.config.ts`): the plugin's status pages in this app's design (`src/status/status.css`, with `src/design.css`, the tokens and base styles both share). The plugin inlines it into `main.js`, so it is committed; `npm test` fails while it differs from a fresh build.
 
@@ -203,7 +203,7 @@ Supabase's client, sign-in, live updates and the component gallery load in their
 
 ## Components
 
-The source holds only the ReUI components and shadcn primitives the app uses (`src/components/ui`, `src/components/reui`), and the Icon tile the plugin's status pages take their look from (`vite/status-css.ts`): Obsidian's community scanner lints the whole repository, vendored code included (`npm run lint:obsidian` in the repository's root does the same). The gallery shows them. Only the ones the app imports are built:
+The source holds only the ReUI components and shadcn primitives the app uses (`src/components/ui`, `src/components/reui`), and the Icon tile the plugin's status pages take their look from (`vite/status-css.ts`): the app keeps no code it doesn't use. The gallery shows them. Only the ones the app imports are built:
 
 - Import each component from its own file (`@/components/ui/button`); there are no barrel files. Import icons one by one from `lucide-react`.
 - Tailwind scans only the modules of the production build (`vite/tailwind-sources.ts`), so unused components add no CSS.

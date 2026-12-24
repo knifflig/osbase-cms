@@ -1,6 +1,6 @@
 /**
  * CSS written for a document, for a shadow root: the plugin's status pages (src/ui/views/status.ts) live
- * in one, with the website's stylesheet (app/dist-status/status.css) and the site's theme
+ * in one, with the website's stylesheet (pkg/website/dist-status/status.css) and the site's theme
  * (src/core/settings/theme-css.ts). Both put their tokens on :root, which no element of a shadow root
  * matches; its host is :host. So `:root` (in any case) becomes `:host`, and `:root` with conditions
  * becomes `:host(<conditions>)`: attribute selectors, classes, ids and pseudo-classes

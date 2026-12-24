@@ -15,7 +15,7 @@ describe('the preview URL', () => {
 		expect(code).not.toMatch(/[+/=]/);
 		expect(fromBase64url(code)).toBe(text);
 	});
-	it('carries the address and the app configuration in the fragment, as app/src/boot/launch.ts reads it', () => {
+	it('carries the address and the app configuration in the fragment, as pkg/website/src/boot/launch.ts reads it', () => {
 		const config = { supabaseUrl: 'https://x.supabase.co', key: 'sb_publishable_k', site: 'crumb', preview: true, router: 'hash' as const, accessToken: 'tok' };
 		const fragment = frameFragment('/en/recipes/pretzels', config);
 		expect(fragment.startsWith('#/en/recipes/pretzels&cms=')).toBe(true);

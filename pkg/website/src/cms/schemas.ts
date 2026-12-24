@@ -198,6 +198,6 @@ export class ApiShapeError extends Error {
 		readonly view: string,
 		detail: string,
 	) {
-		super(`The CMS's ${view} does not match app/src/cms/schemas.ts: ${detail}`);
+		super(`The CMS's ${view} does not match pkg/website/src/cms/schemas.ts: ${detail}`);
 	}
 }

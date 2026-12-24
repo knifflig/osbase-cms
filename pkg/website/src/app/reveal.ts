@@ -1,4 +1,4 @@
-// The waiting state of a published page (app/src/export). A published page carries a snapshot of the
+// The waiting state of a published page (pkg/website/src/export). A published page carries a snapshot of the
 // page as it was at publish time, for readers without JavaScript; a reader with JavaScript must never see
 // it while the app can show the current page, because the content has usually changed since (editors
 // write in Obsidian and watch the site). The page's own inline script (src/export/files.ts, WAIT) hides

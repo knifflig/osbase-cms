@@ -4,7 +4,7 @@
 # sleep), curl (the stack's admin API), scripts/dev-vault.mjs and the Coder CLI, whose `ssh` runs the
 # command in a stand-in workspace (a folder as its home). Checks: the vault is seeded from the pinned
 # commit once, a rerun keeps the session, the stack is fixed, the site is registered and the web app
-# (app/dist with its config.json) deployed only with access and never on a production stack, a rerun
+# (pkg/website/dist with its config.json) deployed only with access and never on a production stack, a rerun
 # keeps an unchanged web app (a zombie or a recycled pid is not it), a deploy first removes the session's
 # old website app (~/sessions/<id>) and skips its ports, bad values never reach the workspace, cleanup
 # removes exactly its session (also after a failed first deploy, also a server that ignores TERM) and is
@@ -34,9 +34,9 @@ cp "$root/scripts/session.sh" "$root/scripts/cleanup.sh" "$repo/scripts/"
 cp "$root/scripts/lib/env.sh" "$root/scripts/lib/deps.sh" "$root/scripts/lib/webapp.sh" "$repo/scripts/lib/"
 echo 'select 1;' > "$repo/supabase/versions/cms.v5.sql"
 echo '{}' > "$repo/package-lock.json"
-mkdir -p "$repo/app/dist/assets" && echo '{}' > "$repo/app/package.json" && echo '{}' > "$repo/app/package-lock.json"
-echo '<p>app</p>' > "$repo/app/dist/index.html"
-echo 'js' > "$repo/app/dist/assets/app.js"
+mkdir -p "$repo/pkg/website/dist/assets" && echo '{}' > "$repo/pkg/website/package.json" && echo '{}' > "$repo/pkg/website/package-lock.json"
+echo '<p>app</p>' > "$repo/pkg/website/dist/index.html"
+echo 'js' > "$repo/pkg/website/dist/assets/app.js"
 git -C "$repo" init -q -b feature/x
 git -C "$repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m base
 # the seed: an orphan commit with one note
@@ -148,8 +148,8 @@ grep -q "^curl" "$calls" && fail "without access nothing reaches the stack"
 id=$(node -p "require('$repo/.setup-state/session.json').id")
 case $id in feature-x-????) ;; *) fail "session id from the branch: $id" ;; esac
 grep -q "port=9450 id=crumb-$id" "$calls" || fail "first DevTools port and vault id crumb-<id>"
-grep -q "npm ci --no-audit --no-fund in app" "$calls" || fail "the website app's dependencies are installed"
-grep -q "npm run build in app" "$calls" || fail "the website app is built (Open website serves app/dist)"
+grep -q "npm ci --no-audit --no-fund in website" "$calls" || fail "the website app's dependencies are installed"
+grep -q "npm run build in website" "$calls" || fail "the website app is built (Open website serves pkg/website/dist)"
 [ "$(cat "$repo/.setup-state/coder-bin")" = "$tmp/bin/coder" ] || fail "session.sh picks the Coder CLI (ensure_coder)"
 
 # 2. a rerun keeps the session and the vault's files
@@ -199,7 +199,7 @@ app=$ws/osbase-sessions/$id/app
 [ "$(cat "$ws/sessions/ports")" = "old-other 3190" ] || fail "and frees only its old port"
 grep -q "^npx -y serve@9.9.9 -s app -l tcp://0.0.0.0:3191 --no-clipboard --no-port-switching in $ws/osbase-sessions/$id$" "$calls" ||
   fail "it serves the session's web app with the pinned serve on the first free port of SITE_PORTS (3190 is the old app's), never on another"
-[ "$(cat "$app/index.html")" = "<p>app</p>" ] && [ -f "$app/assets/app.js" ] || fail "the web app is app/dist"
+[ "$(cat "$app/index.html")" = "<p>app</p>" ] && [ -f "$app/assets/app.js" ] || fail "the web app is pkg/website/dist"
 config=$(node -p "JSON.stringify(require('$app/config.json'))")
 [ "$config" = '{"supabaseUrl":"https://db.example","key":"anon-k","site":"crumb-'"$id"'","router":"history"}' ] ||
   fail "config.json: the stack's Supabase, the session's site, the history router, no preview: $config"
@@ -220,7 +220,7 @@ out=$(run "${creds[@]}" T_CODER=tok bash scripts/session.sh)
 [ "$(deploys)" = 0 ] || fail "an unchanged, running web app is not deployed again"
 echo "$out" | grep -q "web app: unchanged, https://3191--" || fail "the rerun says the web app is unchanged"
 alive "$pid" || fail "and keeps its server"
-echo '<p>app 2</p>' > "$repo/app/dist/index.html"
+echo '<p>app 2</p>' > "$repo/pkg/website/dist/index.html"
 : > "$calls"
 run "${creds[@]}" T_CODER=tok bash scripts/session.sh > /dev/null
 [ "$(deploys)" = 1 ] || fail "a changed build deploys the web app again"

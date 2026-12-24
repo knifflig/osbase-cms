@@ -1,7 +1,7 @@
 /**
  * Where the website preview's status pages (./status.ts) are drawn: a shadow root on an element of the
  * view, so Obsidian's CSS and the website's never mix. It holds two stylesheets:
- *  - the website app's design (app/dist-status/status.css, built from app/src/status/status.css: the
+ *  - the website app's design (pkg/website/dist-status/status.css, built from pkg/website/src/status/status.css: the
  *    app's tokens, base styles and components), inlined into main.js by esbuild;
  *  - the site's theme from the plugin's own settings (src/core/settings/theme-css.ts, the CSS the
  *    database serves the website), replaced whenever the theme changes.
@@ -14,7 +14,7 @@
  * window gets its own; no <style> element is made. The app's sheet is made once per window and shared;
  * a view keeps its host, shadow root and theme sheet across redraws (only the page is drawn again).
  */
-import STATUS_CSS from '../../../app/dist-status/status.css';
+import STATUS_CSS from '../../../pkg/website/dist-status/status.css';
 import { hostCss } from '../../core/website/shadow-css';
 
 /** The website's design for a shadow root, rewritten once. */

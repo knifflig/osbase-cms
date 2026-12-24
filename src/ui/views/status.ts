@@ -7,7 +7,7 @@
  *  - not on the website: the note's name, the reason (src/core/website/absent.ts) and what to do;
  *  - the website can't load: the error's own message and Try again.
  * Drawn inside a shadow root (./status-shadow.ts) and styled by the website app's design
- * (app/src/status/status.css: the `osbase-cms-status-*` classes with the app's tokens and components,
+ * (pkg/website/src/status/status.css: the `osbase-cms-status-*` classes with the app's tokens and components,
  * the Button, the Badge, the Icon tile) and the site's theme, so the pages look like the website.
  * The text is the user's: short, plain, no build steps.
  */

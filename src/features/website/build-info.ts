@@ -2,7 +2,7 @@
  * What esbuild.config.mjs writes into main.js (esbuild `define`):
  *  - `__WEBSITE_SHA256__`: the SHA-256 of `website-<version>.zip` of this release (release.yml builds
  *    the zip first); '' in a development build;
- *  - `__WEBSITE_DEV_DIST__`: a development build's absolute path of `app/dist` in its checkout, where
+ *  - `__WEBSITE_DEV_DIST__`: a development build's absolute path of `pkg/website/dist` in its checkout, where
  *    the website is used from instead of a download; '' in a release build;
  *  - `__PLUGIN_COMMIT__`: the short commit hash the settings show next to the version; '' for the
  *    release tag's own commit.
