@@ -2,7 +2,7 @@
 
 <div align="center">
 
-**Write your website in Obsidian. It updates as soon as your vault syncs.**
+**Realtime website editor, right in your Obsidian vault.**
 
 <a href="https://github.com/knifflig/osbase-cms/releases">
   <img src="https://img.shields.io/github/v/release/knifflig/osbase-cms?style=for-the-badge&sort=semver&include_prereleases&label=LATEST&color=FA7416" alt="Latest release" />
@@ -16,7 +16,7 @@
 
 osBase CMS turns your Obsidian vault into the editor of your website. Your pages, blog posts, authors and images are notes, and your menus are a few settings. The [SupaBase Jump](https://community.obsidian.md/plugins/supabase-jump) plugin syncs them to your own Supabase project, an online database with a free plan. The website that comes with osBase CMS shows them from there.
 
-There is no publish step. Fix a typo, finish a draft or schedule a post, and the page changes as soon as Obsidian has synced. Readers who have the page open see it update by itself. While you write, click the globe in the note's header to open its page beside the note. You see what your readers will see.
+Your website reads each page from your database when a reader opens it, so there is no publish step and nothing to rebuild. Fix a typo, finish a draft or schedule a post, and readers get the new version. A page that is already open changes by itself. While you write, click the globe in the note's header to open its page beside the note and see what your readers will see.
 
 You need Obsidian 1.13.2 or newer on a computer, phone or tablet, the SupaBase Jump plugin and a Supabase project. The free plan is enough to start.
 
@@ -72,7 +72,7 @@ You can also build a website of your own on the same data. [Read your content fr
 
 ## How it works
 
-SupaBase Jump copies your vault to your Supabase project. The setup SQL of osBase CMS reads the synced notes and settings and keeps a set of views up to date, such as `cms_entries`, `cms_menus` and `cms_site`. The website asks your database, through these views and functions such as `cms_resolve`, for the page a reader opens. It also listens for changes, so an open page updates after a sync.
+SupaBase Jump copies your vault to your Supabase project. The setup SQL of osBase CMS reads the synced notes and settings and keeps a set of views up to date, such as `cms_entries`, `cms_menus` and `cms_site`. The website asks your database, through these views and functions such as `cms_resolve`, for the page a reader opens. It also listens for changes, so an open page updates itself when a note changes.
 
 Each reader gets only what they may see. Visitors see published notes. Signed-in members also see notes for members. You see everything, drafts included.
 

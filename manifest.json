@@ -3,7 +3,7 @@
 	"name": "osBase CMS",
 	"version": "1.1.0",
 	"minAppVersion": "1.13.2",
-	"description": "Edit your website right in your vault: a changed note shows on your site as soon as it syncs, with no republishing. Pages, posts and menus live in your own Supabase.",
+	"description": "Realtime website editor, right in your vault. Write pages, posts and menus as notes, see each page beside its note, and your site shows every edit without republishing. Your content lives in your own Supabase.",
 	"author": "Henry Zehe",
 	"authorUrl": "https://github.com/knifflig",
 	"isDesktopOnly": false
