@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
 import { answerFor, extensionOf, mimeOf, safeRelative } from '../../../src/core/website/files';
 import { defaultPort, PORT_RANGE, portCandidates } from '../../../src/core/website/port';
-import { checksumUrl, checkZip, parseChecksum, parseStamp, safeEntry, toHex, unpackZip, ZipContentError, zipName, zipUrl } from '../../../src/core/website/release';
+import { checksumUrl, checkZip, customAppZip, parseChecksum, parseStamp, safeEntry, toHex, unpackZip, ZipContentError, webappZip, zipName, zipUrl } from '../../../src/core/website/release';
 import { base64url, browserUrl, configFragment, frameFragment, fromBase64url, homePath, localOrigin, servedConfig, siteKey } from '../../../src/core/website/url';
 import { addressKey, NotePaths, noteRows } from '../../../src/core/website/lookup';
 import { BUILD_KEEP_MS, effectivePlace, folderOf, LOOKUP_REFRESH_MS, mayRefresh, pageTitle, parseLastUsed, routeMessage, staleVersions, tokenRefreshDelay, withBase } from '../../../src/core/website/preview';
@@ -15,7 +15,7 @@ describe('the preview URL', () => {
 		expect(code).not.toMatch(/[+/=]/);
 		expect(fromBase64url(code)).toBe(text);
 	});
-	it('carries the address and the app configuration in the fragment, as pkg/website/src/boot/launch.ts reads it', () => {
+	it('carries the address and the app configuration in the fragment, as src/boot/launch.ts of the web app reads it', () => {
 		const config = { supabaseUrl: 'https://x.supabase.co', key: 'sb_publishable_k', site: 'crumb', preview: true, router: 'hash' as const, accessToken: 'tok' };
 		const fragment = frameFragment('/en/recipes/pretzels', config);
 		expect(fragment.startsWith('#/en/recipes/pretzels&cms=')).toBe(true);
@@ -110,10 +110,16 @@ describe('the files a request gets', () => {
 });
 
 describe('the release assets', () => {
-	it('are named after the version, in the release of that version', () => {
+	it("the delivered app: website-<v>.zip on the web app's release webapp-<version>, the same name in a prerelease", () => {
 		expect(zipName('1.2.3')).toBe('website-1.2.3.zip');
-		expect(zipUrl('me/fork', '1.2.3')).toBe('https://github.com/me/fork/releases/download/1.2.3/website-1.2.3.zip');
-		expect(checksumUrl('me/fork', '1.2.3')).toBe('https://github.com/me/fork/releases/download/1.2.3/website-1.2.3.zip.sha256');
+		expect(webappZip('1.0.0')).toEqual({ tag: 'webapp-1.0.0', name: 'website-1.0.0.zip' });
+		expect(webappZip('1.0.0-pre.3')).toEqual({ tag: 'webapp-1.0.0-pre.3', name: 'website-1.0.0.zip' });
+		expect(zipUrl('knifflig/osbase-cms', webappZip('1.0.0-pre.3'))).toBe('https://github.com/knifflig/osbase-cms/releases/download/webapp-1.0.0-pre.3/website-1.0.0.zip');
+		expect(checksumUrl('knifflig/osbase-cms', webappZip('1.0.0'))).toBe('https://github.com/knifflig/osbase-cms/releases/download/webapp-1.0.0/website-1.0.0.zip.sha256');
+	});
+	it("a custom app: as in 1.1.0, website-<version>.zip on its release of the plugin's version", () => {
+		expect(zipUrl('me/fork', customAppZip('1.1.0'))).toBe('https://github.com/me/fork/releases/download/1.1.0/website-1.1.0.zip');
+		expect(checksumUrl('me/fork', customAppZip('1.1.1-pre.2'))).toBe('https://github.com/me/fork/releases/download/1.1.1-pre.2/website-1.1.1-pre.2.zip.sha256');
 	});
 	it('reads the hash of a sha256sum line', () => {
 		const h = 'A'.repeat(64);

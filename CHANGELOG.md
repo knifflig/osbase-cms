@@ -5,6 +5,27 @@ All notable changes to osBase CMS will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-24
+
+A patch for the release itself. Nothing changes in the plugin's settings or in the database: no new setup SQL to run.
+
+### Fixed
+
+- The released `main.js` can be rebuilt from source byte for byte. Obsidian's release check builds it with `npm ci && npm run build` and found a different file for 1.1.0, because the build wrote in the website's checksum from CI, the folder it was built in and the commit. It now depends on committed files only.
+- The plugin's release carries only the three files Obsidian downloads: `main.js`, `manifest.json` and `styles.css`.
+
+### Changed
+
+- The website has its own releases and version numbers, `webapp-<version>`. The plugin downloads the build it was made with, `website-<version>.zip` of that web app release, and checks it against the checksum in `main.js`. To put your website online, download the zip from the latest `webapp-<version>` release.
+- The website's footer shows the plugin's version next to its own.
+- A custom app keeps the contract of 1.1.0: `website-<version>.zip` on its repository's release of your plugin version.
+
+### For developers
+
+- The web app moved from `pkg/website/` to the orphan branch `webapp`, with its own version, changelog and checks. A checkout's `./webapp` is a worktree of it (made by `scripts/setup.sh`), and `npm run build:dev` serves its `webapp/dist`. `main` pins one web app release in `pkg/webapp/` with `npm run webapp:pin <version>`.
+- Every push to `main` publishes a plugin prerelease `<version>-pre.<n>` for BRAT, every push to `webapp` a web app prerelease `webapp-<version>-pre.<n>`. A push to `main` whose version is released already ends with a notice and releases nothing. The manual workflow **Promote** (`promote.yml`, target `webapp` or `plugin`) turns a prerelease into the release.
+- The plugin pins one web app build, by its version and the SHA-256 of its zip. A prerelease of the plugin downloads it from `webapp-<pinned version>`, a released plugin from the web app release `webapp-<x.y.z>`, which carries the same zip once promoted. So promoting the web app needs no new pin and no new plugin prerelease; promote the web app before the plugin.
+
 ## [1.1.0] - 2026-12-24
 
 osBase CMS now comes with a website and shows it in Obsidian: click the globe in a note's header and its page opens beside the note, drafts included. Give the website your own look under **Settings → osBase CMS → Publishing**, then put it on any static host.

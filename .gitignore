@@ -46,6 +46,6 @@ coverage/
 /mockups/
 /.worktrees/
 
-# the website build of a release (scripts/website-zip.mjs), attached to the GitHub release
-/website-*.zip
-/website-*.zip.sha256
+# the web app's source: a worktree of the orphan branch webapp, or a link to one (scripts/lib/deps.sh);
+# main holds only the pinned web app (pkg/webapp/)
+/webapp

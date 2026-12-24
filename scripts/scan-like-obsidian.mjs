@@ -20,7 +20,7 @@
 //     a second package such as a website app gets its tsconfig.json but none of its own dependencies,
 //     its imports stay unresolved, and the type-aware rules report what the scanner reports
 //     (no-unsafe-*, unbound-method, "Unresolved `error` type"). --installed lints in place instead,
-//     with every package's own dependencies (pkg/website's `npm run lint:obsidian`);
+//     with every package's own dependencies (the web app's `npm run lint:obsidian` on its branch webapp);
 //   - where eslint-plugin-obsidianmd 0.6.0 and the scanner (an unpublished build of it) differ, the
 //     owner's review of 2026-12-24 decides (SCANNER_DIFFERENCES): the scanner reports no
 //     prefer-active-doc; it reports every `*.createElement()` call (prefer-create-el) and `globalThis`

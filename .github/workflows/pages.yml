@@ -1,24 +1,25 @@
 name: Website
 
-# Publishes the project website (https://knifflig.github.io/osbase-cms) from the plugin's own website app
-# (pkg/website/): builds it, renders every public page of the docs site from the CMS into a folder
-# (pkg/website/scripts/publish.mjs: a snapshot page per address for readers without JavaScript, copies of the
+# Publishes the project website (https://knifflig.github.io/osbase-cms) from the plugin's own web app
+# (the orphan branch webapp, checked out at its root): builds it, renders every public page of the docs
+# site from the CMS into a folder (the web app's scripts/publish.mjs: a snapshot page per address for readers without JavaScript, copies of the
 # images, sitemap, feeds) and commits that folder to the orphan branch gh-pages, which GitHub Pages
 # serves ("Deploy from a branch"). Readers with JavaScript always see the current content from the CMS.
 # Two jobs: `build` runs the app's code (its tests, the build, the publish) with a read-only token and
 # hands the folder on as an artifact; `push` runs no code of the repository and only commits that folder
 # to gh-pages, with the one write token. Third-party actions are pinned to commits.
 # The repository variables name the CMS: DOCS_SUPABASE_URL, DOCS_SUPABASE_PUBLISHABLE_KEY (the public
-# key) and DOCS_CMS_SITE. Run by hand only (Actions → Website → Run workflow); `ref` names the branch,
-# tag or commit to build the app from (default main).
+# key) and DOCS_CMS_SITE. Run by hand only (Actions → Website → Run workflow); `ref` names the web
+# app's branch, tag or commit to build from (default: the branch webapp; a release such as webapp-1.0.0
+# or a prerelease tag works too).
 
 on:
     workflow_dispatch:
         inputs:
             ref:
-                description: Branch, tag or commit to build the website app from
+                description: Branch, tag or commit of the web app to build the website from (e.g. webapp, webapp-1.0.0)
                 type: string
-                default: main
+                default: webapp
 
 permissions:
     contents: read
@@ -45,21 +46,18 @@ jobs:
             contents: read
         outputs:
             commit: ${{ steps.commit.outputs.commit }}
-        defaults:
-            run:
-                working-directory: pkg/website
         steps:
             - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
               with:
-                  ref: ${{ inputs.ref || 'main' }}
+                  ref: ${{ inputs.ref || 'webapp' }}
                   persist-credentials: false
             - id: commit
               run: echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
             - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
               with:
-                  node-version-file: pkg/website/.nvmrc
+                  node-version-file: .nvmrc
                   cache: 'npm'
-                  cache-dependency-path: pkg/website/package-lock.json
+                  cache-dependency-path: package-lock.json
             - run: npm ci
             - run: npm test
             - run: npm run build
@@ -87,7 +85,7 @@ jobs:
         steps:
             - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
               with:
-                  ref: ${{ inputs.ref || 'main' }}
+                  ref: ${{ inputs.ref || 'webapp' }}
                   fetch-depth: 1
             - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
               with:
@@ -95,7 +93,7 @@ jobs:
                   path: ${{ runner.temp }}/site
             - name: Commit to gh-pages (only when something changed)
               env:
-                  REF: ${{ inputs.ref || 'main' }}
+                  REF: ${{ inputs.ref || 'webapp' }}
                   COMMIT: ${{ needs.build.outputs.commit }}
               run: |
                   pages="$RUNNER_TEMP/pages"

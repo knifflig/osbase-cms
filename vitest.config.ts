@@ -19,15 +19,15 @@ const sqlAsText: Plugin = {
 };
 
 /**
- * esbuild bundles the status pages' stylesheet (pkg/website/dist-status/status.css) as text, too. Vite would
+ * esbuild bundles the status pages' stylesheet (pkg/webapp/status.css) as text, too. Vite would
  * compile a .css import as CSS, so the import is resolved to a module of its own that exports the text.
  */
-const STATUS_CSS = fileURLToPath(new URL('./pkg/website/dist-status/status.css', import.meta.url));
+const STATUS_CSS = fileURLToPath(new URL('./pkg/webapp/status.css', import.meta.url));
 const cssAsText: Plugin = {
 	name: 'css-as-text',
 	enforce: 'pre',
 	resolveId(id: string) {
-		return id.endsWith('/dist-status/status.css') ? '\0status-css' : null;
+		return id.endsWith('/pkg/webapp/status.css') ? '\0status-css' : null;
 	},
 	load(id: string) {
 		return id === '\0status-css' ? `export default ${JSON.stringify(readFileSync(STATUS_CSS, 'utf8'))};` : null;

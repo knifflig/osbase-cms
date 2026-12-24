@@ -197,7 +197,7 @@ export class WebsitePreview {
 
 	/**
 	 * What the frame is told: SupaBase Jump's Supabase URL, publishable key and site, the hash router,
-	 * and Jump's access token while it is signed in. Throws WebsiteSetupError('supabase').
+	 * the plugin's version (the app's footer shows it), and Jump's access token while it is signed in. Throws WebsiteSetupError('supabase').
 	 */
 	async config(): Promise<AppConfig> {
 		const jump = getJumpStatus(this.plugin.app);
@@ -208,7 +208,7 @@ export class WebsitePreview {
 		const site = await this.siteKeys.key(jump.vaultId);
 		// the database says the vault is no site: the key made from its vault id may be someone else's
 		if (site === null) throw new WebsiteSetupError('unregistered');
-		const config: AppConfig = { supabaseUrl: jump.supabaseUrl.replace(/\/+$/, ''), key: jump.anonKey, site, preview: true, router: 'hash' };
+		const config: AppConfig = { supabaseUrl: jump.supabaseUrl.replace(/\/+$/, ''), key: jump.anonKey, site, preview: true, router: 'hash', pluginVersion: this.plugin.manifest.version };
 		if (token !== null) config.accessToken = token.accessToken;
 		this.served = servedConfig(config);
 		this.expiresAt = token?.expiresAt ?? null;

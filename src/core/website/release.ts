@@ -1,24 +1,46 @@
 /**
- * The website build of a plugin release: `website-<version>.zip` and its checksum file
- * `website-<version>.zip.sha256` (`sha256sum` output: the hex hash, then the file name), attached to
- * the GitHub release of the plugin's version by .github/workflows/release.yml, and the zip's contents.
+ * Where a website build is released, and the zip's contents. A release is `website-<v>.zip` with its
+ * checksum file `website-<v>.zip.sha256` (`sha256sum` output: the hex hash, then the file name):
+ *  - the app osBase CMS delivers: the web app's own release `webapp-<version>` of knifflig/osbase-cms
+ *    (a prerelease `webapp-<v>-pre.<n>` or a release `webapp-<v>`; `<v>` without `-pre`, the same file
+ *    names in both; ./webapp.ts): the build pinned in pkg/webapp/webapp.json, from the release that
+ *    webappSource names for the plugin's version;
+ *  - a custom app: as in 1.1.0, the release `<plugin version>` of the custom app's repository with
+ *    `website-<plugin version>.zip`.
  */
 import { unzipSync } from 'fflate';
+import { releaseOf, webappTag } from './webapp';
 
 export function zipName(version: string): string {
 	return `website-${version}.zip`;
 }
 
-export function releaseAssetUrl(repo: string, version: string, name: string): string {
-	return `https://github.com/${repo}/releases/download/${encodeURIComponent(version)}/${encodeURIComponent(name)}`;
+/** A release's website zip: the release tag and the zip's file name. */
+export interface ZipAt {
+	tag: string;
+	name: string;
 }
 
-export function zipUrl(repo: string, version: string): string {
-	return releaseAssetUrl(repo, version, zipName(version));
+/** The delivered app's zip of a web app version: `webapp-<version>/website-<v>.zip`. */
+export function webappZip(webappVersion: string): ZipAt {
+	return { tag: webappTag(webappVersion), name: zipName(releaseOf(webappVersion)) };
 }
 
-export function checksumUrl(repo: string, version: string): string {
-	return releaseAssetUrl(repo, version, `${zipName(version)}.sha256`);
+/** A custom app's zip for a plugin version: `<version>/website-<version>.zip`, as in 1.1.0. */
+export function customAppZip(pluginVersion: string): ZipAt {
+	return { tag: pluginVersion, name: zipName(pluginVersion) };
+}
+
+export function releaseAssetUrl(repo: string, tag: string, name: string): string {
+	return `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
+}
+
+export function zipUrl(repo: string, at: ZipAt): string {
+	return releaseAssetUrl(repo, at.tag, at.name);
+}
+
+export function checksumUrl(repo: string, at: ZipAt): string {
+	return releaseAssetUrl(repo, at.tag, `${at.name}.sha256`);
 }
 
 /** The hash in a checksum file (its first word, 64 hex digits, lower case); null if there is none. */

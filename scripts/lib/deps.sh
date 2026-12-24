@@ -3,8 +3,14 @@
 # (a worktree has its own node_modules and its own build). Idempotent: npm ci only when
 # package-lock.json changed; the plugin is built every time (a few seconds), so the vault always gets
 # this checkout's source.
-#   ensure_deps          npm ci (when needed) and `npm run build` of the plugin
-#   ensure_app           npm ci (when needed) and `npm run build` of the website app (pkg/website/ → pkg/website/dist)
+#   ensure_deps          npm ci (when needed) and the development build of the plugin (`npm run build:dev`:
+#                        the website from webapp/dist, the commit in the settings; esbuild.config.mjs)
+#   ensure_webapp        the checkout's ./webapp (gitignored): the web app's source, the orphan branch webapp.
+#                        WEBAPP_DIR set: a link to that checkout of the web app (e.g. a worktree of a local
+#                        branch); else a detached worktree of origin's branch WEBAPP_BRANCH (default webapp,
+#                        fetched), or of the local branch of that name while origin has none. An existing
+#                        ./webapp is kept as it is (it may hold changes); remove it to take a new one.
+#   ensure_app           ensure_webapp, then npm ci (when needed) and `npm run build` of the web app (webapp/ → webapp/dist)
 #   ensure_coder         the Coder CLI for the stacks (scripts/coder runs it): the one on PATH if it matches
 #                        CODER_VERSION (the server's), else a pinned, checksum-verified download into
 #                        .setup-state/bin; the choice is kept in .setup-state/coder-bin
@@ -19,20 +25,45 @@ ensure_deps() {
     npm ci --no-audit --no-fund > "$state/npm.log" 2>&1 || { tail -20 "$state/npm.log"; return 1; }
     echo "$lock" > "$state/npm.lock"
   fi
-  npm run build > "$state/build.log" 2>&1 || { tail -20 "$state/build.log"; return 1; }
+  npm run build:dev > "$state/build.log" 2>&1 || { tail -20 "$state/build.log"; return 1; }
+}
+
+ensure_webapp() {
+  local branch=${WEBAPP_BRANCH:-webapp} ref
+  if [ -n "${WEBAPP_DIR:-}" ]; then
+    [ -f "$WEBAPP_DIR/package.json" ] || { say "WEBAPP_DIR=$WEBAPP_DIR is no checkout of the web app (no package.json)"; return 1; }
+    if [ -e webapp ] && [ ! -L webapp ]; then
+      say "./webapp exists and is no link: WEBAPP_DIR is not used (remove ./webapp to use it)"
+      return 0
+    fi
+    ln -sfn "$(cd "$WEBAPP_DIR" && pwd)" webapp
+    return 0
+  fi
+  [ ! -e webapp ] || return 0
+  if git fetch -q origin "$branch" 2> /dev/null; then
+    ref=FETCH_HEAD
+  elif git rev-parse -q --verify "refs/heads/$branch^{commit}" > /dev/null; then
+    ref=refs/heads/$branch
+  else
+    say "no branch $branch on origin or in this clone: set WEBAPP_DIR to a checkout of the web app"
+    return 1
+  fi
+  say "checking out the web app ($branch) in ./webapp"
+  git worktree add -q --detach webapp "$ref" || { say "could not check out $branch in ./webapp"; return 1; }
 }
 
 ensure_app() {
   local state=.setup-state lock
-  [ -f pkg/website/package.json ] || return 0
+  ensure_webapp || return 1
+  [ -f webapp/package.json ] || { say "./webapp has no package.json"; return 1; }
   mkdir -p "$state"
-  lock=$(cksum < pkg/website/package-lock.json)
-  if [ ! -d pkg/website/node_modules ] || [ "$(cat "$state/app-npm.lock" 2> /dev/null)" != "$lock" ]; then
-    say "installing the website app's dependencies"
-    (cd pkg/website && npm ci --no-audit --no-fund) > "$state/app-npm.log" 2>&1 || { tail -20 "$state/app-npm.log"; return 1; }
+  lock=$(cksum < webapp/package-lock.json)
+  if [ ! -d webapp/node_modules ] || [ "$(cat "$state/app-npm.lock" 2> /dev/null)" != "$lock" ]; then
+    say "installing the web app's dependencies"
+    (cd webapp && npm ci --no-audit --no-fund) > "$state/app-npm.log" 2>&1 || { tail -20 "$state/app-npm.log"; return 1; }
     echo "$lock" > "$state/app-npm.lock"
   fi
-  (cd pkg/website && npm run build) > "$state/app-build.log" 2>&1 || { tail -20 "$state/app-build.log"; return 1; }
+  (cd webapp && npm run build) > "$state/app-build.log" 2>&1 || { tail -20 "$state/app-build.log"; return 1; }
 }
 
 # the zehe-gbr Coder's version: the CLI must match the server (major.minor)

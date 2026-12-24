@@ -17,14 +17,14 @@
 #                    files are deleted on every device; else the folder is replaced)
 #   --no-site        no web app in the workspace
 #   --redeploy       deploy the web app again even when it runs and its build is unchanged; a rerun
-#                    otherwise keeps a running web app whose build (pkg/website/dist and its config) is unchanged
+#                    otherwise keeps a running web app whose build (webapp/dist and its config) is unchanged
 #   --apply-sql --yes  apply this checkout's latest supabase/versions/cms.vN.sql to the stack (affects every session on it;
 #                    registered sites are kept)
 #
-# Steps of `up`: dependencies and build (the plugin and the website app in pkg/website/), the vault seeded from the pinned commit MOCKUPS_REF of the
+# Steps of `up`: dependencies and build (the plugin and the web app in ./webapp, a worktree of the branch webapp), the vault seeded from the pinned commit MOCKUPS_REF of the
 # orphan branch mockups, Obsidian with SupaBase Jump, BRAT and this plugin (from source) on a DevTools
 # port of its own, the upload to vault id crumb-<id>, cms.register_site, the web app on its own port:
-# the session's Crumb & Co site in the website app (pkg/website/dist) in the stack's Coder workspace
+# the session's Crumb & Co site in the website app (webapp/dist) in the stack's Coder workspace
 # (scripts/lib/webapp.sh; none on a production stack).
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -144,9 +144,10 @@ if [ -z "$missing" ] && ! _coder_ok; then missing="CODER_SESSION_TOKEN (not acce
 [ -z "$missing" ] || export DEV_NO_SYNC=1
 
 ensure_deps || exit 1
-# the website app's build (pkg/website/dist): a development build of the plugin serves it on "Show on website";
+# the web app's build (webapp/dist; ./webapp is a worktree of the branch webapp, or WEBAPP_DIR, scripts/lib/deps.sh):
+# a development build of the plugin serves it on "Show on website";
 # `vault prepare` below also copies it into the plugin's website-dev/ for phones (dev-vault.mjs website-dev)
-ensure_app || say "the website app's build failed (see $state/app-build.log); Open website needs pkg/website/dist"
+ensure_app || say "the website app's build failed (see $state/app-build.log); Open website needs webapp/dist"
 
 # --- the vault: seeded from the pinned commit of the orphan branch mockups
 vault_dir=$here/mockups
@@ -227,13 +228,13 @@ admin_sql <<< "select cms.register_site('$vault_id', '$vault_id') as entries" > 
 save registered="$(date -u +%FT%TZ)"
 say "CMS site $vault_id registered"
 
-# --- the web app: this session's Crumb & Co site in the website app (pkg/website/dist), in the stack's workspace
+# --- the web app: this session's Crumb & Co site in the website app (webapp/dist), in the stack's workspace
 if [ "$site" = 0 ]; then
   :
 elif [ "${DEVSTACK_PRODUCTION:-}" = 1 ]; then
   say "web app: none, stack $stack is production"
-elif [ ! -f pkg/website/dist/index.html ]; then
-  say "web app: not deployed, pkg/website/dist is not built (see $state/app-build.log)"
+elif [ ! -f webapp/dist/index.html ]; then
+  say "web app: not deployed, webapp/dist is not built (see $state/app-build.log)"
 else
   tree=$(webapp_hash "$vault_id")
   if [ "$redeploy" = 0 ] && [ "$tree" = "$(json_get siteTree)" ] &&

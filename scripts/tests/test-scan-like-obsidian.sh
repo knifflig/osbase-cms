@@ -108,10 +108,6 @@ run 1 "a stale exception" --exceptions "$tmp/stale.json"
 echo "$out" | grep -q '^error app/src/gone.ts  no-restricted-globals  an exception that matches no finding' || fail "stale exception: $out"
 rm -r "$repo/app/src/uses.ts" "$repo/app/tsconfig.json"
 
-# the website app's own exceptions (pkg/website/scanner-exceptions.json) are well-formed, each with a reason
-node -e 'const l = require(process.argv[1]); if (!Array.isArray(l) || !l.length || !l.every((e) => e.file && e.rule && typeof e.reason === "string" && e.reason.trim())) process.exit(1)' "$root/pkg/website/scanner-exceptions.json" ||
-	fail "pkg/website/scanner-exceptions.json is not a list of {file, rule, reason}"
-
 # the repository itself has no Errors
 node "$scan" > "$tmp/self.txt" 2>&1 || fail "the repository has Errors: $(grep '^error' "$tmp/self.txt" | head -20)"
 echo "scan-like-obsidian: ok"

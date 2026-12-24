@@ -181,7 +181,7 @@
 /*
  * The preview's status page (src/ui/views/status.ts): the setup helper, "not on the website" and
  * "can't load". This element is the host of its shadow root; the page inside has the website app's own
- * design and the site's theme (src/ui/views/status-shadow.ts, pkg/website/src/status/status.css), not these styles.
+ * design and the site's theme (src/ui/views/status-shadow.ts, pkg/webapp/status.css), not these styles.
  * Contained (size, layout, paint, style): nothing inside, not even a fixed-position rule of the theme's
  * custom CSS, is drawn outside it over Obsidian's workspace.
  */

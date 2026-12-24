@@ -1,6 +1,0 @@
-# A template: the export replaces %SITEMAP_URL% with the site's sitemap, cms_sitemap on the Supabase
-# host (the contract's sitemapUrl: <supabase>/rest/v1/rpc/cms_sitemap?site=<site>&apikey=<key>). A
-# sitemap on another host is allowed when robots.txt names it. Until then the line stays commented out.
-User-agent: *
-Allow: /
-# Sitemap: %SITEMAP_URL%

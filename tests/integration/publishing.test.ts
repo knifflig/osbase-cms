@@ -9,7 +9,7 @@ import type { SettingDefinitionItem } from 'obsidian';
 import { afterEach, describe, vi } from 'vitest';
 import type { BuildStore } from '../../src/adapters/website-host';
 import { checkCustomApp, STAMP } from '../../src/features/website/build';
-import { checksumUrl, MAX_WEBSITE_BYTES, zipUrl } from '../../src/core/website/release';
+import { checksumUrl, customAppZip, MAX_WEBSITE_BYTES, zipUrl } from '../../src/core/website/release';
 import { customAppBadge } from '../../src/ui/settings/publishing';
 import type { OsbaseCmsSettingTab } from '../../src/ui/settings/tab';
 import { expect, MANIFEST, settle, test } from '../fixtures';
@@ -79,8 +79,8 @@ async function release(files: Record<string, string | Uint8Array> = { 'index.htm
 	const repo = o.repo ?? REPO;
 	const zip = zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, typeof v === 'string' ? new TextEncoder().encode(v) : v])), { level: 1 });
 	const hash = await sha(zip);
-	responses.set(checksumUrl(repo, VERSION), { status: 200, body: `${o.sha ?? hash}  website-${VERSION}.zip` });
-	responses.set(zipUrl(repo, VERSION), { status: o.zipStatus ?? 200, body: zip });
+	responses.set(checksumUrl(repo, customAppZip(VERSION)), { status: 200, body: `${o.sha ?? hash}  website-${VERSION}.zip` });
+	responses.set(zipUrl(repo, customAppZip(VERSION)), { status: o.zipStatus ?? 200, body: zip });
 	return hash;
 }
 
@@ -248,12 +248,12 @@ describe('the custom app', () => {
 		expect(value(page(tab)['status'])).toBeNull();
 		await settle();
 		// drawn again in the same opening: no second check
-		expect(requested.filter((u) => u === zipUrl(REPO, VERSION))).toHaveLength(1);
+		expect(requested.filter((u) => u === zipUrl(REPO, customAppZip(VERSION)))).toHaveLength(1);
 		// the settings closed and opened again: checked again
 		tab.hide();
 		draw(tab, 'Custom app status');
 		await settle();
-		expect(requested.filter((u) => u === zipUrl(REPO, VERSION))).toHaveLength(2);
+		expect(requested.filter((u) => u === zipUrl(REPO, customAppZip(VERSION)))).toHaveLength(2);
 	});
 
 	test('a broken release: the warning on the entry, the reason, and rotate-ccw checks again', async ({ plugin }) => {
@@ -306,7 +306,7 @@ describe('the custom app', () => {
 
 	test('turning it on does not wait for the download', async ({ plugin }) => {
 		await release();
-		const open = hold(zipUrl(REPO, VERSION));
+		const open = hold(zipUrl(REPO, customAppZip(VERSION)));
 		const tab = tabOf(plugin);
 		await tab.setControlValue('website.app', REPO);
 		await tab.setControlValue('website.useCustomApp', true);
@@ -333,7 +333,7 @@ describe('the custom app', () => {
 	test('a result for a repository changed meanwhile does not count: the newer repository wins', async ({ plugin }) => {
 		await release();
 		await release(undefined, { repo: 'me/other', sha: 'a'.repeat(64) });
-		const openA = hold(checksumUrl(REPO, VERSION));
+		const openA = hold(checksumUrl(REPO, customAppZip(VERSION)));
 		plugin.settings.website = { ...plugin.settings.website, useCustomApp: true, app: REPO };
 		const tab = tabOf(plugin);
 		const a = plugin.website.checkCustomApp();
@@ -352,7 +352,7 @@ describe('the custom app', () => {
 
 	test('Check again while a check runs joins it: one request', async ({ plugin }) => {
 		await release();
-		const open = hold(checksumUrl(REPO, VERSION));
+		const open = hold(checksumUrl(REPO, customAppZip(VERSION)));
 		plugin.settings.website = { ...plugin.settings.website, useCustomApp: true, app: REPO };
 		const tab = tabOf(plugin);
 		const button = draw(tab, 'Custom app status').extraButtons[0]!;
@@ -360,11 +360,11 @@ describe('the custom app', () => {
 		await settle();
 		button.click();
 		await settle();
-		expect(requested.filter((u) => u === checksumUrl(REPO, VERSION))).toHaveLength(1);
+		expect(requested.filter((u) => u === checksumUrl(REPO, customAppZip(VERSION)))).toHaveLength(1);
 		open();
 		await settle();
 		expect(plugin.website.customApp).toEqual({ repo: REPO, state: 'done', ok: true });
-		expect(requested.filter((u) => u === zipUrl(REPO, VERSION))).toHaveLength(1);
+		expect(requested.filter((u) => u === zipUrl(REPO, customAppZip(VERSION)))).toHaveLength(1);
 	});
 });
 
@@ -373,15 +373,15 @@ describe('checkCustomApp', () => {
 		await release();
 		const files = app.vault.adapter.files.size;
 		expect(await checkCustomApp({ repo: REPO, version: VERSION })).toEqual({ ok: true });
-		expect(requested).toEqual([checksumUrl(REPO, VERSION), zipUrl(REPO, VERSION)]);
+		expect(requested).toEqual([checksumUrl(REPO, customAppZip(VERSION)), zipUrl(REPO, customAppZip(VERSION))]);
 		expect(app.vault.adapter.files.size).toBe(files);
 	});
 
 	test.for([
-		['no .sha256 file', async () => responses.set(zipUrl(REPO, VERSION), { status: 200, body: 'x' }), 'website-download'],
+		['no .sha256 file', async () => responses.set(zipUrl(REPO, customAppZip(VERSION)), { status: 200, body: 'x' }), 'website-download'],
 		['a .sha256 file without a hash', async () => {
 			await release();
-			responses.set(checksumUrl(REPO, VERSION), { status: 200, body: 'nothing here' });
+			responses.set(checksumUrl(REPO, customAppZip(VERSION)), { status: 200, body: 'nothing here' });
 		}, 'website-checksum'],
 		['a zip that does not match', () => release(undefined, { sha: 'a'.repeat(64) }), 'website-checksum'],
 		['no zip', () => release(undefined, { zipStatus: 404 }), 'website-download'],
@@ -405,8 +405,8 @@ describe('checkCustomApp', () => {
 
 	test('a zip that is no zip: not working, and the reason says so (not the plugin folder)', async () => {
 		const bytes = new TextEncoder().encode('not a zip');
-		responses.set(checksumUrl(REPO, VERSION), { status: 200, body: await sha(bytes) });
-		responses.set(zipUrl(REPO, VERSION), { status: 200, body: bytes });
+		responses.set(checksumUrl(REPO, customAppZip(VERSION)), { status: 200, body: await sha(bytes) });
+		responses.set(zipUrl(REPO, customAppZip(VERSION)), { status: 200, body: bytes });
 		const check = await checkCustomApp({ repo: REPO, version: VERSION });
 		expect(check).toMatchObject({ ok: false, code: 'website-not-zip' });
 		expect(check.ok ? '' : check.reason).toBe(`The release's website-${VERSION}.zip from ${REPO} is not a zip file. Ask the app's maker for a fixed release, or turn off Settings → osBase CMS → Publishing → Use custom app to use the app osBase CMS delivers.`);
@@ -419,18 +419,18 @@ describe('checkCustomApp', () => {
 		const texts: Record<string, string> = { [`${dir}/${STAMP}`]: JSON.stringify({ version: VERSION, sha256: hash, repo: REPO }) };
 		const store = { where: 'disk', folder: (r: string, v: string) => `cache/${r}/${v}`, readText: async (f: string) => texts[f] ?? null, hasIndex: async (d: string) => d === dir } as unknown as BuildStore;
 		expect(await checkCustomApp({ repo: REPO, version: VERSION, store })).toEqual({ ok: true });
-		expect(requested).toEqual([checksumUrl(REPO, VERSION)]);
+		expect(requested).toEqual([checksumUrl(REPO, customAppZip(VERSION))]);
 		// another hash in the release now: the zip is downloaded and checked
 		const other = await release({ 'index.html': 'new' });
 		expect(other).not.toBe(hash);
 		expect(await checkCustomApp({ repo: REPO, version: VERSION, store })).toEqual({ ok: true });
-		expect(requested).toEqual([checksumUrl(REPO, VERSION), checksumUrl(REPO, VERSION), zipUrl(REPO, VERSION)]);
+		expect(requested).toEqual([checksumUrl(REPO, customAppZip(VERSION)), checksumUrl(REPO, customAppZip(VERSION)), zipUrl(REPO, customAppZip(VERSION))]);
 	});
 
 	test('a zip over 100 MB, downloaded or unpacked: refused, with a plain reason', { timeout: 30_000 }, async () => {
 		const big = new Uint8Array(MAX_WEBSITE_BYTES + 1);
-		responses.set(checksumUrl(REPO, VERSION), { status: 200, body: await sha(big) });
-		responses.set(zipUrl(REPO, VERSION), { status: 200, body: big });
+		responses.set(checksumUrl(REPO, customAppZip(VERSION)), { status: 200, body: await sha(big) });
+		responses.set(zipUrl(REPO, customAppZip(VERSION)), { status: 200, body: big });
 		const download = await checkCustomApp({ repo: REPO, version: VERSION });
 		expect(download).toMatchObject({ ok: false, code: 'website-too-large' });
 		expect(download.ok ? '' : download.reason).toContain(`The release's website-${VERSION}.zip from ${REPO} is larger than 100 MB`);
