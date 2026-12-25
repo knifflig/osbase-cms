@@ -5,6 +5,12 @@ All notable changes to osBase CMS will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### For developers
+
+- The project website is published from a released web app: the workflow **Website** takes a web app `version` (1.0.1 or later), runs the publisher in that release's zip and deploys to GitHub Pages with GitHub's own actions. It runs no code of this repository, and the branch `gh-pages` is no longer used.
+
 ## [1.1.1] - 2026-12-24
 
 A patch for the release itself. Nothing changes in the plugin's settings or in the database: no new setup SQL to run.
