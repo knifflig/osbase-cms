@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `supabase/versions/SHA256SUMS` lists `cms.v5.sql`, which 1.1.0 and 1.1.1 ship, so it can no longer change by accident. `npm test` now requires the latest setup SQL to be listed as soon as the plugin version that bundles it is released.
 - The README's release badge shows the latest plugin release only, no prerelease and no web app release.
+- The project website is published from a released web app: the workflow **Website** takes a web app `version` (1.0.1 or later), runs the publisher in that release's zip and deploys to GitHub Pages with GitHub's own actions. It runs no code of this repository, and the branch `gh-pages` is no longer used. The workflow has its own version (1.0.0), shown in each run's name and in the site's `osbase.json`, and works in any repository with the repository variables `OSBASE_SUPABASE_URL`, `OSBASE_SUPABASE_KEY` and `OSBASE_CMS_SITE`.
 
 ## [1.1.1] - 2026-12-24
 

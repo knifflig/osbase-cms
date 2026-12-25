@@ -33,7 +33,8 @@ jobs:
                     scripts/obsidian scripts/coder scripts/db-test.sh scripts/release-notes.sh scripts/prerelease-tag.sh scripts/webapp-check.sh \
                     scripts/tests/test-setup.sh scripts/tests/test-session.sh scripts/tests/test-env.sh scripts/tests/test-linux.sh \
                     scripts/tests/test-dev-vault.sh scripts/tests/test-release-notes.sh scripts/tests/test-release-files.sh \
-                    scripts/tests/test-scan-like-obsidian.sh scripts/tests/test-reproducible-build.sh scripts/tests/test-prerelease-tag.sh scripts/tests/test-webapp-pin.sh
+                    scripts/tests/test-scan-like-obsidian.sh scripts/tests/test-reproducible-build.sh scripts/tests/test-prerelease-tag.sh scripts/tests/test-webapp-pin.sh \
+                    scripts/tests/test-website-workflow.sh
                   bash scripts/tests/test-env.sh
                   bash scripts/tests/test-setup.sh
                   bash scripts/tests/test-session.sh
@@ -42,6 +43,7 @@ jobs:
                   bash scripts/tests/test-release-files.sh
                   bash scripts/tests/test-prerelease-tag.sh
                   bash scripts/tests/test-webapp-pin.sh
+                  bash scripts/tests/test-website-workflow.sh
                   bash scripts/tests/test-scan-like-obsidian.sh
                   # the release build gives the same main.js in any folder and commit (Obsidian's release check)
                   bash scripts/tests/test-reproducible-build.sh
