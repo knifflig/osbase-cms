@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 // node e2e/published-fixture.mjs <out> <site URL> (after npm run build): publishes the Crumb & Co fixture
-// (e2e/fixture-cms.mjs) with scripts/publish.mjs into <out>, without a live CMS, for the published-site
-// tests that run in CI (e2e/published-fixture.spec.ts). The renderer's own reads go to the same fixture.
+// (e2e/fixture-cms.mjs) with the built publisher (dist/export/publish.js, through scripts/publish.mjs)
+// into <out>, without a live CMS, for the published-site tests that run in CI
+// (e2e/published-fixture.spec.ts). The renderer's own reads go to the same fixture.
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { publish } from '../scripts/publish.mjs';
+import { makeWindow, publish } from '../scripts/publish.mjs';
 import { FIXTURE_CMS, fixtureFetch, KEY, SITE } from './fixture-cms.mjs';
 
 /** Publishes the fixture into `out` for `siteUrl`. */
 export async function publishFixture(out, siteUrl, log = () => undefined) {
 	const dist = fileURLToPath(new URL('../dist', import.meta.url));
 	if (!existsSync(`${dist}/export/render.js`)) throw new Error('published fixture: run npm run build first');
-	const { Window } = await import('happy-dom');
 	// the renderer reads the CMS with the global fetch
 	globalThis.fetch = fixtureFetch;
 	return publish({
@@ -22,7 +22,7 @@ export async function publishFixture(out, siteUrl, log = () => undefined) {
 		fetchFn: fixtureFetch,
 		log,
 		loadRenderer: () => import(new URL('../dist/export/render.js', import.meta.url).href),
-		makeWindow: (url) => new Window({ url, settings: { disableJavaScriptEvaluation: true, disableJavaScriptFileLoading: true, disableCSSFileLoading: true, disableIframePageLoading: true } }),
+		makeWindow,
 	});
 }
 

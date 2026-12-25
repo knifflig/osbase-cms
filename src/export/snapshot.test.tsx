@@ -51,6 +51,22 @@ describe('the renderer of a published site', () => {
 		expect(page.html).not.toContain('id="cms-media"');
 	});
 
+	it('with images: alt, shows each image as its alt text and names no file (the machine version)', async () => {
+		const { fetch } = cmsFetch([(url) => (url.pathname.endsWith('/cms_media') ? json(media) : undefined)]);
+		vi.stubGlobal('fetch', fetch);
+		const renderer = await startRenderer(window, config, TEMPLATE, location.origin, '/s/', { images: 'alt' });
+		const page = await renderer.render(PAGE);
+		if (page.kind !== 'page') throw new Error(`not a page: ${page.kind}`);
+		expect(page.media).toEqual([]);
+		expect(page.svgs).toEqual([]);
+		expect(page.html).not.toMatch(/<img\b/);
+		expect(page.html).not.toContain('media/');
+		expect(page.html).not.toContain('id="cms-media"');
+		expect(page.html).not.toContain('og:image');
+		expect(page.html).toContain('data-cms-alt=""');
+		expect(page.html).toContain('data-view="entry"');
+	});
+
 	it('follows the home redirect and leaves out what is not a page', async () => {
 		const { fetch } = cmsFetch();
 		vi.stubGlobal('fetch', fetch);

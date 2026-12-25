@@ -38,9 +38,9 @@ The workflow **Checks** (`.github/workflows/checks.yml`, on every push to `webap
 `npm run lint:obsidian` runs the plugin's copy of the scan (`scripts/scan/scan-like-obsidian.mjs`) over this app with its dependencies installed: the rules of Obsidian's community scanner, with full type information. The scan's own dependencies (ESLint 9, which `eslint-plugin-obsidianmd` 0.6.0 needs, while the app uses ESLint 10) are pinned in `scripts/scan/package.json`; the script installs them there first. It fails on any warning that `scanner-exceptions.json` does not list with its reason; an entry that matches no finding fails it too. The listed ones are the rules that ask for what only Obsidian has (`requestUrl`, `createEl`) or forbid what is right in Node:
 
 - requests go through `src/lib/http.ts` and elements are made in `src/lib/dom.ts`, the one use of `fetch` and of `createElement` (`eslint.config.js` keeps them there), since this app runs in any visitor's browser, in the preview's frame and in Node;
-- the publisher's Node-side files (`src/export/files.ts`, `src/export/render.tsx`) and Playwright's `e2e/global-setup.ts` use Node's modules and `globalThis`.
+- the publisher's Node-side files (`src/export/files.ts`, `src/export/render.tsx`, `src/export/publish.ts`) and Playwright's `e2e/global-setup.ts` use Node's modules and `globalThis`.
 
-`npm run build` also builds the publisher's renderer, `dist/export/render.js` (see Deploy), and `dist-status/status.css` (`vite.status.config.ts`): the plugin's status pages in this app's design (`src/status/status.css`, with `src/design.css`, the tokens and base styles both share). It ships in the release zip as `status/status.css`, from where the plugin's pin script copies it into the plugin, which inlines it into `main.js`. It is committed; `npm test` fails while it differs from a fresh build.
+`npm run build` also builds the publisher, `dist/export/publish.js`, and its renderer, `dist/export/render.js` (see Deploy), and `dist-status/status.css` (`vite.status.config.ts`): the plugin's status pages in this app's design (`src/status/status.css`, with `src/design.css`, the tokens and base styles both share). It ships in the release zip as `status/status.css`, from where the plugin's pin script copies it into the plugin, which inlines it into `main.js`. It is committed; `npm test` fails while it differs from a fresh build.
 
 Obsidian's community scanner lints this app's CSS too (`npm run lint:obsidian` reproduces it). So the CSS avoids what it warns about: no `:has` (the plugin marks a status page's foot without a button `is-bare`), `gap` in place of `column-gap`, the status sheet's screen-reader text hidden with `clip`, no declaration that a later one overrides (`vite/status-css.ts` removes Tailwind's, and leaves out the components' `has-*` variants and `!` modifiers, which match nothing on the status pages). What has no other form sits in a file of its own and is listed, with its reason, in `scanner-exceptions.json`: Tailwind's input at-rules (`@theme`, `@utility`, `@custom-variant`, `@plugin`, `@source`), the links' underline thickness (`src/links.css`) and colour (`src/markdown/prose-links.css`), and the reduced-motion rule (`src/reduced-motion.css`, in both sheets), whose `!important` lets the reader's preference win over a note's `style` attributes and the theme's custom CSS.
 
@@ -103,7 +103,9 @@ The app also runs in a sandboxed frame without `allow-same-origin` (an opaque or
 
 ### Publish a site to a static host
 
-`node scripts/publish.mjs <out>` (after `npm run build`) writes a whole site into the folder `<out>`, for a host that serves `x.html` for the address `/x` and `404.html` for any other, such as GitHub Pages from a branch. It reads the CMS anonymously, with the publishable key, and needs API 2.5. The plugin's workflow **Website** (`.github/workflows/pages.yml` on `main`) runs it, with a release of this app, for the project's own docs and commits the folder to the branch `gh-pages`.
+`node export/publish.js <out> [--images copy|alt]` writes a whole site into the folder `<out>`, for a host that serves `x.html` for the address `/x` and `404.html` for any other, such as GitHub Pages from a branch. It runs in the unpacked release zip with plain Node 22 or later and no `node_modules`: `vite.export.config.ts` builds `src/export/publish.ts` into `dist/export/publish.js` with every library bundled, happy-dom too. It loads its renderer `export/render.js` beside it and the app's files (`index.html`, the assets) from the folder above it. In a checkout, `npm run publish:site -- <out>` (`scripts/publish.mjs`, after `npm run build`) runs the same file on `dist/`. It reads the CMS anonymously, with the publishable key, and needs API 2.5. The plugin's workflow **Website** (`.github/workflows/pages.yml` on `main`) runs it, with a release of this app, for the project's own docs and commits the folder to the branch `gh-pages`.
+
+The CMS comes from the variables below. When none of them is set, it comes from a `config.json` beside `index.html` (`supabaseUrl`, `key`, `site`, as in Deploy). The variables win over the file.
 
 | Variable | Meaning |
 |---|---|
@@ -116,6 +118,24 @@ The folder holds:
 - an HTML file for every public address of `cms_paths` (`/en/docs` → `en/docs.html`, and `en/docs/index.html` as well when pages sit below it), with the page as the app draws it and its full head: title, description, canonical, hreflang, Open Graph, JSON-LD and the theme. It is rendered by `src/export/render.tsx` with the app's own views (`vite.export.config.ts` builds it into `dist/export/render.js`, outside the first page and its budgets);
 - a copy of each image those pages show, in `media/<hash>.<ext>`. The bucket SupaBase Jump uploads to is not public (`/storage/v1/object/public/` answers 400), so a page can't point at Storage without a signature that expires. SVGs are never copied: a file on the site's own origin would run its scripts there when opened. The snapshot carries each as a `data:` URL instead, and the app signs it as on any page;
 - the app's assets, `config.json`, `404.html` (the app, with `noindex`: it shows a page made after the publish), `robots.txt`, `.nojekyll`, and `sitemap.xml` and `feed-<lang>.xml` from `cms_sitemap` and `cms_feed`.
+
+`--images copy` is the default and works as described above. `--images alt` writes the machine version, for readers that take text only, such as crawlers, language models and archives. It copies no image (no `media/` folder) and carries no SVG as a `data:` URL. Each image in a snapshot becomes its alt text, as text (`<span data-cms-alt>`), and a caption stays beside it. An image without alt text is left out. No page names a social image (no `og:image`, `twitter:card` or JSON-LD `image`). Everything else is the same. In a browser with JavaScript the app still shows each image, signed as on any page (`src/export/alt.ts`).
+
+#### Publish a machine version from CI
+
+For developers and workflows. A site's owner never runs this: the plugin publishes for them. Use the release `webapp-<v>` of this app, with no checkout and no `npm ci`:
+
+```bash
+v=1.0.1
+gh release download "webapp-$v" -R knifflig/osbase-cms -p "website-$v.zip" -p "website-$v.zip.sha256"
+sha256sum -c "website-$v.zip.sha256"
+mkdir site && unzip -q "website-$v.zip" -d site
+# the CMS: a config.json beside index.html (publishable key only), or the PUBLISH_* variables
+printf '{"supabaseUrl":"%s","key":"%s","site":"%s"}' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" "$CMS_SITE" > site/config.json
+(cd site && node export/publish.js ../out --images alt)
+```
+
+Then deploy `out/` (for GitHub Pages, commit it to the branch it serves). The run prints the number of pages, never the key, and exits non-zero on any CMS error.
 
 The base path comes from the site's address in the CMS (**Settings → osBase CMS → Website**); without one the publish fails and says so. It also fails on an address whose file the site needs for something else (`/404`, `/index`, any `…/index`), on two addresses that would be the same file, and on any CMS error, after naming every page that failed. It never prints the key.
 
@@ -132,7 +152,7 @@ The base path comes from the site's address in the CMS (**Settings → osBase CM
 The page comes complete in one step instead of the page's own answer first and its other reads (authors, cards) after it, so it appears later than the first content of the app shell, and about when the app shell is complete. `npm run test:published` measures both (`e2e/published.spec.ts`):
 
 ```bash
-node scripts/publish.mjs /tmp/site --site-url http://localhost:4300/site   # --site-url: tests only
+node scripts/publish.mjs /tmp/site --site-url http://localhost:4300/site   # --site-url: tests only (also: node dist/export/publish.js)
 PUBLISHED_DIR=/tmp/site npm run test:published
 ```
 

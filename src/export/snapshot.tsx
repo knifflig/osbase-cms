@@ -21,7 +21,7 @@ import { createRouter } from '@/router/router';
 import { applyHead, buildHead } from '@/seo/apply';
 import { copyName, snapshotPage, svgToken } from './files';
 import { element } from '@/lib/dom';
-
+import { altImages, withoutSocialImage } from './alt';
 
 export type RenderConfig = Pick<Config, 'supabaseUrl' | 'key' | 'site'>;
 
@@ -34,10 +34,17 @@ export type Rendered =
 export type Renderer = { shell: Shell; render(path: string): Promise<Rendered> };
 
 /**
+ * `images`: `copy` (the default) names a copy of each image the page shows, for the caller to write;
+ * `alt` (the machine version) shows each as its alt text and lists no files (src/export/alt.ts).
+ */
+export type RenderOptions = { images?: 'copy' | 'alt' };
+
+/**
  * The renderer of one site. `template` is the build's index.html with the site's <base href>; `origin` the
  * site's origin (`https://knifflig.github.io`). Fails when the CMS does not answer.
  */
-export async function startRenderer(win: Window & { happyDOM?: { setURL(url: string): void } }, config: RenderConfig, template: string, origin: string, base: string): Promise<Renderer> {
+export async function startRenderer(win: Window & { happyDOM?: { setURL(url: string): void } }, config: RenderConfig, template: string, origin: string, base: string, options: RenderOptions = {}): Promise<Renderer> {
+	const alt = options.images === 'alt';
 	// the head holds only the site's <base> (built as an element: no HTML is parsed)
 	const baseTag = element(win.document, 'base');
 	baseTag.setAttribute('href', base);
@@ -83,7 +90,8 @@ export async function startRenderer(win: Window & { happyDOM?: { setURL(url: str
 		if (errors.length) throw new Error(`${path}: ${String(errors[0])}`, { cause: errors[0] });
 		page = pages.peek(path) ?? page;
 
-		const spec = buildHead({ shell, lang, path, page, config: cms.config, href: router.href, baseURI: win.document.baseURI });
+		const built = buildHead({ shell, lang, path, page, config: cms.config, href: router.href, baseURI: win.document.baseURI });
+		const spec = alt ? withoutSocialImage(built) : built;
 		const scratch = new (win as typeof window).DOMParser().parseFromString('<!doctype html><html><head></head><body></body></html>', 'text/html');
 		applyHead(spec, scratch);
 		const favicon = faviconOf(siteFor(shell, lang)?.favicon);
@@ -91,6 +99,10 @@ export async function startRenderer(win: Window & { happyDOM?: { setURL(url: str
 		injectTheme(withoutVaultFonts(shell.theme_css), scratch);
 		const theme = scratch.getElementById('cms-theme')?.textContent ?? '';
 		scratch.getElementById('cms-theme')?.remove();
+		if (alt) {
+			const html = snapshotPage(template, { lang, dir: textDirection(lang), head: scratch.head.innerHTML, theme, body: altImages(body, win as typeof window), copies: {} });
+			return { kind: 'page', html, media: [], svgs: [], noindex: spec.robots !== null };
+		}
 		const copies = Object.fromEntries([...used.values()].map((row) => [row.key, [row.version ?? '', copyName(row.key, row.version)] as [string, string]]));
 		const html = snapshotPage(template, { lang, dir: textDirection(lang), head: scratch.head.innerHTML, theme, body, copies });
 		return { kind: 'page', html, media: [...used.values()], svgs: [...svgs.values()], noindex: spec.robots !== null };
