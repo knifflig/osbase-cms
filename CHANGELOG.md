@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### For developers
 
 - `supabase/versions/SHA256SUMS` lists `cms.v5.sql`, which 1.1.0 and 1.1.1 ship, so it can no longer change by accident. `npm test` now requires the latest setup SQL to be listed as soon as the plugin version that bundles it is released.
+- The README's release badge shows the latest plugin release only, no prerelease and no web app release.
 
 ## [1.1.1] - 2026-12-24
 
