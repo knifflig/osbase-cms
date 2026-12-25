@@ -16,7 +16,7 @@
 // (src/media/copies.ts), and such a file is never signed: its address never expires (the page's own
 // snapshot images load lazily inside the hidden snapshot, so the app's render is what loads the copy).
 // SVGs are never copied (a copy would be a file of the site's origin): a published page signs them as
-// above, and its snapshot carries them as data: URLs (scripts/publish.mjs).
+// above, and its snapshot carries them as data: URLs (src/export/publish.ts).
 import type { MediaRow } from '@/cms/schemas';
 import { http } from '@/lib/http';
 

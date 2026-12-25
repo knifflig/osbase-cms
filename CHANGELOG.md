@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 The web app has its own version line. Each release is `webapp-<version>` on GitHub, with `website-<version>.zip` and its `.sha256`; the osBase CMS plugin pins one of them.
 
+## [1.0.1] - 2026-12-25
+
+### Added
+
+- The publisher in the release zip: `node export/publish.js <out>` publishes a site from the unpacked `website-<version>.zip` with plain Node 22 and no `node_modules`. It reads the CMS from a `config.json` beside `index.html`, or from the `PUBLISH_*` variables. `scripts/publish.mjs` now runs this built file.
+- `--images alt`, the machine version of a published site: no image is copied, each image in a page's snapshot is its alt text (with its caption), and no page names a social image. `--images copy` stays the default.
+
 ## [1.0.0] - 2026-12-24
 
 The website app as shipped with osBase CMS 1.1.0, now released on its own, from the branch `webapp`.

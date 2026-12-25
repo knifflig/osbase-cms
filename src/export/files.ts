@@ -1,5 +1,5 @@
 // The files of a published site (pure: text in, text out; src/export/render.tsx renders the pages,
-// scripts/publish.mjs writes them). A published site is the app's build plus, for every public page, an
+// src/export/publish.ts writes them). A published site is the app's build plus, for every public page, an
 // HTML file that holds a snapshot of the page for readers without JavaScript (search engines, link
 // previews), on a static host that serves `x.html` for `/x` (GitHub Pages). A browser with JavaScript
 // never shows the snapshot: waitScript hides it before the first paint and the app shows the current

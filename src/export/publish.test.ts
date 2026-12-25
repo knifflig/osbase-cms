@@ -1,14 +1,14 @@
 // @vitest-environment node
-// scripts/publish.mjs against a fake CMS and a fake renderer (the real files.ts): what it writes, that it
-// never prints the key, and that it fails on any CMS error after naming each page.
+// The publisher (src/export/publish.ts) against a fake CMS and a fake renderer (the real files.ts): what it
+// writes, that it never prints the key, and that it fails on any CMS error after naming each page; its
+// config (config.json or the PUBLISH_* variables), its command line, and the machine version (--images alt).
 import { mkdtempSync, readFileSync, existsSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import * as files from '../src/export/files';
-import { storageObject, svgDataUrl, SVG_MAX } from '../src/media/sign';
-// @ts-expect-error: a plain module without types
-import { apiAtLeast, publish } from './publish.mjs';
+import * as files from './files';
+import { storageObject, svgDataUrl, SVG_MAX } from '@/media/sign';
+import { apiAtLeast, cmsConfig, parseArgs, publish, type Images, type PublishOptions } from './publish';
 
 const KEY = 'sb_publishable_SECRETLOOKINGKEY';
 const ENV = { PUBLISH_SUPABASE_URL: 'https://cms.example/', PUBLISH_SUPABASE_KEY: KEY, PUBLISH_CMS_SITE: 'docs' };
@@ -58,12 +58,13 @@ function cms({ version = '2.5' as string | null, url = 'https://knifflig.github.
 		if (u.pathname === '/rest/v1/rpc/cms_feed') return new Response(`<rss>${u.searchParams.get('lang')}</rss>`);
 		return json({ message: 'no' }, 404);
 	};
+	const asked: unknown[] = [];
 	const renderer = {
 		...files,
 		storageObject,
 		svgDataUrl,
 		SVG_MAX,
-		createRenderer: async () => ({
+		createRenderer: async (...args: unknown[]) => (asked.push(args[5]), {
 			render: async (path: string) => {
 				if (path === '/') return { kind: 'redirect', to: '/en' };
 				if (path === '/en/gone') return { kind: 'skip', reason: 'not-found' };
@@ -73,15 +74,18 @@ function cms({ version = '2.5' as string | null, url = 'https://knifflig.github.
 			},
 		}),
 	};
-	return { fetchFn, renderer, seen };
+	return { fetchFn, renderer, seen, asked };
 }
 
-async function run(options: Partial<Parameters<typeof cms>[0]> & { siteUrl?: string } = {}) {
+type RunOptions = Partial<Parameters<typeof cms>[0]> & { siteUrl?: string; mode?: Images; env?: Record<string, string | undefined>; file?: PublishOptions['file'] };
+
+async function run(options: RunOptions = {}) {
 	const out = join(mkdtempSync(join(tmpdir(), 'publish-out-')), 'site');
-	const { fetchFn, renderer, seen } = cms(options);
+	const { fetchFn, renderer, seen, asked } = cms(options);
 	const lines: string[] = [];
-	const result = publish({ out, dist: dist(), env: ENV, siteUrl: options.siteUrl, fetchFn, loadRenderer: async () => renderer, makeWindow: () => ({}), log: (l: string) => lines.push(l) });
-	return { out, result, lines, seen };
+	const loadRenderer = (async () => renderer) as unknown as PublishOptions['loadRenderer'];
+	const result = publish({ out, dist: dist(), env: options.env ?? ENV, file: options.file, siteUrl: options.siteUrl, images: options.mode, fetchFn: fetchFn as typeof fetch, loadRenderer, makeWindow: () => ({}), log: (l: string) => lines.push(l) });
+	return { out, result, lines, seen, asked };
 }
 
 describe('publish', () => {
@@ -161,5 +165,60 @@ describe('publish', () => {
 		expect(reserved).toContain('/en/docs/index: Not a publishable address: /en/docs/index would be en/docs/index.html, the file of /en/docs');
 		const twice = await (await run({ extraPaths: ['/en/'] })).result.catch((e: Error) => String(e));
 		expect(twice).toContain('/en/ and /en would both be published as en.html');
+	});
+
+	it('with --images alt, asks the renderer for alt text and copies, signs and downloads no image', async () => {
+		const { out, result, seen, asked, lines } = await run({ mode: 'alt', svgs: [SVG] });
+		expect(await result).toMatchObject({ pages: 3, images: 0 });
+		expect(asked).toEqual([{ images: 'alt' }]);
+		expect(existsSync(join(out, 'media'))).toBe(false);
+		expect(seen.filter((l) => l.includes('/storage/'))).toEqual([]);
+		expect(readFileSync(join(out, 'en.html'), 'utf8')).not.toContain('data:image/svg');
+		// everything else as with copies
+		for (const f of ['404.html', 'robots.txt', '.nojekyll', 'sitemap.xml', 'feed-en.xml', 'feed-de.xml', 'config.json', 'assets/index.js', 'en/docs/index.html']) expect(existsSync(join(out, f)), f).toBe(true);
+		expect(lines.at(-1)).toContain('images as alt text');
+	});
+
+	it('copies images by default, and refuses another --images', async () => {
+		const copy = await run();
+		await copy.result;
+		expect(copy.asked).toEqual([{ images: 'copy' }]);
+		await expect((await run({ mode: 'none' as Images })).result).rejects.toThrow('--images is copy or alt, not none');
+	});
+
+	it('reads the CMS from config.json when no PUBLISH_* variable is set', async () => {
+		const { out, result } = await run({ env: {}, file: { supabaseUrl: 'https://cms.example/', key: KEY, site: 'docs', pluginVersion: '1.1.0' } as PublishOptions['file'] });
+		await result;
+		expect(JSON.parse(readFileSync(join(out, 'config.json'), 'utf8'))).toEqual({ supabaseUrl: 'https://cms.example', key: KEY, site: 'docs' });
+	});
+});
+
+describe('the publisher\'s config and command line', () => {
+	const FILE = { supabaseUrl: 'https://file.example', key: 'file-key', site: 'file-site' };
+
+	it('takes the PUBLISH_* variables over config.json, and config.json without them', () => {
+		expect(cmsConfig(ENV, FILE)).toEqual({ supabaseUrl: 'https://cms.example', key: KEY, site: 'docs' });
+		expect(cmsConfig({}, FILE)).toEqual(FILE);
+	});
+
+	it('names what is missing, never a value', () => {
+		expect(() => cmsConfig({ PUBLISH_SUPABASE_KEY: KEY }, FILE)).toThrow('Set PUBLISH_SUPABASE_URL, PUBLISH_CMS_SITE');
+		expect(() => cmsConfig({}, null)).toThrow('Set PUBLISH_SUPABASE_URL, PUBLISH_SUPABASE_KEY, PUBLISH_CMS_SITE, or put a config.json');
+		expect(() => cmsConfig({}, { supabaseUrl: 'https://x', key: KEY })).toThrow('config.json has no site');
+		try {
+			cmsConfig({ PUBLISH_SUPABASE_KEY: KEY }, null);
+		} catch (error) {
+			expect(String(error)).not.toContain(KEY);
+		}
+	});
+
+	it('reads <out> [--site-url URL] [--images copy|alt]', () => {
+		expect(parseArgs(['out'])).toEqual({ out: 'out', siteUrl: undefined, images: 'copy' });
+		expect(parseArgs(['--images', 'alt', 'out', '--site-url', 'http://localhost:4300/x'])).toEqual({ out: 'out', siteUrl: 'http://localhost:4300/x', images: 'alt' });
+		expect(parseArgs([])).toBeNull();
+		expect(parseArgs(['out', '--images'])).toBeNull();
+		expect(parseArgs(['out', '--images', 'none'])).toBeNull();
+		expect(parseArgs(['out', 'two'])).toBeNull();
+		expect(parseArgs(['out', '--other'])).toBeNull();
 	});
 });
