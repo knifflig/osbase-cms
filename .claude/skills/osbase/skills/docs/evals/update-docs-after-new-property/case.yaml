@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: update-docs-after-new-property
+expected_outcome: |
+  The affected pages are found by type, reference first, using osbase:cms (updated or reported if behind the code); only those pages go through the writer and both reviewers; then the gate: Check all content clean; after a sync cms_issues has no rows and cms_entries/cms_menus are as expected.
