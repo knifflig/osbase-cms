@@ -40,7 +40,7 @@ When all is fine:
 - When the version is **released already**, the push only writes a notice and skips everything; it is no
   failure. Any other problem fails the run. Tags start no workflow.
 - [`checks.yml`](../../../../../.github/workflows/checks.yml) runs on `main` and by hand (a feature branch: Actions → Checks → Run workflow).
-  [`pages.yml`](../../../../../.github/workflows/pages.yml) (Website) publishes the docs site by hand; it is no release.
+  [`pages.yml`](../../../../../.github/workflows/pages.yml) (Website, its own version in its head) publishes the docs site by hand from a released web app (input `version`, 1.0.1 or later) to GitHub Pages; it is no release. Run it after Promote target `webapp` when the docs should show the new web app. Raise the workflow's version with every change to it.
 
 ## Raise a version
 
