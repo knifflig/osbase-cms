@@ -5,6 +5,12 @@ All notable changes to osBase CMS will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### For developers
+
+- The README's release badge shows the latest plugin release only, no prerelease and no web app release.
+
 ## [1.1.1] - 2026-12-24
 
 A patch for the release itself. Nothing changes in the plugin's settings or in the database: no new setup SQL to run.

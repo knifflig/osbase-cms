@@ -5,7 +5,7 @@
 **Realtime website editor, right in your Obsidian vault.**
 
 <a href="https://github.com/knifflig/osbase-cms/releases">
-  <img src="https://img.shields.io/github/v/release/knifflig/osbase-cms?style=for-the-badge&sort=semver&include_prereleases&label=LATEST&color=FA7416" alt="Latest release" />
+  <img src="https://img.shields.io/github/v/release/knifflig/osbase-cms?style=for-the-badge&label=LATEST&color=FA7416" alt="Latest release" />
 </a>
 
 </div>
