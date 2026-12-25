@@ -31,10 +31,17 @@ describe('versioned setup SQL', () => {
 		}
 	});
 
-	// the latest is released too once its plugin version is (frozen until the next version starts as its copy)
-	it('lists every version as released, oldest first, but perhaps the latest', () => {
+	// The latest version is frozen once a plugin release ships it: when manifest.json's version has a
+	// dated CHANGELOG section, users run the bundled SQL, so it must be in SHA256SUMS. Before that it
+	// may still change. Every older version is frozen.
+	it('lists every version but the latest as released, and the latest once the plugin ships it', () => {
 		const released = readFileSync(new URL('SHA256SUMS', dir), 'utf8').trim().split('\n').map((l) => l.split(/\s+/)[1]);
-		const files = versions.map((v) => `cms.v${v}.sql`);
-		expect([files, files.slice(0, -1)]).toContainEqual(released);
+		const all = versions.map((v) => `cms.v${v}.sql`);
+		const root = new URL('../../../', import.meta.url);
+		const { version } = JSON.parse(readFileSync(new URL('manifest.json', root), 'utf8')) as { version: string };
+		const changelog = readFileSync(new URL('CHANGELOG.md', root), 'utf8');
+		const shipped = new RegExp(`^## \\[${version.replace(/\./g, '\\.')}\\] - \\d{4}-\\d{2}-\\d{2}`, 'm').test(changelog);
+		if (shipped) expect(released).toEqual(all);
+		else expect([all, all.slice(0, -1)]).toContainEqual(released);
 	});
 });

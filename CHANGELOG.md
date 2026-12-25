@@ -5,6 +5,12 @@ All notable changes to osBase CMS will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### For developers
+
+- `supabase/versions/SHA256SUMS` lists `cms.v5.sql`, which 1.1.0 and 1.1.1 ship, so it can no longer change by accident. `npm test` now requires the latest setup SQL to be listed as soon as the plugin version that bundles it is released.
+
 ## [1.1.1] - 2026-12-24
 
 A patch for the release itself. Nothing changes in the plugin's settings or in the database: no new setup SQL to run.
