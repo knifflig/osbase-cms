@@ -18,8 +18,8 @@ select pg_temp.put('v1', '.obsidian/plugins/osbase-cms/data.json', pg_read_file(
 select pg_temp.put('v1', 'pages/About.md', '---\ntitle: About\n---\nHello');
 select pg_temp.put('v2', '.obsidian/plugins/osbase-cms/data.json', pg_read_file('/work/fixtures/settings.json'));
 select pg_temp.put('v2', 'pages/About.md', '---\ntitle: About\n---\nHello');
-select cms.register_site('v1', 'one');
-select cms.register_site('v2', 'two');
+select cms.register_site('v1');
+select cms.register_site('v2');
 
 select ok((select count(*) from cms.files where site = 'v1') > 0, 'the site has derived rows');
 select is(cms.unregister_site('v1'), true, 'a registered site is forgotten');

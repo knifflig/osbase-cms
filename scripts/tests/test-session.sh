@@ -201,7 +201,7 @@ old_pid=$(cat "$ws/sessions/$id/site.pid")
 : > "$calls"
 out=$(run "${creds[@]}" T_CODER=tok bash scripts/session.sh)
 grep -q "vault wait-online" "$calls" || fail "it waits for the sync"
-grep -q "cms.register_site('crumb-$id', 'crumb-$id')" "$calls" || fail "it registers the site"
+grep -q "cms.register_site('crumb-$id')" "$calls" || fail "it registers the site"
 app=$ws/osbase-sessions/$id/app
 [ ! -e "$ws/sessions/$id" ] || fail "a deploy removes the session's old website app"
 ! alive "$old_pid" || fail "and stops its server"

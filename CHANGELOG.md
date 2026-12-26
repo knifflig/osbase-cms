@@ -5,6 +5,21 @@ All notable changes to osBase CMS will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - Unreleased
+
+Breaking for readers of the database: the site key is gone; sites are named by the vault id (API 3.0). A site's name is now always its SupaBase Jump vault id, the one in SupaBase Jump's settings; there is nothing to choose or look up.
+
+Run the new setup SQL (**Show setup SQL**) once after updating the plugin. It updates a database set up with osBase CMS 1.0.3 or later in place and keeps your sites, old addresses, logs, the history of your notes and your shares.
+
+### Changed
+
+- Setup SQL, schema version 6: `cms.sites` has no `key` column any more, and `cms.register_site` takes only the vault id: `select cms.register_site('<vault id>');`.
+- The website API is 3.0 (`cms_api_version()`). Every view column `site` is `vault_id`, every function parameter `p_site` is `p_vault_id` (`cms_sitemap` and `cms_feed`: `vault_id`), and the answers of `cms_shared` name the site as `vault_id`. The change broadcasts go to the topics `cms:<vault id>` and `cms-edit:<vault id>`.
+
+### Removed
+
+- `public.cms_site_key`: a site is named by its vault id, so there is no key to look up.
+
 ## [1.1.1] - 2026-12-24
 
 A patch for the release itself. Nothing changes in the plugin's settings or in the database: no new setup SQL to run.

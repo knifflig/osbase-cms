@@ -98,7 +98,7 @@ select pg_temp.put('content/posts/Upped.md', '{"title": "Upped", "up": "[[Hello]
 select pg_temp.put('content/posts/Soon.md', '{"title": "Soon", "date": "2999-01-01", "draft": false}');
 select pg_temp.put('content/posts/Over.md', '{"title": "Over", "date": "2020-01-01", "expires": "2020-06-01", "draft": false}');
 select pg_temp.put('content/posts/Undated.md', '{"title": "Undated", "draft": false}');
-select cms.register_site('v1', 'site');
+select cms.register_site('v1');
 
 -- a subfolder without a folder note does not change a page's address: Autosetup's footer pages keep /contact
 select is((select route from cms.entries where file_path = 'pages/footer/Contact.md'), '/contact', 'a page in a subfolder without a folder note keeps its plain address');
@@ -276,25 +276,25 @@ select set_eq($$select path from public.cms_paths where kind = 'listing'$$,
 select ok(exists (select 1 from public.cms_paths where path = '/en/about' and kind = 'entry' and access = 'public')
           and not exists (select 1 from public.cms_paths where path = '/en/club'),
   'cms_paths: the entries anon may read, not members-only ones');
-select results_eq($$select x ->> 'kind', x ->> 'lang', x #>> '{entry,title}', x #>> '{entry,published}' from public.cms_resolve('site', ' /EN/About/ ') x$$,
+select results_eq($$select x ->> 'kind', x ->> 'lang', x #>> '{entry,title}', x #>> '{entry,published}' from public.cms_resolve('v1', ' /EN/About/ ') x$$,
   $$values ('entry', 'en', 'About', 'true')$$, 'cms_resolve: an entry, the address normalised (case, spaces, trailing slash)');
-select results_eq($$select jsonb_array_length(x -> 'links'), x #>> '{links,0,target}' from public.cms_resolve('site', '/en/linker') x$$,
+select results_eq($$select jsonb_array_length(x -> 'links'), x #>> '{links,0,target}' from public.cms_resolve('v1', '/en/linker') x$$,
   $$values (1, 'Secret')$$, 'cms_resolve: with the links of its text');
 reset role;
 select pg_temp.put('pages/Mixed.md', '{"title": "Mixed", "draft": false}', 'First [[Guide]], then ![[About]].');
 set local role anon;
-select is((select array_agg(l ->> 'target') from public.cms_resolve('site', '/en/mixed') x, jsonb_array_elements(x -> 'links') l),
+select is((select array_agg(l ->> 'target') from public.cms_resolve('v1', '/en/mixed') x, jsonb_array_elements(x -> 'links') l),
   array['Guide', 'About'], 'cms_resolve: links and embeds in the order of the text');
-select is(public.cms_resolve('site', '/en/posts'), '{"kind": "listing", "lang": "en", "area": "content", "base": "posts", "title": "posts", "description": null}', 'cms_resolve: a listing');
-select is(public.cms_resolve('site', '/about'), '{"kind": "redirect", "to_path": "/en/about", "status": 301}', 'cms_resolve: an old address');
-select is(public.cms_resolve('site', '/en/club'), '{"kind": "login-required"}', 'cms_resolve: a members-only address for anon');
+select is(public.cms_resolve('v1', '/en/posts'), '{"kind": "listing", "lang": "en", "area": "content", "base": "posts", "title": "posts", "description": null}', 'cms_resolve: a listing');
+select is(public.cms_resolve('v1', '/about'), '{"kind": "redirect", "to_path": "/en/about", "status": 301}', 'cms_resolve: an old address');
+select is(public.cms_resolve('v1', '/en/club'), '{"kind": "login-required"}', 'cms_resolve: a members-only address for anon');
 reset role;
 select pg_temp.put('pages/Club.md', '{"title": "Club", "slug": "members-club", "draft": false, "access": "members"}');
 set local role anon;
-select is(public.cms_resolve('site', '/en/club'), '{"kind": "login-required"}', 'cms_resolve: an old address of a members-only note too');
-select is(public.cms_resolve('site', '/nope'), '{"kind": "not-found"}', 'cms_resolve: nothing');
+select is(public.cms_resolve('v1', '/en/club'), '{"kind": "login-required"}', 'cms_resolve: an old address of a members-only note too');
+select is(public.cms_resolve('v1', '/nope'), '{"kind": "not-found"}', 'cms_resolve: nothing');
 select is(public.cms_resolve(null, null), '{"kind": "not-found"}', 'cms_resolve: no input is nothing, no error');
-select is(public.cms_api_version(), '2.5', 'the API has a version');
+select is(public.cms_api_version(), '3.0', 'the API has a version');
 reset role;
 select pg_temp.put('content/posts/Related.md', '{"title": "Related", "date": "2020-01-01", "draft": false, "authors": ["[[Ada]]", "[[About]]"], "category": "[[Databases]]"}');
 set local role anon;
@@ -309,7 +309,7 @@ reset role;
 update public.vault_files set content = jsonb_set(content::jsonb, '{content,bases,0,names}',
   '{"en": {"title": "Posts", "description": "All posts"}, "de": {"title": "Beiträge"}}')::text where id = 'v1::settings';
 set local role anon;
-select is(public.cms_resolve('site', '/de/posts'),
+select is(public.cms_resolve('v1', '/de/posts'),
   '{"kind": "listing", "lang": "de", "area": "content", "base": "posts", "title": "Beiträge", "description": "All posts"}',
   'cms_resolve: a listing with its title and description in the language, else the main language''s');
 select results_eq($$select title, description from public.cms_paths where path = '/en/authors'$$,
@@ -332,7 +332,7 @@ update public.vault_files set content = jsonb_set(content::jsonb, '{site,languag
 set local role anon;
 select results_eq($$select home_path from public.cms_site where lang = 'de'$$, $$values ('/en')$$,
   'a language without home page gets the main language''s');
-select is(public.cms_resolve('site', '/de'), '{"kind": "redirect", "to_path": "/en", "status": 302}',
+select is(public.cms_resolve('v1', '/de'), '{"kind": "redirect", "to_path": "/en", "status": 302}',
   'cms_resolve: its own address redirects there, for now (302)');
 select is((select path from public.cms_entries where title = 'Startseite'), '/de/startseite', 'its former home page is a page like any other');
 reset role;

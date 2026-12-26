@@ -153,7 +153,7 @@ export async function readNotePaths(app: App, site: string): Promise<NotePathRow
 	if (client === null) return null;
 	let answer: { data?: unknown; error?: unknown };
 	try {
-		answer = await client.rpc('cms_note_paths', { p_site: site });
+		answer = await client.rpc('cms_note_paths', { p_vault_id: site });
 	} catch (e) {
 		throw new NoteLookupError(site, e);
 	}
@@ -170,7 +170,7 @@ export async function readShell(app: App, site: string): Promise<ShellAnswer | n
 	const client = jumpClient(app);
 	if (client === null) return null;
 	try {
-		const answer = await client.rpc('cms_shell', { p_site: site });
+		const answer = await client.rpc('cms_shell', { p_vault_id: site });
 		return { data: answer.data ?? null, error: answer.error ?? null };
 	} catch (e) {
 		return { data: null, error: e };

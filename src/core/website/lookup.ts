@@ -1,5 +1,5 @@
 /**
- * Note ↔ address: the rows of `public.cms_note_paths(p_site)` (the site's editor only; empty for anyone
+ * Note ↔ address: the rows of `public.cms_note_paths(p_vault_id)` (the site's editor only; empty for anyone
  * else) as a two-way map, so the preview can show a note's page and "Edit note" can open the note of the
  * page shown. Addresses are compared as the app has them: decoded, without a trailing slash.
  */

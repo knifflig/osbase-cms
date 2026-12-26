@@ -37,7 +37,7 @@ create function pg_temp.history(p_path text) returns bigint language sql as $$
 $$;
 
 select pg_temp.put('.obsidian/plugins/osbase-cms/data.json', pg_read_file('/work/fixtures/settings.json'));
-select cms.register_site('d1', 'dates');
+select cms.register_site('d1');
 
 -- a new note: created from the file (the earlier of created and modified), updated its modified time
 select pg_temp.put('pages/About.md', E'---\ntitle: About\nupdated: 2020-01-01\n---\nHello', '{"title": "About", "updated": "2020-01-01"}');
@@ -98,11 +98,11 @@ select throws_ok($$select count(*) from public.cms_revisions$$, '42501', null, '
 reset role;
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
 set local role authenticated;
-select is((select count(*) from public.cms_revisions where site = 'dates'), 0::bigint, 'another user reads no history');
+select is((select count(*) from public.cms_revisions where vault_id = 'd1'), 0::bigint, 'another user reads no history');
 reset role;
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000a1');
 set local role authenticated;
-select is((select count(*) from public.cms_revisions where site = 'dates' and title = 'About'), 2::bigint, 'the owner reads the history of a note');
+select is((select count(*) from public.cms_revisions where vault_id = 'd1' and title = 'About'), 2::bigint, 'the owner reads the history of a note');
 reset role;
 
 select * from finish();

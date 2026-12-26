@@ -127,7 +127,7 @@ export function compareVersions(a: string, b: string): number {
 	return 0;
 }
 
-/** What `rpc('cms_shell', {p_site})` answered: its data, or its error. */
+/** What `rpc('cms_shell', {p_vault_id})` answered: its data, or its error. */
 export interface ShellAnswer {
 	data: unknown;
 	error: unknown;

@@ -63,7 +63,7 @@ describe('Show on website', function () {
 						// cms_site_key names has a shell and notes, so the preview loads only when the plugin looks the key up
 						rpc: async (fn: string, args: Record<string, unknown>) => {
 							if (fn === 'cms_site_key') return { data: args['p_vault'] === 'e2e-vault' ? 'e2e-site' : null, error: null };
-							const ours = args['p_site'] === 'e2e-site';
+							const ours = args['p_vault_id'] === 'e2e-site';
 							if (fn === 'cms_shell') return { data: ours ? shell : { ...shell, sites: [] }, error: null };
 							return { data: ours ? rows : [], error: null };
 						},

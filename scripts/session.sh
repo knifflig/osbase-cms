@@ -223,7 +223,7 @@ if [ "$apply_sql" = 1 ]; then
   admin_sql < "$setup" > /dev/null || die "$setup failed"
   say "stack $stack: $setup of this checkout applied"
 fi
-admin_sql <<< "select cms.register_site('$vault_id', '$vault_id') as entries" > /dev/null ||
+admin_sql <<< "select cms.register_site('$vault_id') as entries" > /dev/null ||
   die "cms.register_site failed for $vault_id"
 save registered="$(date -u +%FT%TZ)"
 say "CMS site $vault_id registered"

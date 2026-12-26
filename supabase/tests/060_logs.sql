@@ -35,7 +35,7 @@ create function pg_temp.log_path(p_name text default '2026-12-20-dev12345') retu
 $$;
 
 select pg_temp.put('.obsidian/plugins/osbase-cms/data.json', pg_read_file('/work/fixtures/settings.json'));
-select cms.register_site('v1', 'Log Site');
+select cms.register_site('v1');
 
 -- the path rule
 select ok(cms.is_log_path('.obsidian/plugins/osbase-cms/logs/2026-12-20-dev12345.jsonl'), 'a log file of the plugin');
@@ -107,7 +107,7 @@ select is((select count(*) from cms.logs), 8::bigint, 'reprocessing adds no row 
 -- who reads the logs
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000a1');
 set local role authenticated;
-select is((select count(*) from public.cms_logs where site = 'log-site'), 8::bigint, 'the owner reads the site''s logs, by its key');
+select is((select count(*) from public.cms_logs where vault_id = 'v1'), 8::bigint, 'the owner reads the site''s logs, by its vault id');
 select is((select seq from public.cms_logs limit 1), 4::bigint, 'newest first');
 reset role;
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');

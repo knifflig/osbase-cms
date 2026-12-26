@@ -70,12 +70,12 @@ function jump(o: { token?: string | null; expires?: number; rows?: unknown; rpcE
 			}
 			if (fn === 'cms_shell') {
 				state.shellCalls++;
-				expect(args).toEqual({ p_site: state.site });
+				expect(args).toEqual({ p_vault_id: state.site });
 				return state.shell;
 			}
 			state.rpcCalls++;
 			expect(fn).toBe('cms_note_paths');
-			expect(args).toEqual({ p_site: state.site });
+			expect(args).toEqual({ p_vault_id: state.site });
 			return state.rpcError === null ? { data: state.rows, error: null } : { data: null, error: state.rpcError };
 		},
 	};

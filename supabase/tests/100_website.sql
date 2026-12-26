@@ -1,4 +1,4 @@
--- The website's API 2.5: cms_shell (everything a site needs to start, as the reader may see it), the
+-- The website's API 3.0: cms_shell (everything a site needs to start, as the reader may see it), the
 -- theme (normalising as src/core/settings/theme.ts, the CSS, its cleaning), cms_sitemap and cms_feed
 -- (XML; drafts, members-only and noindex never appear) and the change broadcasts (the public topic
 -- never names what only editors or members read; the editors' topic and its policy; the setting live;
@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(111);
+select plan(108);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@example.test'),
@@ -68,7 +68,7 @@ select pg_temp.put('content/posts/Wip.md', '{"title": "Wip", "date": "2025-06-01
 select pg_temp.put('content/posts/Club.md', '{"title": "Club", "date": "2025-06-02", "draft": false, "access": "members"}');
 select pg_temp.put('content/posts/Quiet.md', '{"title": "Quiet", "date": "2025-06-03", "draft": false, "noindex": true}');
 select pg_temp.put('content/posts/Later.md', '{"title": "Later", "date": "2999-01-01", "draft": false}');
-select is(cms.register_site('w1', 'web'), 12, 'the site is registered');
+select is(cms.register_site('w1'), 12, 'the site is registered');
 
 -- ---------------------------------------------------------------------------------------------
 -- the theme
@@ -164,31 +164,31 @@ select is(cms.clean_css($c$a { background: url("/img/a.png"), url('data:image/sv
 -- cms_shell
 -- ---------------------------------------------------------------------------------------------
 set local role anon;
-select is((select array_agg(k order by k) from jsonb_object_keys(public.cms_shell('web')) k),
+select is((select array_agg(k order by k) from jsonb_object_keys(public.cms_shell('w1')) k),
   array['api_version', 'live', 'menu_orientation', 'menus', 'sites', 'theme_css'], 'cms_shell: one object with the sites, menus, their orientation, theme, live and the version');
-select is((select array_agg(x ->> 'lang' order by o) from jsonb_array_elements(public.cms_shell('web') -> 'sites') with ordinality t(x, o)),
+select is((select array_agg(x ->> 'lang' order by o) from jsonb_array_elements(public.cms_shell('w1') -> 'sites') with ordinality t(x, o)),
   array['en', 'de'], 'every language, the main one first');
-select is(public.cms_shell('web') #>> '{sites,0,title}', 'Crumb & Co', 'as cms_site has them');
-select is((select array_agg(x ->> 'path' order by x ->> 'lang') from jsonb_array_elements(public.cms_shell('web') -> 'menus') x
+select is(public.cms_shell('w1') #>> '{sites,0,title}', 'Crumb & Co', 'as cms_site has them');
+select is((select array_agg(x ->> 'path' order by x ->> 'lang') from jsonb_array_elements(public.cms_shell('w1') -> 'menus') x
            where x ->> 'menu' = 'header' and x ->> 'kind' is null),
   array['/de/ueber', '/en/about'], 'the menus as an anonymous reader may see them (the members-only page is left out)');
-select ok(public.cms_shell('web') ->> 'theme_css' like ':root{--ground:light-dark(#f7f8f3, #141c17);%--signal:#a63d12;%--radius:4px}%',
+select ok(public.cms_shell('w1') ->> 'theme_css' like ':root{--ground:light-dark(#f7f8f3, #141c17);%--signal:#a63d12;%--radius:4px}%',
   'the theme: the preset''s tokens, the colours and the radius over them');
-select ok(public.cms_shell('web') ->> 'theme_css' like '%h1 { color: red; background:  }%'
-          and public.cms_shell('web') ->> 'theme_css' not like '%example%',
+select ok(public.cms_shell('w1') ->> 'theme_css' like '%h1 { color: red; background:  }%'
+          and public.cms_shell('w1') ->> 'theme_css' not like '%example%',
   'and the custom CSS, without anything from another host');
-select is(public.cms_shell('web') -> 'live', 'true', 'live updates are on by default');
-select is(public.cms_shell('web') ->> 'api_version', '2.5', 'with the API version');
-select is(public.cms_shell('nowhere'), '{"sites": [], "menus": [], "menu_orientation": {}, "theme_css": "", "live": false, "api_version": "2.5"}',
+select is(public.cms_shell('w1') -> 'live', 'true', 'live updates are on by default');
+select is(public.cms_shell('w1') ->> 'api_version', '3.0', 'with the API version');
+select is(public.cms_shell('nowhere'), '{"sites": [], "menus": [], "menu_orientation": {}, "theme_css": "", "live": false, "api_version": "3.0"}',
   'an unknown site: empty');
-select is(public.cms_shell('web') -> 'menu_orientation', '{"header": "middle", "footer": "middle"}', 'every menu in the middle by default');
+select is(public.cms_shell('w1') -> 'menu_orientation', '{"header": "middle", "footer": "middle"}', 'every menu in the middle by default');
 select is((select array_agg(x ->> 'show_titles' || ',' || (x ->> 'hide_reference') || ',' || coalesce(x ->> 'logo_dark', 'null'))
-           from jsonb_array_elements(public.cms_shell('web') -> 'sites') x),
+           from jsonb_array_elements(public.cms_shell('w1') -> 'sites') x),
   array['false,false,null', 'false,false,null'], 'no page titles, the plugin reference shown, no dark logo by default');
 reset role;
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
 set local role authenticated;
-select is((select count(*) from jsonb_array_elements(public.cms_shell('web') -> 'menus') x where x ->> 'menu' = 'header' and x ->> 'kind' is null), 4::bigint,
+select is((select count(*) from jsonb_array_elements(public.cms_shell('w1') -> 'menus') x where x ->> 'menu' = 'header' and x ->> 'kind' is null), 4::bigint,
   'a member''s menus also have the members-only page (row level security applies)');
 reset role;
 select pg_temp.sign_out();
@@ -198,21 +198,21 @@ select pg_temp.sign_out();
 -- ---------------------------------------------------------------------------------------------
 set local role anon;
 select is((select jsonb_agg(jsonb_build_object('lang', x -> 'lang', 'position', x -> 'position', 'kind', x -> 'kind') order by x ->> 'lang')
-           from jsonb_array_elements(public.cms_shell('web') -> 'menus') x where x ->> 'menu' = 'header' and x -> 'kind' <> 'null'),
+           from jsonb_array_elements(public.cms_shell('w1') -> 'menus') x where x ->> 'menu' = 'header' and x -> 'kind' <> 'null'),
   '[{"lang": "de", "position": 2, "kind": "sign-in"}, {"lang": "en", "position": 2, "kind": "sign-in"}]',
   'the header''s Sign in item, added last, is a row of kind sign-in in every language, after the items the reader may see');
-select is((select count(*) from public.cms_menus where site = 'web' and menu = 'footer'), 0::bigint,
+select is((select count(*) from public.cms_menus where vault_id = 'w1' and menu = 'footer'), 0::bigint,
   'the footer''s Sign in item is hidden by default: no row');
-select is((select jsonb_agg(to_jsonb(m) - 'site' - 'lang' order by m.position) from public.cms_menus m where m.site = 'web' and m.lang = 'en' and m.menu = 'header'),
+select is((select jsonb_agg(to_jsonb(m) - 'vault_id' - 'lang' order by m.position) from public.cms_menus m where m.vault_id = 'w1' and m.lang = 'en' and m.menu = 'header'),
   '[{"menu": "header", "position": 1, "depth": 0, "parent": null, "label": "About", "path": "/en/about", "url": null, "target_lang": "en", "kind": null},
     {"menu": "header", "position": 2, "depth": 0, "parent": null, "label": "Sign in", "path": null, "url": null, "target_lang": null, "kind": "sign-in"}]',
   'a Sign in row is labelled Sign in and has no path, url or target language');
 select is((select count(*) from public.cms_menus where label is null), 0::bigint, 'cms_menus never has a null label');
-select is((select count(*) from jsonb_array_elements(public.cms_shell('web') -> 'menus') x where jsonb_typeof(x -> 'label') is distinct from 'string'), 0::bigint,
+select is((select count(*) from jsonb_array_elements(public.cms_shell('w1') -> 'menus') x where jsonb_typeof(x -> 'label') is distinct from 'string'), 0::bigint,
   'and neither have the shell''s menus');
 reset role;
 -- read as the owner (pg_read_file); the row is the one anon gets
-select is((select to_jsonb(m) - 'site' from public.cms_menus m where m.site = 'web' and m.lang = 'en' and m.kind = 'sign-in'),
+select is((select to_jsonb(m) - 'vault_id' from public.cms_menus m where m.vault_id = 'w1' and m.lang = 'en' and m.kind = 'sign-in'),
   pg_read_file('/work/fixtures/cms-menus-sign-in.json')::jsonb,
   'the Sign in row is exactly supabase/fixtures/cms-menus-sign-in.json, the row the websites'' parsers are tested with');
 -- moved to the front of the header and hidden; shown in the middle of the footer
@@ -220,12 +220,12 @@ select pg_temp.settings(jsonb_set(pg_temp.config(), '{menus}',
   '[{"key": "header", "items": [{"target": "@sign-in", "hidden": true}, {"label": "", "target": "pages/About.md", "lang": "", "items": []}]},
     {"key": "footer", "items": [{"target": "pages/About.md"}, {"target": "@sign-in", "hidden": false}, {"target": "https://crumb.example/x"}]}]'));
 set local role anon;
-select is((select count(*) from public.cms_menus where site = 'web' and kind is not null and menu = 'header'), 0::bigint,
+select is((select count(*) from public.cms_menus where vault_id = 'w1' and kind is not null and menu = 'header'), 0::bigint,
   'a hidden Sign in item gives no row');
-select is((select array_agg(coalesce(kind, label) order by position) from public.cms_menus where site = 'web' and lang = 'en' and menu = 'footer'),
+select is((select array_agg(coalesce(kind, label) order by position) from public.cms_menus where vault_id = 'w1' and lang = 'en' and menu = 'footer'),
   array['About', 'sign-in', 'https://crumb.example/x'], 'a shown one is a row at its place in the menu');
 reset role;
-select is((select count(*) from public.cms_issues where site = 'web' and message like 'Menu%'), 0::bigint, 'the Sign in item is never a broken link');
+select is((select count(*) from public.cms_issues where vault_id = 'w1' and message like 'Menu%'), 0::bigint, 'the Sign in item is never a broken link');
 select pg_temp.settings(pg_temp.config());
 
 -- ---------------------------------------------------------------------------------------------
@@ -258,17 +258,17 @@ select pg_temp.settings(jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(pg_tem
                                                       {"name": "Secret", "source": "file", "file": "pages/_attachments/secret.pdf"}]}'),
   '{theme,fonts}', '{"headings": "custom:Lora", "text": "custom:DM Sans", "code": "custom:Gone"}'));
 set local role anon;
-select is(public.cms_shell('web') -> 'menu_orientation', '{"header": "right", "footer": "middle", "side": "left"}', 'each menu''s orientation, by key');
-select is((select array_agg(x ->> 'show_titles' || ',' || (x ->> 'hide_reference')) from jsonb_array_elements(public.cms_shell('web') -> 'sites') x),
+select is(public.cms_shell('w1') -> 'menu_orientation', '{"header": "right", "footer": "middle", "side": "left"}', 'each menu''s orientation, by key');
+select is((select array_agg(x ->> 'show_titles' || ',' || (x ->> 'hide_reference')) from jsonb_array_elements(public.cms_shell('w1') -> 'sites') x),
   array['true,true', 'true,true'], 'page titles on and the plugin reference hidden, in every language');
-select is(public.cms_shell('web') #>> '{sites,0,logo_dark}', pg_temp.attach_key('pages/_attachments/logo-dark.svg'), 'the dark logo: its Storage key, as logo has');
-select is(split_part(public.cms_shell('web') ->> 'theme_css', E'\n', 1),
+select is(public.cms_shell('w1') #>> '{sites,0,logo_dark}', pg_temp.attach_key('pages/_attachments/logo-dark.svg'), 'the dark logo: its Storage key, as logo has');
+select is(split_part(public.cms_shell('w1') ->> 'theme_css', E'\n', 1),
   '@font-face{font-family:"Lora";src:url("cms-media:' || pg_temp.attach_key('pages/_attachments/Lora.woff2') || '") format("woff2");font-display:swap}',
   'a vault font: an @font-face with its Storage key for the website to sign');
-select is(split_part(public.cms_shell('web') ->> 'theme_css', E'\n', 2),
+select is(split_part(public.cms_shell('w1') ->> 'theme_css', E'\n', 2),
   '@font-face{font-family:"DM Sans";src:url("https://fonts.example.com/dm-sans.woff2") format("woff2");font-display:swap}',
   'a web font: its address as it is; a missing file and a note are left out');
-select ok(split_part(public.cms_shell('web') ->> 'theme_css', E'\n', 3) like ':root{%--font-body:"DM Sans", sans-serif;--font-display:"Lora", sans-serif;--font-code:"Gone", monospace}',
+select ok(split_part(public.cms_shell('w1') ->> 'theme_css', E'\n', 3) like ':root{%--font-body:"DM Sans", sans-serif;--font-display:"Lora", sans-serif;--font-code:"Gone", monospace}',
   'the kinds of text name the families');
 select is((select array_agg(o.name order by o.name) from storage.objects o where cms.is_readable_object(o.name)
            and o.name in (pg_temp.attach_key('pages/_attachments/Lora.woff2'), pg_temp.attach_key('pages/_attachments/logo-dark.svg'),
@@ -279,15 +279,15 @@ select is(cms.is_readable_object(pg_temp.attach_key('pages/_attachments/secret.p
   'a .pdf named as a font file, with custom fonts on, is not readable');
 reset role;
 -- and should a font link ever reach a file that is no font file, it stays unreadable (the resolved file's extension)
-insert into cms.config_links (site, site_key, owner, kind, position, label, target, target_file, status)
-select s.vault_id, s.key, s.user_id, 'font', 99, 'Secret', 'pages/_attachments/secret.pdf', 'w1::pages/_attachments/secret.pdf', 'ok'
+insert into cms.config_links (site, owner, kind, position, label, target, target_file, status)
+select s.vault_id, s.user_id, 'font', 99, 'Secret', 'pages/_attachments/secret.pdf', 'w1::pages/_attachments/secret.pdf', 'ok'
 from cms.sites s where s.vault_id = 'w1';
 set local role anon;
 select is(cms.is_readable_object(pg_temp.attach_key('pages/_attachments/secret.pdf')), false,
   'a font link to a file that is no .woff2, .woff, .ttf or .otf does not make it readable');
 reset role;
 delete from cms.config_links where site = 'w1' and position = 99 and kind = 'font';
-select is((select array_agg(message order by message) from public.cms_issues where site = 'web' and (message like 'Font%' or message like '%dark logo%')),
+select is((select array_agg(message order by message) from public.cms_issues where vault_id = 'w1' and (message like 'Font%' or message like '%dark logo%')),
   array['Font Gone: "pages/_attachments/Gone.woff2" does not exist.'],
   'a font file that is missing is an issue; a note or a .pdf named as a font file is no font file at all (its file is '''')');
 -- custom fonts off: no @font-face, no family, and the font file is no longer readable for that
@@ -295,7 +295,7 @@ select pg_temp.settings(jsonb_set(jsonb_set(pg_temp.config(),
   '{theme,customFonts}', '{"enabled": false, "fonts": [{"name": "Lora", "source": "file", "file": "pages/_attachments/Lora.woff2"}]}'),
   '{theme,fonts}', '{"headings": "custom:Lora"}'));
 set local role anon;
-select ok(public.cms_shell('web') ->> 'theme_css' not like '%font-face%' and public.cms_shell('web') ->> 'theme_css' not like '%Lora%',
+select ok(public.cms_shell('w1') ->> 'theme_css' not like '%font-face%' and public.cms_shell('w1') ->> 'theme_css' not like '%Lora%',
   'custom fonts off: no @font-face and no custom family');
 select is(cms.is_readable_object(pg_temp.attach_key('pages/_attachments/Lora.woff2')), false, 'and the font file is not readable for it');
 reset role;
@@ -307,7 +307,7 @@ select pg_temp.settings(pg_temp.config());
 create temp table xml_out (name text primary key, body text) on commit drop;
 grant all on xml_out to anon, authenticated;
 set local role anon;
-insert into xml_out values ('sitemap', pg_temp.text(public.cms_sitemap('web')));
+insert into xml_out values ('sitemap', pg_temp.text(public.cms_sitemap('w1')));
 select is(current_setting('response.headers')::jsonb,
   '[{"Content-Type": "application/xml; charset=utf-8"}, {"Cache-Control": "public, max-age=600"}]',
   'cms_sitemap answers application/xml, cached for ten minutes');
@@ -333,7 +333,7 @@ select is((select array_agg(w order by w) from unnest(array['/en/draft', '/en/me
 reset role;
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000a1');
 set local role authenticated;
-select ok(pg_temp.text(public.cms_sitemap('web', 'a-key')) not like '%/en/draft<%', 'also not when the editor asks');
+select ok(pg_temp.text(public.cms_sitemap('w1', 'a-key')) not like '%/en/draft<%', 'also not when the editor asks');
 reset role;
 select pg_temp.sign_out();
 set local role anon;
@@ -342,7 +342,7 @@ select is(pg_temp.text(public.cms_sitemap('nowhere')),
   E'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n</urlset>\n',
   'an unknown site: an empty sitemap');
 
-insert into xml_out values ('feed', pg_temp.text(public.cms_feed('web', 'en', null)));
+insert into xml_out values ('feed', pg_temp.text(public.cms_feed('w1', 'en', null)));
 select is(current_setting('response.headers')::jsonb,
   '[{"Content-Type": "application/rss+xml; charset=utf-8"}, {"Cache-Control": "public, max-age=600"}]',
   'cms_feed answers application/rss+xml');
@@ -355,70 +355,70 @@ select ok((select body from xml_out where name = 'feed') like
 select is((select array_agg(w order by w) from unnest(array['Wip', 'Club', 'Quiet', 'Later', 'About']) w
            where (select body from xml_out where name = 'feed') like '%<title>' || w || '</title>%'),
   null, 'no draft, members-only, noindex, scheduled post, and no page');
-select ok(pg_temp.text(public.cms_feed('web', 'de')) not like '%<item>%', 'a language without posts: no items');
+select ok(pg_temp.text(public.cms_feed('w1', 'de')) not like '%<item>%', 'a language without posts: no items');
 select ok(pg_temp.text(public.cms_feed('nowhere', 'en')) not like '%<item>%', 'an unknown site: no items');
 reset role;
 
 -- ---------------------------------------------------------------------------------------------
 -- change broadcasts
 -- ---------------------------------------------------------------------------------------------
-select is(pg_temp.last('cms:web'), '{"all": true}', 'registering a site tells its readers that everything changed');
-select is((select private from realtime.messages where topic = 'cms:web' order by inserted_at desc limit 1), true,
+select is(pg_temp.last('cms:w1'), '{"all": true}', 'registering a site tells its readers that everything changed');
+select is((select private from realtime.messages where topic = 'cms:w1' order by inserted_at desc limit 1), true,
   'on the public topic, as a private message: only the database sends on it');
-select is((select private from realtime.messages where topic = 'cms-edit:web' order by inserted_at desc limit 1), true,
+select is((select private from realtime.messages where topic = 'cms-edit:w1' order by inserted_at desc limit 1), true,
   'and on the editors'' private topic');
 
 delete from realtime.messages;
 select pg_temp.put('pages/About.md', '{"title": "About us", "draft": false}');
-select is(pg_temp.sent('cms:web'), '[{"paths": ["/en/about"], "bases": []}]', 'a changed public page: its address, to everyone');
-select is(pg_temp.sent('cms-edit:web'), '[{"paths": ["/en/about"], "bases": []}]', 'and to the editors');
+select is(pg_temp.sent('cms:w1'), '[{"paths": ["/en/about"], "bases": []}]', 'a changed public page: its address, to everyone');
+select is(pg_temp.sent('cms-edit:w1'), '[{"paths": ["/en/about"], "bases": []}]', 'and to the editors');
 
 delete from realtime.messages;
 select pg_temp.put('pages/Draft.md', '{"title": "Draft 2"}');
 select pg_temp.put('pages/Members.md', '{"title": "Members 2", "draft": false, "access": "members"}');
 select pg_temp.put('content/posts/Wip.md', '{"title": "Wip 2", "date": "2025-06-01"}');
-select is(pg_temp.count('cms:web'), 0::bigint, 'a draft or members-only change is never sent to everyone');
-select is(pg_temp.sent('cms-edit:web'),
+select is(pg_temp.count('cms:w1'), 0::bigint, 'a draft or members-only change is never sent to everyone');
+select is(pg_temp.sent('cms-edit:w1'),
   '[{"paths": ["/en/draft"], "bases": []}, {"paths": ["/en/members"], "bases": []}, {"paths": ["/en/posts/wip"], "bases": ["posts"]}]',
   'the editors hear of each, with the listing that changed');
 
 delete from realtime.messages;
 select pg_temp.put('content/posts/Hello.md', '{"title": "Hello again", "date": "2026-01-02", "draft": false, "description": "The first post <b>"}');
-select is(pg_temp.sent('cms:web'), '[{"paths": ["/en/posts/hello"], "bases": ["posts"]}]', 'a changed post: its address and its listing');
+select is(pg_temp.sent('cms:w1'), '[{"paths": ["/en/posts/hello"], "bases": ["posts"]}]', 'a changed post: its address and its listing');
 delete from realtime.messages;
 select pg_temp.put('pages/About.md', '{"title": "About us", "draft": true}');
-select is(pg_temp.sent('cms:web'), '[{"paths": ["/en/about"], "bases": []}]',
+select is(pg_temp.sent('cms:w1'), '[{"paths": ["/en/about"], "bases": []}]',
   'a page that is no longer published: its address, which everyone could read until now');
 delete from realtime.messages;
 update public.vault_files set deleted = true where id = 'w1::pages/Hidden.md';
-select is(pg_temp.sent('cms:web'), '[{"paths": ["/en/hidden"], "bases": []}]', 'a deleted page: its old address');
+select is(pg_temp.sent('cms:w1'), '[{"paths": ["/en/hidden"], "bases": []}]', 'a deleted page: its old address');
 delete from realtime.messages;
 update public.vault_files set mtime = 1 where id = 'w1::pages/Ueber.md';
-select is(pg_temp.count('cms-edit:web'), 0::bigint, 'a file synced again unchanged: nothing is sent');
+select is(pg_temp.count('cms-edit:w1'), 0::bigint, 'a file synced again unchanged: nothing is sent');
 
 -- the editors' topic: our policy on realtime.messages
-insert into realtime.messages (topic, extension, payload, event, private) values ('cms-edit:web', 'broadcast', '{}', 'changed', true);
+insert into realtime.messages (topic, extension, payload, event, private) values ('cms-edit:w1', 'broadcast', '{}', 'changed', true);
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000a1');
-set local realtime.topic to 'cms-edit:web';
+set local realtime.topic to 'cms-edit:w1';
 set local role authenticated;
-select is((select count(*) from realtime.messages where topic = 'cms-edit:web'), 1::bigint, 'the site''s editor receives the editors'' topic');
+select is((select count(*) from realtime.messages where topic = 'cms-edit:w1'), 1::bigint, 'the site''s editor receives the editors'' topic');
 reset role;
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
 set local role authenticated;
-select is((select count(*) from realtime.messages where topic = 'cms-edit:web'), 0::bigint, 'another signed-in user does not');
+select is((select count(*) from realtime.messages where topic = 'cms-edit:w1'), 0::bigint, 'another signed-in user does not');
 reset role;
-select ok(cms.can_receive('cms:web') and not cms.can_receive('cms:nowhere') and not cms.can_receive('cms-edit:nowhere')
-          and not cms.can_receive('other:web') and not cms.can_receive(null),
+select ok(cms.can_receive('cms:w1') and not cms.can_receive('cms:nowhere') and not cms.can_receive('cms-edit:nowhere')
+          and not cms.can_receive('other:w1') and not cms.can_receive(null),
   'the policy covers only the topics of existing sites');
 select pg_temp.sign_out();
-insert into realtime.messages (topic, extension, payload, event, private) values ('cms:web', 'broadcast', '{}', 'changed', true);
-set local realtime.topic to 'cms:web';
+insert into realtime.messages (topic, extension, payload, event, private) values ('cms:w1', 'broadcast', '{}', 'changed', true);
+set local realtime.topic to 'cms:w1';
 set local role anon;
-select ok((select count(*) from realtime.messages where topic = 'cms:web') > 0, 'anyone receives the public topic');
+select ok((select count(*) from realtime.messages where topic = 'cms:w1') > 0, 'anyone receives the public topic');
 reset role;
-set local realtime.topic to 'cms-edit:web';
+set local realtime.topic to 'cms-edit:w1';
 set local role anon;
-select is((select count(*) from realtime.messages where topic = 'cms-edit:web'), 0::bigint, 'but not the editors''');
+select is((select count(*) from realtime.messages where topic = 'cms-edit:w1'), 0::bigint, 'but not the editors''');
 reset role;
 reset realtime.topic;
 select is((select array_agg(cmd::text) from pg_policies where schemaname = 'realtime' and tablename = 'messages' and policyname like 'CMS%'),
@@ -430,19 +430,19 @@ select ok(to_regclass('pg_temp.cms_changed') is not null and not exists (select 
   'but the transaction''s table cms_changed, emptied by the broadcast');
 delete from realtime.messages;
 select cms.reprocess('w1');
-select is(pg_temp.sent('cms:web'), '[{"all": true}]', 'a rebuild notes no single change: it sends that everything changed');
+select is(pg_temp.sent('cms:w1'), '[{"all": true}]', 'a rebuild notes no single change: it sends that everything changed');
 
 -- cms_note_paths: from a note to its address, for the site's editors only
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000a1');
 set local role authenticated;
-select set_has($$select file_path, path, lang from public.cms_note_paths('web')$$,
+select set_has($$select file_path, path, lang from public.cms_note_paths('w1')$$,
   $$values ('pages/About.md', '/en/about', 'en'), ('content/posts/Hello.md', '/en/posts/hello', 'en'),
            ('pages/Ueber.md', '/de/ueber', 'de'), ('pages/Draft.md', '/en/draft', 'en')$$,
   'cms_note_paths: the editor gets the address of a page, a content entry, a German note and a draft');
-select is((select count(*) from public.cms_note_paths('web') where file_path not like 'pages/%' and file_path not like 'content/%'),
+select is((select count(*) from public.cms_note_paths('w1') where file_path not like 'pages/%' and file_path not like 'content/%'),
   0::bigint, 'cms_note_paths: only notes with an address');
 select is((select count(*) from public.cms_note_paths('nowhere')), 0::bigint, 'cms_note_paths: an unknown site has no rows');
-select is((select count(*) from public.cms_note_paths('w1')), 0::bigint, 'cms_note_paths: the vault id is not the site key: no rows');
+select is((select count(*) from public.cms_note_paths('web')), 0::bigint, 'cms_note_paths: a name other than the vault id: no rows');
 reset role;
 -- a collection with its own pages (authors, public) and one without (audience, not public)
 select pg_temp.settings(jsonb_set(pg_temp.config(), '{collections,items}', (pg_temp.config() #> '{collections,items}') ||
@@ -451,7 +451,7 @@ select pg_temp.put('collections/authors/Ada.md', '{"title": "Ada", "draft": fals
 select pg_temp.put('collections/audience/Beginner.md', '{"title": "Beginner", "draft": false}');
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000a1');
 set local role authenticated;
-select results_eq($$select file_path from public.cms_note_paths('web') where file_path like 'collections/%'$$,
+select results_eq($$select file_path from public.cms_note_paths('w1') where file_path like 'collections/%'$$,
   $$values ('collections/authors/Ada.md')$$,
   'cms_note_paths: a collection entry with its own page is listed, one without (route_base null) is not');
 reset role;
@@ -460,32 +460,19 @@ update public.vault_files set deleted = true where path in ('collections/authors
 select pg_temp.settings(pg_temp.config());
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
 set local role authenticated;
-select is((select count(*) from public.cms_note_paths('web')), 0::bigint, 'cms_note_paths: a member who is not an editor gets none');
+select is((select count(*) from public.cms_note_paths('w1')), 0::bigint, 'cms_note_paths: a member who is not an editor gets none');
 reset role;
 select pg_temp.sign_out();
 set local role anon;
-select is((select count(*) from public.cms_note_paths('web')), 0::bigint, 'cms_note_paths: anyone not signed in gets none');
+select is((select count(*) from public.cms_note_paths('w1')), 0::bigint, 'cms_note_paths: anyone not signed in gets none');
 select lives_ok($$select * from public.cms_note_paths('nowhere') union all select * from public.cms_note_paths(null)$$,
   'cms_note_paths: an unknown site is no error');
 reset role;
 
--- cms_site_key: the key a vault is registered under (w1 is the site 'web', not 'w1'), for its owner only
-select pg_temp.sign_in('00000000-0000-0000-0000-0000000000a1');
-set local role authenticated;
-select is(public.cms_site_key('w1'), 'web', 'cms_site_key: the owner gets the key the vault is registered under');
-select is(public.cms_site_key('w9'), null, 'cms_site_key: a vault that is not registered has none');
-select lives_ok($$select public.cms_site_key(null)$$, 'cms_site_key: a null is no error');
-reset role;
-select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
-set local role authenticated;
-select is(public.cms_site_key('w1'), null, 'cms_site_key: another user gets nothing for the vault');
-reset role;
-select pg_temp.sign_out();
-set local role anon;
-select is(public.cms_site_key('w1'), null, 'cms_site_key: anyone not signed in gets nothing');
-reset role;
-select matches(pg_get_functiondef('public.cms_site_key(text)'::regprocedure), 'cms\.site_key\(p_vault\)',
-  'cms_site_key: the mapping is cms.site_key''s (one mapping in SQL)');
+-- API 3.0: a site is read by its vault id, and by nothing else
+select is(public.cms_shell('w1') #>> '{sites,0,vault_id}', 'w1', 'cms_shell: the site is read by its vault id');
+select is(public.cms_resolve('w1', '/en/about') #>> '{entry,vault_id}', 'w1', 'cms_resolve: the entry names the site by its vault id');
+select is(public.cms_shell('web') -> 'sites', '[]'::jsonb, 'cms_shell: no site under another name');
 
 -- live off: nothing is sent, also not when the settings change
 delete from realtime.messages;
@@ -494,7 +481,7 @@ select pg_temp.put('pages/About.md', '{"title": "About", "draft": false}');
 select is((select count(*) from realtime.messages), 0::bigint, 'with live off nothing is sent');
 select is((select live from cms.site_info where site = 'w1' and main), false, 'and cms_shell says so');
 select pg_temp.settings(pg_temp.config());
-select is(pg_temp.last('cms:web'), '{"all": true}', 'live on again: changed settings change everything');
+select is(pg_temp.last('cms:w1'), '{"all": true}', 'live on again: changed settings change everything');
 
 -- a sync never fails for a broadcast: realtime.send failing or missing
 create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void

@@ -61,7 +61,7 @@ select is((select count(*) from cms.entries), 0::bigint, 'nothing is processed b
 select throws_ok($$select cms.register_site('nope')$$, null, null, 'registering an unknown vault fails');
 
 -- registered, but the settings are not synced yet
-select is(cms.register_site('v1', 'My Site'), 0, 'without settings no note is processed');
+select is(cms.register_site('v1'), 0, 'without settings no note is processed');
 select results_eq($$select code, scope from cms.issues$$, $$values ('no-settings', 'site')$$, 'and the owner is told to sync the settings');
 select ok((select message from cms.issues where code = 'no-settings') like '%Sync settings, themes and plugins%', 'naming SupaBase Jump''s option');
 select is((select count(*) from cms.files where site = 'v1'), 9::bigint, 'cms.files: every live file of the vault (not hidden folders, not conflict copies)');
@@ -142,18 +142,18 @@ select is((select message from cms.issues where path = 'content/posts/Typo.md' a
 
 -- who reads what
 set local role anon;
-select is(public.cms_resolve('my-site', '/en/posts/members')->>'kind', 'login-required', 'anon asking for a members-only address is told to sign in');
-select is(public.cms_resolve('my-site', '/en/posts/draft')->>'kind', 'not-found', 'but learns nothing about a draft');
+select is(public.cms_resolve('v1', '/en/posts/members')->>'kind', 'login-required', 'anon asking for a members-only address is told to sign in');
+select is(public.cms_resolve('v1', '/en/posts/draft')->>'kind', 'not-found', 'but learns nothing about a draft');
 select ok(not cms.is_member('v1') and not cms.can_edit('v1'), 'anon is no member and no editor');
 select results_eq($$select slug from public.cms_entries order by slug$$, array['about', 'hello-world'],
   'anon reads published entries only: no draft, no future date, nothing outside the CMS folders, no conflict copy');
 select results_eq($$select collection, slug, path, data from public.cms_collections$$,
   $$values ('audience', 'beginner', null::text, '{"level": 1, "since": "2020-01-01"}'::jsonb)$$,
   'cms_collections: the live entries of a collection, also without their own page');
-select is((select site from public.cms_entries limit 1), 'my-site', 'entries carry the site key');
+select is((select vault_id from public.cms_entries limit 1), 'v1', 'entries name the site by its vault id');
 select throws_ok($$select * from cms.sites$$, '42501', null, 'anon cannot read cms.sites (and the settings in it)');
 select throws_ok($$select * from public.cms_issues$$, '42501', null, 'anon cannot read issues');
-select throws_ok($$insert into cms.entries (site, site_key, owner, file_id, file_path, area, base, slug, title) values ('v1', 'x', gen_random_uuid(), 'x', 'x', 'page', 'pages', 'x', 'x')$$,
+select throws_ok($$insert into cms.entries (site, owner, file_id, file_path, area, base, slug, title) values ('v1', gen_random_uuid(), 'x', 'x', 'page', 'pages', 'x', 'x')$$,
   '42501', null, 'anon cannot write entries');
 select throws_ok($$select cms.reprocess('v1')$$, '42501', null, 'anon cannot call cms functions');
 reset role;
@@ -164,7 +164,7 @@ select ok((select count(*) from public.cms_entries where draft) > 0, 'the owner 
 select ok(cms.can_edit('v1') and cms.is_member('v1'), 'the owner is an editor and a member');
 select is((select published from public.cms_entries where slug = 'draft'), false, 'a draft is marked as not published, for a preview');
 select ok((select count(*) from public.cms_issues) > 0, 'the owner reads the issues');
-select is((select array_agg(distinct site) from public.cms_issues), array['my-site'], 'issues name the site by its key, as the other views do');
+select is((select array_agg(distinct vault_id) from public.cms_issues), array['v1'], 'issues name the site by its vault id, as the other views do');
 reset role;
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000b2');
 set local role authenticated;
@@ -172,7 +172,7 @@ select results_eq($$select slug from public.cms_entries order by slug$$, array['
   'another signed-in user is a member: published entries, members only ones too, no drafts');
 select is((select count(*) from public.cms_issues), 0::bigint, 'another user reads no issues');
 select ok(cms.is_member('v1') and not cms.can_edit('v1'), 'another user is a member, no editor');
-select is(public.cms_resolve('my-site', '/en/posts/members/')->>'kind', 'entry', 'a member gets the members-only entry (trailing slash ignored)');
+select is(public.cms_resolve('v1', '/en/posts/members/')->>'kind', 'entry', 'a member gets the members-only entry (trailing slash ignored)');
 reset role;
 select pg_temp.sign_in_anonymously('00000000-0000-0000-0000-0000000000c3');
 set local role authenticated;

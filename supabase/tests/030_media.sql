@@ -66,7 +66,7 @@ select pg_temp.put('content/posts/Plain.md', E'![[cat.png]]', '{"title": "Plain"
 select pg_temp.put('collections/media/Cat.md', '', '{"file": "[[cat.png]]", "alt": "A cat sitting", "caption": "Our cat", "credit": "Me", "width": 640, "height": 480}');
 select pg_temp.put('collections/media/Unused.md', '', '{"file": "[[unused.png]]", "alt": "Nothing"}');
 select pg_temp.put('pages/Emoji.md', 'x', '{"title": "Emoji", "draft": false, "icon": "🚀"}');
-select cms.register_site('v1', 'site');
+select cms.register_site('v1');
 
 select results_eq($$select path, mime, kind, bytes from cms.files where not is_note order by path$$,
   $$values ('media/cat.png', 'image/png', 'image', 1234::bigint), ('media/doc.pdf', 'application/pdf', 'document', 1234::bigint),
@@ -172,7 +172,7 @@ select set_eq($$select message from cms.issues where code = 'missing-alt'$$,
   array['embed draft.png has no alternative text.'], 'images without alternative text are reported; a media note''s alt counts');
 -- cms_resolve gives an entry the media it uses (cover, icon, embeds, links); a version for caches
 set local role anon;
-select is((select array_agg(m ->> 'name' order by m ->> 'name') from public.cms_resolve('site', '/posts/pub') x, jsonb_array_elements(x -> 'media') m),
+select is((select array_agg(m ->> 'name' order by m ->> 'name') from public.cms_resolve('v1', '/posts/pub') x, jsonb_array_elements(x -> 'media') m),
   array['cat.png', 'doc.pdf', 'icon.svg'], 'cms_resolve: an entry with the cms_media rows of the files it uses');
 select ok((select version from public.cms_media where name = 'cat.png') is not null, 'cms_media: every file has a version');
 reset role;

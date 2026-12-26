@@ -67,7 +67,7 @@ function jump() {
 		auth: { getSession: async () => ({ data: { session: state.token === null ? null : { access_token: state.token, expires_at: 2_000_000_000 } }, error: null }) },
 		rpc: async (fn: string, args: Record<string, unknown>) => {
 			if (fn === 'cms_site_key') return state.siteKey;
-			state.sites.push(args['p_site']);
+			state.sites.push(args['p_vault_id']);
 			if (fn === 'cms_shell') {
 				state.shellCalls++;
 				if (state.shellGate !== null) await state.shellGate;

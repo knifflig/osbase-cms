@@ -56,8 +56,25 @@ for v in "${versions[@]}"; do
             1700000000000, 1690000000000, 40, '00000000-0000-0000-0000-0000000000a1'),
            ('up::S', 'up', '.obsidian/plugins/osbase-cms/data.json', '{}', null, 0, 0, 2, '00000000-0000-0000-0000-0000000000a1');
     select cms.register_site('up');
-    insert into cms.route_history (site, route, file_path) values ('up', '/en/old-a', 'pages/A.md') on conflict do nothing;" > /dev/null
+    insert into cms.route_history (site, route, file_path) values ('up', '/en/old-a', 'pages/A.md') on conflict do nothing;
+    insert into cms.logs (site, device, session, seq, ts, level, category, message, file_path)
+    values ('up', 'd', 's', 1, now(), 'info', 'osbase-cms.test', 'kept', 'logs/x.jsonl');" > /dev/null
+  # the history and the shares (schema 5 and later): one share of the note, its revisions as the version made them
+  kept=$(sql -At -c "select to_regclass('cms.shares') is not null")
+  if [ "$kept" = t ]; then
+    sql -c "insert into cms.shares (site, note_id, email) select 'up', note_id, 'kept@example.test' from cms.notes where site = 'up';" > /dev/null
+    before=$(sql -At -c "select (select count(*) from cms.notes where site = 'up') || '/' || (select count(*) from cms.revisions where site = 'up')")
+  fi
   sql -f "/work/versions/cms.v$latest.sql" > /dev/null
+  check "v$v -> v$latest: the logs are kept" "$(sql -At -c "select count(*) from cms.logs where site = 'up' and message = 'kept'")" 1
+  if [ "$kept" = t ]; then
+    check "v$v -> v$latest: the notes and their revisions are kept" "$(sql -At -c "select (select count(*) from cms.notes where site = 'up') || '/' || (select count(*) from cms.revisions where site = 'up')")" "$before"
+    check "v$v -> v$latest: the shares are kept" "$(sql -At -c "select count(*) from cms.shares where site = 'up' and email = 'kept@example.test'")" 1
+  fi
+  if [ "$latest" -ge 6 ]; then
+    check "v$v -> v$latest: the site key is gone" "$(sql -At -c "select count(*) from information_schema.columns where table_schema = 'cms' and table_name = 'sites' and column_name = 'key'")" 0
+    check "v$v -> v$latest: the site is read by its vault id" "$(sql -At -c "select public.cms_resolve('up', '/en/a') #>> '{entry,vault_id}'")" up
+  fi
   check "v$v -> v$latest: schema version" "$(sql -At -c "select value from cms.meta where key = 'schema_version'")" "$latest"
   check "v$v -> v$latest: the site is kept" "$(sql -At -c "select count(*) from cms.sites where vault_id = 'up'")" 1
   check "v$v -> v$latest: the note is a page again" "$(sql -At -c "select count(*) from cms.entries where site = 'up' and file_path = 'pages/A.md'")" 1
