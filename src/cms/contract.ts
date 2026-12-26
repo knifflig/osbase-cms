@@ -85,7 +85,8 @@ export type Shell = z.infer<typeof shell>;
 
 /**
  * Change broadcasts (Realtime Broadcast from the database, event `changed`).
- * Both topics are private channels (only the database sends): join each with
+ * The topics carry the vault id in API 2 and 3 alike (in 2.x the same value for every site
+ * registered by its vault id alone). Both topics are private channels (only the database sends): join each with
  * `supabase.channel(topic, { config: { private: true } })`; a public join hears nothing.
  * - `cms:<vault id>` (anyone, the anon key is enough): paths anyone may read, or all: true after a rebuild
  * - `cms-edit:<vault id>` (the site's editors, signed in): every changed path, drafts included

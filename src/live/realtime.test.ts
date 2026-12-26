@@ -1,6 +1,8 @@
 import type { Supabase } from '@/auth/supabase';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Config } from '@/boot/config';
 import { initCms } from '@/cms/client';
+import { API_2, API_3 } from '@/cms/naming';
 import { createPages } from '@/cms/pages';
 import { config, crumbShell, ok } from '@/test/cms';
 import { onListingChange } from './bus';
@@ -40,11 +42,11 @@ function fakeSupabase() {
 	return { client: client as unknown as Supabase, channels, signIn: (s: unknown) => authListener?.('SIGNED_IN', s), removeChannel: client.removeChannel };
 }
 
-function setup() {
+function setup(cmsConfig: Config = config) {
 	vi.useFakeTimers();
 	window.history.replaceState(null, '', '/en/journal');
-	const pages = createPages(config, { request: async () => ok({ kind: 'not-found' }) });
-	const cms = initCms(config, crumbShell(), pages);
+	const pages = createPages(cmsConfig, { request: async () => ok({ kind: 'not-found' }) });
+	const cms = initCms(cmsConfig, crumbShell(), pages);
 	const invalidate = vi.spyOn(pages, 'invalidate');
 	const reloadShell = vi.spyOn(cms, 'reloadShell').mockResolvedValue(crumbShell());
 	const fake = fakeSupabase();
@@ -90,6 +92,16 @@ describe('live updates', () => {
 		expect(fake.channels[1]?.opts).toEqual({ config: { private: true } });
 		stop();
 		expect(fake.removeChannel).toHaveBeenCalledTimes(2);
+	});
+	it('join cms:<vault id> and cms-edit:<vault id> against API 2.5 and 3.0 alike', async () => {
+		for (const naming of [API_2, API_3]) {
+			const { fake, stop } = setup({ ...config, vaultId: '758ee6a051e2', naming });
+			await vi.waitFor(() => expect(fake.channels).toHaveLength(1));
+			fake.signIn({ user: {} });
+			expect(fake.channels.map((c) => c.topic)).toEqual(['cms:758ee6a051e2', 'cms-edit:758ee6a051e2']);
+			stop();
+			vi.useRealTimers();
+		}
 	});
 	it('reload the page on screen and the shell as soon as a dropped channel joins again', async () => {
 		const { invalidate, reloadShell, fake, stop } = setup();
