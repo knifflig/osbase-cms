@@ -5,9 +5,13 @@
  * by the app core; this file holds only what 2.2 adds. Change it only together with the SQL.
  */
 import * as z from 'zod/mini';
+import { vaultQuery, type Vault } from './naming';
 
-/** The API major this app is written for; boot stops with a message on any other. */
-export const CMS_API_MAJOR = 2;
+/**
+ * The API majors this app reads; boot stops with a message on any other. 2 names the vault id `site`, 3
+ * `vault_id` (src/cms/naming.ts); the shapes below are the same in both.
+ */
+export const CMS_API_MAJORS = [2, 3] as const;
 /** The lowest API version with everything below. */
 export const CMS_API_MIN = '2.2';
 
@@ -55,7 +59,7 @@ export const shellMenuItem = z.looseObject({
 });
 
 /**
- * `cms_shell(p_site)`: everything the app needs to boot, in one request (rpc, POST).
+ * `cms_shell(p_site)` (API 3: `cms_shell(p_vault_id)`): everything the app needs to boot, in one request (rpc, POST).
  * - sites: every language of the site, main language first (cms_site rows)
  * - menus: every visible menu item of every language (cms_menus rows)
  * - theme_css: the theme built from the plugin's theme settings (preset tokens + custom CSS, with
@@ -83,13 +87,13 @@ export type Shell = z.infer<typeof shell>;
  * Change broadcasts (Realtime Broadcast from the database, event `changed`).
  * Both topics are private channels (only the database sends): join each with
  * `supabase.channel(topic, { config: { private: true } })`; a public join hears nothing.
- * - `cms:<site>` (anyone, the anon key is enough): paths anyone may read, or all: true after a rebuild
- * - `cms-edit:<site>` (the site's editors, signed in): every changed path, drafts included
+ * - `cms:<vault id>` (anyone, the anon key is enough): paths anyone may read, or all: true after a rebuild
+ * - `cms-edit:<vault id>` (the site's editors, signed in): every changed path, drafts included
  * `bases`: the content bases and collections whose listings changed (listing pages reload).
  */
 export const CHANGE_EVENT = 'changed';
-export const publicTopic = (site: string): string => `cms:${site}`;
-export const editorTopic = (site: string): string => `cms-edit:${site}`;
+export const publicTopic = (vaultId: string): string => `cms:${vaultId}`;
+export const editorTopic = (vaultId: string): string => `cms-edit:${vaultId}`;
 export const changePayload = z.union([
 	z.object({ all: z.literal(true) }),
 	z.object({ paths: z.array(z.string()), bases: z.optional(z.array(z.string())) }),
@@ -99,14 +103,14 @@ export type ChangePayload = z.infer<typeof changePayload>;
 /**
  * XML endpoints (PostgREST, GET, any Accept header; the key goes in the query string, so both
  * functions take an `apikey` parameter they ignore).
- * - cms_sitemap(site, apikey): sitemap of every public, indexable address with lastmod and hreflang
- * - cms_feed(site, lang, apikey): RSS 2.0 of the content entries of one language, newest first
+ * - cms_sitemap(site, apikey) (API 3: vault_id): sitemap of every public, indexable address with lastmod and hreflang
+ * - cms_feed(site, lang, apikey) (API 3: vault_id): RSS 2.0 of the content entries of one language, newest first
  */
-export function sitemapUrl(supabaseUrl: string, key: string, site: string): string {
-	return `${supabaseUrl}/rest/v1/rpc/cms_sitemap?site=${encodeURIComponent(site)}&apikey=${encodeURIComponent(key)}`;
+export function sitemapUrl(supabaseUrl: string, key: string, vault: Vault): string {
+	return `${supabaseUrl}/rest/v1/rpc/cms_sitemap?${vaultQuery(vault)}&apikey=${encodeURIComponent(key)}`;
 }
-export function feedUrl(supabaseUrl: string, key: string, site: string, lang: string): string {
-	return `${supabaseUrl}/rest/v1/rpc/cms_feed?site=${encodeURIComponent(site)}&lang=${encodeURIComponent(lang)}&apikey=${encodeURIComponent(key)}`;
+export function feedUrl(supabaseUrl: string, key: string, vault: Vault, lang: string): string {
+	return `${supabaseUrl}/rest/v1/rpc/cms_feed?${vaultQuery(vault)}&lang=${encodeURIComponent(lang)}&apikey=${encodeURIComponent(key)}`;
 }
 
 /**
@@ -118,7 +122,8 @@ export function feedUrl(supabaseUrl: string, key: string, site: string, lang: st
 export const appConfig = z.object({
 	supabaseUrl: z.string(),
 	key: z.string(),
-	site: z.string(),
+	/** The vault id from SupaBase Jump's settings: it names the site in the CMS. */
+	vaultId: z.string(),
 	preview: z.optional(z.boolean()),
 	/** How the router reads addresses: the History API (default) or the fragment (#/en/post). */
 	router: z.optional(z.enum(['history', 'hash'])),

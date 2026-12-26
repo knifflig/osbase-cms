@@ -2,7 +2,7 @@
 
 The website app of [osBase CMS](https://github.com/knifflig/osbase-cms), the Obsidian plugin that turns a vault synced by SupaBase Jump into a CMS. It lives on the branch `webapp` of the plugin's repository, apart from the plugin's source, and has its own version line (`package.json`, `CHANGELOG.md`). Until version 1.0.0 it was the folder `pkg/website` of the plugin's branch `main` (osBase CMS 1.1.0).
 
-A static website that holds no content of its own. It loads everything from your Supabase project in the browser: pages, posts, menus, languages and the theme, through the CMS read API (version 2.2; it uses what 2.4 and 2.5 add where the CMS sends it). A change in your vault shows up as soon as SupaBase Jump has synced, with no rebuild. You rebuild only for a new version of the app.
+A static website that holds no content of its own. It loads everything from your Supabase project in the browser: pages, posts, menus, languages and the theme, through the CMS read API (version 2.2 or 3.x; it uses what 2.4 and 2.5 add where the CMS sends it). It names your site by its vault id, the one in SupaBase Jump's settings. A change in your vault shows up as soon as SupaBase Jump has synced, with no rebuild. You rebuild only for a new version of the app.
 
 The same build runs on any static host, under any base path, and inside Obsidian through **Open website**. It is built with Vite, React 19, Tailwind 4 and ReUI components.
 
@@ -50,7 +50,7 @@ The end-to-end tests (Playwright) read a real CMS site, such as your session's. 
 |---|---|
 | `E2E_SUPABASE_URL` | the Supabase URL (else `DOCS_SUPABASE_URL`) |
 | `E2E_SUPABASE_KEY` | its publishable key (else `DOCS_SUPABASE_PUBLISHABLE_KEY`) |
-| `E2E_CMS_SITE` | the CMS site to read, default `crumb` |
+| `E2E_CMS_VAULT_ID` | the vault id of the site to read, default `crumb` |
 | `E2E_PORT` | the preview's port, default 4191; the sub path uses the next one. A server already on them is never reused |
 | `E2E_MEMBER_EMAIL`, `E2E_MEMBER_PASSWORD` | a member's account, for the members-only test; skipped without them |
 | `E2E_LIVE` | `1` runs the live update test, which waits for a broadcast you send from the database |
@@ -59,7 +59,7 @@ The end-to-end tests (Playwright) read a real CMS site, such as your session's. 
 Without a URL and a key, the tests use `public/config.json`.
 
 ```bash
-E2E_SUPABASE_URL=… E2E_SUPABASE_KEY=… E2E_CMS_SITE=… npm run test:e2e
+E2E_SUPABASE_URL=… E2E_SUPABASE_KEY=… E2E_CMS_VAULT_ID=… npm run test:e2e
 ```
 
 The scripts never print the key.
@@ -72,12 +72,13 @@ Upload the contents of `dist/` and add a `config.json` next to `index.html`:
 {
 	"supabaseUrl": "https://your-project.supabase.co",
 	"key": "sb_publishable_your-publishable-key",
-	"site": "your-site"
+	"vaultId": "your-vault-id"
 }
 ```
 
 - `key` is the publishable key. It is public by design: every visitor's browser gets it. Never put a secret key here.
-- `site` is the site key from `cms.register_site`.
+- `vaultId` is the vault id (SupaBase Jump's settings). The CMS names each site by it.
+- Before anything else the app asks `cms_api_version()` which names the CMS's API gives the vault id: API 2 calls it `site` (`p_site`, the views' column `site`), API 3 `vault_id` (`p_vault_id`, `vault_id`). The value is the same (`src/cms/naming.ts`).
 - `"pluginVersion"` (optional) is the version of the osBase CMS plugin that serves or publishes the site; the footer shows it in place of the app's own.
 - `"router": "hash"` (optional) puts the address in the fragment (`/#/en/about`), for hosts that can't send `index.html` for every path. The default is `"history"`, with normal addresses.
 
@@ -90,12 +91,14 @@ Upload the contents of `dist/` and add a `config.json` next to `index.html`:
 **Sitemap.** A published site has its own `sitemap.xml` and `robots.txt`. For a plain upload, `dist/robots.txt` is a template: replace `%SITEMAP_URL%` with your site's sitemap and remove the `#`:
 
 ```
-Sitemap: https://your-project.supabase.co/rest/v1/rpc/cms_sitemap?site=your-site&apikey=sb_publishable_your-publishable-key
+Sitemap: https://your-project.supabase.co/rest/v1/rpc/cms_sitemap?site=your-vault-id&apikey=sb_publishable_your-publishable-key
 ```
+
+Against API 3 the parameter is `vault_id=your-vault-id`.
 
 **Preview in Obsidian.** The plugin opens this same build in its own tab and passes the configuration in the fragment instead of `config.json`: `#/<cms path>&cms=<base64url JSON>` (or `#cms=…` alone). The app reads it only on `127.0.0.1` and `localhost` and in `blob:` and `about:` documents (such as `about:srcdoc`), which carry the origin of the page that made them, so no link from outside can open your site's origin with them; it takes `cms=` out of the address at once and keeps the route. Anywhere else the app removes and ignores it, so a link can't point a deployed site at another server.
 
-The preview's configuration may carry `accessToken`, a short-lived access token of the editor's SupaBase Jump sign-in, so the preview reads as that editor (members-only pages, drafts, the editors' live updates). The app sends it with every request, signs media and joins Realtime with it, hides **Sign in** and **Account**, and never stores or refreshes it. If it expires anyway, the app reads anonymously until a new one arrives. Before it expires, the plugin sets a new fragment (with `location.replace`, so it adds no history entry), `#<current route>&cms=<base64url JSON>` with the same `supabaseUrl` and `site` and the new `accessToken`; the app swaps the token without a reload. A fragment for another server or site is ignored. The plugin never sends the refresh token: two clients refreshing one token would trip Supabase's reuse detection and sign Jump out.
+The preview's configuration may carry `accessToken`, a short-lived access token of the editor's SupaBase Jump sign-in, so the preview reads as that editor (members-only pages, drafts, the editors' live updates). The app sends it with every request, signs media and joins Realtime with it, hides **Sign in** and **Account**, and never stores or refreshes it. If it expires anyway, the app reads anonymously until a new one arrives. Before it expires, the plugin sets a new fragment (with `location.replace`, so it adds no history entry), `#<current route>&cms=<base64url JSON>` with the same `supabaseUrl` and `vaultId` and the new `accessToken`; the app swaps the token without a reload. A fragment for another server or vault id is ignored. The plugin never sends the refresh token: two clients refreshing one token would trip Supabase's reuse detection and sign Jump out.
 
 In preview mode (`"preview": true`) inside a frame, the app tells the parent frame the CMS address on screen and the page's title, once after start, after every navigation and whenever the title changes: `window.parent.postMessage({ type: 'osbase-cms:route', path: '/en/about', title: 'About – Crumb & Co' }, '*')`. The parent may be on another origin and cannot read the frame's address itself; the message carries nothing else. Outside preview mode or outside a frame the app sends nothing.
 
@@ -103,15 +106,15 @@ The app also runs in a sandboxed frame without `allow-same-origin` (an opaque or
 
 ### Publish a site to a static host
 
-`node export/publish.js <out> [--images copy|alt]` writes a whole site into the folder `<out>`, for a host that serves `x.html` for the address `/x` and `404.html` for any other, such as GitHub Pages from a branch. It runs in the unpacked release zip with plain Node 22 or later and no `node_modules`: `vite.export.config.ts` builds `src/export/publish.ts` into `dist/export/publish.js` with every library bundled, happy-dom too. It loads its renderer `export/render.js` beside it and the app's files (`index.html`, the assets) from the folder above it. In a checkout, `npm run publish:site -- <out>` (`scripts/publish.mjs`, after `npm run build`) runs the same file on `dist/`. It reads the CMS anonymously, with the publishable key, and needs API 2.5. The plugin's workflow **Website** (`.github/workflows/pages.yml` on `main`) runs it, with a release of this app, for the project's own docs and commits the folder to the branch `gh-pages`.
+`node export/publish.js <out> [--images copy|alt]` writes a whole site into the folder `<out>`, for a host that serves `x.html` for the address `/x` and `404.html` for any other, such as GitHub Pages from a branch. It runs in the unpacked release zip with plain Node 22 or later and no `node_modules`: `vite.export.config.ts` builds `src/export/publish.ts` into `dist/export/publish.js` with every library bundled, happy-dom too. It loads its renderer `export/render.js` beside it and the app's files (`index.html`, the assets) from the folder above it. In a checkout, `npm run publish:site -- <out>` (`scripts/publish.mjs`, after `npm run build`) runs the same file on `dist/`. It reads the CMS anonymously, with the publishable key, and needs API 2.5 or 3.x. The plugin's workflow **Website** (`.github/workflows/pages.yml` on `main`) runs it, with a release of this app, for the project's own docs and commits the folder to the branch `gh-pages`.
 
-The CMS comes from the variables below. When none of them is set, it comes from a `config.json` beside `index.html` (`supabaseUrl`, `key`, `site`, as in Deploy). The variables win over the file.
+The CMS comes from the variables below. When none of them is set, it comes from a `config.json` beside `index.html` (`supabaseUrl`, `key`, `vaultId`, as in Deploy). The variables win over the file.
 
 | Variable | Meaning |
 |---|---|
 | `PUBLISH_SUPABASE_URL` | the Supabase URL |
 | `PUBLISH_SUPABASE_KEY` | its publishable key |
-| `PUBLISH_CMS_SITE` | the CMS site |
+| `PUBLISH_CMS_VAULT_ID` | the vault id (SupaBase Jump's settings) |
 
 The folder holds:
 
@@ -131,7 +134,7 @@ gh release download "webapp-$v" -R knifflig/osbase-cms -p "website-$v.zip" -p "w
 sha256sum -c "website-$v.zip.sha256"
 mkdir site && unzip -q "website-$v.zip" -d site
 # the CMS: a config.json beside index.html (publishable key only), or the PUBLISH_* variables
-printf '{"supabaseUrl":"%s","key":"%s","site":"%s"}' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" "$CMS_SITE" > site/config.json
+printf '{"supabaseUrl":"%s","key":"%s","vaultId":"%s"}' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" "$CMS_VAULT_ID" > site/config.json
 (cd site && node export/publish.js ../out --images alt)
 ```
 

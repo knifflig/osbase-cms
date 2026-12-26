@@ -5,7 +5,7 @@
 //   node export/publish.js <out> [--site-url URL] [--images copy|alt]
 // It loads the renderer ./render.js beside it (src/export/render.tsx) and the app's build (index.html,
 // assets) from the folder above it: the zip's root, or dist/ in a checkout (scripts/publish.mjs runs it
-// there). Reads the CMS anonymously (the publishable key), needs API 2.5 or later.
+// there). Reads the CMS anonymously (the publishable key), needs API 2.5 or later (3.x too).
 // - every public page of cms_paths as an HTML snapshot, and with `--images copy` (the default) a copy of
 //   each image the snapshots show (media/<hash>.<ext>); an SVG is never copied (a file of the site's
 //   origin would run its scripts there): the snapshots carry it as a data: URL, and the app signs it as on
@@ -14,7 +14,9 @@
 // - the app's build (assets), config.json, 404.html (noindex), robots.txt, .nojekyll, sitemap.xml
 //   (cms_sitemap) and feed-<lang>.xml (cms_feed), on the site's own address from the CMS
 // The CMS: the variables PUBLISH_SUPABASE_URL, PUBLISH_SUPABASE_KEY (the publishable key) and
-// PUBLISH_CMS_SITE; when none of them is set, config.json in the app's folder (supabaseUrl, key, site).
+// PUBLISH_CMS_VAULT_ID (the vault id from SupaBase Jump's settings); when none of them is set, config.json
+// in the app's folder (supabaseUrl, key, vaultId). API 2 and 3 name the vault id differently: the names
+// come from cms_api_version(), asked first (src/cms/naming.ts).
 // --site-url URL: another address than the CMS's (tests only: a local server under a sub path).
 // The key is never printed. Exits non-zero on any CMS error, after naming every page that failed.
 // Own code (moved from scripts/publish.mjs): no upstream tool renders the CMS's views or knows its
@@ -24,17 +26,18 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
 import { http } from '@/lib/http';
+import { namingOf, vaultArg, vaultFilter, vaultQuery } from '@/cms/naming';
 import type * as RendererModule from './render';
 
 export type Images = 'copy' | 'alt';
-export type CmsConfig = { supabaseUrl: string; key: string; site: string };
+export type CmsConfig = { supabaseUrl: string; key: string; vaultId: string };
 type Renderer = typeof RendererModule;
 type Row = { key: string; version?: string | null; download?: string | null };
 
 const MIN_API: [number, number] = [2, 5];
 /** What the app's folder holds that a published site gets otherwise, or not at all. */
 const SKIP = new Set(['index.html', '404.html', 'export', 'status', '.vite', '_redirects', 'robots.txt', 'config.json', 'config.example.json']);
-const VARIABLES = ['PUBLISH_SUPABASE_URL', 'PUBLISH_SUPABASE_KEY', 'PUBLISH_CMS_SITE'] as const;
+const VARIABLES = ['PUBLISH_SUPABASE_URL', 'PUBLISH_SUPABASE_KEY', 'PUBLISH_CMS_VAULT_ID'] as const;
 
 /** Writes a file below `out`, making its folders. */
 function write(out: string, file: string, content: string | Uint8Array): void {
@@ -52,17 +55,17 @@ export function apiAtLeast(version: unknown, min: [number, number] = MIN_API): b
 
 /**
  * The CMS to publish: the PUBLISH_* variables when any is set (they win), else `file` (config.json's
- * supabaseUrl, key and site). Names what is missing, never a value.
+ * supabaseUrl, key and vaultId). Names what is missing, never a value.
  */
 export function cmsConfig(env: Record<string, string | undefined>, file?: Partial<Record<keyof CmsConfig, unknown>> | null): CmsConfig {
 	const fromEnv = VARIABLES.some((name) => env[name]);
 	if (fromEnv || !file) {
 		const missing = VARIABLES.filter((name) => !env[name]);
-		if (missing.length) throw new Error(`Set ${missing.join(', ')}${fromEnv ? '' : ', or put a config.json with supabaseUrl, key and site beside index.html'}`);
-		return { supabaseUrl: String(env.PUBLISH_SUPABASE_URL).replace(/\/+$/, ''), key: String(env.PUBLISH_SUPABASE_KEY), site: String(env.PUBLISH_CMS_SITE) };
+		if (missing.length) throw new Error(`Set ${missing.join(', ')}${fromEnv ? '' : ', or put a config.json with supabaseUrl, key and vaultId beside index.html'}`);
+		return { supabaseUrl: String(env.PUBLISH_SUPABASE_URL).replace(/\/+$/, ''), key: String(env.PUBLISH_SUPABASE_KEY), vaultId: String(env.PUBLISH_CMS_VAULT_ID) };
 	}
 	const text = (value: unknown) => (typeof value === 'string' ? value : '');
-	const config = { supabaseUrl: text(file.supabaseUrl).replace(/\/+$/, ''), key: text(file.key), site: text(file.site) };
+	const config = { supabaseUrl: text(file.supabaseUrl).replace(/\/+$/, ''), key: text(file.key), vaultId: text(file.vaultId) };
 	const missing = (Object.keys(config) as (keyof CmsConfig)[]).filter((name) => !config[name]);
 	if (missing.length) throw new Error(`config.json has no ${missing.join(', ')}`);
 	return config;
@@ -111,15 +114,17 @@ export async function publish({ out, dist, env, file, siteUrl: override, images 
 		throw error instanceof Error ? error : new Error(String(error));
 	});
 	if (!apiAtLeast(version)) throw tooOld(`speaks API ${String(version)}`);
+	// the names API 2 or 3 gives the vault id, for every request below and the renderer's
+	const vault = { ...config, naming: namingOf(version) };
 	type Site = { lang: string; main?: boolean; url?: string | null };
-	const shell = await rpc<{ sites?: Site[] }>('cms_shell', { p_site: config.site });
+	const shell = await rpc<{ sites?: Site[] }>('cms_shell', vaultArg(vault));
 	const main = (shell.sites ?? []).find((s) => s.main) ?? shell.sites?.[0];
-	if (!main) throw new Error(`The CMS has no site "${config.site}"`);
+	if (!main) throw new Error(`The CMS has no site for the vault id "${config.vaultId}"`);
 	const cmsUrl = r.siteUrlOf(main.url);
 	const siteUrl = override ? r.siteUrlOf(override) : cmsUrl;
 	const base = r.basePath(siteUrl);
 	const origin = new URL(siteUrl).origin;
-	const rows = (await ask('cms_paths', `/rest/v1/cms_paths?site=eq.${encodeURIComponent(config.site)}&select=path,kind,access&order=path`).then((x) => x.json())) as { path: string; access?: string | null }[];
+	const rows = (await ask('cms_paths', `/rest/v1/cms_paths?${vaultFilter(vault)}&select=path,kind,access&order=path`).then((x) => x.json())) as { path: string; access?: string | null }[];
 	const paths = [...new Set(['/', ...rows.filter((p) => (p.access ?? 'public') === 'public').map((p) => p.path)])];
 
 	rmSync(out, { recursive: true, force: true });
@@ -133,7 +138,7 @@ export async function publish({ out, dist, env, file, siteUrl: override, images 
 	write(out, 'robots.txt', r.robotsTxt(siteUrl));
 	for (const [name, content] of Object.entries(r.STATIC_FILES)) write(out, name, content);
 
-	const renderer = await r.createRenderer(makeWindow(`${origin}${base}`) as Parameters<Renderer['createRenderer']>[0], config, template, origin, base, { images });
+	const renderer = await r.createRenderer(makeWindow(`${origin}${base}`) as Parameters<Renderer['createRenderer']>[0], vault, template, origin, base, { images });
 	const claim = r.fileClaims();
 	const media = new Map<string, Row>();
 	const svgs = new Map<string, Row>();
@@ -218,9 +223,9 @@ export async function publish({ out, dist, env, file, siteUrl: override, images 
 
 	// sitemap and feeds, as the CMS writes them; with --site-url on that address instead
 	const onSite = (text: string) => (siteUrl === cmsUrl ? text : text.split(cmsUrl).join(siteUrl));
-	write(out, 'sitemap.xml', onSite(await ask('cms_sitemap', `/rest/v1/rpc/cms_sitemap?site=${encodeURIComponent(config.site)}`).then((x) => x.text())));
+	write(out, 'sitemap.xml', onSite(await ask('cms_sitemap', `/rest/v1/rpc/cms_sitemap?${vaultQuery(vault)}`).then((x) => x.text())));
 	for (const lang of new Set((shell.sites ?? []).map((s) => s.lang))) {
-		write(out, r.feedFile(lang), onSite(await ask(`cms_feed ${lang}`, `/rest/v1/rpc/cms_feed?site=${encodeURIComponent(config.site)}&lang=${encodeURIComponent(lang)}`).then((x) => x.text())));
+		write(out, r.feedFile(lang), onSite(await ask(`cms_feed ${lang}`, `/rest/v1/rpc/cms_feed?${vaultQuery(vault)}&lang=${encodeURIComponent(lang)}`).then((x) => x.text())));
 	}
 
 	const imageCount = media.size + svgs.size;

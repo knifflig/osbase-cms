@@ -5,6 +5,7 @@
 // an address the share does not cover (another note, an expired token) is read with cms_resolve as usual.
 // A shared answer is marked `shared: true`: the head manager sets noindex, the preview banner shows.
 // Own code: the share is a CMS function (supabase/versions/cms.v5.sql, cms_shared); nothing upstream reads it.
+import { vaultArg } from '@/cms/naming';
 import type { Config } from '@/boot/config';
 import type { Answer } from '@/boot/start';
 import { rpc } from '@/cms/rest';
@@ -40,7 +41,7 @@ export function takeShareToken(win: Pick<Window, 'location' | 'history'>, hashMo
  * The page request while a share token is held: cms_shared first; its answer stands when it is the note
  * at this address, else (another note of a one-note share, not-found) cms_resolve answers.
  */
-export function sharedRequest(config: Config, token: string, resolve: (path: string) => Promise<Answer> = (path) => rpc(config, 'cms_resolve', { p_site: config.site, p_path: path })) {
+export function sharedRequest(config: Config, token: string, resolve: (path: string) => Promise<Answer> = (path) => rpc(config, 'cms_resolve', { ...vaultArg(config), p_path: path })) {
 	return async (path: string): Promise<Answer> => {
 		const answer = await rpc(config, 'cms_shared', { p_token: token, p_path: path });
 		const body = answer.body as { kind?: unknown; entry?: { path?: unknown }; media?: unknown } | null;

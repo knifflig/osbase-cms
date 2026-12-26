@@ -6,6 +6,7 @@
 // again on the next navigation that uses it (or at once after clearQueries), and the settled promise
 // stays until the new one has settled; then the components that read it (useQuery) render again, with no
 // suspending in between.
+import { vaultFilter } from '@/cms/naming';
 import { use, useSyncExternalStore } from 'react';
 import { cms } from '@/cms/client';
 import { bodyOf, select } from '@/cms/rest';
@@ -149,7 +150,7 @@ export const inList = (values: readonly string[]) => `in.(${values.map((v) => en
 
 async function read<T>(view: string, schema: Parameters<typeof parseRows<T>>[1], query: string, adapt = (rows: unknown) => rows): Promise<T[]> {
 	const { config } = cms();
-	const answer = await select(config, view, `site=eq.${encodeURIComponent(config.site)}&${query}`);
+	const answer = await select(config, view, `${vaultFilter(config)}&${query}`);
 	return parseRows(view, schema, adapt(bodyOf(view, answer)));
 }
 

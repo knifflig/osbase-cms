@@ -4,10 +4,14 @@ import type { Config } from '@/boot/config';
 import type { Answer } from '@/boot/start';
 import type { Shell } from '@/cms/contract';
 import crumb from '@/cms/fixtures/crumb.json';
+import { API_2 } from '@/cms/naming';
 
 export { crumb };
 
-export const config: Config = { supabaseUrl: 'https://cms.example', key: 'sb_publishable_test', site: 'crumb' };
+/** The config of the tests: API 2.5's names (the fixture's version), the vault id crumb. */
+export const config: Config = { supabaseUrl: 'https://cms.example', key: 'sb_publishable_test', vaultId: 'crumb', naming: API_2 };
+/** config.json as a host serves it: no names (they come from cms_api_version()). */
+export const configFile = { supabaseUrl: config.supabaseUrl, key: config.key, vaultId: config.vaultId };
 
 export function crumbShell(overrides: Partial<Shell> = {}): Shell {
 	return { sites: crumb.cms_site, menus: crumb.cms_menus, theme_css: ':root{--signal:red}', live: true, api_version: '2.2', ...overrides } as Shell;
@@ -35,7 +39,7 @@ export function cmsFetch(routes: Route[] = [], { shell = true } = {}) {
 		if (url.pathname.endsWith('/rpc/cms_api_version')) return json(crumb.api_version);
 		if (url.pathname.endsWith('/cms_site')) return json(crumb.cms_site);
 		if (url.pathname.endsWith('/cms_menus')) return json(crumb.cms_menus);
-		if (url.pathname.endsWith('/config.json')) return json(config);
+		if (url.pathname.endsWith('/config.json')) return json(configFile);
 		// the views' other reads (src/views/data.ts) and media signing: nothing in the snapshot
 		if (/\/rest\/v1\/cms_(entries|paths|relations|media)$/.test(url.pathname)) return json([]);
 		if (url.pathname.includes('/storage/v1/object/sign/')) return json([]);

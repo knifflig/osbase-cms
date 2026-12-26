@@ -1,4 +1,5 @@
 // The inline script of a published page (src/export/files.ts WAIT), run as the browser runs it.
+import { API_2 } from '@/cms/naming';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WAIT } from './files';
 
@@ -44,7 +45,7 @@ describe("a published page's inline script", () => {
 	it('shows the snapshot whatever held the app back: also when the CMS answered (a script that did not load)', async () => {
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
 		vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-		window.__cms = { config: Promise.resolve({}), path: '/en', shell: Promise.resolve({ status: 200 }) as never, resolve: Promise.resolve({ status: 200 }) as never };
+		window.__cms = { config: Promise.resolve({}), naming: Promise.resolve(API_2), path: '/en', shell: Promise.resolve({ status: 200 }) as never, resolve: Promise.resolve({ status: 200 }) as never };
 		document.body.insertAdjacentHTML('beforeend', '<div id="cms-app"></div>');
 		run();
 		await vi.advanceTimersByTimeAsync(3100);

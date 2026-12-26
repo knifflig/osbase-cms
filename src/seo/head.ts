@@ -9,6 +9,7 @@
 // - robots noindex: entry.noindex, not published (an editor's draft), a shared draft, a members-only
 //   page, not found, sign-in, redirect. Never in index.html itself.
 // - the RSS feed of the page's language (cms_feed)
+import { vaultQuery, type Vault } from '@/cms/naming';
 import type { Config } from '@/boot/config';
 import type { Shell } from '@/cms/contract';
 import type { Resolved } from '@/cms/schemas';
@@ -33,7 +34,7 @@ export type HeadInput = {
 	lang: string;
 	path: string;
 	page: Resolved | null;
-	config: Pick<Config, 'supabaseUrl' | 'key' | 'site'>;
+	config: Pick<Config, 'supabaseUrl' | 'key' | 'vaultId' | 'naming'>;
 	/** the address of a CMS path on this host (the router's href) */
 	href: (path: string) => string;
 	baseURI: string;
@@ -43,8 +44,8 @@ export type HeadInput = {
  * The contract's feedUrl (src/cms/contract.ts), written out again: importing it from here would keep it in
  * the first page's chunk (the contract module lives there). head.test.ts checks both give the same URL.
  */
-export const feedHref = (supabaseUrl: string, key: string, site: string, lang: string): string =>
-	`${supabaseUrl}/rest/v1/rpc/cms_feed?site=${encodeURIComponent(site)}&lang=${encodeURIComponent(lang)}&apikey=${encodeURIComponent(key)}`;
+export const feedHref = (supabaseUrl: string, key: string, vault: Vault, lang: string): string =>
+	`${supabaseUrl}/rest/v1/rpc/cms_feed?${vaultQuery(vault)}&lang=${encodeURIComponent(lang)}&apikey=${encodeURIComponent(key)}`;
 
 const isUrl = (value: string | null | undefined): value is string => !!value && /^https?:\/\//.test(value);
 
@@ -78,7 +79,7 @@ export function buildHead({ shell, lang, path, page, config, href, baseURI }: He
 	const toUrl = (p: string) => absoluteUrl(site?.url ?? main?.url, p, href, baseURI);
 	const title = titleOf(shell, lang, page);
 	const siteTitle = site?.title ?? '';
-	const feed = { href: feedHref(config.supabaseUrl, config.key, config.site, lang), title: siteTitle };
+	const feed = { href: feedHref(config.supabaseUrl, config.key, config, lang), title: siteTitle };
 	const base: HeadSpec = { title, description: null, canonical: null, alternates: [], robots: 'noindex', og: {}, jsonLd: null, feed };
 	if (page?.kind === 'entry') {
 		const e = page.entry;

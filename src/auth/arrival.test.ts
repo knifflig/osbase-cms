@@ -1,6 +1,7 @@
 // At boot a sign-in's answer (?code=, errors, old #access_token= links) leaves the address before the
 // router reads it: in hash mode the fragment is the route, so the answer must never resolve as an address
 // or scroll as an anchor, and the route the reader signed in from stays.
+import { API_2 } from '@/cms/naming';
 import { afterEach, describe, expect, it } from 'vitest';
 import { init } from '@/app/init';
 import type { Boot } from '@/boot/start';
@@ -9,6 +10,7 @@ import { disarm, hasAuthReturn, pendingAuthReturn, verifierKey } from './storage
 
 const boot = (router?: 'hash'): Boot => ({
 	config: Promise.resolve({ ...config, ...(router && { router }) }),
+	naming: Promise.resolve(API_2),
 	shell: Promise.resolve(ok(crumbShell())),
 	resolve: Promise.resolve(ok({ kind: 'not-found' })),
 	path: '',

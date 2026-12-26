@@ -2,7 +2,7 @@
 // node scripts/publish.mjs <out> [--site-url URL] [--images copy|alt] (after npm run build), npm run
 // publish:site: runs the built publisher, dist/export/publish.js (src/export/publish.ts), on this
 // checkout's build in dist/, as `node export/publish.js` runs it in an unpacked release zip. The CMS:
-// PUBLISH_SUPABASE_URL, PUBLISH_SUPABASE_KEY, PUBLISH_CMS_SITE, else dist/config.json. Also exports the
+// PUBLISH_SUPABASE_URL, PUBLISH_SUPABASE_KEY, PUBLISH_CMS_VAULT_ID, else dist/config.json. Also exports the
 // publisher's functions for the tests that publish a fixture (e2e/published-fixture.mjs).
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

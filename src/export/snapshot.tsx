@@ -1,5 +1,6 @@
 // The renderer itself (src/export/render.tsx loads it once the app's globals are set up: the app's
 // modules read `window` when they load).
+import { vaultArg } from '@/cms/naming';
 import { StrictMode } from 'react';
 import { prerender } from 'react-dom/static';
 import { App } from '@/app/app';
@@ -23,7 +24,7 @@ import { copyName, snapshotPage, svgToken } from './files';
 import { element } from '@/lib/dom';
 import { altImages, withoutSocialImage } from './alt';
 
-export type RenderConfig = Pick<Config, 'supabaseUrl' | 'key' | 'site'>;
+export type RenderConfig = Pick<Config, 'supabaseUrl' | 'key' | 'vaultId' | 'naming'>;
 
 export type Rendered =
 	/** `media`: the files to copy next to the pages; `svgs`: the SVG files, whose svgToken in `html` the caller replaces with a data: URL */
@@ -49,8 +50,8 @@ export async function startRenderer(win: Window & { happyDOM?: { setURL(url: str
 	const baseTag = element(win.document, 'base');
 	baseTag.setAttribute('href', base);
 	win.document.head.replaceChildren(baseTag);
-	const shell = await loadShell(config, rpc(config, 'cms_shell', { p_site: config.site }, null));
-	if (!shell.sites.length) throw new Error(`The CMS has no site "${config.site}"`);
+	const shell = await loadShell(config, rpc(config, 'cms_shell', vaultArg(config), null));
+	if (!shell.sites.length) throw new Error(`The CMS has no site for the vault id "${config.vaultId}"`);
 	const pages = createPages(config, { max: 4096, scoped: scopedPage });
 	const cms = initCms(config, shell, pages);
 	const prefetcher = { observe: () => undefined, stop: () => undefined };

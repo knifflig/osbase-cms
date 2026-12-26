@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cmsFetch, config } from '@/test/cms';
+import { cmsFetch, config, configFile, json } from '@/test/cms';
+import { API_2, API_3 } from '@/cms/naming';
 import { readConfig, start } from './launch';
 import { configFromHash, fromBase64Url, trustsFragment } from './start';
 
@@ -12,7 +13,7 @@ function fakeWindow(href: string, fetchFn?: typeof fetch) {
 
 describe('the config in the fragment', () => {
 	it('decodes base64url UTF-8 JSON', () => {
-		expect(fromBase64Url(encode({ site: 'café' }))).toBe('{"site":"café"}');
+		expect(fromBase64Url(encode({ vaultId: 'café' }))).toBe('{"vaultId":"café"}');
 	});
 	it('finds #cms= and keeps the rest of the fragment', () => {
 		expect(configFromHash(`#cms=${encode(config)}`)).toEqual({ config, hash: '' });
@@ -33,7 +34,7 @@ describe('the config in the fragment', () => {
 			history: { state: null, replaceState: (_s: unknown, _t: string, url: string) => replaced.push(url) },
 			document: { baseURI: 'https://site.example/' },
 		} as unknown as Window;
-		await expect(readConfig(win, fetch)).resolves.toEqual(config);
+		await expect(readConfig(win, fetch)).resolves.toEqual(configFile);
 		expect(calls[0]?.url).toBe('https://site.example/config.json');
 		expect(replaced).toEqual(['https://site.example/en#top']);
 	});
@@ -84,25 +85,25 @@ describe('the config in the fragment', () => {
 			history: { state: null, replaceState: () => undefined },
 			document: { baseURI: 'http://127.0.0.1:8123/' },
 		} as unknown as Window;
-		await expect(readConfig(win, fetch)).resolves.toEqual(config);
+		await expect(readConfig(win, fetch)).resolves.toEqual(configFile);
 		expect(calls[0]?.url).toBe('http://127.0.0.1:8123/config.json');
 	});
 	it('else comes from config.json next to index.html', async () => {
 		const { fetch, calls } = cmsFetch();
 		const { win } = fakeWindow('/en/journal');
-		await expect(readConfig(win, fetch)).resolves.toEqual(config);
+		await expect(readConfig(win, fetch)).resolves.toEqual(configFile);
 		expect(calls[0]?.url).toBe(new URL('config.json', document.baseURI).href);
 	});
 });
 
 describe('start', () => {
-	it('starts cms_shell and cms_resolve together, before either answers, and puts the theme in', async () => {
+	it('asks cms_api_version first, then starts cms_shell and cms_resolve together, before either answers, and puts the theme in', async () => {
 		const pending: string[] = [];
 		let release: () => void = () => undefined;
 		const gate = new Promise<void>((r) => (release = r));
-		const { fetch } = cmsFetch([
+		const { fetch, calls } = cmsFetch([
 			async (url) => {
-				if (url.pathname.includes('/rpc/')) {
+				if (url.pathname.includes('/rpc/') && !url.pathname.endsWith('/cms_api_version')) {
 					pending.push(url.pathname.split('/').pop() ?? '');
 					await gate;
 				}
@@ -111,9 +112,11 @@ describe('start', () => {
 		]);
 		const { win } = fakeWindow('/en/journal/sourdough-course/mix-the-dough/');
 		const boot = start(win, fetch);
-		await expect(boot.config).resolves.toEqual(config);
+		await expect(boot.config).resolves.toEqual(configFile);
+		await expect(boot.naming).resolves.toBe(API_2);
 		await new Promise((r) => setTimeout(r, 0));
 		expect(pending.sort()).toEqual(['cms_resolve', 'cms_shell']);
+		expect(calls.filter((c) => c.url.includes('/rpc/')).map((c) => new URL(c.url).pathname.split('/').pop())[0]).toBe('cms_api_version');
 		expect(boot.path).toBe('/en/journal/sourdough-course/mix-the-dough');
 		release();
 		const [shell, resolve] = await Promise.all([boot.shell, boot.resolve]);
@@ -122,6 +125,18 @@ describe('start', () => {
 		await new Promise((r) => setTimeout(r, 0));
 		expect(document.getElementById('cms-theme')?.textContent).toBe(':root{--signal:red}');
 		expect(document.querySelector('link[rel=preconnect]')?.getAttribute('href')).toBe('https://cms.example');
+	});
+	it('names the vault id as API 2.5 does (p_site), or as 3.0 does (p_vault_id)', async () => {
+		for (const [version, naming, arg] of [['2.5', API_2, 'p_site'], ['3.0', API_3, 'p_vault_id']] as const) {
+			const { fetch, calls } = cmsFetch([(url) => (url.pathname.endsWith('/rpc/cms_api_version') ? json(version) : undefined)]);
+			const { win } = fakeWindow('/en/journal');
+			const boot = start(win, fetch);
+			await Promise.all([boot.shell, boot.resolve]);
+			await expect(boot.naming).resolves.toBe(naming);
+			const body = (name: string) => calls.find((c) => c.url.endsWith(`/rpc/${name}`))?.body;
+			expect(body('cms_shell')).toEqual({ [arg]: 'crumb' });
+			expect(body('cms_resolve')).toEqual({ [arg]: 'crumb', p_path: '/en/journal' });
+		}
 	});
 	it('answers status 0 when the config cannot be read, without an unhandled rejection', async () => {
 		const { win } = fakeWindow('/en');

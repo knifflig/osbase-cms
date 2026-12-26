@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cmsFetch, config, crumb, crumbShell, ok } from '@/test/cms';
+import { API_3 } from './naming';
 import { CmsRequestError } from './rest';
 import { ApiVersionError, checkApiVersion, loadShell } from './shell';
 
@@ -31,9 +32,24 @@ describe('loadShell', () => {
 		await expect(loadShell(config, Promise.resolve(ok({ message: 'JWT expired' }, 401)))).rejects.toThrow(CmsRequestError);
 		await expect(loadShell(config, Promise.resolve({ status: 0, body: 'TypeError: offline' }))).rejects.toThrow('no answer');
 	});
-	it('stops on another API major', async () => {
-		await expect(loadShell(config, Promise.resolve(ok(crumbShell({ api_version: '3.0' }))))).rejects.toThrow(ApiVersionError);
+	it('reads API 2 and 3, and stops on another major', async () => {
+		await expect(loadShell(config, Promise.resolve(ok(crumbShell({ api_version: '4.0' }))))).rejects.toThrow(ApiVersionError);
+		await expect(loadShell(config, Promise.resolve(ok(crumbShell({ api_version: '3.0' }))))).resolves.toMatchObject({ api_version: '3.0' });
 		expect(() => checkApiVersion('2.9')).not.toThrow();
-		expect(() => checkApiVersion('1.4')).toThrow('The CMS speaks API 1.4; this website reads 2.x');
+		expect(() => checkApiVersion('3.0')).not.toThrow();
+		expect(() => checkApiVersion('1.4')).toThrow('The CMS speaks API 1.4; this website reads 2.x, 3.x');
+	});
+	it('names the vault id as the API of the CMS does: p_site and site for 2.x, p_vault_id and vault_id for 3.x', async () => {
+		const { fetch, calls } = cmsFetch([], { shell: false });
+		vi.stubGlobal('fetch', fetch);
+		await loadShell(config);
+		expect(calls.find((c) => c.url.endsWith('/rpc/cms_shell'))?.body).toEqual({ p_site: 'crumb' });
+		expect(new URL(calls.find((c) => c.url.includes('/cms_menus'))?.url ?? '').searchParams.get('site')).toBe('eq.crumb');
+		calls.length = 0;
+		await loadShell({ ...config, naming: API_3 });
+		expect(calls.find((c) => c.url.endsWith('/rpc/cms_shell'))?.body).toEqual({ p_vault_id: 'crumb' });
+		const menus = new URL(calls.find((c) => c.url.includes('/cms_menus'))?.url ?? '');
+		expect(menus.searchParams.get('vault_id')).toBe('eq.crumb');
+		expect(menus.searchParams.has('site')).toBe(false);
 	});
 });

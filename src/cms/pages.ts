@@ -13,6 +13,7 @@
 // Own code: TanStack Query and SWR were checked; both bring a React layer and options this needs none of,
 // several kB gzip more on a first page that has no room for them (.size-limit.js), against about a hundred
 // lines here on top of src/cms/lru.ts.
+import { vaultArg } from './naming';
 import type { Config } from '@/boot/config';
 import type { Answer } from '@/boot/start';
 import { Lru } from './lru';
@@ -41,7 +42,7 @@ export function createPages(
 		max = 64,
 		fresh = 30_000,
 		now = Date.now,
-		request = (path: string) => rpc(config, 'cms_resolve', { p_site: config.site, p_path: path }),
+		request = (path: string) => rpc(config, 'cms_resolve', { ...vaultArg(config), p_path: path }),
 		scoped = (): Promise<Resolved | null> => Promise.resolve(null),
 	}: {
 		max?: number;

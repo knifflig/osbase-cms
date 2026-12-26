@@ -13,9 +13,10 @@ const MARK = '<!--cms:boot-->';
 /**
  * The boot script's budget: bytes minified and gzipped (as served); it sits in every page's HTML. 2450
  * minified since its requests and elements go through src/lib/http.ts and src/lib/dom.ts (2404 bytes,
- * about 1300 gzipped, at the change).
+ * about 1300 gzipped, at the change); 2800 since it asks cms_api_version() first and names the vault id
+ * by API major (src/cms/naming.ts: 2714 bytes, 1422 gzipped, at the change). The gzip budget is unchanged.
  */
-export const BOOT_BUDGET = { minified: 2450, gzip: 1536 };
+export const BOOT_BUDGET = { minified: 2800, gzip: 1536 };
 
 export async function compileBoot(): Promise<string> {
 	const output = await build({

@@ -13,6 +13,11 @@ The web app has its own version line. Each release is `webapp-<version>` on GitH
 
 - The publisher in the release zip: `node export/publish.js <out>` publishes a site from the unpacked `website-<version>.zip` with plain Node 22 and no `node_modules`. It reads the CMS from a `config.json` beside `index.html`, or from the `PUBLISH_*` variables. `scripts/publish.mjs` now runs this built file.
 - `--images alt`, the machine version of a published site: no image is copied, each image in a page's snapshot is its alt text (with its caption), and no page names a social image. `--images copy` stays the default.
+- The CMS read API 3.0 (osBase CMS 1.2.0), beside 2.x. The app first asks `cms_api_version()` which names the API gives the vault id: `site` and `p_site` for 2.x, `vault_id` and `p_vault_id` for 3.x.
+
+### Changed
+
+- A site is named by its vault id (SupaBase Jump's settings): `config.json` and the preview's configuration carry `vaultId` in place of `site`, and the publisher reads `PUBLISH_CMS_VAULT_ID` in place of `PUBLISH_CMS_SITE` and writes `vaultId` into the `config.json` it publishes. A config with `site` alone is no longer read: rename the field and give it the vault id. The end-to-end tests read `E2E_CMS_VAULT_ID`.
 
 ## [1.0.0] - 2026-12-24
 

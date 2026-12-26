@@ -1,5 +1,5 @@
 // Live updates over Supabase Realtime (supabase-js, its own chunk, loaded after the first paint). Joins the
-// private topic cms:<site> for everyone and, while someone is signed in, cms-edit:<site> (Realtime's
+// private topic cms:<vault id> for everyone and, while someone is signed in, cms-edit:<vault id> (Realtime's
 // policy lets only the site's editors in; for anyone else the join fails quietly). A batch of changes
 // (src/live/changes.ts) fetches the named pages again in the background (cms().pages.invalidate: the page
 // on screen swaps without a flash, only when it changed), reloads the shell when a menu item changed, and
@@ -18,7 +18,7 @@ import { asChange, createChangeQueue, touchesMenus, type Batch } from './changes
  * out again: importing them would keep them in the first page's chunk, where the contract module lives.
  * realtime.test.ts checks both agree.
  */
-export const topics = { event: 'changed', public: (site: string) => `cms:${site}`, editor: (site: string) => `cms-edit:${site}` };
+export const topics = { event: 'changed', public: (vaultId: string) => `cms:${vaultId}`, editor: (vaultId: string) => `cms-edit:${vaultId}` };
 
 const DROPPED = new Set(['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED']);
 
@@ -30,7 +30,7 @@ export function applyBatch(cms: Cms, batch: Batch): void {
 }
 
 export function connect(cms: Cms, win: Window = window, supabaseOf: () => Promise<Supabase> = getSupabase): () => void {
-	const { site } = cms.config;
+	const { vaultId } = cms.config;
 	const queue = createChangeQueue((batch) => applyBatch(cms, batch));
 	let stopped = false;
 	let missed = false;
@@ -77,10 +77,10 @@ export function connect(cms: Cms, win: Window = window, supabaseOf: () => Promis
 	// the editors' topic follows the session (supabase-js's own auth events, also for a stored session)
 	const syncEditor = (signedIn: boolean) => {
 		if (!client || stopped) return;
-		if (signedIn && !editor) editor = join(client, topics.editor(site));
+		if (signedIn && !editor) editor = join(client, topics.editor(vaultId));
 		else if (!signedIn && editor) {
-			joined.delete(topics.editor(site));
-			dropped.delete(topics.editor(site));
+			joined.delete(topics.editor(vaultId));
+			dropped.delete(topics.editor(vaultId));
 			void client.removeChannel(editor).catch(() => undefined);
 			editor = null;
 		}
@@ -96,7 +96,7 @@ export function connect(cms: Cms, win: Window = window, supabaseOf: () => Promis
 		(supabase) => {
 			if (stopped) return;
 			client = supabase;
-			pub = join(supabase, topics.public(site));
+			pub = join(supabase, topics.public(vaultId));
 			// a lent sign-in (Obsidian's preview) is an editor's, and supabase-js has no auth client then
 			if (borrowing()) syncEditor(true);
 			else {

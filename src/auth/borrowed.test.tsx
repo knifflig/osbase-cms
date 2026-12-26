@@ -1,5 +1,6 @@
 // The sign-in Obsidian's preview lends (config.accessToken): used for every request, never stored, the
 // sign-in UI hidden, and a new token taken from the fragment without a reload.
+import { API_2 } from '@/cms/naming';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -104,14 +105,14 @@ describe('the lent sign-in', () => {
 		await vi.waitFor(() => expect(element.querySelector('footer [data-sign-in]')).not.toBeNull());
 	});
 
-	it('is the bearer of the boot script first two requests, before a stored session', async () => {
+	it('is the bearer of the boot script first three requests, before a stored session', async () => {
 		localStorage.setItem(`sb-${config.supabaseUrl}-auth-token`, JSON.stringify({ access_token: 'stored', expires_at: Date.now() / 1000 + 3600 }));
 		const { fetch, calls } = cmsFetch([(url) => (url.pathname.endsWith('/config.json') ? new Response(JSON.stringify({ ...config, accessToken: 'lent-1' })) : undefined)]);
 		window.history.replaceState(null, '', '/en');
 		const boot = start(window, fetch);
 		await Promise.all([boot.shell, boot.resolve]);
 		const rpcs = calls.filter((c) => c.url.includes('/rpc/'));
-		expect(rpcs.map(bearer)).toEqual(['Bearer lent-1', 'Bearer lent-1']);
+		expect(rpcs.map(bearer)).toEqual(['Bearer lent-1', 'Bearer lent-1', 'Bearer lent-1']);
 	});
 
 	it('wins over a stored session in every later CMS request', () => {
@@ -218,7 +219,7 @@ describe('a new token in the fragment', () => {
 		lendToken('lent-1');
 		follow();
 		arrive(`#/en${fragment({ ...config, supabaseUrl: 'https://evil.example', accessToken: 'x' })}`);
-		arrive(`#/en${fragment({ ...config, site: 'other', accessToken: 'x' })}`);
+		arrive(`#/en${fragment({ ...config, vaultId: 'other', accessToken: 'x' })}`);
 		expect(borrowedToken()).toBe('lent-1');
 		expect(address()).toBe('/#/en');
 		returnToken();
@@ -231,6 +232,7 @@ describe('a new token in the fragment', () => {
 		window.history.replaceState(null, '', '/en/journal#what-changed');
 		const boot = {
 			config: Promise.resolve({ ...config, accessToken: 'lent-1' }),
+			naming: Promise.resolve(API_2),
 			shell: Promise.resolve(ok(crumbShell())),
 			resolve: Promise.resolve(ok({ kind: 'not-found' })),
 			path: '/en/journal',
@@ -254,6 +256,7 @@ describe('a new token in the fragment', () => {
 		window.history.replaceState(null, '', '/#/en/journal');
 		const boot = {
 			config: Promise.resolve({ ...config, router: 'hash', accessToken: 'lent-1' }),
+			naming: Promise.resolve(API_2),
 			shell: Promise.resolve(ok(crumbShell())),
 			resolve: Promise.resolve(ok({ kind: 'not-found' })),
 			path: '/en/journal',

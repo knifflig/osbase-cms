@@ -2,7 +2,7 @@
 // do (config, API version, unknown site, no connection), in the address's language.
 import { IntlProvider, useTranslations } from 'use-intl';
 import { ConfigError } from '@/boot/config';
-import { CMS_API_MAJOR } from '@/cms/contract';
+import { CMS_API_MAJORS } from '@/cms/contract';
 import { CmsRequestError } from '@/cms/rest';
 import { ApiVersionError } from '@/cms/shell';
 import { useMessages } from '@/i18n/messages';
@@ -15,9 +15,9 @@ export function Problem({ error, retry }: { error: unknown; retry?: () => void }
 		error instanceof ConfigError
 			? t('App.configError', { detail: error.message.replace(/^config\.json is not valid: /, '') })
 			: error instanceof ApiVersionError
-				? t('App.apiVersion', { version: error.version, major: CMS_API_MAJOR })
+				? t('App.apiVersion', { version: error.version, majors: CMS_API_MAJORS.map((m) => `${m}.x`).join(', ') })
 				: error instanceof UnknownSiteError
-					? t('App.unknownSite', { site: error.site })
+					? t('App.unknownSite', { vaultId: error.vaultId })
 					: error instanceof RedirectLoopError
 						? t('App.redirectLoop')
 						: error instanceof CmsRequestError && error.answer.status === 0

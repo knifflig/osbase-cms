@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeWindow, publish } from '../scripts/publish.mjs';
-import { FIXTURE_CMS, fixtureFetch, KEY, SITE } from './fixture-cms.mjs';
+import { FIXTURE_CMS, fixtureFetch, KEY, VAULT_ID } from './fixture-cms.mjs';
 
 /** Publishes the fixture into `out` for `siteUrl`. */
 export async function publishFixture(out, siteUrl, log = () => undefined) {
@@ -17,7 +17,7 @@ export async function publishFixture(out, siteUrl, log = () => undefined) {
 	return publish({
 		out,
 		dist,
-		env: { PUBLISH_SUPABASE_URL: FIXTURE_CMS, PUBLISH_SUPABASE_KEY: KEY, PUBLISH_CMS_SITE: SITE },
+		env: { PUBLISH_SUPABASE_URL: FIXTURE_CMS, PUBLISH_SUPABASE_KEY: KEY, PUBLISH_CMS_VAULT_ID: VAULT_ID },
 		siteUrl,
 		fetchFn: fixtureFetch,
 		log,

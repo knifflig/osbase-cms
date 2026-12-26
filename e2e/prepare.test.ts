@@ -18,9 +18,9 @@ describe('the e2e build copies', () => {
 		mkdirSync(join(root, 'dist'));
 		writeFileSync(join(root, 'dist', 'index.html'), '<head><base href="/" /></head>');
 		writeFileSync(join(root, 'dist', 'config.json'), '{"site":"built"}');
-		expect(prepare(root, { E2E_SUPABASE_URL: 'https://cms.example/', E2E_SUPABASE_KEY: 'k', E2E_CMS_SITE: 'test' })).toBe('test');
+		expect(prepare(root, { E2E_SUPABASE_URL: 'https://cms.example/', E2E_SUPABASE_KEY: 'k', E2E_CMS_VAULT_ID: 'test' })).toBe('test');
 		expect(readFileSync(join(root, 'dist', 'config.json'), 'utf8')).toBe('{"site":"built"}');
-		expect(JSON.parse(readFileSync(join(root, 'dist-e2e', 'root', 'config.json'), 'utf8'))).toEqual({ supabaseUrl: 'https://cms.example', key: 'k', site: 'test' });
+		expect(JSON.parse(readFileSync(join(root, 'dist-e2e', 'root', 'config.json'), 'utf8'))).toEqual({ supabaseUrl: 'https://cms.example', key: 'k', vaultId: 'test' });
 		expect(readFileSync(join(root, 'dist-e2e', 'sub', 'index.html'), 'utf8')).toContain('<base href="/sub/path/" />');
 		expect(readFileSync(join(root, 'dist-e2e', 'root', 'index.html'), 'utf8')).toContain('<base href="/" />');
 	});

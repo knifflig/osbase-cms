@@ -20,7 +20,7 @@ test('a post has its title, description, canonical, hreflang, Open Graph, JSON-L
 	await expect(head.locator('meta[property="og:url"]')).toHaveAttribute('content', new RegExp(`${POST}$`));
 	const ld = JSON.parse((await head.locator('script[type="application/ld+json"]').textContent()) ?? '{}') as Record<string, unknown>;
 	expect(ld).toMatchObject({ '@context': 'https://schema.org', '@type': 'BlogPosting', inLanguage: 'en' });
-	await expect(head.locator('link[type="application/rss+xml"]')).toHaveAttribute('href', /\/rest\/v1\/rpc\/cms_feed\?site=.+&lang=en&apikey=/);
+	await expect(head.locator('link[type="application/rss+xml"]')).toHaveAttribute('href', /\/rest\/v1\/rpc\/cms_feed\?(site|vault_id)=.+&lang=en&apikey=/);
 	await expect(head.locator('meta[name="robots"]')).toHaveCount(0);
 });
 
