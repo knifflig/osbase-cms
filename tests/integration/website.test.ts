@@ -96,7 +96,7 @@ describe('the local server', () => {
 	test('answers /config.json with the app configuration, not a config.json of the build, for its own host only', async () => {
 		const dir = dist();
 		fs.writeFileSync(path.join(dir, 'config.json'), '{"supabaseUrl":"https://wrong.example","key":"x","site":"y"}');
-		const config = { supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true };
+		const config = { supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', vaultId: '758ee6a051e2', preview: true };
 		let current: typeof config | null = config;
 		const server = await startWebsiteServer(dir, [await freePort()], () => current);
 		try {

@@ -165,7 +165,7 @@ status|sync|eval '<js>'`. Run a command: `node scripts/dev-vault.mjs eval
 "app.commands.executeCommandById('osbase-cms:check-all')"`, then read the modal with `node
 scripts/dev-vault.mjs eval "document.querySelector('.modal')?.innerText"`. Before you query the
 database, check `supabase_get_project_url`: it must be the session's stack (`stack` in `.setup-state/session.json`).
-The session's CMS site is `site` in that file.
+The session's CMS site is named by its vault id, `vaultId` in that file.
 
 The vault is the CMS of osBase CMS's own website, English only, with Multipage content off: the
 docs as pages (`pages/home.md`, `pages/Start/` and `pages/Docs/` with the parts `How-to/`,

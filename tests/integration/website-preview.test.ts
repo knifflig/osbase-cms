@@ -9,14 +9,14 @@ import * as path from 'node:path';
 import { resolveObjectURL } from 'node:buffer';
 import { zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, vi } from 'vitest';
-import { getJumpStatus, jumpAccessToken, readNotePaths } from '../../src/adapters/jump';
+import { getJumpStatus, jumpAccessToken, readApiVersion, readNotePaths } from '../../src/adapters/jump';
 import { buildStore, capacitorStore, diskStore, probeIsolation, type ProbeHost, readVaultFolder, toBase64, vaultStore } from '../../src/adapters/website-host';
 import { startWebsiteServer, type WebsiteServer } from '../../src/adapters/website-server';
 import { DEFAULT_RELEASE_REPO, DEFAULT_SETTINGS } from '../../src/core/settings/defaults';
 import { webappZip, zipUrl } from '../../src/core/website/release';
 import { fromBase64url } from '../../src/core/website/url';
 import { prepareBuild } from '../../src/features/website/build';
-import { WebsitePreview } from '../../src/features/website/preview';
+import { LOOKUP_FAILED, WebsitePreview } from '../../src/features/website/preview';
 import { REQUIRED_API } from '../../src/features/website/setup-steps';
 import { FRAME_SANDBOX, OPAQUE_SANDBOX } from '../../src/core/website/preview';
 import { BESIDE_CLASS, WEBSITE_VIEW, WebsiteView } from '../../src/ui/views/website';
@@ -51,10 +51,30 @@ const ROWS = [
 
 /** A stand-in for SupaBase Jump: its settings and its signed-in client. */
 /** What cms_shell answers for a set-up site (supabase/versions/cms.vN.sql). */
-export const SHELL = { sites: [{ site: 'crumb-co', lang: 'en', main: true, home_path: '/en/' }], menus: [], theme_css: '', live: false, api_version: REQUIRED_API };
+export const SHELL = { sites: [{ site: 'Crumb & Co', lang: 'en', main: true, home_path: '/en/' }], menus: [], theme_css: '', live: false, api_version: REQUIRED_API };
 
-function jump(o: { token?: string | null; expires?: number; rows?: unknown; rpcError?: unknown; signedIn?: boolean; shell?: { data: unknown; error: unknown }; site?: string; siteKey?: { data: unknown; error: unknown } } = {}) {
-	const state = { site: o.site ?? 'crumb-co', token: o.token === undefined ? 'tok-1' : o.token, expires: o.expires ?? 2_000_000_000, rows: o.rows ?? ROWS, rpcError: o.rpcError ?? null, rpcCalls: 0, sessionCalls: 0, shell: o.shell ?? { data: SHELL as unknown, error: null as unknown }, shellCalls: 0, siteKey: o.siteKey ?? { data: (o.site ?? 'crumb-co') as unknown, error: null as unknown }, siteKeyCalls: 0 };
+/** The names a database of API `version` takes in an rpc call for the vault id (src/core/website/api.ts). */
+function argsFor(version: unknown, vaultId: unknown): Record<string, unknown> {
+	return typeof version === 'string' && Number.parseInt(version, 10) >= 3 ? { p_vault_id: vaultId } : { p_site: vaultId };
+}
+
+function jump(o: { token?: string | null; expires?: number; rows?: unknown; rpcError?: unknown; signedIn?: boolean; shell?: { data: unknown; error: unknown }; api?: { data: unknown; error: unknown } } = {}) {
+	const state = {
+		token: o.token === undefined ? 'tok-1' : o.token,
+		expires: o.expires ?? 2_000_000_000,
+		rows: o.rows ?? ROWS,
+		rpcError: o.rpcError ?? null,
+		rpcCalls: 0,
+		sessionCalls: 0,
+		shell: o.shell ?? { data: SHELL as unknown, error: null as unknown },
+		shellCalls: 0,
+		api: o.api ?? { data: '2.5' as unknown, error: null as unknown },
+		apiCalls: 0,
+		/** The arguments of every cms_shell and cms_note_paths call. */
+		args: [] as Record<string, unknown>[],
+	};
+	// a call with the other API's names finds no function, as PostgREST answers it
+	const wrongNames = { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
 	const client = {
 		auth: {
 			getSession: async () => {
@@ -63,19 +83,21 @@ function jump(o: { token?: string | null; expires?: number; rows?: unknown; rpcE
 			},
 		},
 		rpc: async (fn: string, args: Record<string, unknown>) => {
-			if (fn === 'cms_site_key') {
-				state.siteKeyCalls++;
-				expect(args).toEqual({ p_vault: instance.settings.vaultId });
-				return state.siteKey;
+			if (fn === 'cms_api_version') {
+				state.apiCalls++;
+				expect(args).toEqual({});
+				return state.api;
 			}
+			const names = JSON.stringify(args) === JSON.stringify(argsFor(state.api.data, instance.settings.vaultId));
 			if (fn === 'cms_shell') {
 				state.shellCalls++;
-				expect(args).toEqual({ p_site: state.site });
-				return state.shell;
+				state.args.push(args);
+				return names ? state.shell : wrongNames;
 			}
 			state.rpcCalls++;
 			expect(fn).toBe('cms_note_paths');
-			expect(args).toEqual({ p_site: state.site });
+			state.args.push(args);
+			if (!names) return wrongNames;
 			return state.rpcError === null ? { data: state.rows, error: null } : { data: null, error: state.rpcError };
 		},
 	};
@@ -168,11 +190,11 @@ function parse(url: string): { base: string; address: string; config: Record<str
 // --- configuration and sign-in ------------------------------------------------------------------
 
 describe('the configuration comes from SupaBase Jump', () => {
-	test('URL, publishable key, site, the hash router and the access token; nothing of its own', async ({ app, plugin }) => {
+	test('URL, publishable key, vault id, the hash router and the access token; nothing of its own', async ({ app, plugin }) => {
 		const j = jump();
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
 		expect(getJumpStatus(app as never).anonKey).toBe('sb_publishable_k');
-		expect(await plugin.website.config()).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash', pluginVersion: MANIFEST.version, accessToken: 'tok-1' });
+		expect(await plugin.website.config()).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', vaultId: 'Crumb & Co', preview: true, router: 'hash', pluginVersion: MANIFEST.version, accessToken: 'tok-1' });
 		expect(await jumpAccessToken(app as never)).toEqual({ accessToken: 'tok-1', expiresAt: 2_000_000_000 });
 		await plugin.website.stop();
 	});
@@ -188,7 +210,7 @@ describe('the configuration comes from SupaBase Jump', () => {
 		expect(await jumpAccessToken(app as never)).toEqual({ accessToken: 't', expiresAt: null });
 		app.enablePlugin('supabase-jump', '1.2.5', { settings: {}, connection: null });
 		expect(await jumpAccessToken(app as never)).toBeNull();
-		expect(await readNotePaths(app as never, 'crumb-co')).toBeNull();
+		expect(await readNotePaths(app as never, 'Crumb & Co', 'site')).toBeNull();
 		app.plugins.plugins['supabase-jump'] = undefined;
 		expect(await jumpAccessToken(app as never)).toBeNull();
 		await plugin.website.stop();
@@ -214,7 +236,7 @@ describe('the configuration comes from SupaBase Jump', () => {
 		const stop = plugin.website.onConfig((c) => got.push(c.accessToken));
 		await plugin.website.source();
 		await plugin.website.config();
-		expect(server.config()).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash', pluginVersion: MANIFEST.version });
+		expect(server.config()).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', vaultId: 'Crumb & Co', preview: true, router: 'hash', pluginVersion: MANIFEST.version });
 		// unchanged at the first try: nothing sent
 		const asked = j.state.sessionCalls;
 		await vi.advanceTimersByTimeAsync(540_000);
@@ -241,129 +263,125 @@ describe('the configuration comes from SupaBase Jump', () => {
 	});
 });
 
-describe('the site key is the one the vault is registered under', () => {
-	test('a vault registered as dev: the configuration and cms_note_paths use dev; asked once per vault id', async ({ app, plugin }) => {
-		const j = jump({ site: 'dev' });
+describe("the site is SupaBase Jump's vault id, named as the database's API version says", () => {
+	test('API 2.5: the configuration has the vault id; cms_note_paths takes it as p_site; the version is asked once', async ({ app, plugin }) => {
+		const j = jump();
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
 		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() });
-		expect((await plugin.website.config()).site).toBe('dev');
+		expect((await plugin.website.config()).vaultId).toBe('Crumb & Co');
 		expect(await plugin.website.addressOf('content/posts/pretzels.md')).toBe('/en/posts/pretzels');
-		expect(j.state.rpcCalls).toBe(1);
-		expect((await plugin.website.config()).site).toBe('dev');
-		expect(j.state.siteKeyCalls).toBe(1);
-		// Jump's vault id changes: asked again
-		j.instance.settings.vaultId = 'Other';
-		j.state.siteKey = { data: 'other-site', error: null };
-		expect((await plugin.website.config()).site).toBe('other-site');
-		expect(j.state.siteKeyCalls).toBe(2);
+		expect(await plugin.website.addressOf('content/posts/bread.md')).toBe('/en/posts/bread');
+		expect(j.state.args).toEqual([{ p_site: 'Crumb & Co' }]);
+		expect(j.state.apiCalls).toBe(1);
 		await plugin.website.stop();
 	});
 
-	test('lookups at the same time share one request', async ({ app, plugin }) => {
-		const j = jump({ site: 'dev' });
+	test('API 3.0: cms_note_paths and cms_shell take the vault id as p_vault_id', async ({ app, plugin }) => {
+		const j = jump({ api: { data: '3.0', error: null } });
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
 		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() });
-		expect(await Promise.all([plugin.website.siteKeys.key('Crumb & Co'), plugin.website.siteKeys.key('Crumb & Co')])).toEqual(['dev', 'dev']);
-		expect(j.state.siteKeyCalls).toBe(1);
-		// fresh: asked again
-		expect(await plugin.website.siteKeys.key('Crumb & Co', true)).toBe('dev');
-		expect(j.state.siteKeyCalls).toBe(2);
+		expect(await plugin.website.addressOf('content/posts/pretzels.md')).toBe('/en/posts/pretzels');
+		await plugin.website.setup.check();
+		expect(j.state.args).toEqual([{ p_vault_id: 'Crumb & Co' }, { p_vault_id: 'Crumb & Co' }]);
+		expect(await readNotePaths(app as never, 'Crumb & Co', 'vault_id')).toEqual(ROWS);
 		await plugin.website.stop();
 	});
 
-	test('an older database without cms_site_key, offline or signed out: the key from the vault id, asked again next time', async ({ app, plugin, fileLog }) => {
+	test('reads at the same time share one request; fresh asks again', async ({ app, plugin }) => {
+		const j = jump({ api: { data: '3.1', error: null } });
+		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() });
+		expect(await Promise.all([plugin.website.apiNames.naming(), plugin.website.apiNames.naming()])).toEqual(['vault_id', 'vault_id']);
+		expect(j.state.apiCalls).toBe(1);
+		expect(await plugin.website.apiNames.naming()).toBe('vault_id');
+		expect(j.state.apiCalls).toBe(1);
+		expect(await plugin.website.apiNames.naming(true)).toBe('vault_id');
+		expect(j.state.apiCalls).toBe(2);
+		await plugin.website.stop();
+	});
+
+	test('no cms_api_version, offline, an odd answer or signed out: the names of API 2, asked again next time', async ({ app, plugin, fileLog }) => {
 		plugin.settings.logging.debug = true;
 		plugin.settings.logging.levels.file = 'debug';
 		plugin.logs.apply(plugin.settings.logging);
-		const j = jump({ siteKey: { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.cms_site_key' } } });
+		const j = jump({ api: { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.cms_api_version' } } });
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
 		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() });
-		expect((await plugin.website.config()).site).toBe('crumb-co');
-		expect(await plugin.website.addressOf('pages/home.md')).toBe('/en/');
-		expect(j.state.siteKeyCalls).toBe(2);
-		expect((await fileLog()).some((r) => r.level === 'debug' && r.message.includes('Could not read the site key'))).toBe(true);
-		// offline
+		expect(await readApiVersion(app as never)).toEqual({ version: null });
+		expect(await plugin.website.apiNames.naming()).toBe('site');
+		expect(await plugin.website.apiNames.naming()).toBe('site');
+		expect(j.state.apiCalls).toBe(3);
+		expect((await fileLog()).some((r) => r.level === 'debug' && r.message.includes('The API version is not known'))).toBe(true);
+		// a timeout, an answer that is no version, a call that throws: the names of API 2
+		j.state.api = { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
+		expect(await plugin.website.apiNames.naming()).toBe('site');
+		await expect(readApiVersion(app as never)).rejects.toMatchObject({ code: 'website-api-version' });
+		j.state.api = { data: 42, error: null };
+		expect(await plugin.website.apiNames.naming()).toBe('site');
+		await expect(readApiVersion(app as never)).rejects.toMatchObject({ code: 'website-api-version' });
 		const client = j.instance.connection.client!;
 		app.enablePlugin('supabase-jump', '1.2.5', { ...j.instance, connection: { client: { ...client, rpc: () => Promise.reject(new Error('offline')) } } });
-		expect(await plugin.website.siteKeys.lookup('Crumb & Co')).toEqual({ state: 'unknown', key: 'crumb-co' });
-		// an answer that is no key and no null: unknown too
-		app.enablePlugin('supabase-jump', '1.2.5', { ...j.instance, connection: { client: { ...client, rpc: async () => ({ data: 42, error: null }) } } });
-		expect(await plugin.website.siteKeys.lookup('Crumb & Co')).toEqual({ state: 'unknown', key: 'crumb-co' });
+		expect(await plugin.website.apiNames.naming()).toBe('site');
+		await expect(readApiVersion(app as never)).rejects.toMatchObject({ code: 'website-api-version' });
+		expect((await fileLog()).some((r) => r.level === 'debug' && r.message.includes('Could not read the API version'))).toBe(true);
 		// signed out: no request at all
 		app.enablePlugin('supabase-jump', '1.2.5', jump({ signedIn: false }).instance);
-		expect((await plugin.website.config()).site).toBe('crumb-co');
-		// signed in again, and the database has the function: the key it has, kept from now on
-		j.state.siteKey = { data: 'dev', error: null };
+		expect(await readApiVersion(app as never)).toBeNull();
+		expect(await plugin.website.apiNames.naming()).toBe('site');
+		// signed in again, and the database answers 3.0: kept from now on
+		j.state.api = { data: '3.0', error: null };
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
-		expect(await plugin.website.siteKeys.key('Crumb & Co')).toBe('dev');
+		expect(await plugin.website.apiNames.naming()).toBe('vault_id');
+		const calls = j.state.apiCalls;
+		expect(await plugin.website.apiNames.naming()).toBe('vault_id');
+		expect(j.state.apiCalls).toBe(calls);
 		await plugin.website.stop();
 	});
 
-	test('a failed fresh lookup keeps the key found for the same vault id', async ({ app, plugin }) => {
-		const j = jump({ site: 'dev' });
+	test('the database updated from API 2.5 to 3.0 meanwhile: the failed read forgets the names, the next one uses the new', async ({ app, plugin }) => {
+		const j = jump();
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
-		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() });
-		expect(await plugin.website.siteKeys.key('Crumb & Co')).toBe('dev');
-		// one timeout of cms_site_key
-		j.state.siteKey = { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
-		expect(await plugin.website.siteKeys.lookup('Crumb & Co', true)).toEqual({ state: 'key', key: 'dev' });
-		expect((await plugin.website.config()).site).toBe('dev');
-		// signed out (no client): still the key found
-		const signedOut = jump({ signedIn: false });
-		signedOut.instance.settings.vaultId = 'Crumb & Co';
-		app.enablePlugin('supabase-jump', '1.2.5', signedOut.instance);
-		expect(await plugin.website.siteKeys.key('Crumb & Co', true)).toBe('dev');
-		// another vault id has no key found: the one made from it
-		expect(await plugin.website.siteKeys.key('Other', true)).toBe('other');
+		let clock = 0;
+		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() }, undefined, undefined, () => clock);
+		expect(await plugin.website.addressOf('pages/home.md')).toBe('/en/');
+		j.state.api = { data: '3.0', error: null };
+		j.state.rows = [...ROWS, { file_path: 'content/posts/new.md', path: '/en/posts/new', lang: 'en' }];
+		clock += 60_000;
+		// the kept names of 2.5 find no function now
+		expect(await plugin.website.addressOf('content/posts/new.md')).toBe(LOOKUP_FAILED);
+		clock += 60_000;
+		expect(await plugin.website.addressOf('content/posts/new.md')).toBe('/en/posts/new');
+		expect(j.state.args).toEqual([{ p_site: 'Crumb & Co' }, { p_site: 'Crumb & Co' }, { p_vault_id: 'Crumb & Co' }]);
 		await plugin.website.stop();
 	});
 
-	test('not registered (null to the signed-in owner): no key at all, the key from the vault id is never used', async ({ app, plugin }) => {
-		const j = jump({ siteKey: { data: null, error: null } });
-		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
-		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() });
-		expect(await plugin.website.siteKeys.lookup('Crumb & Co')).toEqual({ state: 'unregistered' });
-		await expect(plugin.website.config()).rejects.toMatchObject({ code: 'website-unregistered' });
-		expect(await plugin.website.addressOf('pages/home.md')).toBeNull();
-		expect(j.state.rpcCalls).toBe(0);
-		// registered as dev, then unregistered (a fresh check): the key found is forgotten
-		j.state.siteKey = { data: 'dev', error: null };
-		expect(await plugin.website.siteKeys.key('Crumb & Co')).toBe('dev');
-		j.state.siteKey = { data: null, error: null };
-		expect(await plugin.website.siteKeys.key('Crumb & Co', true)).toBeNull();
-		expect(await plugin.website.siteKeys.key('Crumb & Co')).toBeNull();
-		await plugin.website.stop();
-	});
-
-	test('the frames get the configuration again when the site key changes with the same token; an open frame reloads for it', async ({ app, plugin }) => {
-		const j = jump({ siteKey: { data: null, error: { code: '57014', message: 'timeout' } } });
+	test("the frames get the configuration again when Jump's vault id changes with the same token; an open frame reloads for it", async ({ app, plugin }) => {
+		const j = jump();
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
 		fakeServer(plugin);
 		const got: unknown[] = [];
-		const stop = plugin.website.onConfig((c) => got.push(c.site));
+		const stop = plugin.website.onConfig((c) => got.push(c.vaultId));
 		const leaf = app.workspace.getLeaf('tab');
 		await leaf.setViewState({ type: WEBSITE_VIEW, state: { file: 'pages/home.md', address: null, beside: false } });
 		await settle();
 		const view = leaf.view as unknown as WebsiteView;
-		expect(parse(frameOf(view).src).config['site']).toBe('crumb-co');
+		expect(parse(frameOf(view).src).config['vaultId']).toBe('Crumb & Co');
 		// nothing changed: nothing sent
 		await plugin.website.refreshToken();
 		expect(got).toEqual([]);
-		// the database answers now: the same token, another site
-		j.state.siteKey = { data: 'dev', error: null };
-		j.state.site = 'dev';
-		j.state.shell = { data: { ...SHELL, sites: [{ site: 'dev', lang: 'en', main: true, home_path: '/en/' }] }, error: null };
+		// Jump syncs another vault now: the same token, another site
+		j.instance.settings.vaultId = 'Other';
 		await plugin.website.refreshToken();
 		await settle();
-		expect(got).toEqual(['dev']);
+		expect(got).toEqual(['Other']);
 		// the open frame loaded the other site anew (not only a new fragment)
-		expect(parse(frameOf(view).src).config).toMatchObject({ site: 'dev', accessToken: 'tok-1' });
+		expect(parse(frameOf(view).src).config).toMatchObject({ vaultId: 'Other', accessToken: 'tok-1' });
 		stop();
 		await plugin.website.stop();
 	});
 
-	test('a preview opened while signed out gets the registered key after the sign-in', async ({ app, plugin }) => {
-		const j = jump({ site: 'dev' });
+	test('a preview opened while signed out gets the sign-in after it', async ({ app, plugin }) => {
+		const j = jump();
 		// signed out: Jump has no client
 		const client = j.instance.connection.client;
 		j.instance.connection.client = null;
@@ -374,13 +392,13 @@ describe('the site key is the one the vault is registered under', () => {
 		await settle();
 		const view = leaf.view as unknown as WebsiteView;
 		expect(text(view)).toContain('Sign in to SupaBase Jump.');
-		// while signed out the configuration has the key made from the vault id
-		expect((await plugin.website.config()).site).toBe('crumb-co');
-		// Jump signs in: the next check of the token reaches the open preview, with the key the vault is registered under
+		// while signed out the configuration has the vault id too
+		expect((await plugin.website.config()).vaultId).toBe('Crumb & Co');
+		// Jump signs in: the next check of the token reaches the open preview
 		j.instance.connection.client = client;
 		await plugin.website.refreshToken();
 		await settle();
-		expect(parse(frameOf(view).src).config).toMatchObject({ site: 'dev', accessToken: 'tok-1' });
+		expect(parse(frameOf(view).src).config).toMatchObject({ vaultId: 'Crumb & Co', accessToken: 'tok-1' });
 		await plugin.website.stop();
 	});
 });
@@ -415,10 +433,10 @@ describe('note ↔ address', () => {
 		clock += 60_000;
 		expect(await plugin.website.noteAt('/en/posts/bread')).toBe('content/posts/bread.md');
 		expect(await plugin.website.noteAt('/en/none')).toBeNull();
-		await expect(readNotePaths(app as never, 'crumb-co')).rejects.toMatchObject({ code: 'website-lookup' });
+		await expect(readNotePaths(app as never, 'Crumb & Co', 'site')).rejects.toMatchObject({ code: 'website-lookup' });
 		expect((await fileLog()).some((r) => r.level === 'warning' && r.message.includes('Could not read the addresses'))).toBe(true);
 		app.enablePlugin('supabase-jump', '1.2.5', { ...j.instance, connection: { client: { ...j.instance.connection.client, rpc: () => Promise.reject(new Error('offline')) } } });
-		await expect(readNotePaths(app as never, 'crumb-co')).rejects.toMatchObject({ code: 'website-lookup' });
+		await expect(readNotePaths(app as never, 'Crumb & Co', 'site')).rejects.toMatchObject({ code: 'website-lookup' });
 		app.enablePlugin('supabase-jump', '1.2.5', jump({ signedIn: false }).instance);
 		plugin.website = new WebsitePreview(plugin, { webapp: MANIFEST.version, sha256: '', devDist: dist() });
 		expect(await plugin.website.addressOf('content/posts/pretzels.md')).toBeNull();
@@ -708,7 +726,7 @@ describe('Show on website', () => {
 		const first = parse(frame.src);
 		expect(first.base).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
 		expect(first.address).toBe('/en/posts/pretzels');
-		expect(first.config).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash', pluginVersion: MANIFEST.version, accessToken: 'tok-1' });
+		expect(first.config).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', vaultId: 'Crumb & Co', preview: true, router: 'hash', pluginVersion: MANIFEST.version, accessToken: 'tok-1' });
 		expect(view!.getDisplayText()).toBe('pretzels');
 		expect(view!.getState()).toEqual({ file: 'content/posts/pretzels.md', address: '/en/posts/pretzels', beside: true });
 
@@ -816,7 +834,7 @@ describe('Show on website', () => {
 		app.enablePlugin('supabase-jump', '1.2.5', jump({ token: 'tok-9' }).instance);
 		await plugin.website.refreshToken();
 		expect(w.location.hash.startsWith('#cms=')).toBe(true);
-		expect(JSON.parse(fromBase64url(w.location.hash.slice('#cms='.length)))).toMatchObject({ accessToken: 'tok-9', site: 'crumb-co' });
+		expect(JSON.parse(fromBase64url(w.location.hash.slice('#cms='.length)))).toMatchObject({ accessToken: 'tok-9', vaultId: 'Crumb & Co' });
 		expect(frameOf(view)).toBe(frame);
 		// closing frees the blob: page
 		const leafView = note.view as unknown as { onClose: () => Promise<void> };
@@ -906,7 +924,7 @@ describe('Show on website', () => {
 		const source = (await plugin.website.source())!;
 		await plugin.website.config();
 		const body = (await (await fetch(`${source.base}config.json`)).json()) as Record<string, unknown>;
-		expect(body).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', site: 'crumb-co', preview: true, router: 'hash', pluginVersion: MANIFEST.version });
+		expect(body).toEqual({ supabaseUrl: 'https://abc.supabase.co', key: 'sb_publishable_k', vaultId: 'Crumb & Co', preview: true, router: 'hash', pluginVersion: MANIFEST.version });
 		expect(plugin.settings.website.port).toBe(servers[0]!.port);
 		await plugin.website.stop();
 	});

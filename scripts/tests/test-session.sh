@@ -201,7 +201,8 @@ old_pid=$(cat "$ws/sessions/$id/site.pid")
 : > "$calls"
 out=$(run "${creds[@]}" T_CODER=tok bash scripts/session.sh)
 grep -q "vault wait-online" "$calls" || fail "it waits for the sync"
-grep -q "cms.register_site('crumb-$id', 'crumb-$id')" "$calls" || fail "it registers the site"
+grep -q "cms.register_site('crumb-$id')" "$calls" || fail "it registers the site under its vault id"
+! grep -q "cms.register_site('crumb-$id', " "$calls" || fail "it gives the site a name of its own: the vault id names it"
 app=$ws/osbase-sessions/$id/app
 [ ! -e "$ws/sessions/$id" ] || fail "a deploy removes the session's old website app"
 ! alive "$old_pid" || fail "and stops its server"
@@ -210,8 +211,8 @@ grep -q "^npx -y serve@9.9.9 -s app -l tcp://0.0.0.0:3191 --no-clipboard --no-po
   fail "it serves the session's web app with the pinned serve on the first free port of SITE_PORTS (3190 is the old app's), never on another"
 [ "$(cat "$app/index.html")" = "<p>app</p>" ] && [ -f "$app/assets/app.js" ] || fail "the web app is webapp/dist"
 config=$(node -p "JSON.stringify(require('$app/config.json'))")
-[ "$config" = '{"supabaseUrl":"https://db.example","key":"anon-k","site":"crumb-'"$id"'","router":"history","pluginVersion":"9.8.7"}' ] ||
-  fail "config.json: the stack's Supabase, the session's site, the history router, the plugin's version, no preview: $config"
+[ "$config" = '{"supabaseUrl":"https://db.example","key":"anon-k","vaultId":"crumb-'"$id"'","router":"history","pluginVersion":"9.8.7"}' ] ||
+  fail "config.json: the stack's Supabase, the session's vault id, the history router, the plugin's version, no preview: $config"
 echo "$out" | grep -qxF "session: web app: https://3191--main--ws-dev--me.coder.zehe-gbr.de" || fail "it prints the web app's address"
 [ "$(node -p "require('$repo/.setup-state/session.json').siteUrl")" = "https://3191--main--ws-dev--me.coder.zehe-gbr.de" ] ||
   fail "session.json keeps the address"

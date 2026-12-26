@@ -42,7 +42,7 @@ const ROWS = [
 ];
 /** The class of a page's main button: the app's primary Button (pkg/webapp/status.css, from the pinned web app). */
 const CTA = 'osbase-cms-status-button is-cta';
-const SHELL = { sites: [{ site: 'crumb-co', lang: 'en', main: true, home_path: '/en/' }], menus: [], theme_css: '', live: false, api_version: REQUIRED_API };
+const SHELL = { sites: [{ site: 'Crumb & Co', lang: 'en', main: true, home_path: '/en/' }], menus: [], theme_css: '', live: false, api_version: REQUIRED_API };
 
 /** A stand-in for SupaBase Jump whose settings, sign-in and cms_shell answer a test changes. */
 function jump() {
@@ -58,16 +58,16 @@ function jump() {
 		rows: ROWS as unknown[],
 		/** cms_note_paths rejects (offline). */
 		pathsThrow: false,
-		/** What cms_site_key answers: by default the vault is registered under the key made from its vault id. */
-		siteKey: { data: 'crumb-co' as unknown, error: null as unknown },
-		/** The sites cms_shell and cms_note_paths were asked for. */
+		/** What cms_api_version answers. */
+		api: { data: '2.5' as unknown, error: null as unknown },
+		/** The arguments cms_shell and cms_note_paths were called with. */
 		sites: [] as unknown[],
 	};
 	const client = {
 		auth: { getSession: async () => ({ data: { session: state.token === null ? null : { access_token: state.token, expires_at: 2_000_000_000 } }, error: null }) },
 		rpc: async (fn: string, args: Record<string, unknown>) => {
-			if (fn === 'cms_site_key') return state.siteKey;
-			state.sites.push(args['p_site']);
+			if (fn === 'cms_api_version') return state.api;
+			state.sites.push(args);
 			if (fn === 'cms_shell') {
 				state.shellCalls++;
 				if (state.shellGate !== null) await state.shellGate;
@@ -390,47 +390,36 @@ describe('the setup helper', () => {
 		await plugin.website.stop();
 	});
 
-	test('a vault registered under its own key (dev): the setup helper checks that site and the website loads it', async ({ app, plugin }) => {
+	test("the setup helper and the website ask for Jump's vault id, with the names of the database's API", async ({ app, plugin }) => {
 		fakeServer(plugin);
 		const j = jump();
-		j.state.siteKey = { data: 'dev', error: null };
-		j.state.shell = { data: { ...SHELL, sites: [{ site: 'dev', lang: 'en', main: true, home_path: '/en/' }] }, error: null };
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
 		const view = await openPreview(app, await app.note('pages/home.md'));
 		expect(frame(view)).not.toBeNull();
 		expect(j.state.sites.length).toBeGreaterThan(0);
-		expect(new Set(j.state.sites)).toEqual(new Set(['dev']));
-		const config = JSON.parse(fromBase64url(/&cms=([\w-]+)$/.exec(frame(view)!.src)![1]!)) as { site: string };
-		expect(config.site).toBe('dev');
-		// a transient error of cms_site_key: the key found is kept, the setup helper still checks dev
-		j.state.siteKey = { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
+		expect(new Set(j.state.sites.map((a) => JSON.stringify(a)))).toEqual(new Set([JSON.stringify({ p_site: 'Crumb & Co' })]));
+		const config = JSON.parse(fromBase64url(/&cms=([\w-]+)$/.exec(frame(view)!.src)![1]!)) as { vaultId: string };
+		expect(config.vaultId).toBe('Crumb & Co');
+		// the database updated to API 3.0 meanwhile: the setup helper asks anew and names the vault id p_vault_id
+		j.state.api = { data: '3.0', error: null };
 		j.state.sites = [];
 		expect((await plugin.website.setup.check()).steps.every((s) => s.status === 'done')).toBe(true);
-		expect(j.state.sites).toEqual(['dev']);
-		// unregistered meanwhile (the database answers null to the owner): the site step is to register
-		j.state.siteKey = { data: null, error: null };
-		j.state.sites = [];
-		const progress = await plugin.website.setup.check();
-		expect(progress.steps.find((s) => s.id === 'database')?.status).toBe('done');
-		expect(progress.steps.find((s) => s.id === 'site')).toMatchObject({ status: 'current', hint: 'unregistered' });
-		expect(j.state.sites).toEqual(['crumb-co']);
+		expect(j.state.sites).toEqual([{ p_vault_id: 'Crumb & Co' }]);
 		await plugin.website.stop();
 	});
 
-	test("an unregistered vault whose key from the vault id is a stranger's site: the setup helper asks to register it, the preview shows no frame", async ({ app, plugin }) => {
+	test('a vault not registered yet: cms_shell has no site for its vault id, the setup helper asks to register it', async ({ app, plugin }) => {
 		fakeServer(plugin);
 		const j = jump();
-		// cms_shell answers for the slug (a stranger's published site); cms_site_key answers null to this owner
-		j.state.siteKey = { data: null, error: null };
+		j.state.shell = { data: { ...SHELL, sites: [] }, error: null };
 		app.enablePlugin('supabase-jump', '1.2.5', j.instance);
 		const progress = await plugin.website.setup.check();
 		expect(progress.ready).toBe(false);
+		expect(progress.steps.find((s) => s.id === 'database')?.status).toBe('done');
 		expect(progress.steps.find((s) => s.id === 'site')).toMatchObject({ status: 'current', hint: 'unregistered' });
-		expect(j.state.sites).toEqual(['crumb-co']);
+		expect(j.state.sites).toEqual([{ p_site: 'Crumb & Co' }]);
 		const view = await openPreview(app, await app.note('pages/home.md'));
 		expect(frame(view)).toBeNull();
-		await expect(plugin.website.config()).rejects.toMatchObject({ code: 'website-unregistered' });
-		expect(await plugin.website.addressOf('pages/home.md')).toBeNull();
 		await plugin.website.stop();
 	});
 
@@ -454,11 +443,11 @@ describe('the setup helper', () => {
 
 	test('a client that throws is an unreachable database; no client, no answer', async ({ app }) => {
 		app.enablePlugin('supabase-jump', '1.2.5', { settings: {}, connection: { client: { auth: { getSession: async () => ({}) }, rpc: () => Promise.reject(new Error('offline')) } } });
-		expect(await readShell(app as never, 'crumb-co')).toMatchObject({ data: null, error: expect.any(Error) });
+		expect(await readShell(app as never, 'Crumb & Co', 'site')).toMatchObject({ data: null, error: expect.any(Error) });
 		app.enablePlugin('supabase-jump', '1.2.5', { settings: {}, connection: { client: { auth: { getSession: async () => ({}) }, rpc: async () => ({}) } } });
-		expect(await readShell(app as never, 'crumb-co')).toEqual({ data: null, error: null });
+		expect(await readShell(app as never, 'Crumb & Co', 'site')).toEqual({ data: null, error: null });
 		app.enablePlugin('supabase-jump', '1.2.5', { settings: {}, connection: null });
-		expect(await readShell(app as never, 'crumb-co')).toBeNull();
+		expect(await readShell(app as never, 'Crumb & Co', 'site')).toBeNull();
 	});
 });
 

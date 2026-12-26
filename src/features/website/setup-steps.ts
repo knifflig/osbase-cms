@@ -1,8 +1,9 @@
 /**
  * The setup helper's checks and fixes (the page: src/ui/views/status.ts; the order and the next-step
  * rule: src/core/website/setup.ts). Every check goes through the existing adapters: which plugins are
- * installed and on (src/adapters/internals.ts), SupaBase Jump's settings and sign-in, the site's key
- * (`cms_site_key`, ./site-key.ts) and one call of `cms_shell` through Jump's client (src/adapters/jump.ts), so no Jump table is touched;
+ * installed and on (src/adapters/internals.ts), SupaBase Jump's settings and sign-in, the API version
+ * (`cms_api_version`, ./api-names.ts) and one call of `cms_shell` for Jump's vault id through Jump's
+ * client (src/adapters/jump.ts), so no Jump table is touched;
  * when the database has no home page, the home note in the vault (src/adapters/vault.ts); and, while a
  * custom app is in use, whether its release can be used (WebsitePreview.checkCustomApp: the optional
  * last step).
@@ -17,12 +18,11 @@ import { SETUP_SQL } from '../../core/sql/bundle';
 import { registerSiteSql } from '../../core/sql/register';
 import { isDraft } from '../../core/website/absent';
 import { apiVersionOf, type AppCheck, customAppCheck, homeCheck, type HomeNote, type SetupFix, type SetupProgress, setupProgress, shellChecks, type StepCheck, UNREACHABLE } from '../../core/website/setup';
-import { siteKey } from '../../core/website/url';
 import { logger } from '../../log/logger';
 import type OsbaseCmsPlugin from '../../main';
 import { copySql } from '../setup/setup';
 import { autosetup, hasDefaultHome } from '../structure/manage';
-import type { SiteKeys } from './site-key';
+import type { ApiNames } from './api-names';
 
 const log = logger('website');
 
@@ -37,8 +37,8 @@ export class WebsiteSetup {
 
 	constructor(
 		private readonly plugin: OsbaseCmsPlugin,
-		/** The key the vault's site is registered under (asked anew on every check, so a site registered meanwhile is found). */
-		private readonly siteKeys: SiteKeys,
+		/** The names of the database's API (asked anew on every check, so a database updated meanwhile is found). */
+		private readonly apiNames: ApiNames,
 	) {}
 
 	/**
@@ -75,16 +75,12 @@ export class WebsiteSetup {
 		const jump = getJumpStatus(app);
 		const hint = jump.supabaseUrl === null ? 'no-url' : jump.anonKey === null ? 'no-key' : jump.vaultId === null ? 'no-vault-id' : jump.syncConfig === false ? 'sync-off' : null;
 		if (hint !== null || jump.vaultId === null) return [...checks, { id: 'connected', ok: false, hint: hint ?? 'no-vault-id' }];
-		const found = (await jumpAccessToken(app)) === null ? null : await this.siteKeys.lookup(jump.vaultId, true);
-		// not registered: cms_shell is still asked for the API version, under the key made from the vault id
-		const shell = found === null ? null : await readShell(app, found.state === 'unregistered' ? siteKey(jump.vaultId) : found.key);
-		if (found === null || shell === null) return [...checks, { id: 'connected', ok: false, hint: 'signed-out' }];
-		// ... but a site at that key is not this vault's (it may be a stranger's): the site step is to register
+		const signedIn = (await jumpAccessToken(app)) !== null;
+		// the site is the vault id: a vault not registered yet gets no site from cms_shell (the site step is to register)
+		const shell = signedIn ? await readShell(app, jump.vaultId, await this.apiNames.naming(true)) : null;
+		if (shell === null) return [...checks, { id: 'connected', ok: false, hint: 'signed-out' }];
 		// no home page in the database: the vault tells a missing one from a draft
-		const database = shellChecks(shell, REQUIRED_API).map((c): StepCheck => {
-			if (c.id === 'site' && found.state === 'unregistered') return { id: 'site', ok: false, hint: 'unregistered' };
-			return c.id === 'site' && c.hint === 'no-home' ? homeCheck(this.homeState()) : c;
-		});
+		const database = shellChecks(shell, REQUIRED_API).map((c): StepCheck => (c.id === 'site' && c.hint === 'no-home' ? homeCheck(this.homeState()) : c));
 		const all = [...checks, { id: 'connected', ok: true } as StepCheck, ...database];
 		if (database.some((c) => !c.ok)) return all;
 		const active = customAppActive(this.plugin.settings.website);

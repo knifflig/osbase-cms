@@ -4,7 +4,8 @@ import { DEFAULT_SETTINGS } from '../../../src/core/settings/defaults';
 import { answerFor, extensionOf, mimeOf, safeRelative } from '../../../src/core/website/files';
 import { defaultPort, PORT_RANGE, portCandidates } from '../../../src/core/website/port';
 import { checksumUrl, checkZip, customAppZip, parseChecksum, parseStamp, safeEntry, toHex, unpackZip, ZipContentError, webappZip, zipName, zipUrl } from '../../../src/core/website/release';
-import { base64url, browserUrl, configFragment, frameFragment, fromBase64url, homePath, localOrigin, servedConfig, siteKey } from '../../../src/core/website/url';
+import { base64url, browserUrl, configFragment, frameFragment, fromBase64url, homePath, localOrigin, servedConfig } from '../../../src/core/website/url';
+import { namingOf, vaultArgs } from '../../../src/core/website/api';
 import { addressKey, NotePaths, noteRows } from '../../../src/core/website/lookup';
 import { BUILD_KEEP_MS, effectivePlace, folderOf, LOOKUP_REFRESH_MS, mayRefresh, pageTitle, parseLastUsed, routeMessage, staleVersions, tokenRefreshDelay, withBase } from '../../../src/core/website/preview';
 
@@ -16,7 +17,7 @@ describe('the preview URL', () => {
 		expect(fromBase64url(code)).toBe(text);
 	});
 	it('carries the address and the app configuration in the fragment, as src/boot/launch.ts of the web app reads it', () => {
-		const config = { supabaseUrl: 'https://x.supabase.co', key: 'sb_publishable_k', site: 'crumb', preview: true, router: 'hash' as const, accessToken: 'tok' };
+		const config = { supabaseUrl: 'https://x.supabase.co', key: 'sb_publishable_k', vaultId: '758ee6a051e2', preview: true, router: 'hash' as const, accessToken: 'tok' };
 		const fragment = frameFragment('/en/recipes/pretzels', config);
 		expect(fragment.startsWith('#/en/recipes/pretzels&cms=')).toBe(true);
 		// the app takes [#&]cms=<base64url> out and keeps the rest as its route
@@ -32,8 +33,8 @@ describe('the preview URL', () => {
 		expect(browserUrl(localOrigin(47001), 'en/')).toBe('http://127.0.0.1:47001/#/en/');
 	});
 	it('never serves the access token at /config.json', () => {
-		const config = { supabaseUrl: 'https://x.supabase.co', key: 'k', site: 'crumb', preview: true, router: 'hash' as const, accessToken: 'secret-token' };
-		expect(servedConfig(config)).toEqual({ supabaseUrl: 'https://x.supabase.co', key: 'k', site: 'crumb', preview: true, router: 'hash' });
+		const config = { supabaseUrl: 'https://x.supabase.co', key: 'k', vaultId: '758ee6a051e2', preview: true, router: 'hash' as const, accessToken: 'secret-token' };
+		expect(servedConfig(config)).toEqual({ supabaseUrl: 'https://x.supabase.co', key: 'k', vaultId: '758ee6a051e2', preview: true, router: 'hash' });
 		expect(JSON.stringify(servedConfig(config))).not.toContain('secret-token');
 		expect(config.accessToken).toBe('secret-token');
 	});
@@ -42,9 +43,11 @@ describe('the preview URL', () => {
 		expect(homePath({ ...DEFAULT_SETTINGS, site: { ...DEFAULT_SETTINGS.site, languagePrefix: 'others' } })).toBe('/');
 		expect(homePath({ ...DEFAULT_SETTINGS, site: { ...DEFAULT_SETTINGS.site, languages: [] } })).toBe('/');
 	});
-	it('names the site as cms.register_site does without a key: the slug of the vault id', () => {
-		expect(siteKey('Crumb & Co')).toBe('crumb-co');
-		expect(siteKey('crumb-web-plugin-b636')).toBe('crumb-web-plugin-b636');
+	it("names the vault id as the database's API version says: p_site up to API 2, p_vault_id from API 3", () => {
+		expect(['2.5', '2.0', '1.9', null, 'x', ''].map(namingOf)).toEqual(['site', 'site', 'site', 'site', 'site', 'site']);
+		expect(['3.0', '3.1', '10.0'].map(namingOf)).toEqual(['vault_id', 'vault_id', 'vault_id']);
+		expect(vaultArgs('site', '758ee6a051e2')).toEqual({ p_site: '758ee6a051e2' });
+		expect(vaultArgs('vault_id', 'Crumb & Co')).toEqual({ p_vault_id: 'Crumb & Co' });
 	});
 });
 

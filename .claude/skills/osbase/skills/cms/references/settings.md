@@ -413,9 +413,9 @@ plugin** → **Database**):
    or later in place; everything derived is rebuilt; registered sites, old addresses, logs, the notes'
    history and shares are kept. An older schema is refused: run the removal SQL first.
 3. Sync the vault once, then **Show registration SQL**, copy it and run it: `select
-   cms.register_site('<vault id>');` makes the vault a site. The site's public key is the slugified vault
-   ID (a second argument sets another key; the plugin's preview and setup helper find either through
-   `cms_site_key`).
+   cms.register_site('<vault id>');` makes the vault a site. The vault id (SupaBase Jump's **Vault ID**)
+   names the site everywhere: in the public views and functions, in the website's `config.json`
+   (`vaultId`) and in the plugin's preview and setup helper.
 
 New attachments (pasted or dropped) of a CMS note go to its area's attachments folder, created when
 needed: a page's to `pages/_attachments`, a content note's to its base's (`content/posts/_attachments`)

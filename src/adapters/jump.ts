@@ -9,14 +9,16 @@
  *    `deviceName`, `lastSyncTime`;
  *  - `plugin.connection.client`: the supabase-js client Jump signs in with (null while signed out;
  *    autoRefreshToken on). Used: `auth.getSession()`, of whose session only `access_token` and
- *    `expires_at` are read, `rpc('cms_site_key')` (the key the vault's site is registered under), `rpc('cms_note_paths')` and
- *    `rpc('cms_shell')` (the setup helper's database check).
+ *    `expires_at` are read, `rpc('cms_api_version')` (which names the API uses: src/core/website/api.ts),
+ *    `rpc('cms_note_paths')` and `rpc('cms_shell')` (the setup helper's database check), each called with
+ *    Jump's vault id: a site is named by its vault id.
  * Never read: Jump's stored access token secret, its password and the session's refresh token. The
  * access token goes only into the preview frame's fragment and is never logged or stored; the email is
  * only shown in the settings, never logged.
  */
 import type { App } from 'obsidian';
-import { NoteLookupError, SiteKeyLookupError } from '../core/errors';
+import { ApiVersionError, NoteLookupError } from '../core/errors';
+import { type ApiNaming, vaultArgs } from '../core/website/api';
 import { type NotePathRow, noteRows } from '../core/website/lookup';
 import type { ShellAnswer } from '../core/website/setup';
 
@@ -124,53 +126,54 @@ export async function jumpAccessToken(app: App): Promise<JumpToken | null> {
 }
 
 /**
- * The key of the site this vault is registered under, from `public.cms_site_key(vault)` through Jump's
- * signed-in client (only the site's owner gets it): `{ key }`, with key null when the database answered
- * null (the vault is no site of the signed-in user); null when Jump is not signed in. Throws
- * SiteKeyLookupError (an older database without the function: PGRST202; offline; any other answer).
+ * The database's API version, `public.cms_api_version()` (MAJOR.MINOR), through Jump's signed-in client:
+ * `{ version }`, with version null when the database has no such function (PGRST202: no CMS, or one set
+ * up before it); null when Jump is not signed in. Throws ApiVersionError (offline; any other answer).
  */
-export async function readSiteKey(app: App, vaultId: string): Promise<{ key: string | null } | null> {
+export async function readApiVersion(app: App): Promise<{ version: string | null } | null> {
 	const client = jumpClient(app);
 	if (client === null) return null;
 	let answer: { data?: unknown; error?: unknown };
 	try {
-		answer = await client.rpc('cms_site_key', { p_vault: vaultId });
+		answer = await client.rpc('cms_api_version', {});
 	} catch (e) {
-		throw new SiteKeyLookupError(vaultId, e);
+		throw new ApiVersionError(e);
 	}
-	if (answer.error !== null && answer.error !== undefined) throw new SiteKeyLookupError(vaultId, answer.error);
-	if (answer.data === null) return { key: null };
-	if (typeof answer.data === 'string' && answer.data !== '') return { key: answer.data };
-	throw new SiteKeyLookupError(vaultId, new Error(`cms_site_key answered ${typeof answer.data}.`));
+	if (answer.error !== null && answer.error !== undefined) {
+		if ((answer.error as { code?: unknown }).code === 'PGRST202') return { version: null };
+		throw new ApiVersionError(answer.error);
+	}
+	if (typeof answer.data === 'string' && answer.data !== '') return { version: answer.data };
+	throw new ApiVersionError(new Error(`cms_api_version answered ${typeof answer.data}.`));
 }
 
 /**
- * The rows of `public.cms_note_paths(site)` through Jump's signed-in client (the site's editor gets its
+ * The rows of `public.cms_note_paths(vault id)`, with the API's `naming`, through Jump's signed-in client (the site's editor gets its
  * notes' addresses, anyone else none); null when Jump is not signed in. Throws NoteLookupError.
  */
-export async function readNotePaths(app: App, site: string): Promise<NotePathRow[] | null> {
+export async function readNotePaths(app: App, vaultId: string, naming: ApiNaming): Promise<NotePathRow[] | null> {
 	const client = jumpClient(app);
 	if (client === null) return null;
 	let answer: { data?: unknown; error?: unknown };
 	try {
-		answer = await client.rpc('cms_note_paths', { p_site: site });
+		answer = await client.rpc('cms_note_paths', vaultArgs(naming, vaultId));
 	} catch (e) {
-		throw new NoteLookupError(site, e);
+		throw new NoteLookupError(vaultId, e);
 	}
-	if (answer.error !== null && answer.error !== undefined) throw new NoteLookupError(site, answer.error);
+	if (answer.error !== null && answer.error !== undefined) throw new NoteLookupError(vaultId, answer.error);
 	return noteRows(answer.data);
 }
 
 /**
- * The answer of `public.cms_shell(site)` through Jump's signed-in client, as it came (data or error, for
+ * The answer of `public.cms_shell(vault id)`, with the API's `naming`, through Jump's signed-in client, as it came (data or error, for
  * src/core/website/setup.ts to read); null when Jump is not signed in. A call that throws (offline, a
  * client being torn down) is an answer with that error: the setup helper says it could not reach the database.
  */
-export async function readShell(app: App, site: string): Promise<ShellAnswer | null> {
+export async function readShell(app: App, vaultId: string, naming: ApiNaming): Promise<ShellAnswer | null> {
 	const client = jumpClient(app);
 	if (client === null) return null;
 	try {
-		const answer = await client.rpc('cms_shell', { p_site: site });
+		const answer = await client.rpc('cms_shell', vaultArgs(naming, vaultId));
 		return { data: answer.data ?? null, error: answer.error ?? null };
 	} catch (e) {
 		return { data: null, error: e };
