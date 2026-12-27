@@ -12,7 +12,7 @@ describe('init', () => {
 		const preload = vi.spyOn(views.entry, 'preload');
 		const load = vi.spyOn(messages, 'loadMessages');
 		const never = new Promise<never>(() => undefined);
-		const boot: Boot = { config: never, shell: never, resolve: Promise.resolve(ok((crumb.resolve as Record<string, unknown>)['/en/journal/sourdough-course/mix-the-dough'])), path: '/de/journal' };
+		const boot: Boot = { config: never, naming: never, shell: never, resolve: Promise.resolve(ok((crumb.resolve as Record<string, unknown>)['/en/journal/sourdough-course/mix-the-dough'])), path: '/de/journal' };
 		void init(boot, window);
 		await vi.waitFor(() => expect(preload).toHaveBeenCalled());
 		expect(load).toHaveBeenCalledWith('de');

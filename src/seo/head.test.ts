@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { API_2, API_3 } from '@/cms/naming';
 import { feedUrl } from '@/cms/contract';
 import type { Resolved } from '@/cms/schemas';
 import { config, crumb, crumbShell } from '@/test/cms';
@@ -56,8 +57,12 @@ describe('the head of a page', () => {
 		);
 	});
 	it('links the feed of the page language (the contract feedUrl)', () => {
-		expect(head('/en').feed?.href).toBe(feedUrl(config.supabaseUrl, config.key, config.site, 'en'));
-		expect(feedHref('https://x.example', 'k&y', 's t', 'de')).toBe(feedUrl('https://x.example', 'k&y', 's t', 'de'));
+		expect(head('/en').feed?.href).toBe(feedUrl(config.supabaseUrl, config.key, config, 'en'));
+		for (const naming of [API_2, API_3]) {
+			const vault = { vaultId: 's t', naming };
+			expect(feedHref('https://x.example', 'k&y', vault, 'de')).toBe(feedUrl('https://x.example', 'k&y', vault, 'de'));
+		}
+		expect(feedHref('https://x.example', 'k', { vaultId: 'v', naming: API_3 }, 'de')).toBe('https://x.example/rest/v1/rpc/cms_feed?vault_id=v&lang=de&apikey=k');
 	});
 	it('sets noindex on not found, sign-in, redirects and while nothing is loaded', () => {
 		expect(head('/en/nope').robots).toBe('noindex');

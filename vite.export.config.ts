@@ -1,6 +1,9 @@
-// The publisher's renderer (src/export/render.tsx) as one Node module, dist/export/render.js, built after
-// the client (npm run build): the app's views, messages and head manager with React's prerender, and
-// every library bundled, so the file runs without node_modules. CSS imports render nothing (the snapshot
+// The publisher as two Node modules in dist/export, built after the client (npm run build), each with every
+// library bundled, so both run without node_modules (in the unpacked release zip):
+// - the renderer (src/export/render.tsx), render.js: the app's views, messages and head manager with
+//   React's prerender;
+// - with --mode publish, the publisher itself (src/export/publish.ts), publish.js: the command line, with
+//   happy-dom; it loads render.js beside it at run time, never bundles it. CSS imports render nothing (the snapshot
 // uses the client build's stylesheet). Not part of the first page or its budgets (.size-limit.js reads
 // the client's manifest only).
 import react from '@vitejs/plugin-react';
@@ -19,7 +22,7 @@ const noCss = (): Plugin => ({
 	load: (id) => (/\.css($|\?)/.test(id) ? '' : null),
 });
 
-export default defineConfig({
+const renderer = defineConfig({
 	define: { __APP_VERSION__: JSON.stringify(version) },
 	plugins: [noCss(), precompileMessages(), react()],
 	resolve: { alias: [formatOnly, { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) }] },
@@ -39,3 +42,25 @@ export default defineConfig({
 		},
 	},
 });
+
+/** The publisher: plain Node code, no React; built into the same folder after the renderer. */
+const publisher = defineConfig({
+	resolve: { alias: [{ find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) }] },
+	publicDir: false,
+	ssr: { noExternal: true, target: 'node' },
+	build: {
+		ssr: 'src/export/publish.ts',
+		outDir: 'dist/export',
+		emptyOutDir: false,
+		target: 'node22',
+		sourcemap: false,
+		minify: true,
+		rollupOptions: {
+			// the renderer stays a file of its own beside publish.js, loaded at run time
+			external: (id) => id === './render.js',
+			output: { entryFileNames: 'publish.js', codeSplitting: false },
+		},
+	},
+});
+
+export default defineConfig(({ mode }) => (mode === 'publish' ? publisher : renderer));

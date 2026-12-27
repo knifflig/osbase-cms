@@ -4,25 +4,26 @@
 import * as z from 'zod/mini';
 import type { Config } from '@/boot/config';
 import type { Answer } from '@/boot/start';
-import { CMS_API_MAJOR, shell as shellSchema, shellMenuItem, shellSite, type Shell } from './contract';
+import { CMS_API_MAJORS, shell as shellSchema, shellMenuItem, shellSite, type Shell } from './contract';
+import { vaultArg, vaultFilter } from './naming';
 import { bodyOf, CmsRequestError, rpc, select } from './rest';
 import { parseAs } from './schemas';
 
 export class ApiVersionError extends Error {
 	override name = 'ApiVersionError';
 	constructor(readonly version: string) {
-		super(`The CMS speaks API ${version}; this website reads ${CMS_API_MAJOR}.x`);
+		super(`The CMS speaks API ${version}; this website reads ${CMS_API_MAJORS.map((m) => `${m}.x`).join(', ')}`);
 	}
 }
 
-/** Fails unless the CMS speaks the API major this app is written for. */
+/** Fails unless the CMS speaks an API major this app is written for. */
 export function checkApiVersion(version: string): void {
-	if (Number(version.split('.')[0]) !== CMS_API_MAJOR) throw new ApiVersionError(version);
+	if (!(CMS_API_MAJORS as readonly number[]).includes(Number(version.split('.')[0]))) throw new ApiVersionError(version);
 }
 
 /** The shell from the boot script's answer (or a new request), validated and version-checked. */
 export async function loadShell(config: Config, first?: Promise<Answer>): Promise<Shell> {
-	const answer = await (first ?? rpc(config, 'cms_shell', { p_site: config.site }));
+	const answer = await (first ?? rpc(config, 'cms_shell', vaultArg(config)));
 	let value: Shell;
 	try {
 		value = parseAs('cms_shell', shellSchema, bodyOf('cms_shell', answer));
@@ -36,7 +37,7 @@ export async function loadShell(config: Config, first?: Promise<Answer>): Promis
 
 /** The shell of a CMS without cms_shell (API 2.1): cms_site, cms_menus and cms_api_version. */
 export async function shellBefore22(config: Config): Promise<Shell> {
-	const site = `site=eq.${encodeURIComponent(config.site)}`;
+	const site = vaultFilter(config);
 	const [sites, menus, version] = await Promise.all([
 		select(config, 'cms_site', `${site}&select=*&order=position`),
 		select(config, 'cms_menus', `${site}&select=*&order=lang,menu,position`),

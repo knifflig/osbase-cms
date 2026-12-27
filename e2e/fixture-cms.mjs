@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 export const FIXTURE_CMS = 'https://cms.example';
 export const KEY = 'sb_publishable_fixture';
-export const SITE = 'crumb';
+export const VAULT_ID = 'crumb';
 
 const crumb = JSON.parse(readFileSync(new URL('../src/cms/fixtures/crumb.json', import.meta.url), 'utf8'));
 

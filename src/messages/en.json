@@ -84,9 +84,9 @@
   "App": {
     "loading": "Loading…",
     "configError": "This website is not set up: {detail}.",
-    "apiVersion": "The CMS speaks API {version}; this website reads {major}.x. Update the CMS or the website.",
+    "apiVersion": "The CMS speaks API {version}; this website reads {majors}. Update the CMS or the website.",
     "unreachable": "The CMS could not be reached. Check the connection and try again.",
-    "unknownSite": "The CMS has no site “{site}”. Check the site in config.json.",
+    "unknownSite": "The CMS has no site for the vault id “{vaultId}”. Check vaultId in config.json: the vault id from SupaBase Jump's settings.",
     "redirectLoop": "This address redirects in a circle. The site's redirects need fixing in the CMS."
   },
   "Placeholder": {

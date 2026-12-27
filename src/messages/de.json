@@ -84,9 +84,9 @@
   "App": {
     "loading": "Wird geladen …",
     "configError": "Diese Website ist nicht eingerichtet: {detail}.",
-    "apiVersion": "Das CMS spricht API {version}; diese Website liest {major}.x. Aktualisiere das CMS oder die Website.",
+    "apiVersion": "Das CMS spricht API {version}; diese Website liest {majors}. Aktualisiere das CMS oder die Website.",
     "unreachable": "Das CMS ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",
-    "unknownSite": "Das CMS kennt keine Website „{site}“. Prüfe die Website in config.json.",
+    "unknownSite": "Das CMS kennt keine Website zur Vault-ID „{vaultId}“. Prüfe vaultId in config.json: die Vault-ID aus den Einstellungen von SupaBase Jump.",
     "redirectLoop": "Diese Adresse leitet im Kreis weiter. Die Weiterleitungen der Website müssen im CMS korrigiert werden."
   },
   "Placeholder": {

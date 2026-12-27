@@ -175,7 +175,7 @@ export const resolvedRedirect = z.looseObject({ kind: z.literal('redirect'), to_
 export const resolvedLoginRequired = z.looseObject({ kind: z.literal('login-required') });
 export const resolvedNotFound = z.looseObject({ kind: z.literal('not-found') });
 
-/** cms_resolve(p_site, p_path): what is at an address, as the reader may see it. */
+/** cms_resolve(p_site, p_path) (API 3: p_vault_id): what is at an address, as the reader may see it. */
 export const resolved = z.discriminatedUnion('kind', [resolvedEntry, resolvedListing, resolvedRedirect, resolvedLoginRequired, resolvedNotFound]);
 export type Resolved = z.infer<typeof resolved>;
 export type ResolvedKind = Resolved['kind'];

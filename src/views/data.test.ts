@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emitListingChange } from '@/live/bus';
 import { initCms } from '@/cms/client';
+import { API_3 } from '@/cms/naming';
 import { cmsFetch, config, crumbShell, json } from '@/test/cms';
 import { clearQueries, entries, inList, mediaFor, NO_ENTRIES, resetQueries, useQuery } from './data';
 
@@ -31,6 +32,16 @@ describe('the views\' reads', () => {
 		expect(url.searchParams.get('parent')).toBe('is.null');
 		expect(url.searchParams.get('select')).not.toContain('body');
 		expect(calls).toHaveLength(1);
+	});
+
+	it('filters the views by vault_id against API 3', async () => {
+		const { fetch, calls } = cmsFetch([(url) => (url.pathname.endsWith('/cms_entries') ? json([]) : undefined)]);
+		vi.stubGlobal('fetch', fetch);
+		initCms({ ...config, naming: API_3 }, crumbShell({ api_version: '3.0' }));
+		await entries({ lang: 'de', area: 'content', parent: null });
+		const url = new URL(calls[0]?.url ?? '');
+		expect(url.searchParams.get('vault_id')).toBe('eq.crumb');
+		expect(url.searchParams.has('site')).toBe(false);
 	});
 
 	it('answers empty queries without a request, with one promise', async () => {

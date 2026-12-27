@@ -3,6 +3,7 @@
 // libraries: the inline script must stay about a kilobyte. Nothing here validates: src/boot/config.ts and
 // src/cms/ parse what these functions fetch.
 import { http, type Fetch } from '@/lib/http';
+import type { Naming } from '@/cms/naming';
 import { element } from '@/lib/dom';
 
 /** One answer of the Data API as the boot script got it: status 0 when the request itself failed. */
@@ -12,9 +13,11 @@ export type Answer = { status: number; body: unknown };
 export type Boot = {
 	/** the raw config (config.json, or the #cms= fragment of the first URL); not validated yet */
 	config: Promise<unknown>;
-	/** cms_shell(site): site facts, menus, theme */
+	/** the names of the CMS's API, from cms_api_version(), asked before the two below (src/cms/naming.ts) */
+	naming: Promise<Naming>;
+	/** cms_shell(vault id): site facts, menus, theme */
 	shell: Promise<Answer>;
-	/** cms_resolve(site, path) for `path` */
+	/** cms_resolve(vault id, path) for `path` */
 	resolve: Promise<Answer>;
 	/** the CMS address the first resolve asked for ('' until the config is read) */
 	path: string;

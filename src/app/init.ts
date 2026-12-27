@@ -16,8 +16,8 @@ import { scopedPage } from './scoped-pages';
 
 export class UnknownSiteError extends Error {
 	override name = 'UnknownSiteError';
-	constructor(readonly site: string) {
-		super(`The CMS has no site "${site}"`);
+	constructor(readonly vaultId: string) {
+		super(`The CMS has no site for the vault id "${vaultId}"`);
 	}
 }
 
@@ -46,7 +46,9 @@ export async function init(boot: Boot, win: Window = window): Promise<App> {
 	messages.catch(() => undefined);
 	void boot.resolve.then((answer) => answer.status === 200 && preloadView((answer.body as { kind?: unknown } | null)?.kind));
 	// the preview's lent sign-in leaves the config: src/auth/borrowed.ts holds (and refreshes) it
-	const { accessToken, ...config } = (await validate).parseConfig(await boot.config);
+	// the names of the CMS's API, which the boot script chose from cms_api_version() (src/cms/naming.ts)
+	const raw = await boot.config;
+	const { accessToken, ...config } = (await validate).parseConfig(raw, await boot.naming);
 	if (accessToken) lendToken(accessToken);
 	// a share link (?share=, #share=) or a sign-in's answer (?code=, errors, old #access_token= links): it
 	// leaves the address before the router reads it (src/auth/share.ts)
@@ -63,7 +65,7 @@ export async function init(boot: Boot, win: Window = window): Promise<App> {
 	}
 	const path = router.location().path;
 	const shell = await (await validate).loadShell(config, boot.shell);
-	if (!shell.sites.length) throw new UnknownSiteError(config.site);
+	if (!shell.sites.length) throw new UnknownSiteError(config.vaultId);
 	injectTheme(withoutVaultFonts(shell.theme_css), win.document);
 	const pages = createPages(config, { ...share, max: pageCacheSize(config.preview), scoped: scopedPage });
 	if (boot.path && !share) pages.seed(boot.path, boot.resolve);

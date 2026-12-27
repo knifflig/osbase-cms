@@ -49,15 +49,15 @@ export function onBorrowedToken(listener: () => void): () => void {
 
 /**
  * Before the lent token expires, the plugin sets a new fragment: `#<route>&cms=<base64url JSON>` with the
- * same supabaseUrl and site and a new accessToken. On that fragment change (popstate and hashchange; this
+ * same supabaseUrl and vaultId and a new accessToken. On that fragment change (popstate and hashchange; this
  * listens before the router, so the router never sees `cms=`): `&cms=…` leaves the address
  * (replaceState, this document's absolute URL), the route stays (`#cms=…` alone keeps `route()`: the
  * route on screen in hash mode, the anchor on screen in history mode), and the new token replaces the old one, without a reload. A config for another
- * server or site, or one without a token, is removed and ignored; so is any while no token was lent at
+ * server or vault id, or one without a token, is removed and ignored; so is any while no token was lent at
  * boot (this is a refresh, not a sign-in). Call only where the fragment may carry the config
  * (src/boot/start.ts trustsFragment). Returns the stop function.
  */
-export function followHandoff(win: Window, config: Pick<Config, 'supabaseUrl' | 'site'>, route: () => string): () => void {
+export function followHandoff(win: Window, config: Pick<Config, 'supabaseUrl' | 'vaultId'>, route: () => string): () => void {
 	const take = () => {
 		let found: ReturnType<typeof configFromHash>;
 		try {
@@ -70,8 +70,8 @@ export function followHandoff(win: Window, config: Pick<Config, 'supabaseUrl' | 
 		// replaceState: this adds no history entry of its own (the plugin's fragment change should not either:
 		// it uses location.replace)
 		win.history.replaceState(win.history.state, '', inDocument(win.location, win.location.search + (found.hash || route())));
-		const next = found.config as { supabaseUrl?: unknown; site?: unknown; accessToken?: unknown } | null;
-		const same = typeof next?.supabaseUrl === 'string' && next.supabaseUrl.replace(/\/+$/, '') === config.supabaseUrl && next.site === config.site;
+		const next = found.config as { supabaseUrl?: unknown; vaultId?: unknown; accessToken?: unknown } | null;
+		const same = typeof next?.supabaseUrl === 'string' && next.supabaseUrl.replace(/\/+$/, '') === config.supabaseUrl && next.vaultId === config.vaultId;
 		if (same && token !== null && typeof next.accessToken === 'string') lendToken(next.accessToken);
 	};
 	win.addEventListener('popstate', take);

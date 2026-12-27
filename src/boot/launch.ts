@@ -5,6 +5,7 @@
 import { cmsPath, configFromHash, failed, injectTheme, rpc, storedToken, trustsFragment, type Boot, type Fetch } from './start';
 import { http } from '@/lib/http';
 import { element } from '@/lib/dom';
+import { namingOf, vaultArg } from '@/cms/naming';
 
 /**
  * The raw config: where trustsFragment allows it (the plugin's preview, which passes it only this way)
@@ -31,11 +32,12 @@ export function preconnect(supabaseUrl: string, doc: Document): void {
 	doc.head.append(element(doc, 'link', { rel: 'preconnect', href: new URL(supabaseUrl).origin, crossOrigin: '' }));
 }
 
-type Raw = { supabaseUrl: string; key: string; site: string; router?: string; accessToken?: string };
+type Raw = { supabaseUrl: string; key: string; vaultId: string; router?: string; accessToken?: string };
 
 /**
- * Reads the config and starts cms_shell and cms_resolve in parallel, before the app's bundle loads. The
- * theme goes in as soon as the shell answers, so the first paint has the site's colours.
+ * Reads the config, asks cms_api_version() which names the CMS gives the vault id (src/cms/naming.ts), then
+ * starts cms_shell and cms_resolve in parallel, before the app's bundle loads. The theme goes in as soon as
+ * the shell answers, so the first paint has the site's colours.
  */
 export function start(win: Window, fetchFn: Fetch = http): Boot {
 	const doc = win.document;
@@ -44,14 +46,17 @@ export function start(win: Window, fetchFn: Fetch = http): Boot {
 		preconnect(raw.supabaseUrl, doc);
 		boot.path = cmsPath(win.location, doc.baseURI, raw.router === 'hash');
 		// the editor's sign-in that Obsidian's preview lends (never stored), else a stored session
-		return { raw, token: raw.accessToken ?? storedToken(raw.supabaseUrl, () => win.localStorage) };
+		const token = raw.accessToken ?? storedToken(raw.supabaseUrl, () => win.localStorage);
+		return rpc(raw, 'cms_api_version', {}, token, fetchFn).then((answer) => ({ raw, token, vault: { vaultId: raw.vaultId, naming: namingOf(answer.body) } }));
 	});
 	const boot: Boot = {
 		config,
 		path: '',
-		shell: ready.then(({ raw, token }) => rpc(raw, 'cms_shell', { p_site: raw.site }, token, fetchFn), failed),
-		resolve: ready.then(({ raw, token }) => rpc(raw, 'cms_resolve', { p_site: raw.site, p_path: boot.path }, token, fetchFn), failed),
+		naming: ready.then(({ vault }) => vault.naming),
+		shell: ready.then(({ raw, token, vault }) => rpc(raw, 'cms_shell', vaultArg(vault), token, fetchFn), failed),
+		resolve: ready.then(({ raw, token, vault }) => rpc(raw, 'cms_resolve', { ...vaultArg(vault), p_path: boot.path }, token, fetchFn), failed),
 	};
+	boot.naming.catch(() => undefined);
 	void boot.shell.then((answer) => {
 		const css = (answer.body as { theme_css?: unknown } | null)?.theme_css;
 		if (answer.status === 200 && typeof css === 'string') injectTheme(css, doc);

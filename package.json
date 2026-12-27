@@ -1,6 +1,6 @@
 {
 	"name": "osbase-cms-website",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"private": true,
 	"description": "osBase CMS website app: a content-free static app that loads everything from the CMS at runtime",
 	"type": "module",
@@ -9,7 +9,7 @@
 	],
 	"scripts": {
 		"dev": "vite",
-		"build": "tsc -b && vite build && vite build -c vite.status.config.ts && vite build -c vite.export.config.ts",
+		"build": "tsc -b && vite build && vite build -c vite.status.config.ts && vite build -c vite.export.config.ts && vite build -c vite.export.config.ts --mode publish",
 		"zip": "node scripts/website-zip.mjs --out release",
 		"preview": "vite preview",
 		"lint": "eslint . && tsc -b --noEmit",
