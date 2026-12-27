@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A site is named by its SupaBase Jump vault id, nothing else. The website preview and the setup helper use the vault id from SupaBase Jump's settings and no longer look up a name of the site in the database; a site registered under a name of its own (`cms.register_site(vault id, name)`) is found only once it is registered under its vault id. To put your website online, `config.json` names the site with `vaultId`, the **Vault ID** in SupaBase Jump's settings (web app 1.0.1 or later), so no SQL is needed to find it.
 - The plugin asks the database for its API version (`cms_api_version`) and names the vault id as that version does: `p_site` up to API 2, `p_vault_id` from API 3.
+- The website is web app 1.0.1: it names the site by `vaultId`, and its zip carries a publisher for the Website workflow.
 
 ### For developers
 
