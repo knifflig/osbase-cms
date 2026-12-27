@@ -30,9 +30,9 @@ jobs:
               run: |
                   docker run --rm -v "$PWD:/mnt:ro" koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d \
                     -x scripts/setup.sh scripts/session.sh scripts/cleanup.sh scripts/release-check.sh scripts/lib/env.sh scripts/lib/deps.sh scripts/lib/webapp.sh scripts/lib/release.sh \
-                    scripts/obsidian scripts/coder scripts/db-test.sh scripts/release-notes.sh scripts/prerelease-tag.sh scripts/webapp-check.sh \
+                    scripts/obsidian scripts/coder scripts/db-test.sh scripts/release-notes.sh scripts/release-version.sh scripts/prerelease-tag.sh scripts/webapp-check.sh \
                     scripts/tests/test-setup.sh scripts/tests/test-session.sh scripts/tests/test-env.sh scripts/tests/test-linux.sh \
-                    scripts/tests/test-dev-vault.sh scripts/tests/test-release-notes.sh scripts/tests/test-release-files.sh \
+                    scripts/tests/test-dev-vault.sh scripts/tests/test-release-notes.sh scripts/tests/test-release-version.sh scripts/tests/test-release-files.sh \
                     scripts/tests/test-scan-like-obsidian.sh scripts/tests/test-reproducible-build.sh scripts/tests/test-prerelease-tag.sh scripts/tests/test-webapp-pin.sh \
                     scripts/tests/test-website-workflow.sh
                   bash scripts/tests/test-env.sh
@@ -40,6 +40,7 @@ jobs:
                   bash scripts/tests/test-session.sh
                   bash scripts/tests/test-dev-vault.sh
                   bash scripts/tests/test-release-notes.sh
+                  bash scripts/tests/test-release-version.sh
                   bash scripts/tests/test-release-files.sh
                   bash scripts/tests/test-prerelease-tag.sh
                   bash scripts/tests/test-webapp-pin.sh

@@ -1,10 +1,13 @@
 name: Prerelease Obsidian plugin
 
 # Every push to main (a merge too) publishes a prerelease of the plugin, for testers through BRAT:
-#  1. the version is manifest.json's x.y.z (with an entry in versions.json and a section in
-#     CHANGELOG.md); when the release <version> exists already, the run ends with a notice and builds
-#     and releases nothing (the job prerelease is skipped): raise the version for the next prerelease
-#     (npm version patch, CHANGELOG.md). Any other problem fails the run;
+#  1. the version is the latest released version of CHANGELOG.md, its first heading
+#     `## [x.y.z] - YYYY-MM-DD` (scripts/release-version.sh); a version listed as unreleased
+#     (`## [Unreleased]`, `## [x.y.z] - Unreleased`, no date) is never taken. When the release <version>
+#     exists already, the run ends with a notice and builds and releases nothing (the job prerelease is
+#     skipped). Else manifest.json must have that version, with an entry in versions.json: for the next
+#     prerelease raise the version (npm version patch) and date its CHANGELOG.md section. Any other
+#     problem fails the run;
 #  2. the tag is <version>-pre.<n>, n the highest existing for that version plus 1
 #     (scripts/prerelease-tag.sh), made on the pushed commit by gh release create;
 #  3. the pinned web app build (pkg/webapp/webapp.json, npm run webapp:pin) must be on its published
@@ -45,13 +48,16 @@ jobs:
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: |
-                  version="$(jq -r .version manifest.json)"
-                  jq -e --arg v "$version" 'has($v)' versions.json > /dev/null || { echo "::error::versions.json has no entry for $version"; exit 1; }
+                  # versions listed as unreleased in CHANGELOG.md are never taken
+                  version="$(bash scripts/release-version.sh)"
                   echo "version=$version" >> "$GITHUB_OUTPUT"
                   if gh release view "$version" > /dev/null 2>&1; then
-                      echo "::notice::$version is released already: no prerelease of $GITHUB_SHA (raise the version for the next one: npm version patch, and add its section to CHANGELOG.md)"
+                      echo "::notice::$version, the latest released version of CHANGELOG.md, is released already: no prerelease of $GITHUB_SHA (for the next one: npm version patch, and date its CHANGELOG.md section)"
                       echo "released=true" >> "$GITHUB_OUTPUT"
                   else
+                      manifest="$(jq -r .version manifest.json)"
+                      [ "$manifest" = "$version" ] || { echo "::error::CHANGELOG.md's latest released version is $version, manifest.json has $manifest"; exit 1; }
+                      jq -e --arg v "$version" 'has($v)' versions.json > /dev/null || { echo "::error::versions.json has no entry for $version"; exit 1; }
                       # the notes: a missing changelog section fails before anything is made
                       bash scripts/release-notes.sh "$version" > /dev/null
                       tag="$(bash scripts/prerelease-tag.sh "$version")"

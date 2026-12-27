@@ -34,9 +34,10 @@ When all is fine:
 | Push to | Workflow | Makes |
 |---|---|---|
 | `webapp` | `origin/webapp:.github/workflows/prerelease.yml` | `webapp-<package.json version>-pre.<n>`: `website-<v>.zip` and `.sha256` |
-| `main` | [`release.yml`](../../../../../.github/workflows/release.yml) | `<manifest.json version>-pre.<n>`: `main.js`, `styles.css`, `manifest.json` stamped with the tag |
+| `main` | [`release.yml`](../../../../../.github/workflows/release.yml) | `<latest dated CHANGELOG.md version>-pre.<n>` (`manifest.json` must have it): `main.js`, `styles.css`, `manifest.json` stamped with the tag |
 
 - `n` is the highest existing `pre.<n>` of that version plus 1 ([`scripts/prerelease-tag.sh`](../../../../../scripts/prerelease-tag.sh), and its twin on `webapp`).
+- The version is the first heading `## [x.y.z] - YYYY-MM-DD` of `CHANGELOG.md` ([`scripts/release-version.sh`](../../../../../scripts/release-version.sh)); a version listed as unreleased is never taken. A version is released by its merge, so its PR dates its section before the merge.
 - When the version is **released already**, the push only writes a notice and skips everything; it is no
   failure. Any other problem fails the run. Tags start no workflow.
 - [`checks.yml`](../../../../../.github/workflows/checks.yml) runs on `main` and by hand (a feature branch: Actions → Checks → Run workflow).
