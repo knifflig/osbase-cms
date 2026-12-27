@@ -6,14 +6,14 @@
  * token of SupaBase Jump's sign-in is the one value that must stay in the fragment: it is never served
  * at /config.json (servedConfig) and never logged.
  */
-import { slugify } from '../rules/slug';
 import type { CmsSettings } from '../settings/types';
 
 /** The shape of the web app's src/cms/contract.ts `appConfig` (branch webapp); change both together. */
 export interface AppConfig {
 	supabaseUrl: string;
 	key: string;
-	site: string;
+	/** SupaBase Jump's vault id, which names the site. */
+	vaultId: string;
 	preview?: boolean;
 	/** How the app's router reads addresses; the preview uses the fragment. */
 	router?: 'history' | 'hash';
@@ -37,14 +37,6 @@ export function base64url(text: string): string {
 export function fromBase64url(code: string): string {
 	const binary = atob(code.replace(/-/g, '+').replace(/_/g, '/'));
 	return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
-}
-
-/**
- * The site key of a vault: what cms.register_site(vault id) stores when no key is given,
- * cms.slugify(vault id). The registration SQL the plugin shows passes none (src/core/sql/register.ts).
- */
-export function siteKey(vaultId: string): string {
-	return slugify(vaultId);
 }
 
 /**

@@ -1,10 +1,10 @@
 # shellcheck shell=bash
-# A session's web app: its Crumb & Co site (CMS site crumb-<id>) in the website app's build (webapp/dist),
+# A session's web app: its Crumb & Co site (the CMS site of its vault id crumb-<id>) in the website app's build (webapp/dist),
 # served in the stack's Coder workspace on a port of its own. Shared by scripts/session.sh and cleanup.sh;
 # needs scripts/lib/env.sh with load_stack done, and the checkout's root as the working directory.
 #
-#   webapp_hash SITE        a hash of what a deploy ships: webapp/dist, the config and the server's version
-#   webapp_deploy ID SITE   removes the session's old website app (~/sessions/<id>), copies webapp/dist with a
+#   webapp_hash VAULT_ID    a hash of what a deploy ships: webapp/dist, the config and the server's version
+#   webapp_deploy ID VAULT_ID  removes the session's old website app (~/sessions/<id>), copies webapp/dist with a
 #                           config.json to ~/osbase-sessions/<id>/app in the workspace and serves it on the
 #                           session's port (SITE_PORTS); refused on a production stack
 #   webapp_status ID        "running (pid N)" (the server is ours and its port answers) or "not running"
@@ -12,7 +12,7 @@
 #   webapp_remove ID        stops it, deletes ~/osbase-sessions/<id>, frees its port; also what an older
 #                           checkout deployed for the session (~/sessions/<id>, the old website app)
 #
-# config.json holds the stack's Supabase URL and publishable key, the site, the history router and the
+# config.json holds the stack's Supabase URL and publishable key, the vault id (vaultId: it names the site), the history router and the
 # plugin's version (pluginVersion, from manifest.json) (the
 # shape of the web app's src/cms/contract.ts appConfig, as src/core/website/url.ts servedConfig serves it, without
 # preview and without a token). It goes into the archive on the ssh call's stdin, never into a command
@@ -101,10 +101,10 @@ legacy_remove() {
 }
 '
 
-_webapp_config() { # SITE: config.json on stdout, from the environment (no value in a command line)
-  WEBAPP_SITE=$1 node -e '
+_webapp_config() { # VAULT_ID: config.json on stdout, from the environment (no value in a command line)
+  WEBAPP_VAULT_ID=$1 node -e '
     const e = process.env;
-    const config = { supabaseUrl: e.SUPABASE_URL, key: e.SUPABASE_ANON_KEY, site: e.WEBAPP_SITE, router: "history" };
+    const config = { supabaseUrl: e.SUPABASE_URL, key: e.SUPABASE_ANON_KEY, vaultId: e.WEBAPP_VAULT_ID, router: "history" };
     // the plugin version the footer shows, as the plugin passes it (manifest.json of this checkout)
     try { config.pluginVersion = JSON.parse(require("fs").readFileSync("manifest.json", "utf8")).version; } catch { /* no manifest.json: left out */ }
     process.stdout.write(JSON.stringify(config, null, 2) + "\n");'
@@ -166,7 +166,7 @@ webapp_status() {
 }
 
 webapp_deploy() {
-  local id=$1 site=$2 port stage
+  local id=$1 vault=$2 port stage
   [ "${DEVSTACK_PRODUCTION:-}" != 1 ] || { echo "webapp: refused, stack ${DEVSTACK:-} is production: no session web app there" >&2; return 1; }
   _webapp_id "$id" || return
   : "${SERVE_VERSION:?SERVE_VERSION is not set (scripts/devstack.conf)}"
@@ -177,12 +177,12 @@ webapp_deploy() {
   read -r port _ < <(_webapp_port "$id") || true
   [ -n "${port:-}" ] || return 1
   _webapp_check port "$port" '^[0-9]+$' || return
-  echo "webapp: copying webapp/dist to $DEVSTACK_WORKSPACE:~/osbase-sessions/$id/app (site $site)"
+  echo "webapp: copying webapp/dist to $DEVSTACK_WORKSPACE:~/osbase-sessions/$id/app (vault id $vault)"
   stage=$(mktemp -d)
   mkdir "$stage/app"
   cp -R webapp/dist/. "$stage/app/"
   rm -f "$stage/app/config.json"
-  (umask 077 && _webapp_config "$site" > "$stage/app/config.json")
+  (umask 077 && _webapp_config "$vault" > "$stage/app/config.json")
   # the running server stops first; then the archive is the command's stdin, so that command is a
   # string (for the workspace's login shell), not a script on stdin
   if ! ws_run "$id" <<< "$_WEBAPP_PROC"'mkdir -p ~/osbase-sessions/"$1" && stop ~/osbase-sessions/"$1"/serve.pid' ||

@@ -7,7 +7,7 @@
 #
 #   scripts/session.sh [up] [options]   set up or refresh the session of this checkout
 #   scripts/session.sh info             the session's settings as JSON (no secrets)
-#   scripts/session.sh site-key         the session's CMS site key (creates the id if there is none)
+#   scripts/session.sh vault-id         the session's SupaBase Jump vault id, which names its CMS site (creates the id if there is none)
 # Options:
 #   --stack NAME     the stack (scripts/devstack.conf; default DEVSTACK). Fixed for the session's life.
 #   --dir PATH       work on the checkout at PATH; with --branch, created as a worktree when missing
@@ -23,7 +23,7 @@
 #
 # Steps of `up`: dependencies and build (the plugin and the web app in ./webapp, a worktree of the branch webapp), the vault seeded from the pinned commit MOCKUPS_REF of the
 # orphan branch mockups, Obsidian with SupaBase Jump, BRAT and this plugin (from source) on a DevTools
-# port of its own, the upload to vault id crumb-<id>, cms.register_site, the web app on its own port:
+# port of its own, the upload to vault id crumb-<id>, cms.register_site(vault id), the web app on its own port:
 # the session's Crumb & Co site in the website app (webapp/dist) in the stack's Coder workspace
 # (scripts/lib/webapp.sh; none on a production stack).
 set -euo pipefail
@@ -33,7 +33,7 @@ say() { echo "session: $*"; }
 die() { say "$*"; exit 1; }
 
 cmd=up
-case ${1:-} in up | info | site-key) cmd=$1; shift ;; esac
+case ${1:-} in up | info | vault-id) cmd=$1; shift ;; esac
 stack="" dir="" branch="" id="" reseed=0 site=1 redeploy=0 apply_sql=0 yes=0
 while [ $# -gt 0 ]; do
   case $1 in
@@ -111,10 +111,10 @@ save() { # key=value pairs into session.json (no secrets)
     for (const kv of process.argv.slice(2)) { const i = kv.indexOf("="); const v = kv.slice(i + 1); j[kv.slice(0, i)] = /^\d+$/.test(v) ? Number(v) : v; }
     fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");' "$session_file" "$@"
 }
-[ -n "$known_id" ] || save id="$id" stack="$stack" branch="$branch" vaultId="$vault_id" site="$vault_id" created="$(date -u +%FT%TZ)"
+[ -n "$known_id" ] || save id="$id" stack="$stack" branch="$branch" vaultId="$vault_id" created="$(date -u +%FT%TZ)"
 
 case $cmd in
-  site-key) echo "$vault_id"; exit 0 ;;
+  vault-id) echo "$vault_id"; exit 0 ;;
   info) cat "$session_file"; exit 0 ;;
 esac
 
@@ -223,7 +223,8 @@ if [ "$apply_sql" = 1 ]; then
   admin_sql < "$setup" > /dev/null || die "$setup failed"
   say "stack $stack: $setup of this checkout applied"
 fi
-admin_sql <<< "select cms.register_site('$vault_id', '$vault_id') as entries" > /dev/null ||
+# the site is named by the vault id: no name of its own
+admin_sql <<< "select cms.register_site('$vault_id') as entries" > /dev/null ||
   die "cms.register_site failed for $vault_id"
 save registered="$(date -u +%FT%TZ)"
 say "CMS site $vault_id registered"

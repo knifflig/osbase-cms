@@ -416,9 +416,9 @@ export class WebsiteView extends ItemView {
 			await this.reload();
 			return;
 		}
-		if (this.config !== null && this.config.site !== config.site) {
+		if (this.config !== null && this.config.vaultId !== config.vaultId) {
 			// another site: the app's loaded menus and routes are the old site's
-			log.debug('The site key changed to {site}: the website preview reloads.', { site: config.site });
+			log.debug("SupaBase Jump's vault id changed to {vault}: the website preview reloads.", { vault: config.vaultId });
 			await this.reload();
 			return;
 		}

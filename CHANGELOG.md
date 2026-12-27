@@ -5,6 +5,22 @@ All notable changes to osBase CMS will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] - 2026-12-27
+
+### Changed
+
+- A site is named by its SupaBase Jump vault id, nothing else. The website preview and the setup helper use the vault id from SupaBase Jump's settings and no longer look up a name of the site in the database; a site registered under a name of its own (`cms.register_site(vault id, name)`) is found only once it is registered under its vault id. To put your website online, `config.json` names the site with `vaultId`, the **Vault ID** in SupaBase Jump's settings (web app 1.0.1 or later), so no SQL is needed to find it.
+- The plugin asks the database for its API version (`cms_api_version`) and names the vault id as that version does: `p_site` up to API 2, `p_vault_id` from API 3.
+- The website is web app 1.0.1: it names the site by `vaultId`, and its zip carries a publisher for the Website workflow.
+
+### For developers
+
+- The prerelease workflow takes its version from `CHANGELOG.md`: the first dated heading `## [x.y.z] - YYYY-MM-DD` (`scripts/release-version.sh`). A version listed as unreleased is never taken; when the latest dated version is released already, a push to `main` ends successfully with a notice and does nothing. `manifest.json` must have that version.
+- `supabase/versions/SHA256SUMS` lists `cms.v5.sql`, which 1.1.0 and 1.1.1 ship, so it can no longer change by accident. `npm test` now requires the latest setup SQL to be listed as soon as the plugin version that bundles it is released.
+- The README's release badge shows the latest plugin release only, no prerelease and no web app release.
+- The project website is published from a released web app: the workflow **Website** takes a web app `version` (1.0.1 or later), runs the publisher in that release's zip and deploys to GitHub Pages with GitHub's own actions. It runs no code of this repository, and the branch `gh-pages` is no longer used. The workflow has its own version (1.1.0), shown in each run's name and in the site's `osbase.json`, and works in any repository, even an empty one, with the repository variables `OSBASE_SUPABASE_URL`, `OSBASE_SUPABASE_KEY` and `OSBASE_CMS_VAULT_ID` (the vault id in SupaBase Jump's settings); it writes `config.json` with `vaultId`.
+- Each development session registers its site under its vault id (`cms.register_site('crumb-<id>')`), and its web app's `config.json` has `vaultId`. `scripts/session.sh vault-id` prints it.
+
 ## [1.1.1] - 2026-12-24
 
 A patch for the release itself. Nothing changes in the plugin's settings or in the database: no new setup SQL to run.

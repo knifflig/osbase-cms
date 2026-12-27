@@ -8,13 +8,13 @@
  *  - Mobile: the build in the app's cache folder (the plugin's folder without Capacitor's Filesystem),
  *    loaded from a blob: page whose <base href> is that folder (src/adapters/website-host.ts).
  *
- * The Supabase URL, the publishable key and the vault id come from SupaBase Jump (the site key is the one
- * the vault is registered under: ./site-key.ts), and so does the editor's
+ * The Supabase URL, the publishable key and the vault id (which names the site) come from SupaBase Jump,
+ * and so does the editor's
  * access token while Jump is signed in (src/adapters/jump.ts): the frame shows drafts without a second
  * sign-in, and gets a new token shortly before the old one expires (Jump is asked again every minute
  * while it is signed out, so a later sign-in reaches open previews; they reload for it, as the app
  * takes a renewed token only when it was lent one at start). Only while a preview is open. The note ↔ address lookup
- * (public.cms_note_paths, read through Jump's sign-in) is loaded once and refreshed on a miss, at most
+ * (public.cms_note_paths, read through Jump's sign-in with the API's names: ./api-names.ts) is loaded once and refreshed on a miss, at most
  * every LOOKUP_REFRESH_MS.
  */
 import { getJumpStatus, jumpAccessToken, readNotePaths } from '../../adapters/jump';
@@ -32,8 +32,8 @@ import { errorData } from '../../log/record';
 import type OsbaseCmsPlugin from '../../main';
 import type { BuildInfo } from './build-info';
 import { checkCustomApp, type CustomAppCheck, prepareBuild } from './build';
+import { ApiNames } from './api-names';
 import { WebsiteSetup } from './setup-steps';
-import { SiteKeys } from './site-key';
 
 const log = logger('website');
 
@@ -93,14 +93,14 @@ export class WebsitePreview {
 	/** When the access token given last expires (seconds since 1970). */
 	private expiresAt: number | null = null;
 	private lastToken: string | null = null;
-	/** The site key the frames were given last (config). */
-	private lastSite: string | null = null;
+	/** The vault id the frames were given last (config). */
+	private lastVaultId: string | null = null;
 	private listeners = new Set<ConfigListener>();
 	private timer: number | null = null;
-	private lookup: { site: string; paths: NotePaths; at: number } | null = null;
+	private lookup: { vaultId: string; paths: NotePaths; at: number } | null = null;
 	private loading: Promise<PathsRead> | null = null;
-	/** The key this vault's site is registered under (asked once per vault id). */
-	readonly siteKeys: SiteKeys;
+	/** The names of the database's API (src/core/website/api.ts). */
+	readonly apiNames: ApiNames;
 	/** The setup helper's checks and fixes. */
 	readonly setup: WebsiteSetup;
 	private themeListeners = new Set<ThemeListener>();
@@ -121,8 +121,8 @@ export class WebsitePreview {
 		/** Whether an opaque frame runs the website on this device (src/adapters/website-host.ts). */
 		private readonly probe: (store: BuildStore, dir: string) => Promise<{ isolated: boolean; reason: string }> = (store, dir) => probeIsolation(store, dir),
 	) {
-		this.siteKeys = new SiteKeys(plugin.app);
-		this.setup = new WebsiteSetup(plugin, this.siteKeys);
+		this.apiNames = new ApiNames(plugin.app);
+		this.setup = new WebsiteSetup(plugin, this.apiNames);
 	}
 
 	/** The probe's answer, asked once per plugin load on mobile, before the first preview. */
@@ -196,7 +196,7 @@ export class WebsitePreview {
 	// --- configuration ------------------------------------------------------------------------
 
 	/**
-	 * What the frame is told: SupaBase Jump's Supabase URL, publishable key and site, the hash router,
+	 * What the frame is told: SupaBase Jump's Supabase URL, publishable key and vault id, the hash router,
 	 * the plugin's version (the app's footer shows it), and Jump's access token while it is signed in. Throws WebsiteSetupError('supabase').
 	 */
 	async config(): Promise<AppConfig> {
@@ -205,15 +205,12 @@ export class WebsitePreview {
 		if (jump.anonKey === null) throw new WebsiteSetupError('supabase', 'Anon key');
 		if (jump.vaultId === null) throw new WebsiteSetupError('supabase', 'vault ID');
 		const token = await jumpAccessToken(this.plugin.app);
-		const site = await this.siteKeys.key(jump.vaultId);
-		// the database says the vault is no site: the key made from its vault id may be someone else's
-		if (site === null) throw new WebsiteSetupError('unregistered');
-		const config: AppConfig = { supabaseUrl: jump.supabaseUrl.replace(/\/+$/, ''), key: jump.anonKey, site, preview: true, router: 'hash', pluginVersion: this.plugin.manifest.version };
+		const config: AppConfig = { supabaseUrl: jump.supabaseUrl.replace(/\/+$/, ''), key: jump.anonKey, vaultId: jump.vaultId, preview: true, router: 'hash', pluginVersion: this.plugin.manifest.version };
 		if (token !== null) config.accessToken = token.accessToken;
 		this.served = servedConfig(config);
 		this.expiresAt = token?.expiresAt ?? null;
 		this.lastToken = token?.accessToken ?? null;
-		this.lastSite = site;
+		this.lastVaultId = jump.vaultId;
 		this.schedule();
 		return config;
 	}
@@ -223,7 +220,7 @@ export class WebsitePreview {
 		return homePath(this.plugin.settings);
 	}
 
-	/** Calls `listener` with every configuration that carries a new access token or site key; returns the stop function. */
+	/** Calls `listener` with every configuration that carries a new access token or vault id; returns the stop function. */
 	onConfig(listener: ConfigListener): () => void {
 		this.listeners.add(listener);
 		if (this.timer === null) this.schedule();
@@ -242,12 +239,12 @@ export class WebsitePreview {
 		this.timer = window.setTimeout(() => void this.refreshToken(), tokenRefreshDelay(this.expiresAt, this.now()));
 	}
 
-	/** Asks Jump for its token and the site's key again and gives every frame the configuration if either changed. */
+	/** Asks Jump for its token and vault id again and gives every frame the configuration if either changed. */
 	async refreshToken(): Promise<void> {
 		this.timer = null;
 		if (this.stopped) return;
 		const before = this.lastToken;
-		const beforeSite = this.lastSite;
+		const beforeVault = this.lastVaultId;
 		let config: AppConfig;
 		try {
 			config = await this.config();
@@ -257,8 +254,8 @@ export class WebsitePreview {
 			this.schedule();
 			return;
 		}
-		if (this.lastToken === before && this.lastSite === beforeSite) return;
-		log.debug('The website preview gets a renewed sign-in.', { signedIn: this.lastToken !== null, site: this.lastSite });
+		if (this.lastToken === before && this.lastVaultId === beforeVault) return;
+		log.debug('The website preview gets a renewed sign-in.', { signedIn: this.lastToken !== null, vault: this.lastVaultId });
 		for (const l of this.listeners) l(config);
 	}
 
@@ -293,34 +290,31 @@ export class WebsitePreview {
 
 	// --- note ↔ address -------------------------------------------------------------------------
 
-	private async paths(site: string, refresh: boolean): Promise<PathsRead> {
-		const known = this.lookup?.site === site ? this.lookup : null;
+	private async paths(vaultId: string, refresh: boolean): Promise<PathsRead> {
+		const known = this.lookup?.vaultId === vaultId ? this.lookup : null;
 		if (known !== null && !(refresh && mayRefresh(known.at, this.now()))) return { paths: known.paths, failed: false };
-		this.loading ??= this.load(site, known?.paths ?? null).finally(() => {
+		this.loading ??= this.load(vaultId, known?.paths ?? null).finally(() => {
 			this.loading = null;
 		});
 		return this.loading;
 	}
 
-	private async load(site: string, known: NotePaths | null): Promise<PathsRead> {
+	private async load(vaultId: string, known: NotePaths | null): Promise<PathsRead> {
 		try {
-			const rows = await readNotePaths(this.plugin.app, site);
+			const rows = await readNotePaths(this.plugin.app, vaultId, await this.apiNames.naming());
 			if (rows === null) {
 				log.debug("SupaBase Jump is not signed in: the website preview does not know the notes' addresses.");
 				return { paths: known, failed: false };
 			}
-			this.lookup = { site, paths: new NotePaths(rows), at: this.now() };
-			log.debug('Read the addresses of {count} notes of {site}.', { count: rows.length, site });
+			this.lookup = { vaultId, paths: new NotePaths(rows), at: this.now() };
+			log.debug('Read the addresses of {count} notes of {vault}.', { count: rows.length, vault: vaultId });
 			return { paths: this.lookup.paths, failed: false };
 		} catch (e) {
+			// the database may have been updated to another API meanwhile: its version is asked again next time
+			this.apiNames.forget();
 			log.warning('Could not read the addresses of the notes: {reason}', { reason: e instanceof Error ? e.message : String(e), error: errorData(e) });
 			return { paths: known, failed: true };
 		}
-	}
-
-	private async site(): Promise<string | null> {
-		const id = getJumpStatus(this.plugin.app).vaultId;
-		return id === null ? null : this.siteKeys.key(id);
 	}
 
 	/**
@@ -329,19 +323,19 @@ export class WebsitePreview {
 	 * can't load and offers Try again).
 	 */
 	async addressOf(file: string): Promise<string | null | typeof LOOKUP_FAILED> {
-		const site = await this.site();
-		if (site === null) return null;
-		const known = (await this.paths(site, false)).paths?.addressOf(file) ?? null;
+		const vaultId = getJumpStatus(this.plugin.app).vaultId;
+		if (vaultId === null) return null;
+		const known = (await this.paths(vaultId, false)).paths?.addressOf(file) ?? null;
 		if (known !== null) return known;
-		const fresh = await this.paths(site, true);
+		const fresh = await this.paths(vaultId, true);
 		return fresh.paths?.addressOf(file) ?? (fresh.failed ? LOOKUP_FAILED : null);
 	}
 
 	/** The note (vault path) of an address; null when none is known. */
 	async noteAt(address: string): Promise<string | null> {
-		const site = await this.site();
-		if (site === null) return null;
-		return (await this.paths(site, false)).paths?.noteAt(address) ?? (await this.paths(site, true)).paths?.noteAt(address) ?? null;
+		const vaultId = getJumpStatus(this.plugin.app).vaultId;
+		if (vaultId === null) return null;
+		return (await this.paths(vaultId, false)).paths?.noteAt(address) ?? (await this.paths(vaultId, true)).paths?.noteAt(address) ?? null;
 	}
 
 	// --- the build --------------------------------------------------------------------------

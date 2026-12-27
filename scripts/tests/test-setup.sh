@@ -88,7 +88,7 @@ printf '#!/bin/sh\necho "Coder v1.0.0+old"\n' > "$tmp/bin/coder"
 cat > "$repo/scripts/session.sh" << EOF
 #!/usr/bin/env bash
 echo "session \$*" >> "$calls"
-[ "\${1:-}" != site-key ] || echo crumb-feature-1a2b
+[ "\${1:-}" != vault-id ] || echo crumb-feature-1a2b
 EOF
 # Obsidian's libraries are not this test's business: pretend Xvfb is there
 printf '#!/bin/sh\n' > "$tmp/bin/Xvfb"
