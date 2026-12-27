@@ -61,7 +61,9 @@ if [ -f "$root/dist/index.html" ] && [ -f "$root/dist-status/status.css" ]; then
 	out=$(cd "$unpacked/site" && env -u PUBLISH_SUPABASE_URL -u PUBLISH_SUPABASE_KEY -u PUBLISH_CMS_VAULT_ID node export/publish.js "$unpacked/out" 2>&1) && fail "the publisher ran without a CMS"
 	grep -q 'Set PUBLISH_SUPABASE_URL, PUBLISH_SUPABASE_KEY, PUBLISH_CMS_VAULT_ID, or put a config.json' <<<"$out" || fail "the unpacked publisher: $out"
 	code=0; out=$(cd "$unpacked/site" && node export/publish.js 2>&1) || code=$?
-	[ "$code" = 2 ] && grep -q 'usage: node export/publish.js <out> \[--site-url URL\] \[--images copy|alt\]' <<<"$out" || fail "the unpacked publisher's usage ($code): $out"
+	if [ "$code" != 2 ] || ! grep -q 'usage: node export/publish.js <out> \[--site-url URL\] \[--images copy|alt\]' <<<"$out"; then
+		fail "the unpacked publisher's usage ($code): $out"
+	fi
 	grep -q '\.map$' <<<"$real" && fail "the build's zip has source maps"
 	grep -q '^\.vite/' <<<"$real" && fail "the build's zip has .vite/"
 	cmp -s "$root/dist-status/status.css" <(node --input-type=module -e "import { unzipSync } from 'fflate'; import fs from 'node:fs'; process.stdout.write(unzipSync(fs.readFileSync(process.argv[1]))['status/status.css'])" "$tmp/real/website-0.0.0.zip") || fail "status/status.css is not dist-status/status.css"
